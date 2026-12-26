@@ -83,7 +83,7 @@
  * If both are present, `layout` wins; `panels` is the simple/legacy shorthand.
  */
 
-import { normalizeViewSubset, unreadSubset } from './subset.js';
+import { FILTER_UNREAD, normalizeViewSubset, unreadSubset } from './subset.js';
 import { remapReferences } from './panel-references.js';
 import { savedLayout } from './layout-tree.js';
 import { cleanDescription } from './set-description.js';
@@ -389,8 +389,8 @@ export function normalizeView(view) {
     // dropped rather than failing the whole link.
     const subset = normalizeViewSubset(view.subset);
     if (subset !== undefined) out.subset = subset;
-    const unread = unreadSubset(view.subset) || view.filterUnread;      // what was dropped is said once the view is open
-    if (unread === 'all' || unread === 'part') out.filterUnread = unread;
+    const unread = unreadSubset(view.subset) || view[FILTER_UNREAD];      // what was dropped is said once the view is open
+    if (unread) out[FILTER_UNREAD] = unread;
 
     // Prefer the layout tree (in normal form), if it opens a panel; an empty or chooser-only one falls through to the Welcome screen.
     if (view.layout && typeof view.layout === 'object' && layoutHasPanels(view.layout)) {

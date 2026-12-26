@@ -231,11 +231,14 @@ export function unreadSubset(value) {
     return read.n === null && !read.where ? 'all' : 'part';
 }
 
-/** The sentence, in a list, about a view whose filter was not read whole (`filterUnread`); `shown`: the subset on screen, null for every cell. */
+/** The page's own mark in a view whose filter was not read whole, 'all' or 'part' of it. A symbol: it is in no set, link or session, and comes in from none. */
+export const FILTER_UNREAD = Symbol('filterUnread');
+
+/** The sentence, in a list, about a view whose filter was not read whole (`FILTER_UNREAD`); `shown`: the subset on screen, null for every cell. */
 export function unreadFilterWords(view, what, shown) {
-    if (!view || !view.filterUnread) return [];
+    if (!view || !view[FILTER_UNREAD]) return [];
     const of = `the filter of this ${what === 'link' || what === 'proposal' ? what : 'view'} could not be read`;
-    if (view.filterUnread === 'part') return [`A part of ${of}, so other cells may be shown than it says.`];
+    if (view[FILTER_UNREAD] === 'part') return [`A part of ${of}, so other cells may be shown than it says.`];
     return [`T${of.slice(1)}, so ${shown ? 'it is not applied' : 'all cells are shown'}.`];
 }
 
