@@ -93,7 +93,7 @@ State that several workers must agree on stays out of a worker's memory (M2 sect
 
 | Tool | In | Out | Needs |
 |---|---|---|---|
-| `propose_view` | `{dataset, set, mode: "replace"\|"add", description, reason, render?}` | `{"proposal": <id>, "status": "pending", "sha256", "expires", "findings": [...], "replaces": <id>\|null, "next"}` or a tool error with `findings` | allowed, not paused, dataset in the grant and readable |
+| `propose_view` | `{dataset, set, mode: "replace"\|"add", description, reason, render?}` | `{"proposal": <id>, "status": "pending", "sha256", "expires", "findings": [...], "waiting": [<id>, ...], "next"}` or a tool error with `findings` | allowed, not paused, dataset in the grant and readable |
 | `get_proposal` | `{proposal}` | the agent form of section 3a | its own proposal; allowed, not paused |
 | `wait_for_decision` | `{proposal}` | as `get_proposal`, after at most 25 s | as above; one wait mark (3d) |
 | `withdraw_proposal` | `{proposal}` | `{"proposal", "status"}` | its own proposal; allowed (a paused agent may withdraw) |
@@ -136,8 +136,8 @@ No route is added for the agent side. `POST owner` answers `{"token", "instance"
   "expires", "sha256", "reviewing": bool, "decided": <time>|null, "applied": "by_user"|"unasked"|null, "why",
   "result": {"phase", "at", "panels": {"<panel id>": {"state", ...}}, "subset": {...}|null}|null, "next"}`. It never
   holds the document (the agent has it), the user's view, the page id or anything of another proposal.
-- **States** (amendment 1): `pending` → `accepted` | `declined` | `expired` | `superseded` | `withdrawn`. No state is
-  added. `reviewing` is a mark on a pending proposal, not a state.
+- **States** (amendment 1): `pending` → `accepted` | `declined` | `expired` | `superseded` | `withdrawn`; 0.10.0 adds `closed` (17.6) and
+  makes no row `superseded` any more (17.5). `reviewing` is a mark on a pending proposal, not a state.
 - **`result.panels`**: the per-panel records `inspect()` builds (`app/headless-inspect.js`), in the normal form of 3h
   item 2: keys `state`, `message`, `coverage`, `notices`, every string a label, `message` and notice texts cut to
   300. **`result.subset`**: `{"requested", "applied", "n", "n_total"}` (filter-intent section 3), holding conditions
@@ -194,10 +194,8 @@ No route is added for the agent side. `POST owner` answers `{"token", "instance"
    compare them (`render` takes the request's id). Tests: a drawing and a proposal of one document with different
    descriptions and a name outside ASCII are linked; one changed panel setting is `render_mismatch`; mutant: the
    stored hashes compared (nothing is ever linked).
-7. Stored under the lock: id, hash, `pending`, `expires` = now + 30 minutes. A pending proposal of the same grant
-   for the same dataset becomes `superseded` in the same step and its id is returned as `replaces`, **unless it is
-   being reviewed** (4.3): then nothing is stored and the tool error is `being_reviewed` with `next`: "The user is
-   looking at your pending proposal. Wait for the decision with wait_for_decision, or withdraw it first."
+7. Stored under the lock: id, hash, `pending`, `expires` = now + 30 minutes. It replaces none: up to 3 of one agent wait beside
+   each other, and with 3 waiting nothing is stored (`proposals_waiting`; changed for 0.10.0, 17.5).
 8. One activity record and one audit record (`agent.proposal`, `via: "agent:<grant id>"`): id, hash, mode, the
    dataset's matched name, the description as a label in `detail`, the count of panels. Never the document.
 
@@ -226,14 +224,14 @@ accept."
 ### 4.3 Reviewing, deciding, the result
 
 - `POST result` with `phase: "preview"` marks the proposal `reviewing` for 30 minutes from that request and moves
-  `expires` to at least the same time (chosen: a proposal does not expire under the user's eyes). A reviewed
-  proposal is not superseded (4.1 step 7). `phase: "discarded"` clears the mark. The agent may still withdraw.
+  `expires` to at least the same time (chosen: a proposal does not expire under the user's eyes). `phase: "discarded"` clears the mark. The agent may still withdraw.
 - `POST accept`, one locked step: the row is `pending`; `sha256` equals the stored hash; the grant is still
   allowed (a revoked grant's proposal is already `withdrawn`); the dataset is still in the grant and readable
   (`not_in_scope`, and the proposal ends `withdrawn`); with `auto: true`, `levels.may_apply` (section 8.3). Then
-  `accepted`, `decided`, `applied` = `"by_user"` or `"unasked"`. One audit record (`agent.proposal_accept`, the
+  `accepted`, `decided`, `applied` = `"by_user"`; with `auto` the row stays `pending` until the page says that it is on the screen, and is
+  `"unasked"` then (17.5). One audit record (`agent.proposal_accept`, the
   page's name as 3h item 3 (e) gives it) and one activity record.
-- `POST decline`: `pending` → `declined`, records likewise. No text travels from the user to the agent.
+- `POST decline`: `pending` → `declined` (`closed` with another dataset open, 17.6), records likewise. No text travels from the user to the agent.
 - A proposal accepted twice (two tabs): the second gets `409 not_pending` with `"status": "accepted"`.
 - `POST result`: accepted for a proposal that is `pending` (phase `preview`, `discarded`) or `accepted` (phase
   `accepted`), with the right `sha256`; one result is kept for each phase, the newer replacing the older. The body
@@ -245,7 +243,7 @@ accept."
   "state and coverage" under the Images scope. So `get_proposal` gives, for each panel, `state` always (ready,
   question, error and so on: whether the proposed panel works), and `message`, `coverage` and `notices` only where
   `renders.may_draw(grant, dataset)` answers `on` at that call, or the grant has `see_view`. `result.subset` is
-  always given: it is numbers and the agent's own conditions.
+  given with its numbers only with Values; without them it says whether it was applied (17.4).
 
 ### 4.4 `wait_for_decision`, `get_proposal`, `withdraw_proposal`
 
@@ -269,8 +267,7 @@ that must fail a named test.
   refused; a dataset outside the grant; a paused grant; a pending grant (only `whoami` works); the seventh call of
   a minute. A document with a gene-set `consent` and a dataset path stores neither (search the stored file). A
   250-character panel id is a check error.
-- **Supersede and review:** a second proposal supersedes the first and names it; after `result` `preview` the
-  second is `being_reviewed` and the first stays; after `discarded` it supersedes again; a reviewed proposal is
+- **Several, and review:** a second proposal stands beside the first and names it in `waiting`; the fourth is `proposals_waiting` (17.5); a reviewed proposal is
   still `pending` 40 minutes after `created` (injected clock) and `expired` 31 minutes after the mark.
 - **`render`:** another grant's request, another dataset's, a request still drawing, another hash, and Images
   turned off since: each `render_mismatch`; the matching one is attached and `GET …/image` serves it to the user.
@@ -618,6 +615,7 @@ Amendment 1's list, and how each line is held:
 | saving, deleting, renaming | no tool; the page calls none of these from the agent modules (a Node test reads their imports) |
 | allowing, widening, revoking an agent; Settings and admin | page routes with a user's press; no agent module calls them unprompted |
 | more than 24 panels | `may_apply` refuses a `replace` whose layout names more than 24 tiles, and an `add` that brings more than 24 panels (`why: "too_many_panels"`) |
+| changing or taking away the filter or search of a table that stands in the view | the page compares and says so in `accept` (`table_filter`); the server refuses (`why: "table_filter"`) |
 | **changing the cells shown** (filter-intent section 3) | `may_apply` refuses a `replace` whose view has a `subset` key, whatever its value (`why: "subset"`) |
 
 One line more, behind the table (decided, eleventh pass; to build: levels lane): `may_apply` refuses, with `why: "not_counted"`, any
@@ -701,7 +699,7 @@ M2 left it to M3 (3b: "Allow offers only the open dataset … a decision for M3 
   with `datasets.resolve` under the user's own access, adds it with Images `ask` and Values off, and writes one
   audit and one activity record.
 - A grant never gains a dataset any other way: not at another agent's Allow, not by a tool, not by a proposal.
-  There is no removal of one dataset in M3; Revoke ends the grant.
+  Since 0.10.0 the user can also choose several, take one away, or let the agent read every dataset they can open (17.1).
 - Tests: the route adds only a dataset the user can open (a restricted user's ungranted dataset is `404`); without
   `add` an unknown dataset is still refused as today; the agent's `describe_dataset` works for it afterwards and
   not before; the row offers the button only for a dataset outside the grant; the question is asked first
@@ -1003,7 +1001,7 @@ the owner-token lifetime and the dataset of a grant. It is under the 1.5 times o
 | A level left on | one page, visible only, ends with the tab, 150 s lease, never stored, three Undos, shown in every tab with Stop, the cap | a user who watches nothing while a level is on in a visible tab; each change is one Undo |
 | An agent's filter travels to other datasets | carried, pruned, merged, undone with the proposal; unasked never with a `subset` | none known |
 | A flood of proposals | the `propose` budget (6 a minute, M2-CONTRACT 3i); one pending per grant and dataset; 50 per user; Pause; no notice outside the dataset's tabs | a nuisance of cards until Pause |
-| Supersede as a way to move the target under the user's cursor | a reviewed proposal is not superseded; Accept names a hash | an unreviewed card can be replaced by a newer one; the newer card is a new id and is read again |
+| Supersede as a way to move the target under the user's cursor | no proposal is superseded (17.5); Accept names a hash | an unreviewed card can be replaced by a newer one; the newer card is a new id and is read again |
 | A result tells the agent about the user's page | normal form; `state` only unless Images is on or the view is shared; nothing of other panels | the agent learns whether its own panels drew |
 | The app's owner token | main process memory only; header added for the server's origin, agent paths and same-origin frames; lifetimes | a program running as the user (unchanged) |
 | The endpoint file points an agent at a false server | no address and no secret in it; the run file's checks and the proof decide | whoever can write in the user's home is the user |
@@ -1078,7 +1076,7 @@ reading the other variable, `reach.desktop()` and the `defaults:desktop` layer a
 > - Depends on it: Q20, and with it the release of 0.10.0's desktop agents. Not M3's gate on the nexus.
 
 **Decided here, open to a veto** (each is inside the design; listed so that the operator sees it at validation):
-Pause keeps pending cards (4.2); a reviewed proposal is not superseded and does not expire (4.3); a result's detail
+Pause keeps pending cards (4.2); a reviewed proposal does not expire (4.3); a result's detail
 follows the Images scope (4.3); a card for another dataset offers Decline only (5.1); no apply without a hash the
 page computed (5.2); a preview that loses its proposal is closed (6.2); a `replace` with any `subset` key always
 asks (8.4); three Undos return an agent to Ask (8.2); the cap's default without sign-in is `change` (section 2);
@@ -1089,9 +1087,9 @@ no hidden window without a main window (10.3).
 `{"dataset", "add": true}` of `grants/<id>/scope`. Amendment 1 gives `proposals/<id>`, `…/image`, `accept`,
 `decline`, `result` and `grants/<id>/level`. Settings: none (`agent.max_level` is amendment 1's; its values `ask`,
 `add`, `change` are named here). Tool errors: `text_required`, `text_too_long`, `check_failed`, `render_mismatch`,
-`being_reviewed`, `too_many_pending`, `store_full`. Route errors: `not_pending`, `hash_mismatch`, `level`,
+`too_many_pending`, `store_full`. Route errors: `not_pending`, `hash_mismatch`, `level`,
 `above_cap`, `state_moved`. Fields: `state.proposals`, `state.owner`, a grant's `level_page`, `max_level` and `version`, a proposal's
-`reviewing`, `applied`, `why`, `replaces`; `auto`, `page`, `phase` in request bodies; `expires` and `idle_s` in
+`reviewing`, `applied`, `why`; `auto`, `page`, `phase` in request bodies; `expires` and `idle_s` in
 `POST owner`'s answer. Files: `<state_dir>/agent-proposals/`, `run/levels.json`, `~/.annzarro/agent-endpoint.json`
 (amendment 1's name; its content is this file's). The CLI flag `--app` is amendment 1's; `mcp --connect --app` is
 new. Preload: `api.agentLane`. Internal: `proposal_form.py`, `levels.may_apply`, `acceptProposal`,
@@ -1104,3 +1102,104 @@ what a result holds and when), the levels and the list of 8.4, the app (`--app`,
 background"), the lifetimes of section 11, and the reload case of 6.3. The configuration reference and the hosting
 checklist: `agent.max_level`, `agent.owner_max_age_h`, `agent.owner_idle_h`. VALIDATION.md: every "decided" line above, Q17 to Q19, and the three display checks of
 10.3. CHANGELOG, under Unreleased, user impact first. `sphinx-build -W` passes.
+
+## 17. Added for 0.10.0: every dataset, the switch, the last look, what is told without Values, several proposals
+
+Written 2026-12-26 from the code at `410f571ab`. Where this section and one above it differ, this section holds; the places above that changed name it.
+
+### 17.1 "Every dataset I can open here, now and later"
+
+- A rule on a grant (`grant["every"]`), chosen by the user at Allow (`"every": true`) or later in the agent's row (`POST grants/<id>/every {"every", "version"}`).
+  It ends after 7 days; the page can renew it. Only where the administrator offers it (`agent.every_dataset`, else `403 every_not_offered`), never
+  for a visitor's agent, and only for an agent with a key of its own. The rule is never a list: what it reaches is asked at each call.
+- **What it reaches** is what the dataset browser of this user would find, at most 60 seconds old, under the user's right of that moment, less what the
+  user keeps out. An agent's text is looked up among the names found before any file is touched: a name of that list or nothing. A search that has not ended
+  within 20 seconds answers `datasets_not_ready`; half a list is never given. `whoami` gives 100 names at a time, in alphabetical order; `after` asks for
+  the next ones; `complete: false` says that the search stopped at a limit.
+- **Keep datasets out:** by the user, before or under the rule (`scope {"datasets", "keep_out": true}`), all of those named or none, at most 500 (one more by `Take away` ends the rule). Such a dataset
+  stays out, by path and by file, until the user lets it back in (`{"let_back": [marks], "version"}`) or gives it by name. The list outlives the rule:
+  switching the rule off keeps it. A `Take away` under the rule puts the dataset on it.
+- **Names.** A name told of one dataset stays that dataset's and is given to no other. A dataset whose name another one bears is given as "(2)", or left out
+  of the rule's list.
+- **Marks.** Each row, and `GET grants/<id>/every`, has `marks`: {what the row calls a dataset: 16 hex}. `Take away` and the way back name a dataset by
+  its mark, never by its name. A mark holds for one grant; an unknown one, or another agent's, is `404 dataset_not_in_grant`. No agent is told one.
+- **In the row:** `every` is null or `{"until", "begun", "out", "used", "read", "images"}`: its end (null: the rule does not hold), how many are kept out,
+  how many were used, the last 5 of them, and the choice for images. `agent_calls` holds the agent's own names where they differ from the page's;
+  `dataset_names` in the state and in every answer with a row gives one name for one dataset; `is_open` says whether the dataset open in the asking
+  page is one of the row's, judged by the server by the real file. The page compares no names.
+- **The level** (section 8) counts for the dataset open in the page that holds it, whether the agent has it by name or by the rule. A switch of the dataset asks.
+- **Images:** one choice for all datasets under the rule (`scope {"every_images": "off"|"ask"|"on"}`), `ask` when the rule is set, kept by a renewal while it holds,
+  capped by `agent.images`. A dataset given by name keeps its own choice; where one file is given by two paths, the stricter counts. On the card of a drawing
+  "Always" is offered only for a dataset given by name.
+- **Values** are never part of the rule.
+- Activity names the first use of the first 50 datasets, and each drawing with its dataset.
+
+### 17.2 The administrator's switch
+
+- `agent.connections` in the admin page takes effect without a restart, in every worker: each request asks the stored settings as they are now, before it goes in and
+  before its answer goes out. Off, every address of the agents and of the panel, `/mcp` too, answers as an address that is not there.
+  Settings that cannot be read count as off. The entrance's port stays taken; its connections are closed unanswered.
+- Off keeps the grants. Before agents go on again every agent is paused, and what waited or ran has ended (proposals, drawings, guides, levels); where that
+  fails, the setting is not written. Users resume their agents themselves.
+- An open page says once that an administrator turned agents off, only where the user had an agent or the panel open; when agents are on again it says that
+  theirs are paused and how to go on.
+- An installation that started with agents off has none of their addresses until a restart (section 0, invariant 1).
+
+### 17.3 The last look before an answer leaves
+
+- When the answer of a tool, or a figure, is ready and nothing of it is sent, the server asks once more, from the files as they are now: is the agent still
+  allowed and not paused; are the datasets this answer is about still its own; are the view, Values and Images at least what the answer was made with. This holds
+  for refusals and for answers that waited, too.
+- Anything less: nothing of the answer is sent. The agent gets the refusal its next call would get or, where that would be none, `rights_changed`. What the
+  call had made (a proposal, a drawing, a guide) is taken back.
+- An answer is about the dataset the tool named, or that of the proposal, drawing or guide it named; a list of datasets is about all of them. What happens to
+  another dataset holds no answer back.
+
+### 17.4 Without Values
+
+- **No single cell is named.** `describe_dataset` counts the groups of one cell (`single_cell_levels`) without their names, and tells no lowest and highest value where
+  only one cell has a value. `get_view` writes `<cell name>` for a focused or locked cell. A document sent back with it keeps the user's own cells
+  there. An agent's own document that names a cell, has a condition on the cell names or searches in a Cell Table is refused: `cell_named`, the same
+  whether the cell exists or not. `render` refuses `<cell name>` (`cell_withheld`), but for the focus, which it leaves out.
+- **No number of a set with a condition.** A condition is anything that chooses cells or genes: the cells shown, the filter or search of a table, chosen levels, bins, a set
+  by a threshold, hidden outliers, the smallest group. `get_render`, `get_proposal` and `get_view` then leave out the counts and every sentence that
+  holds one; coverage and notices say what is missing and why, not how many; `subset` says only whether it was applied. An automatic point size or
+  opacity is left out of the view.
+- **The second net:** a panel that shows fewer than there are, for any reason but a sample, or does not say how many, is told without numbers, also where the document has no
+  condition the server knows.
+- **Without a press** (a proposal applied unasked), and in every `get_view`, a panel is only `shown` or `failed`. The page reports once, when all panels have
+  settled.
+- Whether Values are on is asked once for each answer (`told.choose`) and handed on.
+
+### 17.5 Several proposals
+
+- Up to 3 proposals of one agent wait at the same time, over all its datasets. A new one replaces none; the fourth is refused with `proposals_waiting`, and `waiting` lists
+  the ids, oldest first. The answer to one that is kept has `waiting` too: those that waited before it. `replaces` is gone, and no row becomes `superseded` any more. `wait_for_decision` waits for one, by its id.
+- **Unasked, a proposal is `accepted` only when it is on the screen.** `accept` with `auto: true` leaves the row `pending` and gives the page 60 seconds. Meanwhile it can be
+  neither accepted elsewhere nor withdrawn; the user's Decline counts at once. The page's `result` with phase `accepted` makes the row `accepted`, with
+  `applied: "unasked"`, also after a Decline: it says what is on the screen. Phase `discarded`, or no report in that time, and it waits for the user.
+- The page applies a `replace` unasked only onto the view the proposal came to, apart from what the same agent changed unasked since. A change by the user (an Undo too)
+  or by another agent in between, and it waits as a card. Proposals go in one after the other, in the order they came; each is one step of Undo.
+- `accept` and `result` name the dataset open in the page. If it is not the proposal's by the real file, the answer to `accept` is `409 other_dataset`, and nothing the
+  page shows of another dataset is kept or told.
+
+### 17.6 New codes
+
+| Code | Where | Meaning |
+|---|---|---|
+| `rights_changed` | every tool but `pair` | 17.3; the next call is answered by what holds then |
+| `datasets_not_ready` | tools, 503 | the search for the user's datasets has not ended |
+| `proposals_waiting` | `propose_view` | 3 of this agent's proposals wait; `waiting` lists them |
+| `cell_named`, `cell_withheld` | findings of the check | 17.4 |
+| `state_unreadable` | page and tools, 503 | a file of the agents' state cannot be read or does not hold what it should: AnnZarro runs, no agent works, the file stays as it is. Its name is told only in the page's state, to whoever may read paths of the computer |
+| `closed` | status of a proposal | ended by the user while another dataset was open; the agent is not told which button |
+| `other_dataset` | `accept`, 409 | 17.5 |
+| `every_not_offered` | page routes, 403 | 17.1 |
+
+### 17.7 What stays
+
+- A right taken away and given again while a tool works is not noticed. Between the last look and the last byte there is a moment that no look can close.
+- The picture of a drawing shows numbers and can show the values of single cells, with Values off as well: that is what Images gives.
+- A group without a cell is still named, with 0 cells.
+- A dataset given by name that is a link: `Take away` keeps out the file it leads to at that moment.
+- A name in an old line of Activity and a new row can read alike until the next state; two rows never do.
