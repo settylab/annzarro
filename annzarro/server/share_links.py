@@ -1,0 +1,220 @@
+"""Share links: ONE dataset for somebody without an account, for a time.
+
+A signed-in user who may share makes a link; whoever opens it is a **guest**: a requester of its own, ``guest:<link>`` (no account can have a
+colon), which :func:`permissions.current_user` names and :mod:`access` always restricts, to that one dataset. What a guest may ask for at all is the
+mark ``gate(kind, guest=True)`` on a route; every other route answers as one that is not there.
+
+``<state_dir>/share-links.json`` holds the links. Nothing in it opens one: of the token and of a browser's cookie only a hash is kept. Each request reads
+the file as it is now, so an end holds in every worker at once, and asks again whether the owner may still share and may still open the dataset."""
+from __future__ import annotations
+
+import copy
+import hashlib
+import hmac
+import os
+import re
+import secrets
+import time
+
+from flask import current_app, has_request_context, request
+
+from annzarro.server import atomic_store, transport
+
+FILE = "share-links.json"
+EMPTY = {"version": 1, "links": {}}
+PREFIX = "guest:"
+COOKIE = "annzarro_guest_"
+DAY_S = 86400
+#: chosen: the days a link lasts when nothing is said, and at most
+DAYS, MAX_DAYS = 7, 30
+#: chosen: the links one user can have open, and the browsers one link remembers (one that is for the first browser only has one)
+MAX_LINKS, MAX_BROWSERS = 50, 100
+#: chosen: seconds between two writes of a browser's last use
+TOUCH_S = 60
+#: Why a link does not open now, beside its end: ``waits`` until its owner says go on.
+WAITS, ENDED = "waits", "ended"
+_TOKEN = re.compile(r"^[A-Za-z0-9_-]{43}$")
+
+clock = time.time
+
+
+class ShareError(ValueError):
+    """A link that is not made or not opened; ``code`` is the reason."""
+
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
+
+
+def _digest(secret) -> str:
+    return hashlib.sha256(secret.encode("ascii")).hexdigest()
+
+
+def _path(config) -> str:
+    from .agent.instance import state_dir
+    return str(state_dir(config) / FILE)
+
+
+def read(config) -> dict:
+    """The links as they are now (read-only). A file that cannot be read holds none: guests are refused."""
+    from .agent.files import cached
+    try:
+        links = cached(_path(config), EMPTY).get().get("links")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return links if isinstance(links, dict) else {}
+
+
+def _update(config, mutate):
+    from annzarro.utils import private_files
+    directory = os.path.dirname(_path(config))
+    if not os.path.isdir(directory):
+        private_files.makedirs(directory)
+    return atomic_store.update_json(_path(config), lambda data: mutate(data["links"]), copy.deepcopy(EMPTY))
+
+
+# -- who may share ---------------------------------------------------------------------------
+
+def mode(config) -> str:
+    """``off``, ``admins`` or ``users``; ``off`` without sign-in, and where the setting cannot be read."""
+    from . import share_policy
+    return share_policy.mode(config) if config.get("auth_enabled", False) else "off"
+
+
+def may_share(config, user) -> bool:
+    """Whether ``user`` may have links now: an administrator, or with ``users`` an account with the tick; never a restricted one."""
+    from . import access, share_policy
+    how = mode(config)
+    if how == "off" or not user or user.startswith(PREFIX):
+        return False
+    if access.is_admin(user):
+        return True
+    return how == "users" and not access.is_restricted(user, config) and share_policy.ticked(config, user)
+
+
+def _live(config, link, now) -> bool:
+    """Whether ``link`` opens its dataset now: not ended, not waiting, its owner the same account with the same password, who may share and open it."""
+    from . import access
+    from .agent.tokens import account_of
+    owner = link["owner"]
+    return (link["state"] == "open" and now < link["ends"] and account_of(config, "user:" + owner) == link["account"]
+            and may_share(config, owner) and access.store_error(config) is None and access.may_read(owner, link["path"]))
+
+
+# -- a link's life ---------------------------------------------------------------------------
+
+def make(config, owner, path, for_whom="", days=DAYS, first_only=True, view=None):
+    """``(id, token)`` of a new link to the dataset ``path`` (its real path). The token is told here and never again."""
+    from .agent.tokens import account_of
+    if not may_share(config, owner):
+        raise ShareError("may_not_share")
+    if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MAX_DAYS:
+        raise ShareError("bad_days")
+    now, lid, token = clock(), secrets.token_hex(8), secrets.token_urlsafe(32)
+
+    def add(links):
+        if sum(1 for link in links.values() if link["owner"] == owner and link["state"] != ENDED and now < link["ends"]) >= MAX_LINKS:
+            raise ShareError("too_many_links")
+        links[lid] = {"owner": owner, "account": account_of(config, "user:" + owner), "path": path, "token": _digest(token), "for": for_whom,
+                      "made": now, "ends": now + days * DAY_S, "first_only": bool(first_only), "state": "open", "browsers": {}, "view": view}
+    _update(config, add)
+    return lid, token
+
+
+def open_with(config, token, address="", agent="", https=False):
+    """``(id, cookie)`` for the browser that presses the button. Compared and used up in one step: of two at once one gets a link for the
+    first browser. Every other token is ``not_open``, whatever it once was."""
+    if not isinstance(token, str) or not _TOKEN.match(token):
+        raise ShareError("not_open")
+    now, digest, cookie = clock(), _digest(token), secrets.token_urlsafe(32)
+
+    def take(links):
+        found = [lid for lid, link in links.items() if hmac.compare_digest(link["token"], digest)]
+        if not found or not _live(config, links[found[0]], now):
+            raise ShareError("not_open")
+        link = links[found[0]]
+        if len(link["browsers"]) >= (1 if link["first_only"] else MAX_BROWSERS):
+            raise ShareError("not_open")
+        link["browsers"][_digest(cookie)] = {"opened": now, "last": now, "address": address, "agent": agent[:200], "https": bool(https)}
+        return found[0]
+    return _update(config, take), cookie
+
+
+def spend(config, token) -> bool:
+    """End the link of a token that crossed a network unprotected. Whether there was one."""
+    if not isinstance(token, str) or not _TOKEN.match(token):
+        return False
+    digest = _digest(token)
+    found = [lid for lid, link in read(config).items() if hmac.compare_digest(link["token"], digest)]
+    return bool(found) and end(config, found[0])
+
+
+def end(config, lid, owner=None) -> bool:
+    """End a link, for good; with ``owner`` only one of theirs."""
+    def close(links):
+        link = links.get(lid)
+        if link is None or link["state"] == ENDED or (owner is not None and link["owner"] != owner):
+            return False
+        link["state"], link["ended"] = ENDED, clock()
+        return True
+    return _update(config, close)
+
+
+# -- the guest of a request ------------------------------------------------------------------
+
+def cookie_name(config) -> str:
+    """Browsers send a cookie to every port of a host name: each AnnZarro has one of its own."""
+    from .agent.instance import instance_id
+    return COOKIE + instance_id(config)[:8]
+
+
+def cookie_sent() -> bool:
+    """Whether the request holds a guest's cookie of any AnnZarro: asked before the sign-in's cookie is read (a reply that depends on that is kept nowhere)."""
+    return any(name.startswith(COOKIE) for name in request.cookies)
+
+
+def is_guest(user) -> bool:
+    return isinstance(user, str) and user.startswith(PREFIX)
+
+
+def protected(config, https=False) -> bool:
+    """Whether this request may carry a guest's secret: https of the site's own, or this computer alone, or where the administrator allows plain http.
+    ``https``: the browser opened the link over https, and its cookie then counts there only."""
+    from . import share_policy
+    if transport.site_https(request.environ, config):
+        return True
+    return not https and (transport.from_loopback() or share_policy.plain_http(config))
+
+
+def requester(config):
+    """``guest:<link>`` where this request's cookie opens a link now, else None."""
+    if not has_request_context() or not cookie_sent():
+        return None
+    sent = request.cookies.get(cookie_name(config), "")
+    if not _TOKEN.match(sent):
+        return None
+    digest, now = _digest(sent), clock()
+    for lid, link in read(config).items():
+        browser = link["browsers"].get(digest)
+        if browser is not None:
+            return PREFIX + lid if protected(config, browser["https"]) and _live(config, link, now) else None
+    return None
+
+
+def dataset_of(user, config=None):
+    """The real path of the one dataset of the guest ``user`` while the link is open, else None."""
+    config = config or current_app.config
+    link = read(config).get(user[len(PREFIX):]) if is_guest(user) else None
+    return link["path"] if link is not None and _live(config, link, clock()) else None
+
+
+def csrf_token() -> str:
+    """The guest's own token for requests that are not GET: a keyed hash of the cookie, which no other site can read."""
+    key = current_app.secret_key
+    key = key.encode("utf-8") if isinstance(key, str) else key
+    return hmac.new(key, b"annzarro-guest:" + request.cookies.get(cookie_name(current_app.config), "").encode("utf-8"), "sha256").hexdigest()
+
+
+def csrf_ok() -> bool:
+    from . import csrf
+    return csrf.origin_ok() and hmac.compare_digest(request.headers.get(csrf.CSRF_HEADER, "").encode("utf-8"), csrf_token().encode("ascii"))
