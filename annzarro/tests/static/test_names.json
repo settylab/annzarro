@@ -4545,6 +4545,7 @@
   "test_an_address_that_cannot_be_opened_is_not_replaced",
   "test_change_dataset_answers_the_notice_of_an_address",
   "test_every_spelling_of_the_dataset_itself_opens_without_a_question",
+  "test_retry_keeps_a_filter_for_the_next_dataset_only_where_the_view_itself_would",
   "test_several_datasets_of_the_name_are_all_named_and_none_is_opened",
   "test_the_card_of_a_link_speaks_of_the_dataset_the_link_names",
   "test_the_link_of_a_dataset_of_the_start_folder_says_nothing_of_a_data_folder_and_opens"
