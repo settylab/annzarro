@@ -1,0 +1,138 @@
+"""The addresses of share links (:mod:`share_links`): the page that opens one, and making, listing and ending them.
+
+``/share`` is what a link leads to. The token stands behind the ``#`` and so reaches the server only in the body of the POST that the button
+sends; where that would cross a network unprotected, the page has no button."""
+from __future__ import annotations
+
+import os
+from urllib.parse import urlsplit
+
+from flask import current_app, jsonify, make_response, render_template, request
+
+from annzarro.utils.loopback import is_loopback
+
+from . import access, confinement, csrf, permissions, request_body, share_links, share_policy, transport
+from .admin import audit
+from .admin.guard import RateLimiter, _harden, with_csp
+
+UNPROTECTED = "This link cannot be opened over an unprotected connection. Ask the person who sent it."
+NOT_OPEN = "This link does not open a dataset. It may have ended or been used. Ask the person who sent it."
+#: chosen: tries a minute to open a link, for each address (and worker)
+TRIES = 20
+MAX_FOR = 100
+_FIELDS = {"for", "days", "first_only"}
+_REFUSED = {"may_not_share": (403, "Your account may not make share links. An administrator can allow it."),
+            "too_many_links": (409, f"You have {share_links.MAX_LINKS} open links. End one first."),
+            "bad_days": (400, f"A link lasts 1 to {share_links.MAX_DAYS} days.")}
+
+
+def _error(status, reason, message, **more):
+    return jsonify({"error": message, "reason": reason, **more}), status
+
+
+def _limiter() -> RateLimiter:
+    return current_app.extensions.setdefault("annzarro_share_limiter", RateLimiter())
+
+
+def _page():
+    config = current_app.config
+    ready = share_links.protected(config)
+    page = render_template("share.html", app_name=config.get("app_name", "AnnZarro"), ready=ready, unprotected=UNPROTECTED)
+    return _harden(with_csp(make_response(page)))
+
+
+def _open():
+    config = current_app.config
+    if not csrf.origin_ok():
+        return csrf.refuse()
+    wait = _limiter().take(request.remote_addr, TRIES)
+    if wait is not None:
+        response = _error(429, "too_many_tries", "Too many tries. Wait a minute.")
+        response[0].headers["Retry-After"] = str(wait)
+        return response
+    token = request_body.json_object().get("token")
+    if not share_links.protected(config):
+        if transport.exposed() and share_links.spend(config, token):
+            audit.record("share.refused", detail={"reason": "unprotected"}, outcome="refused")
+        return _error(403, "unprotected", UNPROTECTED)
+    if permissions.current_user()[0] is not None and access.guest() is None:
+        return _error(409, "signed_in", "You are signed in here. Open the link in a private window.")
+    https = transport.site_https(request.environ, config)
+    try:
+        lid, cookie = share_links.open_with(config, token, request.remote_addr or "", request.headers.get("User-Agent", ""), https=https)
+    except share_links.ShareError:
+        return _error(404, "not_open", NOT_OPEN)
+    audit.record("share.opened", target=lid)
+    link = share_links.read(config)[lid]
+    response = make_response(jsonify({"dataset": os.path.basename(link["path"]), "ends": link["ends"]}))
+    response.set_cookie(share_links.cookie_name(config), cookie, max_age=max(1, int(link["ends"] - share_links.clock())), httponly=True,
+                        samesite="Strict", secure=https, path=request.script_root or "/")
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def _make():
+    config, (user, _) = current_app.config, permissions.current_user()
+    body, path = request_body.json_object(), request.args.get("dataset_path")
+    if set(body) - _FIELDS or not isinstance(body.get("for", ""), str) or len(body.get("for", "")) > MAX_FOR \
+            or not isinstance(body.get("first_only", True), bool):
+        return _error(400, "bad_request", "The request was not understood.")
+    if not share_links.may_share(config, user):
+        return _error(*_named("may_not_share"))
+    if not path or not os.path.exists(path) or not confinement.is_inside(path, confinement.allowed_roots(config)):
+        return _error(400, "not_shareable", "Only a dataset in the data folders can be shared this way.")
+    only_here = is_loopback(urlsplit("//" + request.host).hostname or "", names=True)
+    if not (only_here or transport.site_https(request.environ, config) or share_policy.plain_http(config)):
+        return _error(403, "unprotected", "A share link needs HTTPS: anybody on the way could read it. An administrator can set up HTTPS, or allow it "
+                                          "without (server.share_links_http).")
+    from .routes import data_routes
+    try:
+        data_routes.get_reader(path)
+    except Exception as exc:
+        return data_routes._reader_error_response(exc, path)
+    try:
+        lid, token = share_links.make(config, user, os.path.realpath(path), body.get("for", "").strip(), body.get("days", share_links.DAYS),
+                                      body.get("first_only", True))
+    except share_links.ShareError as exc:
+        return _error(*_named(exc.code))
+    audit.record("share.made", target=lid, detail={"dataset": os.path.realpath(path)})
+    return _harden(jsonify({"id": lid, "token": token, "ends": share_links.read(config)[lid]["ends"], "only_here": only_here}))
+
+
+def _named(code):
+    status, message = _REFUSED[code]
+    return status, code, message
+
+
+def _links():
+    """The requester's own links; an administrator's list has everybody's, with whose each is."""
+    config, (user, is_admin) = current_app.config, permissions.current_user()
+    now, rows = share_links.clock(), []
+    for lid, link in share_links.read(config).items():
+        if link["owner"] != user and not is_admin:
+            continue
+        browsers = sorted(link["browsers"].values(), key=lambda b: b["last"])
+        state = link["state"] if link["state"] != "open" or now < link["ends"] else share_links.ENDED
+        rows.append({"id": lid, "owner": link["owner"], "for": link["for"], "dataset": access.shown_name(link["path"]), "made": link["made"],
+                     "ends": link["ends"], "state": state, "first_only": link["first_only"], "opened": len(browsers),
+                     "last": browsers[-1]["last"] if browsers else None, "address": browsers[-1]["address"] if browsers else None})
+    return _harden(jsonify({"may_share": share_links.may_share(config, user), "links": sorted(rows, key=lambda r: -r["made"])}))
+
+
+def _end(lid):
+    user, is_admin = permissions.current_user()
+    if not share_links.end(current_app.config, lid, owner=None if is_admin else user):
+        return _error(404, "not_found", "There is no such open link.")
+    audit.record("share.ended", target=lid)
+    return jsonify({"ok": True})
+
+
+def add_to(app, api_version) -> None:
+    """Called after the sign-in wrapper: the page and the opening are for people without an account; the others ask for a sign-in here."""
+    from .core import require_auth
+    api = f"/api/{api_version}/share"
+    app.add_url_rule("/share", "share_page", access.gate("public", guest=True)(_page), methods=["GET"])
+    app.add_url_rule(f"{api}/open", "share_open", access.gate("public", guest=True)(_open), methods=["POST"])
+    for route, name, view, kind, method in ((f"{api}/links", "share_make", _make, "dataset", "POST"), (f"{api}/links", "share_list", _links, "public", "GET"),
+                                            (f"{api}/links/<lid>/end", "share_end", _end, "public", "POST")):
+        app.add_url_rule(route, name, access.gate(kind)(require_auth(view)), methods=[method])

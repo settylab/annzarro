@@ -860,6 +860,8 @@ def register_routes(app: Flask) -> None:
     # Register authentication routes if auth is enabled
     if app.config.get("auth_enabled", False):
         register_auth_routes(app, api_version)
+        from annzarro.server import share_routes
+        share_routes.add_to(app, api_version)
     
     # the agent interface, only when switched on (policy/agents.py); after the login wrapper above, which must not wrap it:
     # its routes authenticate themselves (agent/guard.py)
@@ -882,7 +884,7 @@ def register_auth_routes(app: Flask, api_version: str) -> None:
         app: Flask application instance
         api_version: API version string
     """
-    from annzarro.server import access, csrf
+    from annzarro.server import access, csrf, share_links
     from annzarro.server.account import register_account_routes
 
     # before the wrapper loop at the end, which puts require_auth on them
@@ -947,7 +949,7 @@ def register_auth_routes(app: Flask, api_version: str) -> None:
             start_admin_session()
 
             # Back to the page that asked for login, view included
-            return redirect(next_url + fragment)
+            return share_links.forget(redirect(next_url + fragment))
         else:
             # Return login page with error, keeping where to go afterwards
             return render_login(

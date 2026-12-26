@@ -522,6 +522,14 @@ def _canonical_memo(real):
     return spelled
 
 
+def shown_name(real):
+    """The real path of a dataset in the words of a list: from the data folder that holds it down, or its own name."""
+    for root in confinement.allowed_roots(current_app.config):
+        if real.startswith(root.rstrip(os.sep) + os.sep):
+            return os.path.relpath(real, root)
+    return os.path.basename(real)
+
+
 def display_path(user, real):
     """``real`` as a restricted ``user`` is shown it: from the name of the granted folder or store down.
 

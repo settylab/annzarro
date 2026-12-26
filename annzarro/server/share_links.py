@@ -173,6 +173,13 @@ def cookie_sent() -> bool:
     return any(name.startswith(COOKIE) for name in request.cookies)
 
 
+def forget(response):
+    """``response``, with which the browser drops its guest's cookie: a sign-in takes its place for good."""
+    if cookie_sent():
+        response.delete_cookie(cookie_name(current_app.config), path=request.script_root or "/")
+    return response
+
+
 def is_guest(user) -> bool:
     return isinstance(user, str) and user.startswith(PREFIX)
 

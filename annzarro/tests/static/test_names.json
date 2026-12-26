@@ -21878,6 +21878,23 @@
   "test_what_ends_a_link_ends_it_for_the_browser_that_has_it",
   "test_who_may_share"
  ],
+ "annzarro/tests/server/test_share_routes.py": [
+  "test_a_guest_makes_and_sees_no_links",
+  "test_a_link_is_made_and_opens_the_dataset_for_a_browser_without_an_account",
+  "test_a_request_that_is_not_understood_makes_no_link",
+  "test_a_sign_in_takes_the_guests_cookie_away",
+  "test_another_site_opens_no_link",
+  "test_no_link_is_made_whose_address_would_be_plain_http",
+  "test_no_link_to_a_dataset_outside_the_data_folders_or_on_the_web",
+  "test_only_the_first_browser_and_nothing_tells_a_wrong_token_from_a_used_one",
+  "test_over_plain_http_from_elsewhere_there_is_no_button_and_a_token_that_came_ends_its_link",
+  "test_somebody_signed_in_stays_so_and_does_not_use_the_link_up",
+  "test_the_end_holds_at_once_and_is_the_owners_or_an_administrators",
+  "test_the_list_tells_the_owner_and_never_the_token",
+  "test_the_page_of_a_link_holds_a_button_and_nothing_of_the_dataset",
+  "test_tries_are_counted_for_each_address",
+  "test_who_may_not_share_makes_none"
+ ],
  "annzarro/tests/server/test_shown_names_open_their_dataset.py": [
   "test_a_link_out_of_a_granted_folder_does_not_make_a_name_unclear",
   "test_a_name_from_before_a_second_grant_does_not_open_the_second",
