@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { namesFor, namesMoved, keptNames, useNames, withoutKeptNames, datasetMark, nameInMark, isStoreOf } from '../../../static/js/utils/names-of-dataset.js';
+import { shownName } from '../../../static/js/utils/names-notice.js';
 import { savedStoreOf } from '../../../static/js/utils/view-store.js';
 import { portableLink } from '../../../static/js/utils/portable-link.js';
 import { normalizeGrouping } from '../../../static/js/utils/cell-grouping.js';
@@ -97,6 +98,7 @@ test('the saved form names no folder, and two files of one name are told apart',
     for (const spelled of ['./sub/a.zarr', 'sub//a.zarr', 'sub\\a.zarr', 'sub/a.zarr/']) assert.equal(datasetMark(spelled), datasetMark('sub/a.zarr'));
     assert.equal(nameInMark(datasetMark('/one/a.zarr/')), 'a.zarr');
     assert.equal(nameInMark(datasetMark('C:\\data\\a.zarr')), 'a.zarr');
+    assert.equal(nameInMark('one/two\\a.zarr#12ab'), 'a.zarr', 'a mark somebody wrote by hand says a file name too');
 });
 
 test('the dataset a view was saved on: by its path in any spelling, never by its file name alone', () => {
@@ -117,4 +119,13 @@ test('a plot that follows one group: laying the names aside does not make it "ch
 
 test('a set stored in a dataset names no path: it is the set of the dataset it opens on', () => {
     assert.equal(isStoreOf(savedStoreOf({ store: { fp: { n_obs: 3 } } }, '/data/a.zarr'), '/data/a.zarr'), true);
+});
+
+test('the notice quotes each name in one line of at most 60 characters', () => {
+    assert.equal(shownName('B cells'), '"B cells"');
+    assert.equal(shownName(7), '"7"');
+    assert.equal(shownName('one\n two\u2028three\u202e'), '"one two three"');
+    assert.equal(shownName('x'.repeat(60)), `"${'x'.repeat(60)}"`);
+    assert.equal(shownName('x'.repeat(61)), `"${'x'.repeat(60)}…"`);
+    assert.equal(shownName('🧬'.repeat(61)), `"${'🧬'.repeat(60)}…"`, 'no character is cut in half');
 });
