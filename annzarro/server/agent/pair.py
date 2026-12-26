@@ -56,6 +56,8 @@ def pair():
     name = grants.clean_name(body.get("name")) if isinstance(body.get("name"), str) else ""
     if not name:
         return guard.refuse("name_required", 400)
+    if not grants.own_name(name):
+        return guard.refuse("name_refused", 400)
     failure, grant, token, wait = redeem(current_app.config, body.get("code"), name, request.remote_addr or "")
     if failure == "rate_limited":
         reply = guard.refuse(failure, 429)

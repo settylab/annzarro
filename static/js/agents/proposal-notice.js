@@ -2,7 +2,7 @@
  * The notice of a new proposal (M3 contract 5.1): once per proposal, only in a page whose open dataset is the proposal's, never opening the
  * panel and never taking the focus. It goes when the proposal does, and once the proposal is being previewed (it would lie over the tiles). Also the place a page first sees a proposal (`proposalArrived`).
  */
-import { h, quoted } from './dom.js';
+import { h, quoted, theAgent } from './dom.js';
 import { agentHook } from './hooks.js';
 import { isOfOpen } from './open-dataset.js';
 
@@ -39,7 +39,7 @@ export function createProposalNotices({ host, openDataset, review }) {
                 told.add(proposal.id);
                 const handle = {};
                 open.set(proposal.id, handle);
-                host().ask('Proposal', `Proposal from ${quoted(proposal.agent)}: ${quoted(proposal.description, 80)}`,
+                host().ask('Proposal', `Proposal from ${theAgent(proposal.agent)}: ${quoted(proposal.description, 80)}`,
                     [{ key: 'review', label: 'Review', primary: true }, { key: 'dismiss', label: 'Dismiss' }], { type: 'info', handle, focus: '', into: stack() })
                     .then((choice) => { open.delete(proposal.id); if (choice === 'review') review(proposal); });
             }

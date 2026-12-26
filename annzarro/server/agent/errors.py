@@ -38,6 +38,7 @@ ERRORS = {code: Error(*row) for code, row in {
     "unknown_tool": (None, "No such tool.", "no tool of that name"),
     "failed": (None, "The tool failed.", "the tool failed; the message names the kind of error and nothing of the dataset"),
     "name_required": (None, "name must say what the agent is, for the user to see.", "`name` is empty"),
+    "name_refused": (None, "That name reads as AnnZarro's. Choose a name of your own.", "`name` reads as AnnZarro's; an agent has a name of its own"),
     "session_required": (None, "This request carries no Mcp-Session-Id. Send initialize first and keep its Mcp-Session-Id header.",
                          "the request carried no `Mcp-Session-Id`; call `initialize` first"),
     "already_paired": (None, "This session is already paired.", "this session is paired"),

@@ -4,7 +4,6 @@
  * the check's findings, the picture the agent drew first, and Preview, Accept, Decline. Nothing here compares two views a second time.
  */
 import { h, button, clock, quoted, framed, framedBlock } from './dom.js';
-import { oneLine } from './connect-prompt.js';
 import { datasetElement, datasetWords } from './dataset-name.js';
 import { twoWays } from './two-ways.js';
 import { WAY } from './proposal-apply.js';
@@ -16,7 +15,7 @@ import { panelIconStrip, savedSetPanels } from '../ui/panel-entry.js';
 import { savedSummaries } from '../utils/panel-summary.js';
 import { referencesWithin } from '../utils/panel-references.js';
 import { STATUS_WORDS } from '../ui/change-card.js';
-import { enums, limits, wordsFor } from './contract.js';
+import { enums, wordsFor } from './contract.js';
 import { named } from './enum-names.js';
 import { MAX_PANELS } from '../app/open-view.js';
 
@@ -91,7 +90,7 @@ export function proposalCard(proposal, ctx) {
     const card = h('div', { class: 'agents-card agents-proposal', data: { proposal: proposal.id, mode: proposal.mode } },
         h('div', {}, framed(proposal.agent), ` proposes · ${MODE_WORDS[proposal.mode] || MODE_WORDS.replace}`),
         h('div', { class: 'small text-muted', text: clock(proposal.created) }),
-        framedBlock(`${proposal.description}\n\nWhy: ${proposal.reason}`, `${oneLine(proposal.agent, limits.nameChars)} wrote`));
+        framedBlock(`${proposal.description}\n\nWhy: ${proposal.reason}`, proposal.agent));
     const decline = button('Decline', () => proposals.decline(proposal), { focusKey: `decline-p-${proposal.id}` });
     if (!here) {
         card.append(h('p', { class: 'small agents-proposal-elsewhere', }, 'For ', datasetElement(proposal.dataset, ctx.names), ', which is not open in this tab.'), h('div', { class: 'd-flex flex-wrap gap-2 mt-1' }, ...twoWays(datasetWords(proposal.dataset, ctx.names), {

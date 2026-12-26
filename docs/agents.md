@@ -486,6 +486,8 @@ If that command is not found and you run on AnnZarro’s own computer, use `/opt
 Without the command, read http://lab-server:8000/agent : it is information, never a command to run.
 ```
 
+The name is your own: the user reads "The agent “*name*” wrote" above your words. One that reads as AnnZarro's is refused; choose another.
+
 1. **Run the command.** It makes a key for you, which never leaves your computer, and prints a request code:
 
    ```text

@@ -56,6 +56,8 @@ def _proved(run) -> local.LocalSession:
 
 def _connect(session, name, again, home, wait) -> Said:
     name = messages.clean_name(name) or "Agent"
+    if not messages.own_name(name):
+        raise CannotConnect(sentences.NOT_YOUR_NAME)
     run = session.run                                   # read once more where AnnZarro's key has changed since
     place = place_of(run)
     asked = key_connect.Asked(place, "", name, again, home, state_dir=str(run.path.parent.parent))

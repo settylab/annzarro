@@ -2,7 +2,7 @@
  * The card of a guide that waits for the user (design 0.10.0, F5): who made it, its title and what it points at, each of AnnZarro's names in
  * AnnZarro's words, then Start guide, or where another dataset is open the two ways to start it, and Decline. The agent's title is framed text.
  */
-import { h, button, clock, framed, framedBlock, quoted } from './dom.js';
+import { h, button, clock, framed, framedBlock } from './dom.js';
 import { datasetElement, datasetWords } from './dataset-name.js';
 import { isOfOpen } from './open-dataset.js';
 import { twoWays } from './two-ways.js';
@@ -26,7 +26,7 @@ export function guideCard(guide, ctx) {
     return h('div', { class: 'agents-card agents-guide-card', attrs: { tabindex: '-1' }, data: { offer: guide.id } },
         h('div', {}, framed(guide.agent), ` offers a guide of ${n} step${n === 1 ? '' : 's'}.`),
         h('div', { class: 'small text-muted', text: clock(guide.created) }),
-        framedBlock(guide.title, `${quoted(guide.agent)} wrote`),
+        framedBlock(guide.title, guide.agent),
         h('p', { class: 'small mb-1', text: `It points at: ${guide.steps.map((s) => CONTROLS[s.control]?.words || 'an unknown control').join(', ')}. You press everything yourself.` }),
         here ? null : h('p', { class: 'small', }, 'For ', datasetElement(guide.dataset, ctx.names), ', which is not open in this tab.'),
         problem,

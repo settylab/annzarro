@@ -37,6 +37,9 @@ def stamp(config):
 def _filled(data):
     for key, value in EMPTY.items():
         data.setdefault(key, copy.deepcopy(value))
+    for grant in data["grants"].values():
+        if "name" in grant:
+            grant["name"] = grants.shown(grant["name"])
     return data
 
 

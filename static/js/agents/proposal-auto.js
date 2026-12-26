@@ -5,7 +5,7 @@
  * applied before its yes (`acceptProposal`, the function behind the Accept button). Each change is announced at once with Undo; three
  * Undos within an hour set that agent back to Ask.
  */
-import { h, button, quoted, framedBlock } from './dom.js';
+import { h, button, quoted, theAgent, framedBlock } from './dom.js';
 import { openDialog } from './modal.js';
 import { isOfOpen } from './open-dataset.js';
 import { enums, limits, ms } from './contract.js';
@@ -65,7 +65,7 @@ export function createAutoApply(env) {
         if (at.length < UNDOS) return;
         undos.delete(change.grant);
         holder.choose(change.grant, LEVEL.ask).then(() => env.changed()).catch((error) => console.warn('The level was not lowered:', error));
-        host().notify('Agents', `${quoted(change.name)} asks again: you undid its last ${UNDOS} changes.`, 'info');
+        host().notify('Agents', `The agent ${quoted(change.name)} asks again: you undid its last ${UNDOS} changes.`, 'info');
     }
 
     /** A Back, the Undo button or the notice's Undo: an entry an agent wrote is no longer on screen. */
@@ -91,8 +91,8 @@ export function createAutoApply(env) {
         let got;
         try { got = await api.proposal(proposal.id); } catch { host().notify('Agents', 'This proposal is no longer kept.', 'info'); return; }
         const dialog = openDialog({
-            title: `Proposal from ${quoted(got.agent)}`,
-            body: [h('p', { class: 'small', text: 'It was applied without asking.' }), framedBlock(`${got.description}\n\nWhy: ${got.reason}`, `${got.agent} wrote`), ...(lines === undefined ? [] : [foundBlock(lines)])],
+            title: `Proposal from ${theAgent(got.agent)}`,
+            body: [h('p', { class: 'small', text: 'It was applied without asking.' }), framedBlock(`${got.description}\n\nWhy: ${got.reason}`, got.agent), ...(lines === undefined ? [] : [foundBlock(lines)])],
             footer: [],
         });
         dialog.el.querySelector('.modal-footer').append(button('Close', () => dialog.hide()));
@@ -101,8 +101,8 @@ export function createAutoApply(env) {
 
     function tell(proposal, change, lines) {
         const message = proposal.mode === MODE.add
-            ? `${quoted(proposal.agent)} added ${change.ids.length} panel${change.ids.length === 1 ? '' : 's'}, closed.`
-            : `${quoted(proposal.agent)} changed this view: ${quoted(proposal.description, 80)}`;
+            ? `The agent ${quoted(proposal.agent)} added ${change.ids.length} panel${change.ids.length === 1 ? '' : 's'}, closed.`
+            : `The agent ${quoted(proposal.agent)} changed this view: ${quoted(proposal.description, 80)}`;
         const choices = [...(change.position || change.ids ? [{ key: 'undo', label: 'Undo', primary: true }] : []), { key: 'review', label: 'Review' }];
         // no focus: a change nobody pressed for must not put the next Enter on its Undo
         host().ask('Agents', message, choices, { type: 'info', focus: '', detail: lines === undefined ? null : foundBlock(lines, NAMED) })

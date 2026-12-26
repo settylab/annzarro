@@ -101,6 +101,8 @@ def _told(config, key, invite, name, way, address, shown_way, message, nonce) ->
     """The six questions, for a signature that verified."""
     now, data = grants.clock(), store.read(config)
     grant = key_check.live(config, key)
+    if grant is None and not grants.own_name(grants.clean_name(name)):
+        return Collected(400, {"error": "name_refused"}, message, nonce)
     if grant is None and _collectable(config, data, key, invite, now):
         grant = _collect(config, key, invite, name, shown_way, address, nonce)
         data = store.read(config)

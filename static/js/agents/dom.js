@@ -31,6 +31,10 @@ export function h(tag, props = {}, ...children) {
 export const AGENT_LINE_MAX = limits.nameChars;
 // a quotation mark inside would end the quotation, and what follows would read as AnnZarro's own words
 export const quoted = (text, max = AGENT_LINE_MAX) => `\u201c${oneLine(text, max).replace(/[\u201c-\u201f\u275d\u275e\u301d-\u301f\uff02]/g, '"')}\u201d`;
+/** An agent, named in a sentence of AnnZarro's: the word agent stands before every name, which the agent chose itself. */
+export const theAgent = (name) => `the agent ${quoted(name || 'agent')}`;
+/** The one caption over words an agent wrote. */
+export const agentWrote = (name) => `The agent ${quoted(name || 'agent')} wrote`;
 export function framed(text, max = AGENT_LINE_MAX) {
     const clean = oneLine(text, max);
     return h('span', { class: 'agents-frame agents-frame-inline', attrs: { 'aria-label': `Agent text: ${clean}` } },
@@ -43,7 +47,8 @@ export function framed(text, max = AGENT_LINE_MAX) {
  * agent's text. The server has already capped the text, so this never cuts it.
  */
 const BLOCK_MAX = 20000;
-export function framedBlock(text, attribution) {
+export function framedBlock(text, agent) {
+    const attribution = agentWrote(agent);
     return h('figure', { class: 'agents-frame agents-frame-block', attrs: { role: 'group', 'aria-label': attribution } },
         h('figcaption', { class: 'agents-frame-label', text: attribution }),
         h('div', { class: 'agents-frame-text', text: cleanBlock(text, BLOCK_MAX), attrs: { tabindex: '0' } }));

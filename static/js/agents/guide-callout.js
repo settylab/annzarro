@@ -128,7 +128,7 @@ export function createCallout({ agent, on, presses, doc = document }) {
             if (shownStep !== at) {
                 shownStep = at;
                 say(what, `This step points at: ${CONTROLS[step.control]?.words || 'nothing'}`);
-                words.replaceChildren(framedBlock(step.text, `${quoted(agent)} wrote`));
+                words.replaceChildren(framedBlock(step.text, agent));
                 say(count, `Step ${at + 1} of ${steps.length}`);
                 say(next, at + 1 < steps.length ? 'Next' : 'Done');
                 back.setAttribute('aria-disabled', String(at === 0));

@@ -230,6 +230,8 @@ def pair(ctx, args):
     name = grants.clean_name(args.get("name")) if isinstance(args.get("name"), str) else ""
     if not name:
         raise ToolError("name_required")
+    if not grants.own_name(name):
+        raise ToolError("name_refused")
     if ctx.session is None:
         raise ToolError("session_required")
     if ctx.grant is not None:
@@ -448,7 +450,7 @@ TOOLS = {
                  ("code", "name"), None,
                  {"grant": "The grant's id.", "status": "`pending`: the user must still allow this agent.",
                   "note": "How long this session lasts, and that the user must allow the agent in the Agents panel."},
-                 ("name_required", "session_required", "already_paired", "invalid_code", "too_many_agents"),
+                 ("name_required", "name_refused", "session_required", "already_paired", "invalid_code", "too_many_agents"),
                  "The grant's id and `pending`: the user must still allow it."),
     "whoami": Tool(whoami, "Who this token is, whether the user has allowed it, and which datasets it may use. after continues a long list of datasets.",
                    {"after": {"type": "string", "maxLength": 1000, "description": "Only the names of datasets that come after this one."}}, (), "read",

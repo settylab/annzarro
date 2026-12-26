@@ -3,7 +3,7 @@
  * button. The page decides about one document: the text it received is hashed and that same text is parsed and opened, and the accept
  * names the hash. `acceptProposal(proposal, {auto})` is the function behind Accept (and the seam of the levels above Ask).
  */
-import { quoted } from './dom.js';
+import { theAgent } from './dom.js';
 import { enums, wordsFor } from './contract.js';
 import { named } from './enum-names.js';
 import { panelRecords, panelIdsOf } from './view-upload.js';
@@ -155,7 +155,7 @@ export function createProposals(env) {
 
     const host = () => env.host();
     const say = (message, type = 'info') => host().notify(`Proposal`, message, type);
-    const from = (proposal) => quoted(proposal.agent);
+    const from = (proposal) => theAgent(proposal.agent);
 
     /** `on`: the dataset that `subset` and `records` were read on (the server keeps none of another one's); null where there are none. */
     async function send(proposal, phase, subset, records, on) {

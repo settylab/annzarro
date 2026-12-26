@@ -18,7 +18,7 @@ from flask import g, has_app_context
 from annzarro.agent.describe import plain_label as label          # the user's own records: a path is cut by the reply that shows them
 from annzarro.server import atomic_store
 from annzarro.server.admin import audit, audit_max_mb, state_dir as admin_dir
-from . import datasets, store, tokens
+from . import datasets, grants, store, tokens
 from .instance import state_dir
 from annzarro.utils import private_files
 
@@ -92,6 +92,12 @@ def forget(config, user, which=None) -> None:
     atomic_store.update_json(path(config), drop, default={"records": [], "next": 0})
 
 
+def _shown(record):
+    """An agent that took AnnZarro's name before that was refused is called ``agent``, in the sentence too."""
+    name, shown = record.get("agent"), grants.shown(record.get("agent"))
+    return record if shown == name else {**record, "agent": shown, "text": record["text"].replace(f'"{name}"', f'"{shown}"')}
+
+
 def of(config, user, *, grant=None, before=None, limit=PAGE):
     """The user's records, newest first: ``(records, cursor)`` where ``cursor`` (an id for ``before``) is None at the end."""
     data = atomic_store.read_json(path(config), {"records": []})
@@ -100,4 +106,4 @@ def of(config, user, *, grant=None, before=None, limit=PAGE):
         rows = [r for r in rows if r["seq"] < before]
     rows.reverse()
     page = rows[:limit]
-    return [{k: r[k] for k in ("id", "at", "agent", "grant", "text", "dataset", "dataset_text") if k in r} for r in page], (page[-1]["id"] if len(rows) > limit else None)
+    return [_shown({k: r[k] for k in ("id", "at", "agent", "grant", "text", "dataset", "dataset_text") if k in r}) for r in page], (page[-1]["id"] if len(rows) > limit else None)

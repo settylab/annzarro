@@ -17,7 +17,7 @@ from annzarro.agent.describe import KEPT_CHARS, cut_paths, label, plain_label
 from annzarro.agent.schema import drop_user_keys, panel_schema
 from annzarro.core.dataset_panel_sets import clean_set
 
-from . import told, view_form
+from . import grants, told, view_form
 from .shape import PAGE_ID, SHA256, Shape
 
 MODES = ("replace", "add")
@@ -354,7 +354,7 @@ def public(record, form, *, now, document=None, findings=None, detail=False, cho
                 "created": iso(record["created_ts"]), "expires": iso(record["expires_ts"]), "sha256": record["sha256"],
                 "reviewing": looked, "decided": iso(record["decided_ts"]), "applied": record["applied"], "why": record["why"],
                 "result": _latest_result(record, detail, choice or told.strictest(record), values), "next": NEXT["reviewing" if looked else record["status"]]}
-    out = {"id": record["id"], "grant": record["grant"], "agent": record["agent"], "dataset": record["dataset"], "mode": record["mode"],
+    out = {"id": record["id"], "grant": record["grant"], "agent": grants.shown(record["agent"]), "dataset": record["dataset"], "mode": record["mode"],
            "status": record["status"], "created": iso(record["created_ts"]), "expires": iso(record["expires_ts"]),
            "description": record["description"], "reason": record["reason"], "sha256": record["sha256"],
            "panels": [{**p, "title": label(p["title"], 100)} for p in record["panels"]], "warnings": record["warnings"], "render": record["render"],

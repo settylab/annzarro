@@ -215,7 +215,7 @@ def cards(config, user) -> list:
     if not offered(config):
         return []
     rows = [r for r in current(config, user)["guides"].values() if r["user"] == user and r["status"] in (WAITING, RUNNING)]
-    return [{"id": r["id"], "grant": r["grant"], "agent": r["agent"], "dataset": r["dataset"], "title": r["title"], "steps": r["steps"],
+    return [{"id": r["id"], "grant": r["grant"], "agent": grants.shown(r["agent"]), "dataset": r["dataset"], "title": r["title"], "steps": r["steps"],
              "status": r["status"], "page": r["page"], "created": iso(r["created_ts"]), "expires": iso(r["expires_ts"])}
             for r in sorted(rows, key=lambda r: (r["created_ts"], r["id"]))]
 

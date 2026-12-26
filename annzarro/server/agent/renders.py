@@ -527,7 +527,7 @@ def shown(config, req, choice=told.RAW) -> dict:
         seen = next((n for p, n in zip(req["panels"], names) if p["id"] == current.get("panel")), {"id": "", "title": ""})
         current = {**current, "panel": seen["id"], "title": seen["title"]}
     current, reason = titled(current) if current else current, label(req["reason"], 200)
-    return {"id": req["id"], "grant": req["grant"], "agent": req["agent"], "dataset": req["dataset"], "status": status, "status_why": _told_why(req, choice),
+    return {"id": req["id"], "grant": req["grant"], "agent": grants.shown(req["agent"]), "dataset": req["dataset"], "status": status, "status_why": _told_why(req, choice),
             # `why` is what the agent wrote as its reason (the page frames it as the agent's words); `status_why` is ours
             "why": reason, "purpose": req["purpose"], "reason": reason, "panels": panels, "done": len(results), "ok": ok, "total": len(req["panels"]),
             "current": current, "created": grants.iso(req["created_ts"]), "formats": req["formats"]}

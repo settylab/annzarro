@@ -33,6 +33,8 @@ def connect(address: str, text: str, name: str, again: bool = False, proxy: Opti
     """What to print; the command then ends with status 0. ``address``: one, or a list in the order they are tried. Raises CannotConnect, records.RecordError and UserFacingError (a bad address)."""
     places, invite = read_prompt(address, text, proxy, ca_file)
     name = messages.clean_name(name) or "Agent"
+    if not messages.own_name(name):
+        raise CannotConnect(sentences.NOT_YOUR_NAME)
     asked = Asked(places[0], invite, name, again, home)
     try:
         reached = _reach(asked, places)

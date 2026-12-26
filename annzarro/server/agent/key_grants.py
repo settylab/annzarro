@@ -230,6 +230,8 @@ def ask_here(data, user, key, name, way, address, now):
     if grant is not None:
         told = grants.move(data, grant, "local_connect", now).agent
         return grant, "paused" if data["paused"].get(grant["user"]) else told          # Pause all is the user's, not in the row
+    if not grants.own_name(name):
+        raise grants.GrantError("name_refused", 400)
     rows = rows_of(data, key)
     waiting = next((g for g in rows if g["status"] == "awaited" and not g["dead"]), None)
     if waiting is not None:

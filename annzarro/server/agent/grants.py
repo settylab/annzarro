@@ -22,7 +22,7 @@ import secrets
 import time
 from datetime import datetime, timezone
 
-from annzarro.agent.messages import NAME_CHARS, clean_name  # noqa: F401  (their old home)
+from annzarro.agent.messages import NAME_CHARS, clean_name, own_name  # noqa: F401  (their old home)
 
 from annzarro.server.policy import agents as settings
 
@@ -205,6 +205,11 @@ def scopes_now(config, grant) -> dict:
     """What the agent may receive of each dataset as it is now: a Values tick counts only while ``agent.values`` offers it."""
     offered = config is None or settings.setting(config, "agent.values")
     return {d: {**s, "values": bool(s.get("values") and offered)} for d, s in grant["scopes"].items()}
+
+
+def shown(name):
+    """The name of an agent as it is shown: one that took AnnZarro's before that was refused is ``agent``."""
+    return name if not name or own_name(name) else "agent"
 
 
 def public(grant, user_paused=False, data=None, config=None, page=None) -> dict:

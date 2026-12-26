@@ -3,18 +3,18 @@
  * style no AnnZarro message uses, with no links and no markup (amendment 1, "The button and the panel").
  */
 import { limits } from './contract.js';
-import { h, framed, quoted } from './dom.js';
+import { h, framed, agentWrote } from './dom.js';
 import { oneLine, cleanBlock } from './connect-prompt.js';
 
-/** The caption of a frame: the name through the one framing helper, then AnnZarro's word; `label` may be parts (strings and nodes). */
-const caption = (name, label) => (label ? [].concat(label) : [framed(name || 'An agent', limits.nameChars), ' wrote']);
-/** The same as one string, for the aria label: the name is quoted there. */
-const captionText = (name, label) => (label ? [].concat(label).map((p) => (typeof p === 'string' ? p : p.textContent)).join('') : `Written by the agent ${quoted(name || 'An agent')}`);
+/** The caption of a frame; `label` may be parts (strings and nodes). */
+const caption = (name, label) => [].concat(label || agentWrote(name));
+/** The same as one string, for the aria label: as the caption. */
+const captionText = (name, label) => caption(name, label).map((p) => (typeof p === 'string' ? p : p.textContent)).join('');
 
 /**
  * @param {string} agentName - the agent's chosen name (cleaned to one line here)
  * @param {string} text - what the agent wrote (kept as text; line breaks kept, at most `max` characters)
- * @param {{max?: number, label?: string}} [opts] `label` replaces the "<name> wrote" caption
+ * @param {{max?: number, label?: string}} [opts] `label` replaces the caption
  * @returns {HTMLElement}
  */
 export function agentText(agentName, text, { max = 300, label } = {}) { // contract-value-ok: a character count for an agent text, not limits.unlockKeyS seconds

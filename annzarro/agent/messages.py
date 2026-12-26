@@ -31,6 +31,19 @@ def clean_name(text) -> str:
     return " ".join(kept.split())[:NAME_CHARS].strip()
 
 
+TAKEN = "annzarro"
+_LOOKS_LIKE = str.maketrans("042@", "oaza")          # the signs of a name that read as a letter of it
+
+
+def own_name(name) -> bool:
+    """Whether ``name`` (of :func:`clean_name`) is an agent's own: False where AnnZarro's stands in it, in any case, with spaces or signs
+    between, with a digit for a letter, or with up to two letters that are no ASCII (``?``)."""
+    letters = "".join(c for c in name.lower().translate(_LOOKS_LIKE) if c.isalnum() or c == "?")
+    parts = [letters[i:i + len(TAKEN)] for i in range(len(letters) - len(TAKEN) + 1)]
+    return TAKEN not in letters.replace("?", "") and not any(
+        part.count("?") <= 2 and all(c in (t, "?") for c, t in zip(part, TAKEN)) for part in parts)
+
+
 def read_invitation(text) -> str:
     """The 16 characters of an invitation, with or without its check characters, read without regard to case, hyphens and spaces.
     :class:`fingerprint.NotCopiedRight` where the check characters do not fit, ValueError for anything else that is none."""

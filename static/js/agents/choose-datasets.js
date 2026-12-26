@@ -4,7 +4,7 @@
  */
 import { chooseDatasets } from '../utils/dataset-choosing.js';
 import { bodyOf } from './contract.js';
-import { quoted } from './dom.js';
+import { theAgent } from './dom.js';
 import { datasetWords } from './dataset-name.js';
 
 /** How many datasets one agent may have. The server counts. */
@@ -35,7 +35,7 @@ const counted = (n) => (n === 1 ? 'Add 1 dataset' : `Add ${n} datasets`);
  */
 export function chooseForAgent(grant, { images, names, add }) {
     return chooseDatasets({
-        title: `Choose datasets for ${quoted(grant.name)}`,
+        title: `Choose datasets for ${theAgent(grant.name)}`,
         note: `It will see the structure of each dataset you add.${images === 'off' ? '' : ' Images ask each time.'} Nothing is opened here.`,
         given: grant.datasets || [], givenWords: 'has it already', max: MOST, action: counted,
         accept: async (paths) => {
@@ -52,7 +52,7 @@ export function chooseForAgent(grant, { images, names, add }) {
  */
 export function chooseToKeepOut(grant, { out, names, keep }) {
     return chooseDatasets({
-        title: `Keep datasets out for ${quoted(grant.name)}`,
+        title: `Keep datasets out for ${theAgent(grant.name)}`,
         note: 'The agent cannot read the datasets you tick, also while it may read every dataset you can open. One you gave it by name is taken away. Nothing is opened here.',
         given: out, givenWords: 'kept out already', max: out.length + MOST, action: (n) => (n === 1 ? 'Keep out 1 dataset' : `Keep out ${n} datasets`),
         accept: async (paths) => {
