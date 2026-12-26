@@ -14,7 +14,8 @@ const LEVEL = named(enums.levels);
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
 export const RANK = Object.freeze(Object.fromEntries(enums.levels.map((level, i) => [level, i])));
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
-export const CHOICES = wordsFor(enums.levels, { ask: 'Ask every time', add: 'Add panels without asking', change: 'Change this view without asking' });
+export const CHOICES = wordsFor(enums.levels, { ask: 'Ask each time', add: 'Add panels without asking', change: 'Change this view without asking' });
+const ABOUT = 'Changes to your view: ';
 // the levels that need a word of their own: every one above the lowest, which is what Ask means
 const ABOVE_ASK = enums.levels.filter((level) => level !== LEVEL.ask);
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
@@ -45,7 +46,7 @@ function levelMenu(grant, ctx, card) {
         return item;
     });
     const menu = h('details', { class: 'agents-level small', data: { level: mine } },
-        h('summary', { text: CHOICES[mine], attrs: { 'aria-label': `What ${quoted(grant.name)} may do: ${CHOICES[mine]}` } }),
+        h('summary', { text: `${ABOUT}${CHOICES[mine]}`, attrs: { 'aria-label': `${ABOUT}${CHOICES[mine]}, for ${quoted(grant.name)}` } }),
         h('div', { class: 'd-flex flex-column align-items-start gap-1 mt-1' }, ...choices));
     if (opened.has(grant.id)) menu.setAttribute('open', '');
     menu.addEventListener('toggle', () => { if (menu.open) opened.add(grant.id); else opened.delete(grant.id); });

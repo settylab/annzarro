@@ -61,7 +61,7 @@ export const THIS_PAGE = 'The agent will belong to this page.';
 // ---- visitors, where AnnZarro has no sign-in (`agent.visitors`)
 export const AS_VISITOR = 'Go on as a visitor';
 /** On a locked page where visitors may have none. */
-export const OWNER_ONLY = `Agents are for the person who started this AnnZarro. They unlock this page on the computer AnnZarro runs on: ${commands.unlock}.`;
+export const OWNER_ONLY = 'Agents are for the person who started this AnnZarro.';
 export const VISITORS_AGENTS = `Your agents here belong to this browser. They end ${Math.round(limits.visitorStayS / 60 / 60)} hours after you close AnnZarro.`;
 export const TOO_MANY_VISITORS = 'Too many visitors have agents here just now. Try again later, or ask the administrator of this AnnZarro.';
 /** In place of the key's field, where the connection is open to everyone on the way. */

@@ -27,9 +27,10 @@ agent, read {{doc}}`../agents`; the other agent routes are in {{doc}}`http-api`.
 ## Calling them
 
 `/mcp` speaks JSON-RPC 2.0, one request per `POST`, without sessions or streaming: `initialize`, `ping`, `tools/list`,
-`tools/call` and `resources/read`; a notification is answered with `202`. A request is at most 1 MiB. Send
-`Authorization: Bearer <token>` (what `annzarro agent connect` saves), or keep the `Mcp-Session-Id` header that `initialize`
-answers and pair it with `pair`. A request a web page made is refused.
+`tools/call` and `resources/read`; a notification is answered with `202`. A request is at most 1 MiB. An agent that connected with
+`annzarro agent connect` proves itself by its key ({{ref}}`how <http-agents-signed>`), and `annzarro mcp` does that for it. A program with
+a one-time code sends `Authorization: Bearer <token>`, or keeps the `Mcp-Session-Id` header that `initialize` answers and pairs it with
+`pair`. A request a web page made is refused.
 
 A tool's answer is a JSON object, in `structuredContent` and as text in `content`. A refusal has `isError: true` and
 `{{"error": code, "message": sentence}}`, plus any field the code names. Names and labels inside an answer are the dataset's own

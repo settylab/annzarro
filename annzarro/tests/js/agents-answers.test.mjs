@@ -65,8 +65,8 @@ test('every press is sent once, with the version that was painted, and the level
     const w = await page();
     w.slow = true;
     await raise(w, 'Change this view without asking');
-    w.press('Ask every time');
-    w.press('Ask every time');
+    w.press('Ask each time');
+    w.press('Ask each time');
     await settle();
     assert.deepEqual(w.out.filter((o) => o.name === 'level').map((o) => [o.args[1], o.args[3]]), [['change', { version: 'v1' }], ['ask', { version: 'v1' }], ['ask', { version: 'v1' }]], 'and none is a renewal');
 });
@@ -87,7 +87,7 @@ test('a reply that comes after a later one was shown is not shown; the state is 
     w.slow = true;
     await raise(w, 'Change this view without asking');
     const mine = w.out[0].args[2];
-    w.press('Ask every time');
+    w.press('Ask each time');
     const [first, second] = w.out.splice(0);
     second.resolve(grant({ version: 'v3' }));
     await settle();

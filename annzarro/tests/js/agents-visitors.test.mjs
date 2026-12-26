@@ -157,6 +157,7 @@ test('where visitors may have none, nothing is offered: away from the computer n
     const near = await page({ visitors: false });
     const dialog = near.dialog();
     assert.equal(near.button.state, 'lock');
-    assert.match(dialog.textContent, /Agents are for the person who started this AnnZarro\. They unlock this page on the computer AnnZarro runs on: annzarro agent unlock\./);
+    assert.match(dialog.textContent, /Agents are for the person who started this AnnZarro\./);
+    assert.equal(dialog.textContent.split('annzarro agent unlock').length - 1, 1, 'the command stands once');
     assert.deepEqual(near.labels(dialog).filter((l) => /visitor/.test(l)), []);
 });

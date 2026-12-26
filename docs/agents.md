@@ -215,7 +215,7 @@ shown against the total) and say that you did not look.
 | Way | Command | What the user does |
 |---|---|---|
 | A link | `panel-sets link DATASET SET [--base URL]` | opens the address and chooses **Open** or **Cancel** on the link card |
-| A file | the JSON you wrote | **Load panel set** > **Upload file**, or pastes it into **Open link...** |
+| A file | the JSON you wrote | **Load panel set** > **Upload file**, or pastes it into **Open link…** |
 | In the dataset | `panel-sets save DATASET SET --name NAME [--default]` | nothing: it is stored in their file, and offered when the dataset opens |
 | In their browser now | `panel-sets open DATASET SET [--start]` | the same link card; `--start` only with their word (it starts a server without sign-in for that dataset) |
 

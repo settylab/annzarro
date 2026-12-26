@@ -49,12 +49,14 @@ export function everyTick({ policy, checked = false, look }) {
     return { nodes: [h('div', { class: 'form-check mt-2' }, input, h('label', { class: 'form-check-label', text: LABEL, attrs: { for: 'agents-allow-every' } })), about], on: () => !!input.checked, onChange: (then) => input.addEventListener('change', then) };
 }
 
+const TAKE = 'Take away this dataset';
+
 /** "Take away" of one dataset, asked once. The mark says which one: a name can be another dataset's by the time it is pressed. */
 export function takeAway(grant, dataset, { act, names, marks = grant.marks }, card) {
-    return button('Take away', async () => {
+    return button(TAKE, async () => {
         const yes = await askInCard(card, ['Take ', framed(datasetWords(dataset, names)), ' away from ', framed(grant.name), '? What it read already stays with it.'], 'Take away');
         if (yes) act(grant.id, (api) => api.takeAway(grant.id, marks[dataset], grant.version));
-    }, { focusKey: `take-${grant.id}-${dataset}`, attrs: { 'aria-label': `Take ${datasetWords(dataset, names)} away from ${quoted(grant.name)}` } });
+    }, { focusKey: `take-${grant.id}-${dataset}`, attrs: { 'aria-label': `${TAKE}: ${datasetWords(dataset, names)}, from ${quoted(grant.name)}` } });
 }
 
 // a repaint of the row must not close a list the user opened
@@ -95,7 +97,7 @@ function keptOut(grant, ctx, live) {
 function imagesOfAll(grant, { act, policy }) {
     if (policy.images === 'off') return [];
     const id = `agents-every-${grant.id}-images`;
-    return [h('div', { class: 'agents-scope' }, h('label', { class: 'me-2', text: 'Images of all of them', attrs: { for: id } }), ' ',
+    return [h('div', { class: 'agents-scope' }, h('label', { class: 'me-2', text: 'Images of all of them:', attrs: { for: id } }), ' ',
         imagesSelect({ id, label: `Images of every dataset ${quoted(grant.name)} can read this way`, chosen: grant.every.images, policy,
             set: (images) => act(grant.id, (api) => api.everyImages(grant.id, images, grant.version)) }),
         h('div', { class: 'form-text', text: `${IMAGES_SHOW} Also datasets that are added later. One you gave by name keeps its own choice.` }))];

@@ -10448,6 +10448,7 @@
   "a text with two different codes is not read as either of them; the same code twice is one",
   "a waiting code says to tell the agent; a code whose agent came already does not wait",
   "an agent named like another one is said to be another one",
+  "in the row each choice says what it is about, and what is seen is part of the name that is heard",
   "the tick for the view stands only in the agent\\'s own page",
   "where the agent calls a dataset otherwise than the page, its row and the card that it connected say so",
   "who came, and the agent\\'s row, name the way of its last request",

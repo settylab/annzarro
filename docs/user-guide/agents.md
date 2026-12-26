@@ -63,7 +63,7 @@ Paste only a code that your own agent printed: whoever holds the key behind it b
 {limit}`key_grants.REQUEST_S|/60|words` minutes for it.
 
 **An agent under your own account on AnnZarro's computer** needs no code, except where AnnZarro has a sign-in. Give
-it the same prompt: its request appears under **For you**. Press **Review…**, and allow it only if your agent says it is waiting for you.
+it the same prompt: its request appears under **For you**. Press **Review…**, and allow it only if your agent says it is waiting for you. If not, press **Deny**.
 The desktop app works the same way.
 
 **A program that speaks MCP itself** (the protocol by which AI programs use tools), without the `annzarro` program, can connect only to a site
@@ -90,7 +90,7 @@ select it; it also shows the agent the text you typed into a table's search.
 click, **Space** or **Enter** sets it, and nothing is opened. An agent can have {limit}`page_routes.MAX_DATASETS` datasets at most.
 
 You can change all of this later in the agent's row, dataset by dataset. **Choose datasets…** and **Add this dataset** (the one you have open) give
-it more, **Take away** ends its access to one: drawings and proposals of that dataset that wait end too. What the agent read before stays with it.
+it more, **Take away this dataset** ends its access to one: drawings and proposals of that dataset that wait end too. What the agent read before stays with it.
 
 ### Every dataset you can open
 
@@ -101,10 +101,10 @@ are added while it holds. It is off unless you tick it, here or in the agent's r
 - The agent can read the names of all your datasets, and a name can say something about a sample. For an administrator these are the datasets of all
   users.
 - It reaches the datasets that **Search** in the dataset browser can find, not those at web addresses. What you can no longer open, the agent cannot read either.
-- **Images of all of them** in the row is one choice for all, and starts at **Ask each time**. Values are not included. A dataset you gave by name
+- **Images of all of them** in the row is one choice for all, also for datasets that are added later, and starts at **Ask each time**. Values are not included. A dataset you gave by name
   keeps its own choices, also after the {limit}`every.DAYS` days.
 - To keep datasets out from the start, allow the agent without this, press **Keep datasets out…** in its row and tick them, then press **Every dataset I can
-  open…**. Later, **Take away** keeps one out. It stays out, also when you renew, until you let it back in where the row lists it, or
+  open…**. Later, **Take away this dataset** keeps one out. It stays out, also when you renew, until you let it back in where the row lists it, or
   choose it by name. A copy of it is another dataset, which the agent can read.
 - An agent that connected with a pairing code cannot have it.
 
@@ -147,9 +147,11 @@ A proposal appears as a card under **For you**. It shows who proposed it, why, a
 - **Add**, in place of these two, puts new panels, closed, into **Current panels**.
 - **Decline** removes the card.
 
-**Without asking.** An agent asks every time. In its row you can choose **Add panels without asking** or **Change this view without asking**, if your
-site offers them. That holds only in this tab, while you see it and are not at work in it, and it counts for every dataset the agent may read. Each change
-is one step of **Undo**. It ends when you close the tab, pause the agent or undo {limit}`levels.UNDOS_MAX|words` of its changes within an hour.
+Up to {limit}`proposals.MAX_WAITING|words` proposals of one agent can wait, each on its own card.
+
+**Without asking.** The agent's row has a choice for **Changes to your view**. It starts at **Ask each time**. If your site offers them, you can choose
+**Add panels without asking** or **Change this view without asking**. That holds only in this tab, while you see it and are not at work in it, and it counts for every dataset the agent may read. Each change
+is one step of **Undo**. If you changed the view yourself after the proposal came, or another view is still opening, it waits as a card. The choice ends when you close the tab, pause the agent or undo {limit}`levels.UNDOS_MAX|words` of its changes within an hour.
 The notice of a change names the filters and searches of tables first, with what was there before and the panels they reach, then the first three other
 things AnnZarro found changed; **Review** lists them all. A change of the cells shown always asks, and so does a change of a filter or search that the
 agent has not seen as it is now.
@@ -174,7 +176,8 @@ A drawing or a proposal of a dataset you do not have open has two buttons:
   as a [panel set of another dataset](panel-sets.md) does: columns, genes, cells and groups are matched by name. AnnZarro says which
   dataset the plot shows now, and names a saved zoom and fixed ranges, which are kept; a zoom that would show nothing is reset.
 
-The agent is not told that you added its proposal to another dataset: it hears the same as if you had declined it there.
+The agent is not told that you added its proposal to another dataset: it hears the same as if you had declined it there. If
+it may see your current view and has that dataset too, it can see the new panels.
 
 ## Guides
 
@@ -183,7 +186,7 @@ other; you press everything yourself, and **End guide** stops it. AnnZarro says 
 
 ## Pause and Revoke
 
-**Pause** in the agent's row holds it until you press **Resume**, and sets it back to asking every time. **Revoke** asks once and then
+**Pause** in the agent's row holds it until you press **Resume**, and sets it back to asking each time. **Revoke** asks once and then
 disconnects it; to use it again you connect and allow it again. **Pause all agents** and **Revoke all**, above the three parts, do the same for every agent.
 
 Both also end a drawing or a guide that waits for your answer, and **Revoke** ends the agent's waiting proposals. **For you** then says what ended and why, until you

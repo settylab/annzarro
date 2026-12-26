@@ -41,7 +41,7 @@ test('the row says until when, what stays out and what was used, and offers it t
     assert.match(lines({}), /Keep datasets out/, 'also before the rule is set');
     const read = ['/d/x.zarr'];
     const on = lines({ every: { until: '2026-12-31T10:00:00Z', begun: true, out: 2, used: 7, read } });
-    assert.match(on, /Can read every dataset you can open, until 31 Dec .*Renew for 7 days.*Only the ones I name.*Kept out: 2 datasets.*Used: x\.zarr.*Take away.*Show all 7 it used/);
+    assert.match(on, /Can read every dataset you can open, until 31 Dec .*Renew for 7 days.*Only the ones I name.*Kept out: 2 datasets.*Used: x\.zarr.*Take away this dataset.*Show all 7 it used/);
     const crossed = lines({ every: { until: '2026-12-31T10:00:00Z', begun: true, out: 0, used: 1, read }, agent_calls: { [read[0]]: 'lab/x.zarr' } });
     assert.match(crossed, /Used: x\.zarr.*The agent calls it .?lab\/x\.zarr.?\..*Take away/);
     const over = lines({ every: { until: null, begun: true, out: 1, used: 1, read } });

@@ -119,6 +119,21 @@ test('where the agent calls a dataset otherwise than the page, its row and the c
     assert.ok(!/[\n\u202e]/.test(odd) && !odd.includes('b'.repeat(60)), 'on one line, and cut');
 });
 
+test('in the row each choice says what it is about, and what is seen is part of the name that is heard', () => {
+    const one = '/data/lab/x.zarr';
+    const state = { grants: [grant({ way: 'http', datasets: [one], level: 'ask', level_page: 'here', max_level: 'change' })], policy: { images: 'on' } };
+    const [, shown] = agentsSection(state, { ...ctx, pageId: 'here', names: { [one]: 'lab/x.zarr' } });
+    const words = shown.textContent;
+    assert.match(words, /Images:.*Ask each time/);
+    assert.match(words, /Changes to your view: Ask each time/);
+    assert.ok(!words.includes('Ask every time'));
+    const heard = (tag, start) => shown.querySelectorAll(tag).find((n) => n.textContent.startsWith(start));
+    const away = heard('button', 'Take away'), level = heard('summary', 'Changes');
+    assert.equal(away.textContent, 'Take away this dataset');
+    assert.equal(away.getAttribute('aria-label'), 'Take away this dataset: lab/x.zarr, from \u201cClaude Code\u201d');
+    assert.equal(level.getAttribute('aria-label'), 'Changes to your view: Ask each time, for \u201cClaude Code\u201d');
+});
+
 test('a long name is cut only where no other dataset then reads the same', async () => {
     const { datasetWords } = await import('../../../static/js/agents/dataset-name.js');
     const long = 'a_folder_with_a_name_that_fills_the_line', [north, south] = ['north', 'south'].map((side) => `${long}/${side}/${long}/x.zarr`);
