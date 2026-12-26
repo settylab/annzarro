@@ -174,3 +174,15 @@ test('a column locked to a cell is named at the export', () => {
     v.layout.panelConfigs['cell-plot-a'].color = SOURCES['obsp row on a log scale'];
     assert.equal(figureCarries(recipeView(v, 'cell-plot-a', null)), 'a cell a column is locked to');
 });
+
+test('a panel set file and a copied link keep every panel as it was; only the store and paths change', () => {
+    const v = view();
+    const panels = structuredClone(v.layout.panelConfigs);
+    const file = sharedSetFile({ name: 's', dataset: 'sub/x.zarr', view: v });
+    assert.deepEqual(file.view.layout, v.layout);
+    assert.deepEqual(file.view.layout.panelConfigs, panels);
+    const link = portableLink(v, 'MARK_folder/x.zarr').view;
+    delete panels['cell-plot-a'].namesOf;                       // a link leaves the names kept for other datasets behind
+    assert.deepEqual(link.layout.panelConfigs, panels);
+    assert.deepEqual([link.constants, link.subset], [v.constants, v.subset]);
+});
