@@ -1020,8 +1020,12 @@ def _still_a_guest(response):
     if share_links.dataset_of(g.guest, config) is not None:
         found = share_links.look(config, g.guest)
         if found is None:
+            from . import share_limits
+            share_limits.follow(response, g.guest)
             return response
+        response.close()
         return current_app.make_response(_guest_out("busy" if found == "busy" else "share_waits"))
+    response.close()
     return current_app.make_response(_guest_out(share_links.had_one(config) or "share_ended"))
 
 
