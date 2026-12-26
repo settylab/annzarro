@@ -86,21 +86,19 @@ _AFTER_A_DOT = re.compile(_WHOLE)
 # ---- the choice ------------------------------------------------------------------------------------------------------------------
 
 class Choice(NamedTuple):
-    """What one answer may tell. ``choice``: the texts of the set, :data:`RAW`, :data:`WITHHELD` or :data:`NOTHING`. ``svg``: whether an SVG may be
-    read, which carries exact coordinates. ``bare``: the page's numbers are left out."""
+    """What one answer may tell. ``choice``: the texts of the set, :data:`RAW`, :data:`WITHHELD` or :data:`NOTHING`. ``values``: Values are on, so
+    an SVG may be read, which carries exact coordinates, and every number of the page's is told (else :func:`filtered` and :func:`left_out`)."""
     choice: str
-    svg: bool
-    bare: bool
+    values: bool
 
 
 def choose(config, held) -> Choice:
     """How an answer tells ``held`` (a stored drawing or proposal) NOW. The grant is read here and nowhere else, so ask once for an answer and pass
     it on: a second question could be answered otherwise, and one answer would mix two states. The agent's own set is told as it is; its SVG, and the
-    number of cells or genes a condition in it leaves (``filtered``, :func:`has_condition`; a record without the mark counts as one that has
-    one), belong to the data and need Values all the same."""
+    number of cells or genes a condition in it leaves, belong to the data and need Values all the same."""
     grant = store.read(config)["grants"].get(held["grant"])
     values = grant is not None and datasets.values_allowed(config, grant, held["dataset"])
-    return Choice(RAW if values else strictest(held), values, held.get("filtered", True) and not values)
+    return Choice(RAW if values else strictest(held), values)
 
 
 def strictest(held) -> str:
@@ -130,6 +128,22 @@ def has_condition(document) -> bool:
         elif isinstance(value, list):
             todo.extend(value)
     return False
+
+
+def filtered(held) -> bool:
+    """Whether the stored drawing or proposal has a condition; a record without the mark counts as one."""
+    return held.get("filtered", True)
+
+
+def left_out(report) -> bool:
+    """Whether a page's report of a panel may count what a condition left out that :data:`CONDITIONS` does not know: fewer are shown than there are, for
+    any reason but a sample of the cells, or the page does not say how many. It stands beside the list of keys: there the numbers are held back
+    whether something is left out or not, which this cannot do."""
+    coverage = report.get("coverage")
+    if not isinstance(coverage, dict) or not isinstance(coverage.get("shown"), (int, float)):
+        return True
+    gaps = [g for g in coverage.get("gaps") or [] if isinstance(g, dict)]
+    return any(g.get("reason") not in ("outside", "sampled") for g in gaps) or coverage["shown"] + sum(g.get("count") or 0 for g in gaps) != coverage.get("total")
 
 
 def without_numbers(value, key=""):

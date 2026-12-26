@@ -206,7 +206,8 @@ def test_control_the_proposal_reply_and_the_agent_form_without_detail_are_clean(
     row["results"] = {"applied": {"at": 1.0, **form.own_result(row, {"panels": {PID_A: {"state": "ready", "message": "x"}}, "subset":
                                   {"requested": subset, "applied": subset, "n": 1, "n_total": 9000}})}}
     told = form.public(row, "agent", now=2.0, detail=False)
-    assert CELL_A not in json.dumps(told) and told["applied"] == "by_user" and told["result"]["subset"] == {"n": 1, "n_total": 9000}, told
+    assert CELL_A not in json.dumps(told)
+    assert told["applied"] == "by_user" and told["result"]["subset"] == {"applied": True}, "a condition: how many cells it leaves is not told"
 
 
 # ---- 6. current, cancel ------------------------------------------------------------------------------------------------------------------

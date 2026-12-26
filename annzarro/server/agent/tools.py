@@ -389,8 +389,11 @@ def get_view(ctx, args):
     _log(ctx, "looked at your view", None)
     if found is None:
         return {"dataset": None, "age_s": None, "view": None, "panels": None, "dormant": 0, "note": NO_VIEW_NOTE}
-    if found.pop("filtered") and not datasets.values_allowed(ctx.config, ctx.grant, found["dataset"]):
-        found["panels"] = told.shown_or_failed(found["panels"])      # the condition may be one an agent set without a press
+    filtered = found.pop("filtered")
+    less = {k for k, v in (found["panels"] or {}).items() if v and (filtered or told.left_out(v))}
+    if (filtered or less) and not datasets.values_allowed(ctx.config, ctx.grant, found["dataset"]):
+        only = told.shown_or_failed if filtered else told.without_numbers      # the condition may be one an agent set without a press
+        found["panels"] = found["panels"] and {k: only({k: v})[k] if k in less else v for k, v in found["panels"].items()}
         found["view"] = view_form.without_automatic(found["view"])
     added = _of_own_drawings(ctx, found.pop("drawn"))
     return {**found, "dataset": _told(ctx, found["dataset"]), **({"added": added} if added else {}), "note": VIEW_DATA_NOTE}

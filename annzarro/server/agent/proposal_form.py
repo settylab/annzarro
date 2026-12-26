@@ -312,12 +312,12 @@ NEXT = {
 }
 
 
-def _latest_result(record, detail, choice, bare):
+def _latest_result(record, detail, choice, values):
     """The newest result of any phase. ``detail``: whether the agent may also have the message, coverage and notices of a panel; its
     state it always has (contract 4.3, decided at the hand-out). ``choice``: what ``told.choose`` said for this answer. Without Values the panels
-    are named as they are told, and of the filter only the counts are given (its conditions are typed text). ``bare`` (the same): no number
-    of the page's is given, and of the filter only whether it was applied; of a set applied without a press, only whether each
-    panel is shown (``told.shown_or_failed``)."""
+    are named as they are told, and of the filter only the counts are given (its conditions are typed text). ``values`` (the same): else of a
+    set with a condition, and of a panel that leaves something out, no number of the page's is given, and of the filter only whether it was
+    applied; where nobody pressed, only whether the panel is shown (``told.shown_or_failed``)."""
     if not record["results"]:
         return None
     phase, got = max(record["results"].items(), key=lambda item: item[1]["at"])
@@ -330,24 +330,26 @@ def _latest_result(record, detail, choice, bare):
             more = {"note": told.NO_FORM}
             handles = {p["id"]: f"p{i}" for i, p in enumerate(record["panels"])}
             panels = {handles[k]: {"state": v["state"]} if isinstance(v, dict) and v.get("state") in told.WORDS else {} for k, v in panels.items() if k in handles}
-    if bare:
-        subset = got["subset"] and {"applied": not told.subset_not_applied(got["subset"])}
-        panels = told.shown_or_failed(panels) if record["applied"] == "unasked" else told.without_numbers(panels)
+    if not values:
+        if told.filtered(record):
+            subset = got["subset"] and {"applied": not told.subset_not_applied(got["subset"])}
+        less = told.shown_or_failed if record["applied"] == "unasked" else told.without_numbers
+        panels = panels and {k: less({k: v})[k] if v and (told.filtered(record) or told.left_out(v)) else v for k, v in panels.items()}
     if panels is not None and not detail:
         panels = {k: ({"state": v["state"]} if isinstance(v, dict) and "state" in v else {}) for k, v in panels.items()}
     return {"phase": phase, "at": iso(got["at"]), "panels": panels, "subset": subset, **more}
 
 
-def public(record, form, *, now, document=None, findings=None, detail=False, choice=None, bare=None) -> dict:
+def public(record, form, *, now, document=None, findings=None, detail=False, choice=None, values=False) -> dict:
     """One row as it is told. ``form``: ``card`` (``state.proposals``), ``page`` (``GET proposals/<id>``, with ``document`` text and
     ``findings``) or ``agent`` (``get_proposal``; ``detail`` and ``choice`` as in :func:`_latest_result`; without
-    a choice, as while Values are off; ``bare`` likewise). The agent form never holds the document."""
+    a choice, as while Values are off; ``values`` likewise). The agent form never holds the document."""
     if form == "agent":
         looked = reviewing(record, now)
         return {"proposal": record["id"], "dataset": record["dataset"], "mode": record["mode"], "status": record["status"],
                 "created": iso(record["created_ts"]), "expires": iso(record["expires_ts"]), "sha256": record["sha256"],
                 "reviewing": looked, "decided": iso(record["decided_ts"]), "applied": record["applied"], "why": record["why"],
-                "result": _latest_result(record, detail, choice or told.strictest(record), record.get("filtered", True) if bare is None else bare), "next": NEXT["reviewing" if looked else record["status"]]}
+                "result": _latest_result(record, detail, choice or told.strictest(record), values), "next": NEXT["reviewing" if looked else record["status"]]}
     out = {"id": record["id"], "grant": record["grant"], "agent": record["agent"], "dataset": record["dataset"], "mode": record["mode"],
            "status": record["status"], "created": iso(record["created_ts"]), "expires": iso(record["expires_ts"]),
            "description": record["description"], "reason": record["reason"], "sha256": record["sha256"],

@@ -106,7 +106,7 @@ def _told(row, pid, subset=None, choice=None):
     from annzarro.server.agent import proposal_form as form
     kept = form.own_result(row, {"panels": {pid: {"state": "ready"}}, "subset": subset})
     row["results"] = {"applied": {"at": 1.0, **kept}}
-    return form.public(row, "agent", now=2.0, detail=False, choice=choice)      # no choice: as without Values
+    return form.public(row, "agent", now=2.0, detail=False, choice=choice, values=choice == "raw")      # no choice: as without Values
 
 
 def test_get_proposal_does_not_return_a_stored_sets_panel_ids(store, monkeypatch):
@@ -123,7 +123,8 @@ def test_get_proposal_leaves_the_typed_subset_values_out(store, monkeypatch):
     doc["view"]["subset"] = asked
     row = _propose_row(store, monkeypatch, doc)
     told = _told(row, pid, {"requested": asked, "applied": asked, "n": 1, "n_total": 9000})
-    assert REAL not in json.dumps(told) and told["result"]["subset"] == {"n": 1, "n_total": 9000}, told["result"]
+    assert REAL not in json.dumps(told)
+    assert told["result"]["subset"] == {"applied": True}, "a condition: how many cells it leaves is not told"
 
 
 def test_control_with_values_the_proposal_keeps_the_raw_ids_and_the_subset(store, monkeypatch):

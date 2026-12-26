@@ -147,9 +147,9 @@ def test_probe13_a_title_equal_to_a_key_or_state_keeps_the_record_readable(world
     row = {"panels": [{"id": PLOT}], "has_subset": False, "stored": True,
            "withheld": {"panels": {PLOT: PLOT}, "pairs": renders.withheld_of(world.app.config, made["id"])["pairs"]}}
     assert title in row["withheld"]["pairs"] or title in told_text.PAGE_WORDS | told_text.WORDS or told == title, "control: the title is one that is rewritten"
-    prop = form._latest_result({**row, "results": {"accepted": {"at": 1.0, **form.own_result(row, upload)}}}, True, told_text.WITHHELD, bare=False)["panels"][PLOT]
+    prop = form._latest_result({**row, "results": {"accepted": {"at": 1.0, **form.own_result(row, upload)}}}, True, told_text.WITHHELD, values=False)["panels"][PLOT]
     print(f"\nT13 title {title!r} told {told!r} | coverage {_t(item['coverage'])} | notices {_t(item['notices'])} | proposal {_t(prop)}")
-    assert item["coverage"] == cov and item["notices"] == note, "get_render: the record's keys or words are rewritten"
+    assert item["coverage"] == told_text.without_numbers(cov) and item["notices"] == note, "get_render: the record's keys or words are rewritten"
     assert prop.get("state") == "ready" and set(prop) == {"state", "message", "coverage", "notices"}, "get_proposal: the panel's state is lost"
 
 

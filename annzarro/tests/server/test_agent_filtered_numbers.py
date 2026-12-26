@@ -41,11 +41,20 @@ def with_condition(made, name):
 
 def record(n):
     """What a page reports of a plot that shows ``n`` of 200 cells."""
+    if n == 200:
+        return {"state": "ready", "message": "", "notices": [], "coverage": {"shown": 200, "total": 200, "unit": "cells", "role": "restricts", "complete": True,
+                                                                             "headline": "200 of 200 cells", "lines": [], "gaps": []}}
     return {"state": "ready", "message": f"{n} cells pass the filter.",
             "coverage": {"shown": n, "total": 200, "unit": "cells", "role": "restricts", "complete": False, "headline": f"{n} of 200 cells",
                          "lines": [f"{200 - n:,} filtered out", "Gene CD8A is drawn"],
                          "gaps": [{"reason": "filtered", "kind": "levels", "detail": f"{200 - n} cells", "source": "levels", "count": 200 - n}]},
             "notices": [{"kind": "filtered", "level": "notice", "origin": "gap", "reason": "filtered", "text": f"{200 - n} cells are hidden"}]}
+
+
+def sample(n):
+    """The same of a plot that shows every one of the ``n`` cells loaded, a sample of 200."""
+    made = record(n)
+    return {**made, "coverage": {**made["coverage"], "gaps": [{"reason": "outside", "kind": "subset", "detail": "not in the cell subset", "source": "", "count": 200 - n}]}}
 
 
 def subset(n, spec=WHERE):
@@ -62,11 +71,11 @@ def env(tmp_path, monkeypatch):
         yield e
 
 
-def drawn(env, document_, n, values=False, spec=WHERE):
+def drawn(env, document_, n, values=False, spec=WHERE, page=None):
     gid = env.agent(images="on", values=values)
     rid = env.make(gid, document=document_)["id"]
     token = env.claim(rid)[1]
-    env.put(rid, token, "cell-plot-a", env.ok(png(), **record(n), subset=subset(n, spec)))
+    env.put(rid, token, "cell-plot-a", env.ok(png(), **(page or record)(n), subset=subset(n, spec)))
     env.put(rid, token, "cell-plot-b", {**env.ok(png()), "ok": False, "images": {}, "state": "error", "reason": f"{n} cells are too many"})
     env.page.post(f"renders/{rid}/done", {}, headers={CLAIM: token})
     return gid, rid
@@ -118,11 +127,13 @@ def test_a_drawing_that_did_not_apply_its_filter_says_so_without_a_number(env):
 
 @pytest.mark.parametrize("made,values", [(document(), False), (with_condition(document(), "subset"), True)])
 def test_a_set_without_a_condition_and_an_agent_with_values_get_every_number(env, made, values):
-    gid, rid = drawn(env, made, 37, values=values)
+    page = record if values else sample
+    gid, rid = drawn(env, made, 37, values=values, page=page)
     out = answer(env, gid, rid)
-    first, sent = out["results"][0], record(37)
+    first, sent = out["results"][0], page(37)
     assert first["coverage"] == sent["coverage"] and first["notices"] == sent["notices"] and first["message"] == sent["message"]
-    assert first["subset"]["n"] == 37 and first["subset"]["n_total"] == 200 and out["status_why"] == "37 cells are too many"
+    assert first["subset"]["n"] == 37 and first["subset"]["n_total"] == 200
+    assert out["status_why"] == ("37 cells are too many" if values else ""), "the plot that failed does not say how many cells it shows"
 
 
 def test_values_are_asked_at_each_answer(env):
@@ -184,7 +195,7 @@ def test_the_result_of_a_proposal_that_names_its_cells_without_a_condition_keeps
     world.page.post(f"grants/{world.gid}/scope", {"see_view": True})
     spec = {"n": 100, "seed": 0}
     pid = world.ok(set=doc(subset=spec))["proposal"]
-    world.result(pid, "preview", panels={TILE: record(100)}, subset=subset(100, spec))
+    world.result(pid, "preview", panels={TILE: sample(100)}, subset=subset(100, spec))
     got = world.get(pid)["result"]
     assert got["subset"]["n"] == 100 and got["panels"][TILE]["coverage"]["shown"] == 100
 
@@ -195,13 +206,14 @@ def test_the_view_of_the_user_tells_its_numbers_only_without_a_condition(tmp_pat
     world.page.post(f"grants/{world.gid}/scope", {"see_view": True})
     view = doc()["view"] if name is None else with_condition(doc(), name)["view"]
     told_ = []
+    page = sample if name is None else record
     for n in (37, 38):
-        assert world.page.put("view", upload(view=view, panels={TILE: record(n)})).status_code == 200
+        assert world.page.put("view", upload(view=view, panels={TILE: page(n)})).status_code == 200
         out, is_error = call(world.client, world.token, "get_view")
         assert not is_error and "filtered" not in out
         told_.append({**out, "age_s": 0})
     assert (told_[0] == told_[1]) is (name is not None)
-    assert told_[0]["panels"][TILE] == ({**record(37)} if name is None else {"state": "shown"})
+    assert told_[0]["panels"][TILE] == ({**sample(37)} if name is None else {"state": "shown"})
     world.page.post(f"grants/{world.gid}/scope", {"dataset": on_disk(world.app, "a.zarr"), "values": True})
     assert call(world.client, world.token, "get_view")[0]["panels"][TILE]["coverage"]["shown"] == 38
 
@@ -256,15 +268,36 @@ def test_a_view_with_a_condition_leaves_out_the_size_the_page_worked_out_and_kee
     made = with_condition(doc(), condition) if condition else doc()
     config = made["view"]["layout"]["panelConfigs"][TILE]
     config.update(pointSize=7.5, autoPointSize=True, pointOpacity=0.4, autoPointOpacity=False)
-    world.page.put("view", upload(view=made["view"]))
+    world.page.put("view", upload(view=made["view"], panels={TILE: record(200)}))
     got = call(world.client, world.token, "get_view")[0]["view"]["layout"]["panelConfigs"][TILE]
     assert (got.get("pointSize"), got["autoPointSize"], got["pointOpacity"]) == (None if condition else 7.5, True, 0.4)
+
+
+UNKNOWN = {"config": {"aKeyOfTomorrow": {"above": 7}}}
+
+
+@pytest.mark.parametrize("page,known", [(sample, True), (lambda n: record(200), True), (record, False), (lambda n: {**record(n), "coverage": None}, False)],
+                         ids=["a sample", "every cell", "some left out", "the page does not say"])
+def test_numbers_are_held_back_where_the_page_leaves_cells_out_whatever_key_did_it(env, tmp_path, monkeypatch, page, known):
+    monkeypatch.setitem(CONDITIONS, "unknown", UNKNOWN)
+    made = with_condition(document(), "unknown")
+    assert not told.has_condition(made)
+    numbers = lambda report: json.dumps([report[k] for k in ("message", "coverage", "notices")]) == json.dumps([page(37)[k] for k in ("message", "coverage", "notices")])   # noqa: E731
+    gid, rid = drawn(env, made, 37, page=page)
+    assert numbers(answer(env, gid, rid)["results"][0]) is known
+    world = World(tmp_path / "w")
+    world.page.post(f"grants/{world.gid}/scope", {"see_view": True})
+    pid = world.ok(set={**with_condition(doc(), "unknown"), "view": {**with_condition(doc(), "unknown")["view"], "subset": {"n": 200, "seed": 0}}})["proposal"]
+    world.result(pid, "preview", panels={TILE: page(37)}, subset=None)
+    assert numbers(world.get(pid)["result"]["panels"][TILE]) is known
+    assert world.page.put("view", upload(view=made["view"], panels={TILE: page(37)})).status_code == 200
+    assert numbers(call(world.client, world.token, "get_view")[0]["panels"][TILE]) is known
 
 
 #: Every other key that changes what a plot draws (the schema's ``plots: "data"``), and why it is no condition.
 NO_CONDITION = {
     "parts of a condition": "ticked's: fixed rest; searchText's: searchCaseInsensitive searchRegex searchSmart; member's: op value; binning's: bins edges_from "
-                            "edges_within outside range thresholds zero_bin; minSize's: top; a table's own condition: removeNonTableEntries",
+                            "edges_within outside range thresholds zero_bin; minSize's: top; a table's own condition: searchBuilderConfig removeNonTableEntries",
     "which data a plot reads or computes, for every cell shown": "color columns genes gene group input kind layer rows sections sets size by cells stat measure "
                                                                  "methods mode boxes order controls down down_weight clip seed scoreOptions",
     "what is drawn differently, and leaves no cell out": "adjust arrangement center centeringActive cluster colorMax colorMin colorRangeUnits dotMax dotMin height "

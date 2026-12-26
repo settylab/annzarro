@@ -110,9 +110,9 @@ def render(config, user, user_name, grant, args) -> dict:
                                                         n=str(len(made["panels"]))),
                     action="agent.render_request", grant=grant["id"], agent=grant["name"], via="agent", address=None,
                     detail={"request": made["id"], "sha256": made["sha256"], "panels": [label(p["id"]) for p in made["panels"]]})
-    choice, _, bare = told.choose(config, made)
+    choice, values = told.choose(config, made)
     findings = [f for f in answer["findings"] if f["code"] in SAID_OF_A_DRAWING] + (page_text.cut_findings(cut, named=choice == told.RAW) if cut else [])
-    return {**_shown(config, grant, made, choice, bare), **({"findings": findings} if findings else {}), "next": NEXT_AFTER_RENDER}
+    return {**_shown(config, grant, made, choice, values), **({"findings": findings} if findings else {}), "next": NEXT_AFTER_RENDER}
 
 
 subset_not_applied = told.subset_not_applied
@@ -142,10 +142,10 @@ NEXT_NO_LAYOUT = ("This set has no layout the page could read, so each plot was 
 NEXT_UNWAITED = "AnnZarro is busy, so this answer did not wait. Call get_render in 10 seconds."
 
 
-def _shown(config, grant, req, choice, bare) -> dict:
+def _shown(config, grant, req, choice, values) -> dict:
     """A drawing as its agent is told it: its dataset by the name the agent knows."""
     out = renders.shown(config, req, choice=choice)
-    if bare:
+    if not values and (told.filtered(req) or any(told.left_out(got) for ref, got in req["results"].items() if ref != "layout")):
         out["status_why"] = told.without_numbers(out["status_why"], "why")
     return {**out, "dataset": datasets.told_as(config, renders._name(req["user"]), grant, req["dataset"])}
 
@@ -201,8 +201,8 @@ def get_render(config, user, grant, rid) -> dict:
     except renders.RenderError as error:
         raise _refuse(error) from None
     _need_may_draw(config, grant, req)
-    choice, svg, bare = told.choose(config, req)          # once for the whole answer
-    out = _shown(config, grant, req, choice, bare)
+    choice, values = told.choose(config, req)          # once for the whole answer
+    out, filtered = _shown(config, grant, req, choice, values), told.filtered(req)
     names = renders.told_panels(req, choice)
     if req["status"] in ("done", "partial", "cancelled", "failed") or req["results"]:
         document = renders.document_of(config, rid) if req["status"] in ("done", "partial") and choice == told.RAW else None
@@ -212,11 +212,12 @@ def get_render(config, user, grant, rid) -> dict:
             if not stored:
                 continue
             got, name = renders.told_facts(stored, choice), names[i] if names else None
-            if bare:
+            if not values and (filtered or told.left_out(got)):
                 facts = told.without_numbers({k: got.get(k) for k in ("message", "reason", "why", "coverage", "notices")})
-                got = {**got, **facts, "subset": got.get("subset") and {"applied": not _not_applied(got)}, "subset_applied": not _not_applied(got)}
+                got = {**got, **facts, "subset_applied": not _not_applied(got),
+                       "subset": got.get("subset") and ({"applied": not _not_applied(got)} if filtered else got["subset"])}
             ref = name["handle"] if name else p["id"]
-            images = {f: image for f, image in (got.get("images") or {}).items() if _handed(choice, f) and (svg or f != "svg")}
+            images = {f: image for f, image in (got.get("images") or {}).items() if _handed(choice, f) and (values or f != "svg")}
             item = {**render_linkage.of_panel(req, p["id"], got, document, name), "title": (name or renders.titled(p))["title"], "ok": got["ok"],
                     "message": got["message"], "reason": got["reason"], "notices": got["notices"], "seconds": got["seconds"],
                     **({"subset": got.get("subset")} if choice == told.RAW else {}),
@@ -272,8 +273,7 @@ def cancel_render(config, user, grant, rid) -> dict:
         req = renders.cancel_by_agent(config, user, grant["id"], rid)
     except renders.RenderError as error:
         raise _refuse(error) from None
-    choice, _, bare = told.choose(config, req)
-    return _shown(config, grant, req, choice, bare)
+    return _shown(config, grant, req, *told.choose(config, req))
 
 
 def _named(req, panel, choice):
@@ -299,8 +299,8 @@ def read_resource(config, user, grant, uri):
         _need_may_draw(config, grant, req)
         if fmt is None:
             raise renders.RenderError("not_found", 404)
-        choice, svg, _ = told.choose(config, req)
-        if fmt == "svg" and choice == told.RAW and not svg:
+        choice, values = told.choose(config, req)
+        if fmt == "svg" and choice == told.RAW and not values:
             raise _no_values(config, grant, req["dataset"])          # the agent's own set, drawn while it had Values
         mime, data = _image(config, req, _named(req, panel, choice), fmt, choice)
         renders.hand_out(config, grant["id"], len(data))
