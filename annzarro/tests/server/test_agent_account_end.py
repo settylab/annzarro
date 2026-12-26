@@ -95,7 +95,7 @@ def _proposal(app, gid, user="user:bob"):
     now = grants.clock()
     held = store.read(app.config)["grants"][gid]
     row = {"id": "p1", "user": user, "grant": gid, "agent": held["name"], "dataset": "a.zarr", "status": "pending", "created_ts": now,
-           "expires_ts": now + 3600, "reviewing_until": None, "bytes": 2, "account": held.get("account")}
+           "expires_ts": now + 3600, "reviewing_until": None, "bytes": 2, "results": {}, "account": held.get("account")}
     proposals.update(app.config, lambda data: data["proposals"].__setitem__("p1", row))
     (proposals.root_dir(app.config) / "p1.json").write_text("{}")
 
