@@ -137,19 +137,28 @@ def handle():
     if method == "tools/call":
         ctx = _context()
         try:
-            payload = tools.call(ctx, params.get("name"), params.get("arguments", {}))
+            reply = _tool_result(rid, tools.call(ctx, params.get("name"), params.get("arguments", {})), ctx=ctx)
         except tools.ToolError as error:
-            if error.status == 401:
-                return guard.refuse("unauthorized", 401)
-            reply = _tool_result(rid, {"error": error.code, "message": error.message, **error.data}, True, ctx=ctx)
-            if error.status == 429:
-                reply.status_code = 429
-                reply.headers["Retry-After"] = str(error.retry_after or 60)
+            reply = _refused(rid, error, ctx)
+        if ctx.grant is None:
             return reply
-        return _tool_result(rid, payload, ctx=ctx)
+        try:
+            return tools.last_look(ctx) or reply            # after everything that takes time, the reply's own making too
+        except tools.ToolError as error:
+            return _refused(rid, error, ctx)
     if method == "resources/read":
         return _read_resource(rid, params)
     return _error(rid, -32601, "Method not found.")
+
+
+def _refused(rid, error, ctx):
+    if error.status == 401:
+        return guard.refuse("unauthorized", 401)
+    reply = _tool_result(rid, {"error": error.code, "message": error.message, **error.data}, True, ctx=ctx)
+    if error.status == 429:
+        reply.status_code = 429
+        reply.headers["Retry-After"] = str(error.retry_after or 60)
+    return reply
 
 
 def _read_resource(rid, params):
@@ -166,11 +175,13 @@ def _read_resource(rid, params):
         tools._spend(ctx, "figures")          # counted before the grant is asked, as a tool call is (3i item 2)
         tools._need_allowed(ctx)
         mime, data = render_tools.read_resource(ctx.config, ctx.user, ctx.grant, params.get("uri"))
+        tools._about_drawing(ctx, params["uri"][len(render_tools.URI_PREFIX):].partition("/")[0])
+        reply = _result(rid, {"contents": [{"uri": params["uri"], "mimeType": mime, "blob": base64.b64encode(data).decode("ascii")}]})
+        return tools.last_look(ctx) or reply
     except tools.ToolError as error:
         return _error(rid, -32002, error.code, data=error.data)          # a budget's refusal says how long to wait
     except render_tools.ToolRefusal as refusal:
         return _error(rid, -32002, refusal.code, data={k: v for k, v in getattr(refusal, "extra", {}).items() if k == "next"} or None)
-    return _result(rid, {"contents": [{"uri": params["uri"], "mimeType": mime, "blob": base64.b64encode(data).decode("ascii")}]})
 
 
 def end_session():

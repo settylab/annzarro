@@ -158,6 +158,18 @@ def create(config, row) -> "str | None":
     return update(config, row["user"], add)
 
 
+def withdraw(config, user, grant, gid) -> None:
+    """End a guide whose agent was not told that it was made."""
+    def run(data):
+        row = data["guides"].get(gid)
+        if row is not None and row["grant"] == grant and row["status"] == WAITING:
+            _finish(row, "withdrawn", clock(), NOT_TOLD)
+    update(config, user, run)
+
+
+NOT_TOLD = "What its agent may do changed while it was made."
+
+
 def _waiting(data, user, gid) -> dict:
     row = find(data, user, gid)
     if row["status"] != WAITING:

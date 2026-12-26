@@ -866,6 +866,12 @@ def spelled(path):
     return g.get("requested_paths", {}).get(path, path)
 
 
+def ask_anew():
+    """Forget what this request remembers of rights and of the files that hold them: the next question is answered by what is so now."""
+    for name in ("_access_grants", "_access_canonical", "_atomic_store_memo", "_overlay_roots"):
+        g.pop(name, None)
+
+
 def is_admin(user):
     """Whether ``user`` is an administrator (no grant restricts one)."""
     return _is_admin(user)

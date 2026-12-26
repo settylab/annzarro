@@ -346,6 +346,7 @@ def _by_key():
         return refuse("no_certificate", 401)
     _no_cookies()
     g.agent_session, g.agent_grant, key = None, None, signed.key if signed else certificates.key_in(shown)
+    g.agent_key_shown = key
     if key and key_check.live(current_app.config, key):         # before its use is written: a request refused for its version is none
         wrong = versions.refusal(current_app.config, request.headers.get(HEADER))
         if wrong:
@@ -353,7 +354,22 @@ def _by_key():
     g.agent_grant, refused = key_check.of_key(current_app.config, key, request.remote_addr or "", way_in_use()) if key else (None, None)
     if g.agent_grant is not None:
         return None
-    return refuse(refused.code, 401, **({"why": refused.why} if refused.why else {})) if refused else refuse("unknown_agent", 401)
+    return _not_live(refused) if refused else refuse("unknown_agent", 401)
+
+
+def _not_live(refused):
+    return refuse(refused.code, 401, **({"why": refused.why} if refused.why else {}))
+
+
+def agent_now():
+    """``(grant, None)``: the grant of the agent that sent this request, asked anew; or ``(None, the refusal its next request would get)``."""
+    from . import key_check, tokens
+    config, address = current_app.config, request.remote_addr or ""
+    if listeners.by_key(request.environ):
+        grant, refused = key_check.of_key(config, g.agent_key_shown, address, way_in_use())
+        return (grant, None) if grant is not None else (None, _not_live(refused))
+    grant = tokens.authenticate(config, g.get("agent_session") or g.agent_bearer, address)
+    return (grant, None) if grant is not None else (None, refuse("unauthorized", 401))
 
 
 def agent_guard(view=None, *, token=True):

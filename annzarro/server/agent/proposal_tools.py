@@ -131,6 +131,7 @@ def propose_view(ctx, args):
     except proposals.ProposalError as error:
         more = {"next": BEING_REVIEWED_NEXT} if error.code == "being_reviewed" else {}
         raise tools.ToolError(error.code, data=more) from None
+    ctx.take_back = lambda: proposals.withdraw(ctx.config, ctx.user, ctx.grant["id"], row["id"])
     _record(ctx, '"{agent}" proposed a change to {dataset}.', "agent.proposal", proposal=row["id"], sha256=row["sha256"],
             mode=row["mode"], description=label(row["description"], 100), panels=len(row["panels"]))
     return {"proposal": row["id"], "status": row["status"], "sha256": row["sha256"], "expires": form.iso(row["expires_ts"]),
@@ -154,6 +155,7 @@ def _need_dataset(ctx, row) -> None:
     refused = datasets.refusal(ctx.config, ctx.user_name, ctx.grant, row["dataset"], kept=True)
     if refused is not None:
         raise tools.dataset_refused(refused)
+    ctx.about.add(row["dataset"])
 
 
 def _told(ctx, pid) -> dict:

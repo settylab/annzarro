@@ -55,6 +55,7 @@ def propose_guide(ctx, args):
         replaces = guides.create(ctx.config, row)
     except guides.GuideError as error:
         raise tools.ToolError(error.code) from None
+    ctx.take_back = lambda: guides.withdraw(ctx.config, ctx.user, ctx.grant["id"], row["id"])
     activity.record(ctx.config, user=ctx.user, **activity.about(ctx.config, ctx.user, '"{agent}" made a guide for {dataset}.', ctx.dataset, agent=ctx.grant["name"]),
                     action="agent.guide", grant=ctx.grant["id"], agent=ctx.grant["name"], via="agent", address=ctx.address,
                     detail={"dataset": datasets.audited(ctx.dataset), "guide": row["id"], "controls": args["controls"]})

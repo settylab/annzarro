@@ -16,7 +16,7 @@ from annzarro.agent.describe import label, plain_label
 from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.utils.host_words import hw
 
-from . import activity, datasets, every, grants, levels, limits, pages, pair as pairing_tool, told, view_form, views
+from . import activity, datasets, every, grants, levels, limits, pages, pair as pairing_tool, store, told, view_form, views
 from . import errors as codes
 from .shape import violation
 from .errors import CANNOT_CHECK, CANNOT_READ, NO_SUCH_SET
@@ -48,6 +48,11 @@ class Context:
         self.user = grant["user"] if grant else None
         self.user_name = self.user[5:] if self.user and self.user.startswith("user:") else None
         self.dataset = None          # the grant's own name of the dataset this call named
+        self.offered = _offered(config)  # what the site offered when the call began
+        self.about = set()           # the datasets, by the grant's own names, that the answer tells of (empty: whatever the grant holds)
+        self.take_back = None        # () -> undo what this call made, for an answer that is not given
+        self.lists = False           # whether the answer lists the datasets under the rule
+        self.after = []              # [() -> None]: what is done once the answer may go (its line in Activity)
 
 
 def _need_allowed(ctx):
@@ -57,6 +62,66 @@ def _need_allowed(ctx):
         raise ToolError("not_allowed")
     if ctx.grant["paused"] or ctx.user_paused:
         raise ToolError("paused")
+
+
+def last_look(ctx):
+    """Asked when the answer is ready and nothing of it is sent: may the agent still have it? The user can press, and a right can end, while a tool
+    works or waits. Anything less than the answer was made with refuses it: with the refusal of the agent's next call where that would be one, else
+    ``rights_changed``. Returns the guard's refusal of an agent that is out, raises a :class:`ToolError`, or returns None: it may go."""
+    from annzarro.server import access
+    from . import guard
+    try:
+        access.ask_anew()
+        was, was_paused = ctx.grant, ctx.user_paused
+        ctx.grant, out = guard.agent_now()
+        if out is not None:
+            ctx.grant = was
+            _take_back(ctx)
+            return out
+        ctx.user_paused = bool(store.read(ctx.config)["paused"].get(ctx.user, False))
+        if was["status"] == "allowed" and not (was["paused"] or was_paused):
+            _need_allowed(ctx)
+        for dataset in ctx.about or [d for d in was["datasets"] if d not in ctx.grant["datasets"]]:
+            refused = datasets.refusal(ctx.config, ctx.user_name, ctx.grant, dataset, kept=True)
+            if refused is not None:
+                raise dataset_refused(refused)
+        if _less(ctx, was):
+            raise ToolError("rights_changed")
+    except Exception:
+        _take_back(ctx)
+        raise
+    for done in ctx.after:
+        done()
+    return None
+
+
+def _offered(config) -> tuple:
+    """What the site lets a user give: Values, and how far Images."""
+    from annzarro.server.policy import agents as settings
+    return bool(settings.setting(config, "agent.values")), grants.CAP_RANK[settings.setting(config, "agent.images")]
+
+
+def _less(ctx, was) -> bool:
+    """Whether the agent may do less now than with ``was``: see the view, have Values or Images of a dataset the answer tells of, or, where the answer lists
+    the datasets under the rule for all, use as many of them."""
+    now, config = ctx.grant, ctx.config
+    if was["see_view"] and not now["see_view"]:
+        return True
+    offered = _offered(config)
+    for dataset in ctx.about or was["datasets"]:
+        before, after = (grants.scope_of(config, ctx.user_name, grant, dataset) for grant in (was, now))
+        if before["values"] and ctx.offered[0] and not (after["values"] and offered[0]):
+            return True
+        if min(grants.CAP_RANK.get(after["images"], 0), offered[1]) < min(grants.CAP_RANK.get(before["images"], 0), ctx.offered[1]):
+            return True
+    ruled = bool(was.get("every") and was["every"].get("until")) and ctx.lists
+    return ruled and (not every.in_force(config, now, grants.clock()) or len(now["every"]["out"]) > len(was["every"]["out"]))
+
+
+def _take_back(ctx):
+    if ctx.take_back is not None:
+        undo, ctx.take_back = ctx.take_back, None
+        undo()
 
 
 def need_page(ctx):
@@ -128,6 +193,7 @@ def _in_scope(ctx, args):
         _log_refused(ctx, name, refused)
         raise dataset_refused(refused)
     ctx.dataset = given          # what records and answers name it by
+    ctx.about.add(given)
     every.was_read(ctx.config, ctx.user, ctx.grant, given, name, ctx.address)
     return datasets.file_of(ctx.config, ctx.user_name, given)
 
@@ -252,6 +318,8 @@ def whoami(ctx, args):
     if grant is None:
         raise ToolError("unauthorized")
     refused = {d: datasets.refusal(ctx.config, ctx.user_name, grant, d, kept=True) for d in grant["datasets"]}
+    ctx.about.update(d for d, no in refused.items() if no is None)
+    ctx.lists = every.in_force(ctx.config, grant, grants.clock())
     told = datasets.names(ctx.config, ctx.user_name, grant)
     unusable = {told[d]: {"why": no.sentence, **no.for_agent} for d, no in refused.items() if no}
     names, more = _names_after(ctx, args.get("after") or "")
@@ -391,6 +459,7 @@ def get_view(ctx, args):
     _log(ctx, "looked at your view", None)
     if found is None:
         return {"dataset": None, "age_s": None, "view": None, "panels": None, "dormant": 0, "note": NO_VIEW_NOTE}
+    ctx.about.add(found["dataset"])
     filtered = found.pop("filtered")
     less = {k for k, v in (found["panels"] or {}).items() if v and (filtered or told.left_out(v))}
     if (filtered or less) and not datasets.values_allowed(ctx.config, ctx.grant, found["dataset"]):
@@ -409,9 +478,10 @@ def _of_own_drawings(ctx, drawn) -> dict:
 
 
 def _log(ctx, what, dataset, after=""):
+    """Activity's line of what the agent was told, written once it is (:func:`last_look`)."""
     template = '"{agent}" {what} {dataset}' + after + '.' if dataset else '"{agent}" {what}.'
-    activity.record(ctx.config, user=ctx.user, **activity.about(ctx.config, ctx.user, template, dataset, agent=ctx.grant["name"], what=what),
-                    action="agent.tool", grant=ctx.grant["id"], agent=ctx.grant["name"], via="agent", address=ctx.address, detail={"what": what, "dataset": (dataset or "")[:100]})
+    ctx.after.append(lambda: activity.record(ctx.config, user=ctx.user, **activity.about(ctx.config, ctx.user, template, dataset, agent=ctx.grant["name"], what=what),
+                    action="agent.tool", grant=ctx.grant["id"], agent=ctx.grant["name"], via="agent", address=ctx.address, detail={"what": what, "dataset": (dataset or "")[:100]}))
 
 
 NO_VIEW_NOTE = ("The page has not sent a view that you may see. It sends one within seconds of opening one of your datasets: call get_view again in "
@@ -641,15 +711,29 @@ def _id_of(args):
 def _render(module, ctx, args):
     need_page(ctx)
     _in_scope(ctx, args)          # the lane checks it again; the grant's dataset is asked at every call, here and there
-    return module.render(ctx.config, ctx.user, ctx.user_name, ctx.grant, args)
+    answer = module.render(ctx.config, ctx.user, ctx.user_name, ctx.grant, args)
+    if "id" in answer:
+        from . import renders
+        ctx.take_back = lambda: renders.cancel_by_agent(ctx.config, ctx.user, ctx.grant["id"], answer["id"])
+    return answer
+
+
+def _about_drawing(ctx, rid):
+    """The answer tells of the dataset of the drawing ``rid``, where there is one."""
+    from . import renders
+    try:
+        ctx.about.add(renders.find(renders.read(ctx.config), ctx.user, rid, ctx.grant["id"])["dataset"])
+    except renders.RenderError:
+        pass
+    return rid
 
 
 def _get_render(module, ctx, args):
-    return module.get_render(ctx.config, ctx.user, ctx.grant, _id_of(args))
+    return module.get_render(ctx.config, ctx.user, ctx.grant, _about_drawing(ctx, _id_of(args)))
 
 
 def _cancel_render(module, ctx, args):
-    return module.cancel_render(ctx.config, ctx.user, ctx.grant, _id_of(args))
+    return module.cancel_render(ctx.config, ctx.user, ctx.grant, _about_drawing(ctx, _id_of(args)))
 
 
 FINAL = ("done", "partial", "declined", "cancelled", "expired", "failed")
@@ -659,7 +743,7 @@ BUSY_NEXT = "AnnZarro is busy, so this answer did not wait. Call get_render in 1
 def _wait_for_render(module, ctx, args):
     """Waiting is a favour the server grants while it has room (3d). A request that is already over is answered before any mark is taken;
     a wait with no room is answered at once with what ``get_render`` says (not an error); a second wait of one grant is the agent's mistake."""
-    rid = _id_of(args)
+    rid = _about_drawing(ctx, _id_of(args))
     answer = module.get_render(ctx.config, ctx.user, ctx.grant, rid)
     if answer.get("status") in FINAL:
         return answer

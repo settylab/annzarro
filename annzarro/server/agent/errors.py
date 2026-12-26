@@ -32,6 +32,9 @@ ERRORS = {code: Error(*row) for code, row in {
     "no_page": (None, "This agent's page is closed. Tell the user to open AnnZarro and press Use here beside this agent's name in Agents. "
                       "Calls that need no page still work.",
                 "the page this agent belongs to is closed. The user presses **Use here** beside its name in **Agents**"),
+    "rights_changed": (None, "What this agent may do changed while AnnZarro worked on the answer, so it was not given. Call again.",
+                       "the user changed what the agent may do, or a right of the user ended, while the tool worked. Nothing of the answer is given; the next call "
+                       "is answered by what holds then"),
     "rate_limited": (429, "Too many calls. Wait for the seconds `Retry-After` names, then call again.",
                      "a call limit (below). HTTP 429 with `Retry-After`"),
     "bad_arguments": (None, "An argument is missing, unknown or of the wrong type.", "an argument is missing, unknown or of the wrong type"),
@@ -93,7 +96,7 @@ ERRORS = {code: Error(*row) for code, row in {
 }.items()}
 
 #: Codes any tool but ``pair`` can answer (``pair`` needs no grant)
-COMMON = ("unauthorized", "not_allowed", "paused", "rate_limited", "bad_arguments", "unknown_tool", "datasets_not_ready", "failed")
+COMMON = ("unauthorized", "not_allowed", "paused", "rights_changed", "rate_limited", "bad_arguments", "unknown_tool", "datasets_not_ready", "failed")
 
 
 def sentence(code, **names) -> str:
