@@ -75,6 +75,16 @@ def test_a_set_with_very_many_conditions_stays_short():
     assert len(said) == 7 and said[-1] == "And 44 more conditions." and len(" ".join(said)) < 2000
 
 
+@pytest.mark.parametrize("source, member, said", [
+    ({"type": "layer", "key": "X", "column": "CD8A"}, {"op": ">", "value": 5}, "A set holds only cells where CD8A > 5."),
+    ({"type": "obs", "key": "age"}, {"op": "<=", "value": 41.5}, "A set holds only cells where age ≤ 41.5."),
+    ({"type": "obs", "key": "donor"}, {"levels": ["c:d1", "c:d2"]}, "A set holds only cells where donor is “d1”, “d2”."),
+    ({"type": "panel", "key": "cell-grouping-g"}, {"group": ["c:d1"]}, "A set holds only cells where cell-grouping-g is “d1”."),
+])
+def test_the_members_of_a_set_are_said(source, member, said):
+    assert words(with_view(cell_count_c={"sets": [{"source": source, "member": member}]})) == [said]
+
+
 def test_cells_left_out_by_the_color_range_are_said():
     assert words(with_view(cell_plot_a={"hideOutliers": True, "colorMin": 1, "colorMax": 2})) == ["A plot leaves out points whose color is outside 1 to 2."]
     assert words(with_view(cell_plot_a={"hideOutliers": True, "colorMin": 41.5})) == ["A plot leaves out points whose color is outside its range (from 41.5)."]
