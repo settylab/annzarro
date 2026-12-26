@@ -5,6 +5,7 @@ Every rule here has a test that fails without it; the mutants and the test that 
 import hashlib
 import json
 import os
+import shutil
 import threading
 import time
 
@@ -107,7 +108,7 @@ def at(monkeypatch):
 @pytest.mark.parametrize("mode", ["replace", "add"])
 def test_a_valid_proposal_is_pending_and_its_hash_is_of_the_document_the_page_fetches(world, mode):
     made = world.ok(mode=mode, description="One\ntwo")
-    assert made["status"] == "pending" and made["replaces"] is None and made["next"] == proposal_tools.NEXT_AFTER_PROPOSE
+    assert made["status"] == "pending" and made["waiting"] == [] and made["next"] == proposal_tools.NEXT_AFTER_PROPOSE
     fetched = world.page.get(f"proposals/{made['proposal']}")
     assert fetched.headers["Cache-Control"] == "no-store"
     page = fetched.get_json()
@@ -256,26 +257,55 @@ def test_whoami_gives_the_level_and_the_cap(world):
     assert who["level"] == "ask" and who["max_level"] == "change" and "level_page" not in who
 
 
-# ---- supersede and review --------------------------------------------------------------------------------------------------------
+# ---- several side by side, and review ----------------------------------------------------------------------------------------------
 
-def test_a_second_proposal_supersedes_the_first_and_names_it(world):
-    first = world.ok()["proposal"]
-    second = world.ok()
-    assert second["replaces"] == first and world.get(first)["status"] == "superseded"
-    assert [p["id"] for p in world.page.get("state").get_json()["proposals"]] == [second["proposal"]]
-    assert world.accept(first).get_json() == {"error": "not_pending", "status": "superseded"}
+def test_proposals_wait_side_by_side_oldest_first_and_none_replaces_another(world, at):
+    made = []
+    for _ in range(proposals.MAX_WAITING):
+        answer = world.ok()
+        assert answer["waiting"] == made and "replaces" not in answer
+        assert ("wait_for_decision waits for one of them" in answer["next"]) == bool(made)
+        made.append(answer["proposal"])
+        at.now += 1
+    assert [p["id"] for p in world.page.get("state").get_json()["proposals"]] == made
+    assert world.accept(made[1]).get_json() == {"status": "accepted"}
+    assert [world.get(pid)["status"] for pid in made] == ["pending", "accepted", "pending"]
 
 
-def test_a_proposal_the_user_looks_at_is_not_superseded_until_it_is_discarded(world):
+def test_a_full_list_refuses_the_next_and_names_what_waits(world, at):
+    made = [world.ok(mode=mode)["proposal"] for mode in ("replace", "add", "replace")]
+    before = world.stored_text()
+    refused = world.refused("proposals_waiting")
+    assert sorted(refused["waiting"]) == sorted(made) and refused["next"] == proposal_tools.FULL_NEXT
+    assert world.stored_text() == before, "nothing is pushed out, and nothing else is kept"
+    world.tool("withdraw_proposal", made[0])
+    assert len(world.ok()["waiting"]) == 2
+
+
+def test_the_list_is_full_for_each_agent_by_itself_with_all_its_datasets_together(tmp_path):
+    world = World(tmp_path, datasets=("a.zarr", "b.zarr"))
+    other, _ = allowed(world.page, datasets=("a.zarr",))
+    for dataset in ("a.zarr", "b.zarr", "a.zarr"):
+        world.ok(dataset=dataset)
+    world.refused("proposals_waiting", dataset="b.zarr")
+    assert world.ok(token=other)["waiting"] == []
+
+
+def test_a_proposal_whose_dataset_was_taken_away_takes_no_place(tmp_path):
+    world = World(tmp_path, datasets=("a.zarr", "b.zarr"))
+    for _ in range(3):
+        world.ok(dataset="b.zarr")
+    shutil.rmtree(tmp_path / "data" / "b.zarr")
+    assert world.ok()["waiting"] == []
+
+
+def test_a_new_proposal_leaves_the_one_the_user_looks_at_alone(world):
     first = world.ok()["proposal"]
     assert world.result(first, "preview").get_json() == {"kept": True}
-    assert world.page.get("state").get_json()["proposals"][0]["reviewing"] is True
-    refused = world.refused("being_reviewed")
-    assert refused["next"] == proposal_tools.BEING_REVIEWED_NEXT and world.get(first)["status"] == "pending"
-    assert len(world.rows()) == 1 and len(list(proposals.root_dir(world.app.config).glob("*.json"))) == 2, "nothing else is kept"
+    assert world.ok()["waiting"] == [first]
+    assert world.get(first)["reviewing"] is True and world.get(first)["status"] == "pending"
     world.result(first, "discarded")
     assert world.get(first)["reviewing"] is False
-    assert world.ok()["replaces"] == first
 
 
 def test_a_reviewed_proposal_does_not_expire_under_the_users_eyes(world, at):
@@ -379,7 +409,7 @@ def test_twelve_racing_accepts_give_one_success_and_eleven_the_true_state(world,
 
 
 @pytest.mark.parametrize("first,state", [("accept", "accepted"), ("decline", "declined"), ("withdraw", "withdrawn"),
-                                         ("expire", "expired"), ("supersede", "superseded")])
+                                         ("expire", "expired")])
 def test_after_the_first_decision_every_later_one_is_told_it(world, at, first, state):
     pid = world.ok()["proposal"]
     body = world.body(pid)
@@ -389,10 +419,8 @@ def test_after_the_first_decision_every_later_one_is_told_it(world, at, first, s
         assert world.page.post(f"proposals/{pid}/decline", {"dataset": "a.zarr"}).get_json() == {"status": "declined"}
     elif first == "withdraw":
         assert world.tool("withdraw_proposal", pid)[0] == {"proposal": pid, "status": "withdrawn"}
-    elif first == "expire":
-        at.now += 31 * 60
     else:
-        world.ok()
+        at.now += 31 * 60
     for op, sent in (("accept", body), ("decline", {})):
         reply = world.page.post(f"proposals/{pid}/{op}", sent)
         assert (reply.status_code, reply.get_json()) == (409, {"error": "not_pending", "status": state}), op
@@ -664,7 +692,7 @@ def test_a_wait_ends_after_25_seconds_and_a_pause_ends_it_sooner(world, monkeypa
 # ---- bounds ------------------------------------------------------------------------------------------------------------------------
 
 def _plant(world, n, *, gid="g", dataset="a.zarr", status="pending", size=None):
-    """Rows put straight into the store, one grant each so that none supersedes another."""
+    """Rows put straight into the store, one grant each so that no agent's list is full."""
     made = []
     for i in range(n):
         row, text = form.row(pid=os.urandom(16).hex(), user=world.user, grant=f"{gid}{i}", agent="A", dataset=dataset, mode="replace",

@@ -505,6 +505,8 @@ export function createProposals(env) {
         onState,
         /** The proposal being previewed, or still being taken back, or null. */
         previewing: () => (preview ? preview.proposal.id : leaving),
+        /** Whether a step is under way: the view on screen may be neither the old one nor the new one. */
+        opening: () => busy,
         stop: () => { if (stopDataset) stopDataset(); clear(); endPreview(); active = null; },
     };
     return active;

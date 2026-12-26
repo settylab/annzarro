@@ -26,6 +26,7 @@ export const MANY = MAX_PANELS;
 const MODE = named(enums.proposalModes);
 const INSECURE = 'This page cannot check proposals over an unprotected connection. Open AnnZarro over HTTPS.';
 const NOT_INTACT = 'This proposal did not arrive intact and cannot be opened.';
+const MOVED = 'Your view has changed since this proposal came. Accept puts the proposed view in its place.';
 const NOT_FETCHED = 'This proposal could not be read. It may have ended.';
 
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
@@ -83,7 +84,7 @@ function body(proposal, got, ctx) {
 
 /**
  * @param {object} ctx - {api, proposals (agents/proposal-apply.js), openDataset(): path|null, keptWhere(), names (`dataset_names`), cache: Map, key: string}
- *   `cache` keeps what was drawn of each proposal; `key` says for which dataset and history entry it still holds
+ *   `cache` keeps what was drawn of each proposal; `key` says for which dataset and history entry it still holds; `came` (id -> key): the view it came to
  */
 export function proposalCard(proposal, ctx) {
     const { proposals } = ctx;
@@ -101,6 +102,9 @@ export function proposalCard(proposal, ctx) {
             add: proposal.mode === MODE.add, key: proposal.id, off: !!previewing || !globalThis.crypto?.subtle }), decline));
         return card;
     }
+    // of several, one accepted changes the view the others were made for: said, for a proposal that replaces the view
+    const moved = ctx.came && ctx.came.has(proposal.id) && ctx.came.get(proposal.id) !== ctx.key;
+    if (proposal.mode !== MODE.add && moved && !previewing) card.append(h('p', { class: 'small agents-proposal-moved', text: MOVED }));
     const host = h('div', { class: 'agents-proposal-body' });
     const problem = h('p', { class: 'small text-danger agents-proposal-problem', attrs: { role: 'status', hidden: true } });
     const buttons = [];
@@ -114,10 +118,12 @@ export function proposalCard(proposal, ctx) {
     proposals.load(proposal).then((got) => {
         if (!got.document) { say(got.problem === 'insecure' ? INSECURE : NOT_INTACT); return; }
         // while this proposal is previewed the view on screen is the proposal's: the comparison drawn before stays
-        if (drawn && (drawn.key === ctx.key || previewing === proposal.id)) host.replaceChildren(drawn.node);
+        // while a view opens, what is on screen may be half of it: nothing compared then is kept
+        const opening = !!proposals.opening?.();
+        if (drawn && (drawn.key === ctx.key || previewing === proposal.id || opening)) host.replaceChildren(drawn.node);
         else {
             const node = body(proposal, got, ctx);
-            ctx.cache.set(proposal.id, { key: ctx.key, node });
+            if (!opening) ctx.cache.set(proposal.id, { key: ctx.key, node });
             host.replaceChildren(node);
         }
         for (const b of buttons) b.disabled = !!previewing;       // one preview at a time

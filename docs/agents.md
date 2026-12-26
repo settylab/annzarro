@@ -676,7 +676,7 @@ An agent that has been allowed changes nothing on the user's screen by itself. I
 | Tool | What it does |
 |---|---|
 | `propose_view` | Sends a panel set (the document, or the name of a stored set) with `mode` (`replace` opens it in place of the view, `add` puts its panels, closed, into Current panels), a `description` (at most {limit}`proposal_form.DESCRIPTION_CHARS` characters in {limit}`proposal_form.DESCRIPTION_LINES` lines) and a `reason` (at most {limit}`proposal_form.REASON_CHARS`), both required. |
-| `get_proposal` | Says whether the proposal is pending, accepted, declined, closed, expired, superseded or withdrawn, and what the user's page reported of it. |
+| `get_proposal` | Says whether the proposal is pending, accepted, declined, closed, expired or withdrawn, and what the user's page reported of it. |
 | `wait_for_decision` | The same, after waiting up to {limit}`wait.WAIT_MAX_S` seconds for something to change. One wait at a time, drawings included. |
 | `withdraw_proposal` | Takes back a pending proposal. A paused agent may still do this. |
 
@@ -691,7 +691,7 @@ An agent that has been allowed changes nothing on the user's screen by itself. I
   them) are refused with `cell_named`, the same whether the cell exists or not. `get_view` writes `<cell name>` in their place. Send it back as it is:
   the page keeps the user's own cells there. `render` leaves out such a focus and refuses the rest (`cell_withheld`).
 - To show a picture with the proposal, draw the set with `render` first (`purpose` `check`), then propose the same document and pass the request's id as `render`. The two may differ in `description` only.
-- A proposal waits {limit}`proposal_form.EXPIRES_S|/60` minutes, longer while the user is previewing it. A newer one for the same dataset replaces it, except while the user is looking at it.
+- A proposal waits {limit}`proposal_form.EXPIRES_S|/60` minutes, longer while the user is previewing it. Up to {limit}`proposals.MAX_WAITING` of yours can wait at the same time; each stays until the user decides, you withdraw it or it ends. With that many waiting a new one is refused (`proposals_waiting`), and the answer lists those that wait.
 - What the page reports of each panel is its state. Messages, coverage and notices are told only where the user lets the agent receive drawings of the dataset without asking, or lets it see their view.
 - Without the Values tick, the numbers of a set with a condition (a filter, a search, chosen levels, bins, hidden outliers) are left out of `get_render`, `get_proposal` and `get_view`: the coverage and the notices say what is missing and why, not how many, and `subset` says only whether the filter was applied. The same holds for a proposal that shows the cells of the open view. Of a proposal applied without asking, and in `get_view`, each panel is then only `shown` or `failed`. A point size or opacity that is automatic is left out of the view.
 

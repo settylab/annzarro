@@ -41,7 +41,7 @@ export function createAutoApply(env) {
     const { api, page, holder, gate, state, host, accept } = env;
     const now = env.now || Date.now;
     const setTimer = env.setTimer || ((fn, ms) => globalThis.setTimeout(fn, ms));
-    const changes = [];             // {grant, position, ids, undone}: what was applied unasked
+    const changes = [];             // {grant, position, before, ids, undone}: what was applied unasked
     const undos = new Map();        // grant id -> times of the user's Undos
     let chain = Promise.resolve();
     let acting = null;
@@ -110,15 +110,28 @@ export function createAutoApply(env) {
             .catch((error) => console.warn('The notice of a change was not answered:', error));
     }
 
-    async function apply(proposal) {
+    /**
+     * Whether the view is still the one `proposal` came to (`came`: the history position then, and how many changes were made unasked by
+     * then), but for what its own agent changed unasked since: two in a row are meant one on top of the other. Another agent's change, or one
+     * of the user's (an Undo too), makes a `replace` a question.
+     */
+    function onItsView(proposal, came) {
+        let at = came.position;
+        for (const c of changes.slice(came.changes)) if (c.position && c.grant === proposal.grant && c.before === at) at = c.position;
+        return host().position() === at;
+    }
+
+    async function apply(proposal, came) {
         if (!mayTry(proposal)) return;
         const still = () => mayTry(proposal) && pending(proposal);
         if (!(await gate.whenIdle(() => !still())) || !still()) return;
+        if (proposal.mode !== MODE.add && !onItsView(proposal, came)) return;
         watch();
+        const stood = host().position();
         const before = proposal.mode === MODE.add ? new Set(host().panelIds()) : null;
         const result = await accept(proposal, { auto: true });
         if (result.status !== PHASE.accepted) return;
-        const change = { grant: proposal.grant, name: proposal.agent, position: result.position, undone: false,
+        const change = { grant: proposal.grant, name: proposal.agent, position: result.position, before: stood, undone: false,
             ids: before ? host().panelIds().filter((id) => !before.has(id)) : null };
         changes.push(change);
         acting = { name: proposal.agent, until: now() + ACTING_MS };
@@ -131,7 +144,8 @@ export function createAutoApply(env) {
         /** A proposal this page sees for the first time. Judged once: what may not be applied now stays a card. */
         arrived(proposal) {
             if (!mayTry(proposal)) return;
-            chain = chain.then(() => apply(proposal)).catch((error) => console.warn('A proposal was not applied:', error));
+            const came = { position: host().position(), changes: changes.length };
+            chain = chain.then(() => apply(proposal, came)).catch((error) => console.warn('A proposal was not applied:', error));
         },
         /** The name of the agent whose change the button announces now, or null. */
         acting: () => (acting && now() < acting.until ? acting.name : null),

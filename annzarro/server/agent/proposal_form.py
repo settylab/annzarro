@@ -34,7 +34,6 @@ REVIEW_S = 30 * 60           # chosen (contract 4.3)
 #: why a proposal ended, in AnnZarro's words
 WHY_TABLE_FILTER = "It waits for the user, whatever this agent may do without asking: it would change or take away the filter or search of a table in their view."
 WHY_EXPIRED = "Nobody decided in time."
-WHY_SUPERSEDED = "The agent proposed something newer."
 WHY_WITHDRAWN = "The agent withdrew it."
 WHY_ACCESS = "The agent's access ended."
 

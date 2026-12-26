@@ -119,7 +119,7 @@ async function world(over = {}) {
     const host = {
         dataset: () => w.dataset, position: () => w.position, onStep: (fn) => { w.steps.push(fn); return () => {}; },
         notify: (title, message) => w.notices.push(message),
-        ask: (title, message, choices, options) => { w.asked.push({ message, choices: choices.map((c) => c.key), options }); return w.choice; },
+        ask: (title, message, choices, options) => { if (w.afterFirst) { const then = w.afterFirst; w.afterFirst = null; then(w); } w.asked.push({ message, choices: choices.map((c) => c.key), options }); return w.choice; },
         back: async (at) => { w.position = at - 1; for (const fn of w.steps) fn({ said: '' }); },
         panelIds: () => [...w.ids], removePanels: (ids) => { w.removed.push(...ids); w.ids = w.ids.filter((i) => !ids.includes(i)); },
     };
@@ -135,7 +135,8 @@ async function world(over = {}) {
             if (w.result) return w.result;
             if (proposal.mode === 'add') { w.ids.push('cell-plot-new'); return { status: 'accepted', position: null }; }
             w.position += 1;
-            return { status: 'accepted', position: w.position, lines: w.lines };
+            const at = w.position;
+            return { status: 'accepted', position: at, lines: w.lines };
         },
     });
     Object.assign(w, over);
@@ -230,6 +231,28 @@ test('one at a time: the second waits for the first', async () => {
     w.goIdle();
     await w.auto.settled();
     assert.deepEqual(w.accepted.map((a) => a.id), ['p1', 'p2']);
+});
+
+test('a change made after a proposal came makes it wait as a card, unless it was that agent’s own, applied unasked', async () => {
+    const two = (one, grant) => ({ ...one, id: 'p2', grant });
+    for (const [name, second, meanwhile, applied] of [
+        ['two of one agent in a row', 'g1', null, ['p1', 'p2']],
+        ['the second of another agent', 'g2', null, ['p1']],
+        ['the user undid the first', 'g1', (w) => { w.position -= 1; }, ['p1']],
+        ['the user changed something since', 'g1', (w) => { w.position += 1; }, ['p1']],
+        ['panels only arrive, closed', 'g2', (w) => { w.position += 1; }, ['p1', 'p2']],
+    ]) {
+        const w = await world({ idle: false });
+        w.state.grants.push({ ...w.state.grants[0], id: 'g2' });
+        const one = await w.propose('p1');
+        const next = { ...two(one, second), mode: name.startsWith('panels') ? 'add' : 'replace' };
+        w.state.proposals = [one, next];
+        w.auto.arrived(next);
+        w.afterFirst = meanwhile;
+        w.goIdle();
+        await w.auto.settled();
+        assert.deepEqual(w.accepted.map((a) => a.id), applied, name);
+    }
 });
 
 test('three Undos within an hour set that agent to ask and say so; Undos an hour apart do not', async () => {

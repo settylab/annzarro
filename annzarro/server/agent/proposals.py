@@ -24,6 +24,7 @@ DIR = "agent-proposals"
 INDEX = "index.json"
 EMPTY = {"version": 1, "proposals": {}}
 MAX_PER_USER = 50
+MAX_WAITING = 3                      # chosen: of one agent, all its datasets together; few enough for the user to read
 USER_BYTES = 16 * 1024 * 1024        # chosen (contract 4.2)
 DOCUMENT_KEEP_S = 24 * 3600
 ROW_KEEP_S = 7 * 24 * 3600           # chosen (contract 4.2)
@@ -162,9 +163,9 @@ def _make_room(data, new, dropped):
         raise ProposalError("store_full", 429)
 
 
-def create(config, row, text, findings) -> "str | None":
-    """Keep a new pending proposal. A pending one of the same grant for the same dataset is superseded in the same step (its id is
-    returned), unless the user is looking at it: then nothing is kept (``being_reviewed``)."""
+def create(config, row, text, findings) -> list:
+    """Keep a new pending proposal beside those of its agent that wait already, whose ids are returned, oldest first. None is replaced:
+    with ``MAX_WAITING`` of them nothing is kept (``proposals_waiting``)."""
     directory = root_dir(config)
     if not directory.exists():
         private_files.makedirs(directory)
@@ -176,23 +177,20 @@ def create(config, row, text, findings) -> "str | None":
     dropped = []
 
     def add(data):
-        now = clock()
-        old = [r for r in data["proposals"].values()
-               if r["grant"] == row["grant"] and r["dataset"] == row["dataset"] and r["status"] == form.PENDING]
-        if any(form.reviewing(r, now) for r in old):
-            raise ProposalError("being_reviewed", 409)
-        for r in old:
-            _finish(r, "superseded", form.WHY_SUPERSEDED, now)
+        mine = [r for r in data["proposals"].values() if r["user"] == row["user"] and r["grant"] == row["grant"] and r["status"] == form.PENDING]
+        waiting = [r["id"] for r in sorted(mine, key=lambda r: (r["created_ts"], r["id"]))]
+        if len(waiting) >= MAX_WAITING:
+            raise ProposalError("proposals_waiting", 409, waiting=waiting)
         _make_room(data, row, dropped)
         data["proposals"][row["id"]] = {**row, "withheld": withheld}
-        return old[-1]["id"] if old else None
+        return waiting
     try:
-        replaced = update(config, add)
+        waiting = update(config, add)
     except BaseException:
         path.unlink(missing_ok=True)
         raise
     _remove_documents(config, dropped)
-    return replaced
+    return waiting
 
 
 def forget_user(config, user, which=None) -> None:

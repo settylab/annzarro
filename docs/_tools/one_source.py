@@ -95,6 +95,7 @@ REGISTERED: Tuple[Tuple[str, str], ...] = (
     ("handoff.IDLE_STOP_MIN|/60", r"{n} hours"),
     ("wait.WAIT_MAX_S", r"{n} seconds"),
     ("proposal_form.EXPIRES_S|/60", r"{n} minutes"),
+    ("proposals.MAX_WAITING", r"up to {n}\b"),
     ("pairing.TTL_S|/60", r"{n} minutes"),
     ("pairing.TTL_S|/60|words", r"{n} minutes"),
     ("pairing.LENGTH", r"{n} letters"),

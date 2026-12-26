@@ -5,6 +5,7 @@ cell_type | a column of the stand-in store the page's examples run on (annzarro/
 rate_limited | the refusal code for a call over its budget (annzarro/server/agent/mcp.py; docs/reference/mcp-tools.md)
 per_minute | a field of the rate_limited refusal (annzarro/server/agent/limits.py)
 retry_after_s | a field of the rate_limited refusal (annzarro/server/agent/limits.py)
+proposals_waiting | the refusal code of a proposal while as many as may wait do (annzarro/server/agent/errors.py; docs/reference/mcp-tools.md)
 fetch_error | a field the bridge puts into a figure read that was refused (annzarro/agent/bridge/figures.py)
 categorical | a kind of an obs or var column (annzarro/core/store_details.py, _kind_of and _kind_of_dtype)
 string | a kind of an obs or var column (annzarro/core/store_details.py, _kind_of and _kind_of_dtype)

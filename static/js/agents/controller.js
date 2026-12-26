@@ -29,7 +29,7 @@ import { messageCount } from './panel-requests.js';
 import { STATE_MOVED, REQUEST_GONE } from './connect-words.js';
 import { chooseToKeepOut, allowWithDatasets, chooseForAgent } from './choose-datasets.js';
 import { endChoosing } from '../utils/dataset-choosing.js';
-import { stillHeld } from './open-dataset.js';
+import { isOfOpen, stillHeld } from './open-dataset.js';
 import { createGuides } from './guide-run.js';
 import { guideCard } from './guide-card.js';
 
@@ -140,10 +140,14 @@ export function createController(env) {
             || (panelOpen && (latest.grants || []).some((g) => g.status === 'pending')) || (latest.renders || []).some((r) => r.consent_needed),
         changed: () => { if (latest) showButton(); poller.kick(); },
     });
-    setAgentHook('proposalArrived', (proposal) => auto.arrived(proposal));
     const cards = new Map();
+    const came = new Map();      // proposal id -> the view it came to (`cardEnv.key`), where its dataset was open then
+    setAgentHook('proposalArrived', (proposal) => {
+        if (isOfOpen(proposal, openDataset())) came.set(proposal.id, cardEnv.key);
+        auto.arrived(proposal);
+    });
     const cardEnv = {
-        api, proposals, openDataset, cache: cards, keptWhere: () => { const host = proposalHost(); return host ? host.keptWhere() : undefined; },
+        api, proposals, openDataset, cache: cards, came, keptWhere: () => { const host = proposalHost(); return host ? host.keptWhere() : undefined; },
         get names() { return latest && latest.dataset_names; },
         get key() { const host = proposalHost(); return `${openDataset()}|${host ? host.position() : 0}`; },
     };
@@ -311,7 +315,7 @@ export function createController(env) {
         addDataset: (grant, dataset) => act(grant.id, (a) => a.addDataset(grant.id, dataset, grant.version)),
         cancel: (render) => act(render.id, (a) => a.cancelRender(render.id)),
         proposalCard: (proposal) => proposalCard(proposal, cardEnv),
-        proposalsKey: () => `${cardEnv.key}|${proposals.previewing()}`,
+        proposalsKey: () => `${cardEnv.key}|${proposals.previewing()}|${!!proposals.opening?.()}`,
         guideCard: (guide) => guideCard(guide, { guides, openDataset, names: latest && latest.dataset_names }),
         guidesKey: () => `${openDataset()}|${guides.running()}`,
         revokeAll: async () => {

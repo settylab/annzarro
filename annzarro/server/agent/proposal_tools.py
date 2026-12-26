@@ -19,8 +19,9 @@ MAX_FINDINGS = 25
 NEXT_AFTER_PROPOSE = "The user has been told. Call wait_for_decision. Nothing changes on the user's screen until they accept."
 NEXT_UNWAITED = "AnnZarro is busy, so this answer did not wait. Call get_proposal in 10 seconds."
 
-BEING_REVIEWED_NEXT = ("The user is looking at your pending proposal. Wait for the decision with wait_for_decision, or withdraw it "
-                       "first.")
+NEXT_BESIDE = "{n} proposals of yours wait for the user now, this one included. wait_for_decision waits for one of them: pass its id."
+FULL_NEXT = ("Nothing was replaced. Wait for the user's decision on one of `waiting` with wait_for_decision, or take one back with "
+             "withdraw_proposal, then propose again.")
 #: ``failed`` of ``render_mismatch``: which check did not hold
 RENDER_REQUEST, RENDER_DATASET, RENDER_UNFINISHED, RENDER_DOCUMENT, RENDER_IMAGES = "request", "dataset", "unfinished", "document", "images_off"
 
@@ -126,16 +127,18 @@ def propose_view(ctx, args):
                          mode=wanted["mode"], description=texts["description"], reason=texts["reason"], document=prepared,
                          findings=findings, now=proposals.clock(), render=wanted["render"], shown=told.redaction(result), stored=stored)
     row["account"], row["real"] = ctx.grant.get("account"), real
+    proposals.stop_ended(ctx.config, ctx.user)          # what has lost its dataset takes no place
     try:
-        replaces = proposals.create(ctx.config, row, text, findings)
+        waiting = proposals.create(ctx.config, row, text, findings)
     except proposals.ProposalError as error:
-        more = {"next": BEING_REVIEWED_NEXT} if error.code == "being_reviewed" else {}
+        more = {**error.data, "next": FULL_NEXT} if error.code == "proposals_waiting" else {}
         raise tools.ToolError(error.code, data=more) from None
     ctx.take_back = lambda: proposals.withdraw(ctx.config, ctx.user, ctx.grant["id"], row["id"])
     _record(ctx, '"{agent}" proposed a change to {dataset}.', "agent.proposal", proposal=row["id"], sha256=row["sha256"],
             mode=row["mode"], description=label(row["description"], 100), panels=len(row["panels"]))
     return {"proposal": row["id"], "status": row["status"], "sha256": row["sha256"], "expires": form.iso(row["expires_ts"]),
-            "findings": findings, "replaces": replaces, "next": NEXT_AFTER_PROPOSE}
+            "findings": findings, "waiting": waiting,
+            "next": " ".join([NEXT_AFTER_PROPOSE, *([NEXT_BESIDE.format(n=len(waiting) + 1)] if waiting else [])])}
 
 
 # ---- reading, waiting, withdrawing ----------------------------------------------------------------------------------------------
@@ -258,10 +261,10 @@ tools.register("propose_view", propose_view,
                returns={"proposal": "The new proposal's id: pass it to `wait_for_decision`.", "status": "`pending`.",
                         "sha256": "The hash of the document the user will see.", "expires": "When it lapses if nobody decides.",
                         "findings": "The check's warnings and notes (errors refuse the proposal).",
-                        "replaces": "The id of the proposal this one superseded, or null.", "next": "What to call next."},
+                        "waiting": "The ids of your other proposals that wait for the user, oldest first.", "next": "What to call next."},
                errors=("no_page", "not_in_scope", "set_not_found", "source_refused", "cannot_check", "text_required", "text_too_long", "check_failed",
-                       "legacy_panels_refused", "render_mismatch", "being_reviewed", "too_many_pending", "store_full"),
-               answers="The new proposal, pending. `findings` holds warnings and notes; `replaces` names the proposal it superseded.")
+                       "legacy_panels_refused", "render_mismatch", "proposals_waiting", "too_many_pending", "store_full"),
+               answers="The new proposal, pending. `findings` holds warnings and notes; `waiting` names the others that wait. It replaces none.")
 tools.register("get_proposal", get_proposal, "What became of a proposal of this agent: pending, accepted, declined or ended, and what "
                "the user's page reported of it.", {"proposal": PROPOSAL}, ("proposal",), budget="read", returns=_PROPOSED, errors=_PROPOSAL_ERRORS,
                answers="`status` (pending, accepted, declined, closed, expired, superseded or withdrawn), whether the user is looking, and what the page reported.")

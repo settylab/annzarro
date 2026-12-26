@@ -2885,6 +2885,11 @@
   "test_an_agent_cannot_tell_a_proposal_added_to_the_other_dataset_from_one_declined_there",
   "test_the_same_proposal_opens_on_its_own_dataset"
  ],
+ "annzarro/tests/browser/test_agents_several_proposals.py": [
+  "test_a_change_of_the_users_own_is_said_and_listed_too",
+  "test_after_one_is_accepted_the_other_card_says_so_and_compares_with_the_view_now_and_undo_takes_back_one",
+  "test_two_proposals_have_a_card_each_the_older_first_and_one_is_previewed_at_a_time"
+ ],
  "annzarro/tests/browser/test_agents_slow_answers.py": [
   "test_a_cancel_while_the_key_is_checked_leaves_the_page_locked",
   "test_a_deny_while_the_allow_is_sent_leaves_the_agent_without_access",
@@ -10335,6 +10340,7 @@
   "where nothing is free the box still leaves the control alone"
  ],
  "annzarro/tests/js/agents-levels.test.mjs": [
+  "a change made after a proposal came makes it wait as a card, unless it was that agent’s own, applied unasked",
   "a held level is renewed every 30 seconds with renew, and an answer shown meanwhile does not put the renewal off",
   "a page that goes gives its levels back with keepalive; a level set to ask stops the renewals",
   "a page with input waits until idle, and applies nothing if the tab was hidden or the proposal ended while it waited",
@@ -18724,11 +18730,13 @@
   "test_a_drawing_of_the_same_document_is_attached_whatever_its_description_and_its_picture_served",
   "test_a_drawing_that_does_not_show_the_proposal_is_refused_by_the_word_that_fails",
   "test_a_flat_panel_list_is_cleaned_all_the_same",
+  "test_a_full_list_refuses_the_next_and_names_what_waits",
+  "test_a_new_proposal_leaves_the_one_the_user_looks_at_alone",
   "test_a_panel_id_of_250_characters_is_a_check_error",
   "test_a_pause_leaves_the_card_the_user_can_still_decide",
   "test_a_pending_or_paused_grant_may_not_propose",
   "test_a_proposal_says_that_a_subset_put_elsewhere_is_not_read",
-  "test_a_proposal_the_user_looks_at_is_not_superseded_until_it_is_discarded",
+  "test_a_proposal_whose_dataset_was_taken_away_takes_no_place",
   "test_a_render_id_that_was_never_made_is_refused",
   "test_a_result_holds_no_condition_the_proposal_did_not_name",
   "test_a_result_holds_the_users_n_and_seed_no_more_than_their_filter",
@@ -18736,7 +18744,6 @@
   "test_a_result_of_another_document_is_refused",
   "test_a_result_that_does_not_fit_is_not_kept_and_the_review_still_stands",
   "test_a_reviewed_proposal_does_not_expire_under_the_users_eyes",
-  "test_a_second_proposal_supersedes_the_first_and_names_it",
   "test_a_set_as_the_app_saves_it_is_proposed_without_its_old_top_level_copy",
   "test_a_set_without_a_view_that_names_panels_at_its_top_is_refused",
   "test_a_subset_that_cannot_be_read_is_refused",
@@ -18763,6 +18770,7 @@
   "test_no_drawing_is_a_404_for_the_picture",
   "test_no_record_holds_the_document_or_a_filter",
   "test_no_shape_of_panel_settings_keeps_the_users_own_keys_in_a_proposal",
+  "test_proposals_wait_side_by_side_oldest_first_and_none_replaces_another",
   "test_revoke_and_deny_withdraw_at_once",
   "test_text_is_cleaned_and_the_reason_is_one_line",
   "test_the_51st_drops_the_oldest_ended_one_and_50_pending_refuse",
@@ -18774,6 +18782,7 @@
   "test_the_documents_of_a_user_hold_at_most_16_mib",
   "test_the_flat_panel_list_is_refused_and_nothing_is_stored",
   "test_the_four_tools_hand_out_no_name_inside_a_sentence",
+  "test_the_list_is_full_for_each_agent_by_itself_with_all_its_datasets_together",
   "test_the_rows_count_in_the_16_mib_as_the_documents_do",
   "test_the_seventh_proposal_of_a_minute_is_refused_before_anything_is_looked_at_while_reads_pass",
   "test_the_store_is_private",
