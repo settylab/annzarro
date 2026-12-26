@@ -80,6 +80,8 @@ import { createPlaneZoom } from '../utils/plane-zoom.js';
 import { mountSceneHost } from './plot-utilities/scene-host.js';
 import { colourBar } from './plot-utilities/colour-bar.js';
 import { installSets } from './cell-count/sets.js';
+import { sayCountNames } from './cell-count/kept-names.js';
+import { namesFor, useNames } from '../utils/names-of-dataset.js';
 import { orderTag } from './cell-count/levels.js';
 import { overOf, createCountOver, learnFromRefusal, isCategoryColumn } from './cell-count/over.js';
 
@@ -225,6 +227,7 @@ actions.register({
         const _zoom = createPlaneZoom({ onChange: () => { if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') window.sessionManager.notifyPanelUpdate(); } });
         let _config = configFrom(options);
         const _undo = new UndoStack();
+        const pushStep = (label, before) => { _undo.push(label, [JSON.stringify(before)]); _undo.peek().on = DataManager.getCurrentDataset(); };
         /**
          * A gesture of many changes that is one step (a slider being dragged; utils/config-transaction.js): `preview` draws each
          * without a step, a notice or a source change, `commit` makes the one step, `cancel` goes back. Opened by a Values or Plot
@@ -233,7 +236,7 @@ actions.register({
         const _tx = createTransactions({
             get: () => _config, set: (config) => { _config = config; },
             normalize: (next, before) => settle(next, before),
-            push: (label, before) => _undo.push(label, [JSON.stringify(before)]),
+            push: pushStep,
             draw: () => { _drawDone = null; paint(); return _drawDone; },
             finish: () => changed()
         });
@@ -625,7 +628,7 @@ actions.register({
             const before = _config;
             const now = settle(next, before, keepNote);
             if (JSON.stringify(now) === JSON.stringify(before)) { paint(); return; }
-            _undo.push(label, [JSON.stringify(before)]);
+            pushStep(label, before);
             _config = now;
             changed();
         }
@@ -642,7 +645,8 @@ actions.register({
             _tx.cancel();
             const step = _undo.pop();
             if (!step) return false;
-            _config = normalizeCountPlot(JSON.parse(step.before[0])).config;
+            // a step made on another dataset: the names it holds are that dataset's
+            _config = normalizeCountPlot(namesFor(JSON.parse(step.before[0]), step.on, DataManager.getCurrentDataset())).config;
             _viewNote = '';
             changed();
             settleMade(_id, _config);        // a grouping this plot made, that the config no longer names, closes while it is untouched
@@ -932,6 +936,8 @@ actions.register({
                 if (serial === _drawSerial && config === live) root.dataset.drawn = config.mode;
             }, (error) => console.error(`Cell count plot ${_id}:`, error));
             _drawing = { config, table, labels, names, grid, inputs, is3d: in3d, levelColours: fig.levelColours || null, levelNames: fig.levelNames || null, shownOrder: in3d ? null : fig.shownOrder || null };
+            sayCountNames({ id: _id, title: _title, config, grid, table, titleOf: sourceTitleOf, structure: structureRead(), dataset: DataManager.getCurrentDataset(),
+                use: (_, from) => { if (_dom) commit(useNames(_config, from), VOCABULARY.keptNames.undo); } });
             // what Choose levels and the binning control read: each input's axis of the reply, with its cells per level
             const defaults = levelLabelsOf(config, table, sourceTitleOf);
             _infos = {};

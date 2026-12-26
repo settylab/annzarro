@@ -464,6 +464,7 @@ const GeneTablePanel = (function() {
                 if (next.input !== was.input) pinConsumersOf();
             }
             assignKnownSettings(_settings, config);
+            if ('columns' in config) { if (config.namesOf) _settings.namesOf = config.namesOf; else delete _settings.namesOf; }
             if ('scoreOptions' in config && JSON.stringify(_settings.scoreOptions) !== before) {
                 // Back and Forward, a panel set: the options changed from outside; their readers follow
                 _settings.scoreOptions = storableOptions(_settings.scoreOptions);

@@ -9,14 +9,16 @@
  * @param {number} [duration] - ms; omitted: the rules of the toast (an error until
  *   closed, otherwise by the words); 0: until closed
  * @param {{label: string, run: () => void}} [action] - one button in the toast (an Undo); the toast closes after it runs
+ * @returns {() => void} closes the notice, if it still stands
  */
 export const NOTIFY_EVENT = 'annzarro:notify';
 
 export function notify(title, message, type = 'warning', duration = undefined, action = undefined) {
-    if (typeof document === 'undefined' || typeof document.dispatchEvent !== 'function') return;
+    if (typeof document === 'undefined' || typeof document.dispatchEvent !== 'function') return () => {};
     const Ctor = typeof CustomEvent === 'function' ? CustomEvent : null;
-    if (!Ctor) return;
+    if (!Ctor) return () => {};
     const detail = duration === undefined ? { title, message, type } : { title, message, type, duration };
     if (action && typeof action.run === 'function') detail.action = action;
-    document.dispatchEvent(new Ctor(NOTIFY_EVENT, { detail }));
+    document.dispatchEvent(new Ctor(NOTIFY_EVENT, { detail }));      // main.js puts `close` into it
+    return () => { if (detail.close) detail.close(); };
 }

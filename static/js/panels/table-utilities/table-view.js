@@ -214,6 +214,19 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
         dt.columns.adjust();
     }
 
+    /** The same columns under other names: one step, and the header's words change. */
+    function retitle(label, now) {
+        const was = columns();
+        commit(label, () => {
+            settings().columns = now;
+            for (const [i, column] of now.entries()) {
+                if (column === was[i]) continue;
+                TableColumns.rename(id, column);
+                paintName(keyOf(column), getColumnDisplayName(column));
+            }
+        }, { build: false });
+    }
+
     /** The user's own name for a column; empty (or the source's own) gives the source's name back. */
     function rename(key, text) {
         const column = find(key);
@@ -223,15 +236,8 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
         const wanted = text.trim();
         if (wanted && wanted !== getColumnDisplayName(next)) next.name = wanted;
         if (next.name === column.name) return;
-        commit(`rename to ${getColumnDisplayName(next)}`, () => {
-            const was = columns();
-            settings().columns = followNames(was, was.map((c) => (c === column ? next : c)));
-            for (const [i, now] of columns().entries()) {
-                if (now === was[i]) continue;
-                TableColumns.rename(id, now);
-                paintName(keyOf(now), getColumnDisplayName(now));
-            }
-        }, { build: false });
+        const was = columns();
+        retitle(`rename to ${getColumnDisplayName(next)}`, followNames(was, was.map((c) => (c === column ? next : c))));
     }
 
     /**
@@ -326,7 +332,7 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
     let listening = null;
 
     return {
-        commit, add, remove, replace, move, rename, itemsOf, run,
+        commit, add, remove, replace, move, rename, retitle, itemsOf, run,
         onEdit(fn) { editor = fn; },
         /** The list's name field is where Rename is written, wherever it was asked for. */
         onRename(fn) { renamer = fn; },

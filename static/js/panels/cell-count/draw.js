@@ -140,7 +140,7 @@ function faded(colour, background, alpha) {
  * Labels of the most frequent level's factor: the default of each level, read from the factor's axis of the reply as an
  * axis's are (a boolean column's two levels, a grouping's group names), with the factor's own renames over them.
  */
-function topLabels(config, table, opts) {
+export function topLabels(config, table, opts) {
     const factor = config.value.factor;
     const [map] = defaultLabelMaps({ partitionings: [factor] }, { partitionings: [{ ...table.top.info, levels: table.top.levels }] }, opts.titleOf);
     for (const [id, text] of Object.entries(factor.labels || {})) map.set(id, text);

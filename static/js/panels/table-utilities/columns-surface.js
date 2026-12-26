@@ -18,6 +18,7 @@ import { shortColumnName } from './table-ui-make.js';
 import { cellTableSources, geneTableSources, sameTableColumn, groupsOf, matricesOf, providerColumn } from './column-sources.js';
 import { providerLine, optionOf } from './provider-line.js';
 import { formulaEditor, formulaOf } from './table-formula-ui.js';
+import { watchColumnNames } from './kept-names.js';
 
 /** panel id -> {source, matrix: {layer, obsp}, line: {provider: kept}}: what the surface showed last (this session only). */
 const MEMORY = new Map();
@@ -374,5 +375,6 @@ function createColumnsSurface({ id, rows, view, button }) {
 export function mountColumns({ rows, button, ...o }) {
     const view = createTableView(o);
     const surface = createColumnsSurface({ id: o.id, rows, view, button });
-    return { ...view, dispose() { surface.dispose(); view.dispose(); } };
+    const stop = rows === 'genes' ? watchColumnNames({ id: o.id, settings: o.settings, retitle: view.retitle, on: view.on }) : () => {};
+    return { ...view, dispose() { stop(); surface.dispose(); view.dispose(); } };
 }
