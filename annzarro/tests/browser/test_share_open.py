@@ -125,11 +125,13 @@ def test_a_press_meant_for_the_page_before_opens_nothing(world, token):
     assert min(gaps) >= 590, gaps
 
 
-def test_the_button_takes_no_press_when_the_page_comes_back_to_sight(world, token):
+@pytest.mark.parametrize("told", ["document.dispatchEvent(new Event('visibilitychange'))", "window.dispatchEvent(new Event('focus'))"],
+                         ids=["back in sight", "a window over it closed"])
+def test_the_button_takes_no_press_when_the_page_comes_back(world, token, told):
     page, _ = _guest(world, token)
     playwright.expect(page.locator(BUTTON)).to_be_enabled()
     page.focus(BUTTON)
-    assert page.evaluate("(at) => { document.dispatchEvent(new Event('visibilitychange')); return document.querySelector(at).disabled; }", BUTTON)
+    assert page.evaluate(f"(at) => {{ {told}; return document.querySelector(at).disabled; }}", BUTTON)
     playwright.expect(page.locator(BUTTON)).to_be_enabled()
     playwright.expect(page.locator(BUTTON)).to_be_focused()
 

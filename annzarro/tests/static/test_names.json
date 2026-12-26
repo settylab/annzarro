@@ -7009,6 +7009,7 @@
   "test_a_server_that_does_not_answer_is_said",
   "test_a_used_link_says_so_and_the_button_can_be_pressed_again",
   "test_somebody_signed_in_is_told_to_take_a_private_window",
+  "test_the_button_takes_no_press_when_the_page_comes_back",
   "test_the_button_takes_no_press_when_the_page_comes_back_to_sight",
   "test_the_token_leaves_the_address_and_is_sent_once_at_the_press"
  ],
