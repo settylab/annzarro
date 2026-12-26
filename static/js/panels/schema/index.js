@@ -95,6 +95,13 @@ export function switchesOf(type) {
     return { follows, switches: [...new Set(Object.values(follows))] };
 }
 
+/**
+ * The settings of a type that a switch puts out of force while it is on, `{ pointSize: { by: 'autoPointSize', word: 'automatic' } }`: what is stored is then not
+ * what is on screen. `word`: what is, in one word.
+ */
+export const switchedBy = (type) => Object.fromEntries([['followsSwitch', 'automatic'], ['offSwitch', 'off']]
+    .flatMap(([attribute, word]) => keysWith(type, attribute).map((k) => [k, { by: descriptorOf(type).keys[k][attribute], word }])));
+
 /** `{ pointSize: 'autoPointSize', ... }` over every type: the keys that follow a switch, by name, for a reader that sees a configuration without its type. */
 export const followsOfAll = () => Object.assign({}, ...TYPES.map((t) => switchesOf(t).follows));
 

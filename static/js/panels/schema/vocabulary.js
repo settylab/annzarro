@@ -24,6 +24,7 @@
  *   holds        'names': the app writes dataset names here (row names), never kept from an agent
  *   filledAtOpen true: the page chooses the value from the dataset when the configuration omits it
  *   followsSwitch  <key>: the value is the page's own while that boolean switch is on (a point size under `autoPointSize`)
+ *   offSwitch    <key>: the value is kept, and not drawn, while that boolean switch is on (a reference line under `valueRefOff`)
  *   spellings    true: one meaning has several spellings (an empty filter), so the card compares the settled form
  *   zoom         true: the saved zoom or camera of a plot (one row, "Zoom", on the card; a relayout, not a rebuild)
  *   via          how a panel reference is named (the page's own list, utils/panel-references.js VIAS)

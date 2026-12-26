@@ -2679,6 +2679,9 @@
   "test_a_guide_is_seen_beside_the_notice_of_a_proposal_and_never_over_it",
   "test_the_ring_is_never_beside_its_control_and_back_in_the_second_frame_after_a_move"
  ],
+ "annzarro/tests/browser/test_agents_in_force.py": [
+  "test_a_size_that_was_automatic_is_told_so_after_any_number_of_changes"
+ ],
  "annzarro/tests/browser/test_agents_keep_the_users_cells.py": [
   "test_a_preview_shows_the_users_cells_and_discard_and_keep_leave_them",
   "test_a_view_sent_back_names_no_cell_and_leaves_the_users_cells"
@@ -10469,6 +10472,13 @@
   "the box leaves the Agents button free, also where the new panel fills the screen of a phone",
   "the box stands on neither the control nor an open menu, and inside the window",
   "where nothing is free the box still leaves the control alone"
+ ],
+ "annzarro/tests/js/agents-in-force.test.mjs": [
+  "${type} ${key}: the card says what was on screen, both ways",
+  "${type} ${key}: the notice and Review of one step, two, another kind first, and back",
+  "${type} ${key}: with another agent, or the user, between",
+  "a kept value that changes while it is off is told as off",
+  "every setting a switch puts out of force has values here, and is told in one line with its switch"
  ],
  "annzarro/tests/js/agents-levels.test.mjs": [
   "a change made after a proposal came makes it wait as a card, unless it was that agent’s own, applied unasked",

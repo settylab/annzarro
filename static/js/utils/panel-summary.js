@@ -25,7 +25,9 @@ const registry = new Map();
  */
 export const TOLD_TOGETHER = {
     view: { cells: ['subset'] },
-    config: { range: ['colorMin', 'colorMax', 'colorRangeUnits'], search: ['searchText', 'searchRegex', 'searchSmart', 'searchCaseInsensitive'] },
+    config: { range: ['colorMin', 'colorMax', 'colorRangeUnits'], search: ['searchText', 'searchRegex', 'searchSmart', 'searchCaseInsensitive'],
+        // a setting and the switch that puts it out of force (`followsSwitch`, `offSwitch` of the schema)
+        size: ['autoPointSize', 'pointSize'], opacity: ['autoPointOpacity', 'pointOpacity'], reference: ['valueRefOff', 'valueRef'] },
     colors: { palette: ['palette', 'start'] },
     color: { palette: ['palette', 'start'] },
     criteria: { condition: ['data', 'origData', 'type', 'condition', 'value', 'value1', 'value2'] },

@@ -40,7 +40,7 @@ test('the attributes of a type and of a key hold the values the vocabulary allow
         for (const n of d.notCaptured || []) assert.ok(n.what && n.why, `${d.type}.notCaptured needs what and why`);
         for (const [path, s] of specs(d)) {
             for (const [a, allowed] of Object.entries(KEY_ATTRIBUTES)) if (s[a] !== undefined) assert.ok(allowed.includes(s[a]), `${path}.${a} = ${s[a]}`);
-            if (s.followsSwitch) assert.equal(d.keys[s.followsSwitch] && d.keys[s.followsSwitch].kind, 'boolean', `${path}.followsSwitch names a boolean key`);
+            for (const a of ['followsSwitch', 'offSwitch']) if (s[a]) assert.equal(d.keys[s[a]] && d.keys[s[a]].kind, 'boolean', `${path}.${a} names a boolean key`);
         }
     }
     assert.equal(idx.DESCRIPTORS['cell-plot'].largeMode, true);

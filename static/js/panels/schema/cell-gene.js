@@ -73,7 +73,7 @@ export const descriptor = {
         printValues: boolean('Heatmap: print each cell\'s value on it.', { default: false, plots: 'look', label: 'Print values' }),
         printMedians: boolean('Box, violin and swarm: print each median.', { default: false, plots: 'look', label: 'Print medians' }),
         valueScale: enumOf('Box and swarm: "log" draws a logarithmic value axis (only when every value is above 0); absent is linear.', ['log'], { plots: 'look', label: 'Value scale' }),
-        valueRef: number('Box, violin and swarm: a reference line drawn at this value.', { nullable: true, plots: 'look', label: 'Reference value' }),
+        valueRef: number('Box, violin and swarm: a reference line drawn at this value.', { offSwitch: 'valueRefOff', nullable: true, plots: 'look', label: 'Reference value' }),
         valueRefOff: boolean('Switches the reference line off while keeping its value; written only as true and only beside a valueRef.', { default: false, plots: 'look', label: 'Reference off' }),
         dotMin: number('Dots: the Size statistic value drawn as the smallest dot; absent is the data\'s smallest.', { nullable: true, plots: 'data', rule: 'cellgene.range', param: 'dot_min', label: 'Dot minimum' }),
         dotMax: number('Dots: the Size statistic value drawn as the largest dot; absent is the data\'s largest.', { nullable: true, plots: 'data', rule: 'cellgene.range', param: 'dot_max', label: 'Dot maximum' }),

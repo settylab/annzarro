@@ -44,7 +44,7 @@ export function summarizePlot(config, ctx) {
     keyed(inputs, { X: ['x'], Y: ['y'], Z: ['z'], 'Color by': ['color'], 'Hover columns': ['hoverInfo'], 'Table filter': ['tableFilter'] });
     keyed(settings, {
         'Color map': ['colorScale'], 'Color map reversed': ['colorReversed'], 'Color range': TOLD_TOGETHER.config.range,
-        'Point size': ['autoPointSize', 'pointSize'], 'Point opacity': ['autoPointOpacity', 'pointOpacity'], 'Drawing mode': ['drawMode'],
+        'Point size': TOLD_TOGETHER.config.size, 'Point opacity': TOLD_TOGETHER.config.opacity, 'Drawing mode': ['drawMode'],
         'Flip X': ['flipX'], 'Flip Y': ['flipY'], 'Flip Z': ['flipZ'], Grid: ['showGrid'], 'Equal aspect': ['equalAspect'],
         'Lock color range': ['lockColorRange'], 'Hide values not in the subset': ['hideNonSubset'], 'Category palette': ['categoryPalette'],
         Subset: ['subsettedCells', 'subsettedGenes']

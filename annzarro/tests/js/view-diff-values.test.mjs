@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import '../../../static/js/panels/registrations.js';
 import { diffViews } from '../../../static/js/utils/view-diff.js';
 import { TOLD_TOGETHER } from '../../../static/js/utils/panel-summary.js';
-import { DESCRIPTORS } from '../../../static/js/panels/schema/index.js';
+import { DESCRIPTORS, switchedBy } from '../../../static/js/panels/schema/index.js';
 import { openedForm, classOf } from '../../../static/js/panels/schema/opened-form.js';
 
 /** Two values of a setting that has no parts. */
@@ -105,7 +105,7 @@ for (const [type, { keys }] of Object.entries(DESCRIPTORS)) {
             const { panels: [panel] } = diffViews(side(base), { ...side(value), origin: 'proposal' });
             for (const c of panel.changes) if (c.of?.length > 1 && !['name', 'colour'].includes(c.key)) seen.several.add(c.of.join());
             const lines = panel.changes.map((c) => (['name', 'colour'].includes(c.key) ? c.label : `${c.old ?? ''} → ${c.new ?? ''}`));
-            const wanted = [...differing(base, value)];
+            const wanted = [...differing(base, value), ...Object.values(switchedBy(type)).filter(({ by }) => by === key).map(({ word }) => word)];       // a switch is told by what it does to its setting
             if (!lines.some((line) => wanted.some((w) => line.includes(w)))) seen.bare.push(`${at}: ${panel.changes.map((c) => `${c.label}: ${c.old} → ${c.new}`).join(' | ') || 'no line'} (${wanted.join(' / ')})`);
         }
     }

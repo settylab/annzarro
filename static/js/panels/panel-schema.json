@@ -5417,6 +5417,7 @@
         "valueRef": {
           "kind": "number",
           "doc": "Box, violin and swarm: a reference line drawn at this value.",
+          "offSwitch": "valueRefOff",
           "nullable": true,
           "plots": "look",
           "label": "Reference value"

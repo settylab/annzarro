@@ -149,7 +149,7 @@ const VALUES = 100;
 const VALUE = 30;      // contract-value-ok: a character count, not limits.levelRenewS seconds
 
 /** Every word of a line is AnnZarro's own or stands in quotes, as a title or a value can be an agent's: bare are numbers and the words a switch or an absent value has. */
-const valueText = (label, value, most = VALUE) => (/^-?\d+(\.\d+)?$/.test(value) || (!/title/i.test(label) && ['on', 'off', 'default', 'none'].includes(value)) ? value : quoted(value, most));
+const valueText = (label, value, most = VALUE) => (/^-?\d+(\.\d+)?$|^(automatic|off)( \(-?\d+(\.\d+)?\))?$/.test(value) || (!/title/i.test(label) && ['on', 'off', 'default', 'none'].includes(value)) ? value : quoted(value, most));
 
 /** A change in a line, its values cut unless `whole`. `other`: who set the value before, where that was not the user, and what the user had (undefined: what it is now). */
 function changeLine({ key, label, old, new: now, holds }, whole = false, other = null) {

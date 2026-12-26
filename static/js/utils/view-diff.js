@@ -39,15 +39,15 @@ import { cutApart } from './one-line.js';
 // utils/ may not import panels/ (panels/schema/opened-form.js).
 const unregistered = () => { throw new Error('view-diff: registerOpenedForm was not called (panels/registrations.js is imported by the page)'); };
 let openedForm = unregistered, compareOpened = unregistered, isKnown = unregistered, classOf = unregistered, defaultTitle = unregistered;
-let labelOf = unregistered, viewKeyLabel = unregistered, focusKeys = unregistered, fillKindOf = unregistered, tableSourceTypes = unregistered, leavesOut = unregistered, isKeyName = unregistered;
+let labelOf = unregistered, viewKeyLabel = unregistered, focusKeys = unregistered, fillKindOf = unregistered, tableSourceTypes = unregistered, leavesOut = unregistered, isKeyName = unregistered, switchedBy = unregistered;
 
 /**
  * @param {{openedForm: Function, compareOpened: Function, isKnown: Function, classOf: Function, defaultTitle: Function, labelOf: Function, viewKeyLabel: Function,
- *   fillKindOf: Function, tableSourceTypes: Function, leavesOut: Function, focusKeys: Function, isKeyName: Function}} api - from the descriptors (panels/schema/index.js): the words of a key, the kind of
+ *   fillKindOf: Function, tableSourceTypes: Function, leavesOut: Function, focusKeys: Function, isKeyName: Function, switchedBy: Function}} api - from the descriptors (panels/schema/index.js): the words of a key, the kind of
  *   fill a type has (`entity` of a type that has `filledAtOpen` keys), and the types a table filter may name (`via: 'filter'`)
  */
 export function registerOpenedForm(api) {
-    ({ openedForm, compareOpened, isKnown, classOf, defaultTitle, labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes, leavesOut, isKeyName } = api);
+    ({ openedForm, compareOpened, isKnown, classOf, defaultTitle, labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes, leavesOut, isKeyName, switchedBy } = api);
 }
 
 /** The words a panel's status is shown with. */
@@ -166,6 +166,23 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 /** Which settings a row tells (`of`), and whether they choose a table's rows. */
 const rowsKey = (keys) => ({ of: keys, ...(keys.some((k) => CHOOSES_ROWS.includes(k)) ? { key: 'rows' } : {}) });
 
+/**
+ * The rows of the settings a switch puts out of force (`switchedBy` of the schema): one for a setting and its switch, with what was on screen, never a value that
+ * is only stored: a size the page works out is "automatic", with the size where the open panel has it, and what it will be is not known. `keys`: those that differ.
+ */
+function switchedRows(type, keys, was, a, b) {
+    const out = [];
+    for (const [key, { by, word }] of Object.entries(switchedBy(type))) {
+        if (![key, by].some((k) => keys.includes(k))) continue;
+        // a number beside the word: the size the open panel has, or, where only what is kept under the switch differs, what that is
+        const kept = a[by] === true && b[by] === true, shown = word === 'automatic' && !was._closed ? was[key] : undefined;
+        const [old, now] = [[a, kept ? a[key] : shown], [b, kept ? b[key] : undefined]]
+            .map(([form, beside]) => (form[by] !== true ? valueText(form[key]) : Number.isFinite(beside) ? `${word} (${valueText(beside)})` : word));
+        out.push({ label: wordsOf(type, key), old, new: now, ...rowsKey([by, key]) });
+    }
+    return out;
+}
+
 /** The differences between two summaries, row by row: inputs, then settings. Each carries the `keys` of the row that says it. */
 function summaryChanges(was, will) {
     const out = [];
@@ -266,7 +283,9 @@ function changed(was, will, titles, env) {
     const hides = (k, path = []) => leavesOut(will.type, k, [a, b]) || path.some(part => LEAVES_OUT.includes(part));
     out.push(...rows.map(({ label, old, new: now, keys }) => ({ label, old, new: now, ...(keys.some((k) => hides(k)) ? { hides: true } : {}), ...rowsKey(keys) })));
     for (const k of chosen) out.push({ label: `${labelOf(will.type, k)}: chosen when it opens`, old: null, new: null, of: [k] });
-    const said = new Set(rows.flatMap(r => r.keys));
+    const switched = switchedRows(will.type, differing, was.config || {}, a, b);
+    out.push(...switched);
+    const said = new Set([...rows.flatMap(r => r.keys), ...switched.flatMap((r) => r.of)]);
     // two panels of one title are not one source: its id says which
     const twice = (id) => { const title = titles.new(id) || titles.old(id); return title && env.titled(title) > 1 ? `${title} (${id})` : title; };
     const ctx = { titleOf: twice, known: isKeyName };
