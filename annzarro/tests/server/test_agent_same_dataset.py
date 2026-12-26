@@ -310,3 +310,54 @@ def test_no_two_datasets_are_shown_by_one_name_whatever_the_order(tmp_path, monk
         assert sorted(told(app, None, grant).values()) == sorted(three)
         for stored, name in said[0].items():
             assert datasets.named_in_grant(app.config, None, grant, name) == stored, "each name on the page, too"
+
+
+@pytest.mark.parametrize("cwd,data_dir", [("data", "."), ("", "data"), ("", "./data"), ("", "../HERE/data")])
+def test_a_dataset_is_given_as_the_page_lists_it_where_the_data_folder_is_a_relative_path(tmp_path, monkeypatch, cwd, data_dir):
+    """``annzarro start --data-dir data``: the page's list spells a dataset ``data/lab/x.zarr``, from the server's working directory."""
+    from annzarro.tests.server.agent_keys import Tab, connected
+    from annzarro.tests.server.rich_store import make_rich_store
+    from annzarro.tests.server.test_agent_told_names import ask
+    app, _ = agent_keys.world(tmp_path, monkeypatch, agent={"connections": True})
+    real = tmp_path / "data" / "lab" / "x.zarr"
+    make_rich_store(real, zarr2=True)
+    monkeypatch.chdir(tmp_path / cwd)
+    data_dir = data_dir.replace("HERE", tmp_path.name)          # the folder it is started in, named from the one above
+    app.config["data_dir"] = data_dir
+    tab = Tab(app, "a")
+    listed = [d["path"] for d in tab.client.get("/api/v1/datasets/search?q=lab").get_json()["results"]]
+    assert listed == [os.path.join(data_dir, "lab", "x.zarr")]
+    agent, gid, _ = connected(app, tab, datasets=listed)
+    [kept] = tab.row(gid)["datasets"]
+    assert os.path.isabs(kept) and os.path.realpath(kept) == str(real)
+    assert ask(agent, "describe_dataset", dataset="lab/x.zarr")["dataset"] == "lab/x.zarr"
+
+
+def test_a_short_name_an_earlier_version_kept_is_never_looked_for_outside_the_data_folder(tmp_path, monkeypatch):
+    from annzarro.tests.server.agent_helpers import make_world
+    app = make_world(tmp_path, agent={"connections": True})
+    make(tmp_path / "data" / "sub" / "x.zarr")
+    monkeypatch.chdir(tmp_path / "data" / "sub")
+    with app.app_context():
+        assert datasets.resolve(app.config, None, "x.zarr") == str(tmp_path / "data" / "sub" / "x.zarr"), "as the page opens it"
+        assert datasets.named_in_grant(app.config, None, {"datasets": ["x.zarr"]}, "x.zarr") is None
+
+
+@pytest.mark.parametrize("who", ["anyone", "a confined server", "a restricted user"])
+def test_a_path_from_the_working_directory_counts_only_where_the_page_reads_it_and_the_data_folder_comes_first(tmp_path, monkeypatch, who):
+    app, _ = agent_keys.world(tmp_path, monkeypatch, auth=who == "a restricted user", agent={"connections": True})
+    here = make(tmp_path / "data" / "lab" / "x.zarr")
+    monkeypatch.chdir(tmp_path)
+    app.config["data_dir"] = "data"
+    user = "bob" if who == "a restricted user" else None
+    if user:
+        access.set_restricted(app.config, user, True)
+        access.add_grant(app.config, user, "dir", str(here.parent), actor="root")
+    monkeypatch.setattr(confinement, "is_confined", lambda config: who == "a confined server")
+    with app.app_context():
+        assert datasets.resolve(app.config, user, "data/lab/x.zarr") == (str(here) if who == "anyone" else None)
+        both = make(tmp_path / "data" / "data" / "lab" / "x.zarr")          # now the text names one below the data folder too
+        if user:
+            return
+        with app.test_request_context("/api/v1/data/fingerprint", query_string={"dataset_path": "data/lab/x.zarr"}):
+            assert page_opens(app, "data/lab/x.zarr") == str(both) == datasets.resolve(app.config, None, "data/lab/x.zarr")
