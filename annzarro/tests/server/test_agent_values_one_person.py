@@ -244,13 +244,17 @@ def test_a_cleared_tick_reaches_a_drawing_already_made(drawn):
 
 def test_an_agent_without_the_tick_is_told_where_the_user_finds_it_and_never_where_there_is_none(tmp_path):
     app = one_account(tmp_path)
-    grant = {"name": "Plots", "scopes": {"a.zarr": {"images": "on", "values": False}}}
-    assert datasets.values_refused(app.config, grant, "a.zarr") == (
+    grant = {"name": "Plots", "datasets": ["a.zarr"], "scopes": {"a.zarr": {"images": "on", "values": False}}}
+
+    def refused(grant):
+        with app.app_context():
+            return datasets.values_refused(app.config, grant, "a.zarr")
+    assert refused(grant) == (
         "values_scope_needed", 'This needs Values for a.zarr. The user can tick them: Agents, Connected agents, the row of "Plots", the line of '
                                "a.zarr, the box Values.")
-    assert datasets.values_refused(app.config, {"name": "Plots", "scopes": {"a.zarr": {"values": True}}}, "a.zarr") is None
+    assert refused({**grant, "scopes": {"a.zarr": {"values": True}}}) is None
     app.config["agent"] = {"connections": True, "values": False}
-    assert datasets.values_refused(app.config, grant, "a.zarr") == (
+    assert refused(grant) == (
         "values_not_offered", "This AnnZarro does not offer Values (exact coordinates and the numbers of plots) to agents. The user cannot switch "
                               "them on; the administrator of this AnnZarro can (setting agent.values). Do not ask the user to tick anything. PNG "
                               "drawings and the rules of plots still work.")
@@ -263,7 +267,8 @@ def test_a_drawing_and_the_numbers_of_a_plot_say_the_same_sentence(tmp_path, cho
     app = one_account(tmp_path, agent={"connections": True, "values": chosen})
     _, gid = make_token(app, USER, datasets=["a.zarr"], name="Plots")
     grant = store.read(app.config)["grants"][gid]
-    _, words = datasets.values_refused(app.config, grant, "a.zarr")
+    with app.app_context():
+        _, words = datasets.values_refused(app.config, grant, "a.zarr")
     with app.test_request_context():
         with pytest.raises(render_tools.ToolRefusal) as refused:
             render_tools.render(app.config, user_key(USER), USER, grant, {"dataset": "a.zarr", "set": document(), "formats": ["svg"]})
