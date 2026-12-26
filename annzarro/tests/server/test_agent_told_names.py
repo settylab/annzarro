@@ -142,3 +142,54 @@ def test_the_sentence_that_asks_for_values_names_the_dataset_as_the_agent_does(t
         "name": "render", "arguments": {"dataset": names[which], "set": doc(), "reason": "To see.", "formats": ["svg"]}}})
     said = reply.get_json()["result"]["structuredContent"]
     assert said["error"] == "values_scope_needed" and f"Values for {names[which]}. " in said["message"]
+
+
+def page_names(tab, gid):
+    """``(state, [what the page calls the agent's first dataset, its second])``. Every row of the state is asked for the same names."""
+    state = tab.get("state").get_json()
+    names = state["dataset_names"]
+    return state, [names[d] for d in next(row for row in state["grants"] if row["id"] == gid)["datasets"]]
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["of its first", "of its second"])
+def test_the_page_says_two_datasets_apart_whatever_waits(two, which):
+    from annzarro.server.agent import activity, grants
+    app, tab, given = two
+    agent, gid, told, real = given_both(app, tab, given, True)
+    _, before = page_names(tab, gid)
+    assert len(set(before)) == 2 and not any("(" in name for name in before), "the folder that differs is said"
+
+    def look(when):
+        state, now = page_names(tab, gid)
+        assert now == before, when
+        for key in ("renders", "proposals", "guides"):
+            assert {state["dataset_names"][row["dataset"]] for row in state[key]} <= set(before), (when, key)
+        return state
+
+    with app.app_context():
+        for i in range(25):             # more than the state tells
+            activity.record(app.config, user=grants.user_key(tab.user), text=f"Line {i}.", action="agent.test", dataset=real[which])
+    look("Activity is of one")
+    for one, key in ((1 - which, "the other"), (which, "the same")):
+        drawing = ask(agent, "render", dataset=told[one], set=doc(), reason="To see.")
+        assert look(f"a drawing of {key} waits")["renders"]
+        ask(agent, "propose_view", dataset=told[one], set=doc(), mode="replace", description=f"Of {key}.", reason="To see.")
+        look(f"a proposal of {key} waits")
+        ask(agent, "propose_guide", dataset=told[one], title="Colors", controls=["plot.options"], texts=["Open it."])
+        state = look(f"a guide of {key} waits")
+        assert state["renders"] and state["proposals"] and state["guides"]
+        ask(agent, "cancel_render", id=drawing["id"])           # one agent has few drawings waiting at a time
+    older = tab.get("activity").get_json()
+    assert older["records"] and {older["dataset_names"][row["dataset"]] for row in older["records"] if row.get("dataset")} <= set(before)
+
+
+def test_an_answer_to_a_decision_says_the_names_of_the_state(two):
+    """Two agents with one dataset each: the page tells the two apart, also where an answer has the row of one agent only."""
+    app, tab, given = two
+    gids = [connected(app, tab, name=name, datasets=[path])[1] for name, path in zip(("First", "Second"), given)]
+    state = tab.get("state").get_json()
+    rows = {row["id"]: row for row in state["grants"]}
+    assert len({state["dataset_names"][rows[gid]["datasets"][0]] for gid in gids}) == 2
+    for gid in gids:
+        answer = tab.post(f"grants/{gid}/pause").get_json()
+        assert (answer["datasets"], answer["agent_calls"]) == (rows[gid]["datasets"], rows[gid]["agent_calls"])

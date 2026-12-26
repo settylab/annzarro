@@ -415,3 +415,29 @@ def test_a_restricted_users_row_says_no_more_of_the_agents_names_than_the_page_s
     assert row["datasets"] == ["two/lab/x.zarr", "one/lab/x.zarr"] and row["agent_calls"] == {"two/lab/x.zarr": "lab/x.zarr"}
     assert "SECRET" not in tab.get("state").get_data(as_text=True) + reply.get_data(as_text=True)
     assert sorted(ask(agent, "whoami")["datasets"]) == ["lab/x.zarr", "one/lab/x.zarr"]
+
+
+@pytest.mark.parametrize("restricted", [False, True], ids=["an ordinary user", "a restricted user"])
+def test_the_state_is_told_anew_when_the_folders_change_that_name_a_dataset(tmp_path, monkeypatch, restricted):
+    from annzarro.tests.server.agent_keys import Tab, connected
+    app, _ = agent_keys.world(tmp_path, monkeypatch, auth=restricted, agent={"connections": True})
+    path = make(tmp_path / ("data" if restricted else "more") / "lab" / "x.zarr")
+    roots = [str(tmp_path / "data"), str(path.parent)]
+    if restricted:
+        access.set_restricted(app.config, "bob", True)
+        access.add_grant(app.config, "bob", "store", str(path), actor="root")
+    else:
+        monkeypatch.setattr(confinement, "allowed_roots", lambda config: list(roots))
+    tab = Tab(app, "a", "bob" if restricted else None)
+    _, gid, _ = connected(app, tab, datasets=["x.zarr" if restricted else str(path)])
+    first = tab.get("state")
+    same = tab.get("state", headers={"If-None-Match": first.headers["ETag"]})
+    assert same.status_code == 304
+    if restricted:
+        access.add_grant(app.config, "bob", "dir", str(path.parent.parent), actor="root")
+    else:
+        roots[1] = str(tmp_path / "more")
+    then = tab.get("state", headers={"If-None-Match": first.headers["ETag"]})
+    assert then.status_code == 200
+    if not restricted:
+        assert [list(reply.get_json()["dataset_names"].values()) for reply in (first, then)] == [["lab/x.zarr"], ["more/lab/x.zarr"]]
