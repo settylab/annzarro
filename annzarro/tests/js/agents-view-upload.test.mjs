@@ -213,6 +213,41 @@ test("a view the server refused (409: no grant holds its dataset) is not sent ag
     assert.equal(sent.length, 1);
 });
 
+test("a refused view is offered again when what its agents may see has changed, and only then", async () => {
+    let tries = 0;
+    let given = false;
+    const sent = [];
+    const { u } = held(sent, { send: async (b) => { tries += 1; if (!given) throw Object.assign(new Error("no_view_grant"), { status: 409 }); sent.push(b); } });
+    const on = (version) => answer({ grants: [g({ version, page: "here" }), g({ id: "h", see_view: false, version: `h${version}` })] });
+    await u.onState(on("1"));
+    await u.onState({ ...on("1"), grants: [on("1").grants[0]] });
+    assert.equal(tries, 1, "another agent's rights do not matter");
+    given = true;
+    await u.onState(on("2"));
+    assert.equal(sent.length, 1, "the user gave the agent the open dataset: its view goes with the next answer");
+});
+
+test("a view that could not go yet asks to be offered again soon; a locked page and one that shares nothing do not", async () => {
+    let asked = 0;
+    const cases = { none: null, one: DATASET };
+    let dataset = cases.none, locked = false, showing = false;
+    const sent = [];
+    const { u } = held(sent, { readDataset: () => dataset, isLocked: () => locked, cardShowing: () => showing, soon: () => { asked += 1; } });
+    await u.onState(answer());
+    assert.equal(asked, 1, "no dataset is open yet");
+    [dataset, showing] = [cases.one, true];
+    await u.onState(answer());
+    assert.equal(asked, 2, "a card is being decided");
+    [showing, locked] = [false, true];
+    await u.onState(answer());
+    assert.equal(asked, 2, "locked");
+    locked = false;
+    await u.onState(answer({ grants: [g({ see_view: false })] }));
+    assert.equal(asked, 2, "no tick");
+    await u.onState(answer());
+    assert.deepEqual([sent.length, asked], [1, 2], "sent: nothing more to ask for");
+});
+
 // M2-CONTRACT 3h item 2: the page sends what is applied, with its page id and dataset, never while a card waits for an Open.
 test("the reader and the dataset are required: there is no default that reads the address", () => {
     assert.throws(() => createViewUploader({ send: async () => {}, readDormant: async () => 0, readDataset: () => DATASET }), /required/);

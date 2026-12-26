@@ -16,9 +16,14 @@ import { viewSettled, viewEpoch } from '../app/preview-entry.js';
  */
 // export-unused-ok: the guard is unit-tested on its own (agents-view-upload.test.mjs)
 export function viewSharing(state) {
-    if (!state || state.paused) return false;
-    return (state.grants || []).some((g) => g.status === 'allowed' && g.see_view === true && !g.paused && (g.page === undefined || g.page === 'here'));
+    return sharing(state).length > 0;
 }
+
+const sharing = (state) => (!state || state.paused ? []
+    : (state.grants || []).filter((g) => g.status === 'allowed' && g.see_view === true && !g.paused && (g.page === undefined || g.page === 'here')));
+
+/** What the agents that see the view may do, as far as the user has decided it: another value when the user decided something on one of them. */
+const rightsIn = (state) => JSON.stringify(sharing(state).map((g) => [g.id, g.version]));
 
 /**
  * The body of `PUT view` from a view, the panel records (`inspect()`'s object keyed by panel id, or null when the page cannot say) and
@@ -79,14 +84,15 @@ const RESEND_MS = ms('viewResendS');
  * @param {string} [env.page] - this page load's id (made here when absent)
  * @param {() => number} [env.now] - the clock (a test passes its own)
  * @param {() => boolean} [env.isLocked] - whether this page is locked: a locked page sends nothing, whatever the server holds
+ * @param {() => void} [env.soon] - called when a view should go but cannot yet (no dataset open, not settled, a card): the caller offers the state again shortly
  * @param {() => Promise<number>} env.readDormant - the count of the kept filter's parts this dataset lacks (no default: a wrong 0 is worse than no upload)
  */
-export function createViewUploader({ send, readDormant, readView, readDataset, cardShowing = () => false, settled = viewSettled, epoch = viewEpoch, page = newPageId(), readRecords = defaultReadRecords, now = Date.now, isLocked = () => false }) {
+export function createViewUploader({ send, readDormant, readView, readDataset, cardShowing = () => false, settled = viewSettled, epoch = viewEpoch, page = newPageId(), readRecords = defaultReadRecords, now = Date.now, soon = () => {}, isLocked = () => false }) {
     if (typeof readView !== 'function' || typeof readDataset !== 'function') throw new Error('a wrong view is worse than none: the applied view and the open dataset are required');
     let last = null;
     let heldAnswer = null;
     let lastAt = 0;
-    let refused = null;   // a view the server refused (409: no grant holds its dataset): not sent again until the view changes
+    let refused = null;   // a view the server refused (409: no grant holds its dataset), and the rights then: not sent again until one of the two changes
     let busy = false;
     // only a settled, applied, decided view is read, and nothing while a card waits (3h item 2): asked on every path, by the uploader itself
     const waits = () => isLocked() || cardShowing() || !settled();
@@ -97,24 +103,27 @@ export function createViewUploader({ send, readDormant, readView, readDataset, c
          */
         async onState(state) {
             if (!viewSharing(state)) { last = null; lastAt = 0; heldAnswer = null; return false; }
-            if (busy || waits()) return false;
+            if (busy) return false;
+            const notYet = () => { if (!isLocked()) soon(); return false; };
+            if (waits()) return notYet();
             busy = true;
             let sig = null;
+            const rights = rightsIn(state);
             const readAt = epoch();
             try {
                 const dataset = readDataset();
-                if (!dataset) return false;
+                if (!dataset) return notYet();
                 const view = await readView();
-                if (!view) return false;
+                if (!view) return notYet();
                 const body = viewBody(view, panelIdsOf(view), await readRecords(), await readDormant(), page, dataset);
                 sig = JSON.stringify(body);
-                if (sig === refused) return false;
+                if (refused && sig === refused.sig && rights === refused.rights) return false;
                 // `=== false`: a server that does not say (an older one) never triggers it. One send per answer: the same answer offered again
                 // (an unchanged poll) is not read as "still none held" while the send it caused may be on its way.
                 const noneHeld = state.view_held === false && heldAnswer !== state;
                 if (sig === last && now() - lastAt < RESEND_MS && !noneHeld) return false;
                 // a transition began while this was read, or another dataset is open: what was read may be neither view
-                if (waits() || epoch() !== readAt || readDataset() !== dataset) return false;
+                if (waits() || epoch() !== readAt || readDataset() !== dataset) return notYet();
                 if (noneHeld) heldAnswer = state;
                 await send(body);
                 last = sig;
@@ -122,7 +131,7 @@ export function createViewUploader({ send, readDormant, readView, readDataset, c
                 return true;
             } catch (error) {
                 heldAnswer = null;
-                if (error && error.status === 409) refused = sig;
+                if (error && error.status === 409) refused = { sig, rights };
                 return false;
             } finally {
                 busy = false;

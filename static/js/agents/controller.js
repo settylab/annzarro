@@ -75,6 +75,8 @@ export function createController(env) {
     const { api, button, ownerStore, visitorStore = null, unlockOff = false, instance } = env;
     const loc = env.location || globalThis.location;
     const now = env.now || Date.now;
+    const later = env.later || ((fn, ms) => globalThis.setTimeout(fn, ms));
+    const OFFER_MS = 1000;       // chosen
     let latest = null;
     let mode = 'init';
     let shown = 0;             // how many answers were shown
@@ -96,7 +98,10 @@ export function createController(env) {
         readView: async () => (env.readView ? env.readView() : null),
         readDataset: () => { const d = env.openDatasets()[0]; return d && (!env.ready || env.ready()) ? d.path : null; },
         cardShowing: () => (env.cardShowing ? env.cardShowing() : false),
+        // a page that is still opening its dataset would else wait for the next question, up to 20 s: its agent asks for the view before that
+        soon: () => { if (!offering) offering = later(() => { offering = null; if (latest && mode === 'ready') uploader.onState(latest); }, OFFER_MS); },
     });
+    let offering = null;
 
     if (!env.proposalPage) console.error('Agents: the proposal modules were not handed to the controller (env.proposalPage, boot.js); proposals cannot be shown or applied.');
     const { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal } = env.proposalPage || NO_PROPOSALS;
@@ -339,7 +344,6 @@ export function createController(env) {
     }
     function endStage() { if (stopStage) { stopStage(); stopStage = null; } }
 
-    const later = env.later || ((fn, ms) => globalThis.setTimeout(fn, ms));
     const RELOOK_MS = 2000;      // chosen: the app's handshake takes less
 
     const held = () => ({ owner: ownerStore ? ownerStore.get() : null, visitor: visitorStore ? visitorStore.get() : null });

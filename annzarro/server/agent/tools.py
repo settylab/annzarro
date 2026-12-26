@@ -388,7 +388,7 @@ def get_view(ctx, args):
                       of=page and (page, *pages.loads(ctx.config, ctx.user, page)))
     _log(ctx, "looked at your view", None)
     if found is None:
-        return {"dataset": None, "age_s": None, "view": None, "panels": None, "dormant": 0, "note": "The page has not sent its view yet."}
+        return {"dataset": None, "age_s": None, "view": None, "panels": None, "dormant": 0, "note": NO_VIEW_NOTE}
     if found.pop("filtered") and not datasets.values_allowed(ctx.config, ctx.grant, found["dataset"]):
         found["panels"] = told.shown_or_failed(found["panels"])      # the condition may be one an agent set without a press
         found["view"] = view_form.without_automatic(found["view"])
@@ -401,6 +401,8 @@ def _log(ctx, what, dataset, after=""):
                     action="agent.tool", grant=ctx.grant["id"], agent=ctx.grant["name"], via="agent", address=ctx.address, detail={"what": what, "dataset": (dataset or "")[:100]})
 
 
+NO_VIEW_NOTE = ("The page has not sent a view that you may see. It sends one within seconds of opening one of your datasets: call get_view again in "
+                "5 seconds. If there is still none, ask the user which dataset is open and whether AnnZarro is asking them something.")
 VIEW_NOTE = ("`view.subset` is what this dataset applies. The user's filter may keep more for other datasets (`dormant` counts them). "
              "You cannot see or change those, and a proposal never removes them. Leave `subset` out of a set unless changing the cells "
              "shown is the point.")
