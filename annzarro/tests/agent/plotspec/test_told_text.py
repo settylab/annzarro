@@ -112,6 +112,16 @@ def test_a_drawing_of_the_cell_names_is_not_handed_to_the_page_once_values_are_o
     assert world.claim(after["id"])[1], "control: a stored set without the names is handed out as before"
 
 
+def test_a_drawing_without_the_cell_names_is_handed_out_without_reading_them(world, monkeypatch):
+    """The columns and their numbers of groups settle it; the names of a large dataset take seconds, while the page waits."""
+    from annzarro.agent import names_cache
+    made = _render(world, world.agent(), _stored(world, _doc()))
+    world.page.post(f"renders/{made['id']}/consent")
+    read = []
+    monkeypatch.setattr(names_cache, "names", lambda path, entity, most=None: read.append(entity) or set())
+    assert world.claim(made["id"])[1] and read == []
+
+
 def test_a_drawing_of_the_cell_names_is_handed_to_the_page_with_values(world):
     made = _render(world, world.agent(values=True), _stored(world, _named_doc()))
     world.page.post(f"renders/{made['id']}/consent")

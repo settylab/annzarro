@@ -632,13 +632,18 @@ def _ends_at_claim(config, req, code, why):
 
 def _no_cell_names(config, req):
     """Without Values no page draws the names of cells for an agent. The check asks it when the agent does; asked again here, for Values may have been taken
-    away since. The words are the check's, and it names the plots as an agent without Values is told them."""
-    from annzarro.agent.check import check_panel_set
+    away since. The words are the check's, and it names the plots as an agent without Values is told them: for that alone the names of the cells are read, which
+    takes seconds in a large dataset."""
+    from annzarro.agent.check import DatasetFacts, check_panel_set
+
+    def told_of(facts):
+        checked = check_panel_set(req["real"], document, facts=facts, values=False, stored=req["stored"])
+        return [f for f in checked.as_dict()["findings"] if f["code"] in ("cell_named", "cell_withheld")]
     try:
-        found = check_panel_set(req["real"], document_of(config, req["id"]), values=False, stored=req["stored"]).as_dict()["findings"]
+        document, facts = document_of(config, req["id"]), DatasetFacts.read(req["real"])
+        found = told_of(facts.without_names()) and told_of(facts)
     except Exception:       # a dataset or set that cannot be read: nothing can be said of its names
         _ends_at_claim(config, req, "bad_set", "The set could not be checked against the dataset.")
-    found = [f for f in found if f["code"] in ("cell_named", "cell_withheld")]
     if found:
         plots = list(dict.fromkeys(f["panel"] for f in found if f["panel"]))
         named = f" Plots: {', '.join(plots[:5])}{f' and {len(plots) - 5} more' if len(plots) > 5 else ''}." if plots else ""

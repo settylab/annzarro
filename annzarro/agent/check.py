@@ -1002,6 +1002,10 @@ class DatasetFacts:
         info = dataset_info.read_info(path, parts=("structure",))["structure"]
         return cls(path, info, int(info.get("n_obs") or 0), int(info.get("n_vars") or 0))
 
+    def without_names(self) -> "DatasetFacts":
+        """The same facts with no name of a cell or a gene, and none is read: for what the columns and their numbers of groups settle."""
+        return DatasetFacts(self.path, self.structure, self.n_obs, self.n_vars, _names={"cells": set(), "genes": set()})
+
     def columns(self, axis: str) -> Dict[str, Dict[str, Any]]:
         table = self.structure.get(axis) or {}
         return {c["name"]: c for c in table.get("columns", []) if isinstance(c, dict) and "name" in c}

@@ -1853,6 +1853,7 @@
  "annzarro/tests/agent/plotspec/test_told_text.py": [
   "test_a_drawing_of_the_cell_names_is_handed_to_the_page_with_values",
   "test_a_drawing_of_the_cell_names_is_not_handed_to_the_page_once_values_are_off",
+  "test_a_drawing_without_the_cell_names_is_handed_out_without_reading_them",
   "test_a_png_with_its_recipe_in_the_store_is_read_without_it_and_the_users_copy_keeps_it",
   "test_a_stored_plot_that_prints_the_cell_names_is_drawn_for_an_agent_with_values_only",
   "test_get_proposal_with_detail_redacts_each_text_of_a_panel_record",
