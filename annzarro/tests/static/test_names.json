@@ -2637,6 +2637,9 @@
   "test_with_two_choosers_open_none_is_ringed",
   "test_without_a_split_the_chooser_at_the_bottom_is_meant"
  ],
+ "annzarro/tests/browser/test_agents_keep_the_users_cells.py": [
+  "test_a_view_sent_back_names_no_cell_and_leaves_the_users_cells"
+ ],
  "annzarro/tests/browser/test_agents_late_answers.py": [
   "test_a_cancel_here_leaves_the_other_tab_unlocked",
   "test_a_cancel_in_the_card_is_final",
