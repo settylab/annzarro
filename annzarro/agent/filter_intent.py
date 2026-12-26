@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import math
 from decimal import Decimal
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 TEXT_OPS = frozenset(("in", "not_in"))
 CELL_NAMES = "_index"      # in every dataset and applied by the server: never dormant, its levels never listed (M2-CONTRACT 3c)
@@ -174,6 +174,24 @@ def subset_refused(given: Dict[str, Any]) -> Optional[str]:
     except SubsetError as e:
         return e.message.partition(", got ")[0]
     return None
+
+
+def unread_parts(given: Dict[str, Any], known: Any) -> List[Tuple[Any, ...]]:
+    """The places in a stored subset that hold something the page passes over, so that the cells shown are others than the subset says: a key
+    it does not know, a ``where`` that is no list, and in a condition that is read whatever is not part of the request."""
+    out: List[Tuple[Any, ...]] = [(key,) for key in given if key not in known]
+    where = given.get("where")
+    if where is not None and not isinstance(where, list):
+        return out + [("where",)]
+    def look(given: Any, read: Dict[str, Any], at: Tuple[Any, ...]) -> None:
+        out.extend((*at, key) for key, value in given.items() if key not in read and value is not None)
+        for logic in ("any", "all"):
+            for i, member in enumerate(read.get(logic, ())):
+                look(given[logic][i], member, (*at, logic, i))
+    for i, read in enumerate(stored_subset(given)["where"]):
+        if "refused" not in read:
+            look(where[i], read, ("where", i))
+    return out
 
 
 def is_group(c: Any) -> bool:

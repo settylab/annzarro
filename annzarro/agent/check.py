@@ -185,7 +185,7 @@ OTHER_FINDINGS: Dict[str, Tuple[str, str]] = {
     "bad_color": ("warning", "a color is not written #rgb, #rrggbb or #rrggbbaa"),
     "too_long": ("warning", "a text is longer than the key reads"),
     "too_many_items": ("warning", "a list holds more entries than the panel reads"),
-    "bad_subset": ("warning", "a subset is not an object, null or \"all\", or the page or the server refuses a value in it"),
+    "bad_subset": ("warning", "a subset is not an object, null or \"all\", the page or the server refuses a value in it, or the page does not read a part of it"),
     "focus_not_checked": ("note", "a focused cell was not looked up: the connection does not read data values"),
     "default_subset": ("note", "the dataset has more cells than the default subset threshold, so it opens on a subset"),
     "source_note": ("note", "the set was found with a note"),
@@ -1724,11 +1724,11 @@ def _document_keys(result: CheckResult, schema: Dict[str, Any], doc: Dict[str, A
         if refused:
             result.add(finding("warning", "bad_subset", f"The page does not apply this subset and shows the default: {refused}.", path=pointer("view", "subset")))
         sub = schema["document"]["view"]["keys"]["subset"]["keys"]
-        for key in subset:
-            if key not in sub:
-                near = _nearest(key, sub)
-                result.add(finding("warning", "unknown_key", "A subset has no such key; it is ignored.", path=pointer("view", "subset", key),
-                                   hint=(f'Did you mean "{near}"?' if near else ""), value=key, has_value=True))
+        for at in filter_intent.unread_parts(subset, sub):
+            near = _nearest(at[0], sub) if len(at) == 1 and at[0] not in sub else None
+            result.add(finding("warning", "bad_subset", "The page does not read this part of the subset, so it shows other cells than the subset says.",
+                               path=pointer("view", "subset", *at), value=at[-1], has_value=True,
+                               hint=(f'Did you mean "{near}"?' if near else "`where` is a list of conditions `{\"col\", \"op\", \"value\" or \"values\"}`.")))
 
 
 def _references(result: CheckResult, walkers: List[Tuple[str, str, Dict[str, Any], _Walker]], open_ids: Set[str], schema: Dict[str, Any]) -> None:
