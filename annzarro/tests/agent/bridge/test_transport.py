@@ -8,7 +8,7 @@ import threading
 import pytest
 
 from annzarro.agent.bridge import transport
-from annzarro.tests.agent.bridge.stub import StubAnnZarro, StubProxy, StubSocks5, free_port, make_ca
+from annzarro.tests.agent.bridge.stub import StubAnnZarro, StubProxy, StubSocks5, make_ca, refusing_port
 
 
 def dial(url, proxy=None, ca=None):
@@ -85,13 +85,14 @@ def test_name_step_fails_first_with_its_sentence():
 
 
 def test_connection_step_names_the_address():
-    port = free_port()
-    assert refused(transport.ConnectionFailed, f"http://127.0.0.1:{port}").startswith(f"Nothing answers at `127.0.0.1:{port}` from this machine")
+    with refusing_port() as port:
+        said = refused(transport.ConnectionFailed, f"http://127.0.0.1:{port}")
+    assert said.startswith(f"Nothing answers at `127.0.0.1:{port}` from this machine")
 
 
 def test_proxy_step_http_proxy_refusing_connection_is_the_proxys_sentence():
-    port = free_port()
-    said = refused(transport.ProxyFailed, "http://stub.example/", proxy=f"http://127.0.0.1:{port}")
+    with refusing_port() as port:
+        said = refused(transport.ProxyFailed, "http://stub.example/", proxy=f"http://127.0.0.1:{port}")
     assert said.startswith(f"The proxy `http://127.0.0.1:{port}` did not accept the connection")
 
 
@@ -103,7 +104,8 @@ def test_proxy_step_http_proxy_answering_403_to_connect(echo):
 
 
 def test_proxy_credentials_never_appear_in_a_message():
-    said = refused(transport.ProxyFailed, "http://stub.example/", proxy=f"http://alice:hunter2@127.0.0.1:{free_port()}")
+    with refusing_port() as port:
+        said = refused(transport.ProxyFailed, "http://stub.example/", proxy=f"http://alice:hunter2@127.0.0.1:{port}")
     assert "hunter2" not in said and "alice" not in said
 
 

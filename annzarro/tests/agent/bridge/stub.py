@@ -5,6 +5,7 @@ records every request it receives, so a test can assert that a proof was *not* s
 """
 from __future__ import annotations
 
+import contextlib
 import datetime
 import hashlib
 import hmac
@@ -159,6 +160,14 @@ class StubAnnZarro:
     def stop(self):
         self.httpd.shutdown()
         self.httpd.server_close()
+
+
+@contextlib.contextmanager
+def refusing_port():
+    """A port at which nobody answers while the block runs: bound, so that no other program gets it, and not listening, so that a connection is refused."""
+    with socket.socket() as held:
+        held.bind(("127.0.0.1", 0))
+        yield held.getsockname()[1]
 
 
 def free_port():
