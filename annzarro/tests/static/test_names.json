@@ -69,6 +69,7 @@
   "test_a_key_that_others_can_read_is_not_used",
   "test_a_lost_answer_is_got_again_two_hours_later",
   "test_a_name_is_one_plain_part_of_a_file_name",
+  "test_a_name_that_is_annzarros_sends_nothing",
   "test_a_paste_that_waited_too_long_is_asked_for_again_with_the_same_code",
   "test_a_paused_agent_is_told_so",
   "test_a_prompt_from_the_same_user_moves_nothing",
@@ -10067,7 +10068,7 @@
  ],
  "annzarro/tests/js/agents-3h-page.test.mjs": [
   "a --local grant says it came from AnnZarro's own computer without a code; that is what a loopback address reads",
-  "a frame's caption and the agent filter carry the name through the helper too (F3)",
+  "a frame's caption quotes the name behind the word agent (F3)",
   "a refused unlock never says wrong keys are counted, whatever status it carries",
   "an agent that bears the name of another is said to be another one (M13)",
   "an agent's text is framed in every one-line place: the button label, the activity line, the revoke question, the drawing line (C4)",
@@ -10405,6 +10406,7 @@
   "intentAfterProposal over the shared vectors",
   "intentAfterProposal: the contract case keeps what the dataset lacks and nothing the agent\\'s pruned part held",
   "landing on a proposal\\'s entry, from either side, gives what it had when main wrote, and nothing when main did not",
+  "over the words of an agent stands that an agent wrote them, whatever it is called, and one place alone says so",
   "several entries crossed in one step chain, highest first, and stop at the first that does not match",
   "size is never compared and never written",
   "the button counts proposals: its own word when only proposals wait, \"requests\" when the kinds are mixed, paused or not",
@@ -18390,6 +18392,13 @@
   "test_the_end_of_a_line_is_not_cut_off_by_long_names",
   "test_the_line_of_an_added_dataset_says_which_it_is_so_that_the_page_can_name_it",
   "test_the_open_dataset_and_a_row_of_another_one_never_bear_one_name"
+ ],
+ "annzarro/tests/server/test_agent_own_name.py": [
+  "test_a_code_is_not_spent_on_such_a_name",
+  "test_a_name_that_reads_as_annzarros_is_not_an_agents_own",
+  "test_an_agent_with_a_key_is_refused_by_a_pasted_code_and_on_this_computer",
+  "test_any_other_name_is",
+  "test_one_that_has_the_name_goes_on_and_is_shown_as_agent"
  ],
  "annzarro/tests/server/test_agent_owner.py": [
   "test_a_browser_that_does_not_open_the_file_forgets_only_the_key_that_file_carried",

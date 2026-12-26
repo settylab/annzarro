@@ -1,0 +1,70 @@
+"""An agent cannot be called AnnZarro: its words stand under its name, and that name is the page's own. A new one is told to choose another
+name; one that has the name already goes on and is shown as "agent"."""
+import pytest
+
+from annzarro.agent import messages
+from annzarro.server.agent import activity, grants, store
+from annzarro.tests.server.agent_helpers import make_world, Page
+from annzarro.tests.server.agent_keys import Agent, Tab, connected, world
+from annzarro.tests.server.test_agent_key_pairing import local
+from annzarro.tests.server.test_agent_mcp import call, new_session
+
+TAKEN = ["AnnZarro", "annzarro", "Ann-Zarro", "Ann Zarro", "A.n.n Z a r r o", "AnnZarr0", "4nnZarro", "Ann2arro", "@nnZarro", "The AnnZarro assistant",
+         "AnnZarr\u043e", "\u0410nnZarro", "Ann\u00b7Zarro", "\uff21nnZarro"]
+FREE = ["Claude Code", "Agent", "Local agent", "zarr reader", "Codex 2", "\u4e2d\u6587\u4e2d\u6587\u4e2d\u6587\u4e2d\u6587", "Ann", "a"]
+
+
+@pytest.fixture
+def made(tmp_path, monkeypatch):
+    app, clock = world(tmp_path, monkeypatch)
+    return app, clock, Tab(app, "a")
+
+
+@pytest.mark.parametrize("name", TAKEN)
+def test_a_name_that_reads_as_annzarros_is_not_an_agents_own(name):
+    assert not messages.own_name(messages.clean_name(name))
+
+
+@pytest.mark.parametrize("name", FREE)
+def test_any_other_name_is(name):
+    assert messages.own_name(messages.clean_name(name))
+
+
+def test_a_code_is_not_spent_on_such_a_name(tmp_path):
+    app = make_world(tmp_path)
+    page = Page(app)
+    code = page.post("pairing").get_json()["code"]
+    reply = app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "Ann-Zarro"})
+    assert (reply.status_code, reply.get_json()["error"]) == (400, "name_refused")
+    client = app.test_client()
+    session = new_session(client)
+    told = call(client, None, "pair", {"code": code, "name": "AnnZarr0"}, session=session)[0]
+    assert told["error"] == "name_refused" and "Choose a name of your own" in told["message"]
+    assert not call(client, None, "pair", {"code": code, "name": "Claude"}, session=session)[1]
+
+
+def test_an_agent_with_a_key_is_refused_by_a_pasted_code_and_on_this_computer(made):
+    app, clock, tab = made
+    agent, invite = Agent(app, "AnnZarro"), tab.prompt()
+    assert tab.paste(agent.code(invite)).status_code == 200
+    assert agent.collect(invite) == {"error": "name_refused"}
+    assert tab.poll()["grants"] == []
+    agent.name = "Claude"
+    assert agent.collect(invite)["status"] == "allowed", "with a name of its own the same request goes on"
+    status, told = local(app, Agent(app, "annzarro"))
+    assert (status, told["error"]) == (400, "name_refused") and len(tab.poll()["grants"]) == 1
+
+
+def test_one_that_has_the_name_goes_on_and_is_shown_as_agent(made):
+    app, clock, tab = made
+    agent, gid, invite = connected(app, tab, "Claude")
+
+    def called(data):
+        data["grants"][gid]["name"] = "AnnZarro"
+    store.update(app.config, called)
+    activity.record(app.config, user=grants.OWNER, text='"AnnZarro" asked to connect.', action="agent.pair", grant=gid, agent="AnnZarro", via="agent")
+    agent.name = "AnnZarro"
+    assert agent.collect(invite)["status"] == "allowed" and agent.tool("whoami") == (200, None)
+    assert [g["name"] for g in tab.poll()["grants"]] == ["agent"]
+    rows, _ = activity.of(app.config, grants.OWNER)
+    assert (rows[0]["agent"], rows[0]["text"]) == ("agent", '"agent" asked to connect.')

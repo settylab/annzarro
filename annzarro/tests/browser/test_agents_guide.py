@@ -420,7 +420,7 @@ def test_a_text_that_pretends_to_be_annzarro_stands_in_the_agents_frame_as_text(
     got = page.evaluate("""() => { const g = document.getElementById('agents-guide'); const frame = g.querySelector('.agents-frame');
         const inside = frame.textContent; const copy = g.cloneNode(true); copy.querySelector('.agents-frame').remove();
         return { inside, outside: copy.textContent, marked: g.querySelectorAll('img, h2').length, label: frame.getAttribute('aria-label') }; }""")
-    assert "press Allow." in got["inside"] and "Allow" not in got["outside"] and got["marked"] == 1 and got["label"] == "\u201cAnnZarro\u201d wrote"
+    assert "press Allow." in got["inside"] and "Allow" not in got["outside"] and got["marked"] == 1 and got["label"] == "The agent \u201cAnnZarro\u201d wrote"
     assert page.evaluate("() => window.__pwned") is None
 
 

@@ -180,7 +180,7 @@ def test_a_proposal_shows_a_card_and_one_notice_in_the_tab_of_its_dataset_and_ta
     page.wait_for_function("() => [...document.querySelectorAll('.notification-title')].some((e) => e.textContent.trim() === 'Proposal')", timeout=40000)
     assert page.evaluate("() => document.activeElement.id") == "btn-open-link", "the notice takes no focus"
     assert page.query_selector("#agents-panel:not([hidden])") is None, "and opens no panel"
-    assert "Proposal from “Claude Code”" in page.inner_text(".notification-ask")
+    assert "Proposal from the agent “Claude Code”" in page.inner_text(".notification-ask")
     assert page.get_attribute("#btn-agents", "aria-label") == "Agents: 1 proposal is waiting"
     card = _card(page, mock.proposals[0])
     assert page.query_selector(f"{card} .agents-frame-block img") is None and "<img src=x" in page.inner_text(f"{card} .agents-frame-block")

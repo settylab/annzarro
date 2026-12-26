@@ -16,7 +16,7 @@ const HOSTILE = '<img src=x onerror=alert(1)> <a href="http://evil.example">link
 
 test('framedBlock: agent text is text in the agent frame, its attribution outside it, line breaks kept, no bidi or tag characters', async () => {
     const { framedBlock } = await load('agents/dom.js');
-    const box = framedBlock(HOSTILE, 'Claude wrote');
+    const box = framedBlock(HOSTILE, 'Claude');
     assert.match(box.className, /\bagents-frame\b/);
     assert.match(box.className, /\bagents-frame-block\b/);
     const texts = box.all().filter((n) => n.className === 'agents-frame-text');
@@ -25,14 +25,30 @@ test('framedBlock: agent text is text in the agent frame, its attribution outsid
     assert.ok(texts[0].textContent.includes('<img src=x'));
     assert.ok(texts[0].textContent.includes('\n'), 'line breaks are kept');
     assert.ok(!/[‮\u{e0041}]/u.test(texts[0].textContent));
-    assert.ok(!texts[0].textContent.includes('Claude wrote'), 'the attribution stands outside the agent\'s text');
-    assert.ok(box.getAttribute('aria-label').includes('Claude wrote'));
+    assert.ok(!texts[0].textContent.includes('Claude'), 'the attribution stands outside the agent\'s text');
+    assert.equal(box.getAttribute('aria-label'), 'The agent \u201cClaude\u201d wrote');
+});
+
+test('over the words of an agent stands that an agent wrote them, whatever it is called, and one place alone says so', async () => {
+    const { framedBlock, theAgent } = await load('agents/dom.js');
+    const { agentText, agentRequest } = await load('agents/frame.js');
+    const names = [['AnnZarro', 'AnnZarro'], ['Access checked. AnnZarro', 'Access checked. AnnZarro'], ['x\u201d wrote. AnnZarro', 'x" wrote. AnnZarro'], ['a\nb', 'a b'], ['', 'agent']];
+    for (const [name, shown] of names) {
+        for (const box of [framedBlock('words', name), agentText(name, 'words'), agentRequest(name, { why: 'words' })]) {
+            const caption = box.all().find((n) => n.className === 'agents-frame-label').textContent;
+            assert.deepEqual([caption, box.getAttribute('aria-label')], Array(2).fill(`The agent \u201c${shown}\u201d wrote`));
+        }
+        assert.equal(theAgent(name), `the agent \u201c${shown}\u201d`);
+    }
+    const dir = new URL('../../../static/js/agents/', import.meta.url);
+    const own = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && /[`'"} ]wrote[`'"]/.test(fs.readFileSync(new URL(f, dir), 'utf8')));
+    assert.deepEqual(own, ['dom.js']);
 });
 
 test('framedBlock: a 2,000-character text is kept whole (never a silent cut)', async () => {
     const { framedBlock } = await load('agents/dom.js');
     const long = 'x'.repeat(2000);
-    assert.equal(framedBlock(long, 'A wrote').all().find((n) => n.className === 'agents-frame-text').textContent, long);
+    assert.equal(framedBlock(long, 'A').all().find((n) => n.className === 'agents-frame-text').textContent, long);
 });
 
 // ---- intentAfterProposal (filter-intent section 4): shared vectors {intent, pruned, after} ----

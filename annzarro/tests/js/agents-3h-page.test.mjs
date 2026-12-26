@@ -181,10 +181,10 @@ test("the Activity line: no agent frame on the user's own records, and a name in
     assert.ok(!text(lis[4]).replace(text(framesOf(lis[4])[0]), "").includes("Nice Agent"));
 });
 
-test("a frame's caption and the agent filter carry the name through the helper too (F3)", async () => {
+test("a frame's caption quotes the name behind the word agent (F3)", async () => {
     const { agentText } = await import("../../../static/js/agents/frame.js");
     const el = agentText("Claude Code", "why text");
     const caption = find(el, (n) => /agents-frame-label/.test(n.className || ""));
-    assert.ok(find(caption, (n) => /agents-frame-inline/.test(n.className || "")), "the name in the caption is a frame of its own");
+    assert.equal(text(caption), "The agent “Claude Code” wrote");
     assert.match(el.attrs?.["aria-label"] ?? el.getAttribute?.("aria-label") ?? "", /“Claude Code”/);
 });

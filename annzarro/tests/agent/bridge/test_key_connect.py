@@ -54,6 +54,13 @@ def test_the_signed_way_says_that_it_can_be_read_and_the_door_does_not(site):
     assert words in site.connect(site.prompt(port=0), "Agent page")[0] and words not in site.connect(site.prompt(), "Agent door")[0]
 
 
+def test_a_name_that_is_annzarros_sends_nothing(site, monkeypatch):
+    text = site.prompt()
+    monkeypatch.setattr(transport, "connect_socket", lambda *a, **k: pytest.fail("something was sent"))
+    said, failed = site.connect(text, "Ann-Zarro")
+    assert failed and "Nothing was sent." in said and "a name of your own" in said and not records.known(site.home)
+
+
 @pytest.mark.parametrize("change", ["letter", "swap", "prefix", "code", "cut"])
 def test_a_string_that_was_not_copied_right_sends_nothing(site, monkeypatch, change):
     text = site.prompt()
