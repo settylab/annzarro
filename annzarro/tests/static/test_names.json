@@ -1438,8 +1438,8 @@
   "test_with_values_the_answer_names_the_raw_id_and_the_image_holds_none"
  ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool10_scope_browser.py": [
-  "test_control_with_values_the_image_keeps_its_whole_recipe",
-  "test_defect_the_image_an_agent_reads_holds_no_cell_name_of_a_stored_set"
+  "test_defect_the_image_an_agent_reads_holds_no_cell_name_of_a_stored_set",
+  "test_with_values_too_the_image_an_agent_reads_is_the_picture_alone"
  ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool11_cost.py": [
   "test_defect_gzip_chunk_decoding_past_4_gib_is_not_approved_from_its_wrapped_isize",

@@ -192,17 +192,17 @@ def test_a_failed_and_then_cancelled_request_tells_the_page_sentence_without_the
 
 
 def test_values_taken_away_between_the_answer_and_its_images_attach_no_recipe(world, monkeypatch):
-    """The answer was told raw; each attached image is read again, so it comes without the recipe (or not at all)."""
+    """The answer was told raw; each attached image is the picture alone, before and after."""
     from annzarro.headless.recipe import png_text
-    from annzarro.server.agent import render_tools
+    from annzarro.server.agent import render_tools, renders
     gid, rid = _asked(world, _doc(f"Around {REAL}"), purpose="check")
     _draw(world, gid, rid, lambda drawn: {PLOT: world.ok(_recipe_png(PLOT, drawn))})
     item = _get(world, gid, rid)["_inline"][0]
     raw = base64.b64decode(render_tools.inline_image(world.app.config, world.user, world.grant(gid), item)["data"])
-    assert png_text(raw), "control: with Values the recipe is in it"
+    assert png_text((renders.root_dir(world.app.config) / rid / f"{PLOT}.png").read_bytes()), "control: the page wrote one, and the user's own copy keeps it"
     _values(world, gid, False)
     data = base64.b64decode(render_tools.inline_image(world.app.config, world.user, world.grant(gid), item)["data"])
-    assert REAL.encode() not in data and not png_text(data)
+    assert data == raw and REAL.encode() not in data and not png_text(data)
 
 
 def test_a_raw_id_is_no_address_while_withheld_and_a_handle_is_one_in_either(world):

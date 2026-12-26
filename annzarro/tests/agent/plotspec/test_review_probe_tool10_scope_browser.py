@@ -120,10 +120,8 @@ def test_defect_the_image_an_agent_reads_holds_no_cell_name_of_a_stored_set(lane
         assert CELL.encode() not in data, f"read_resource ({fmt}) returns an image that holds the cell name"
 
 
-def test_control_with_values_the_image_keeps_its_whole_recipe(lane, browser, tmp_path):
+def test_with_values_too_the_image_an_agent_reads_is_the_picture_alone(lane, browser, tmp_path):
     root, state, store = lane
     _, got, images = _draw_and_read(browser, root, state, store, tmp_path, values=True, set_value="stored", formats=["png", "svg"])
     assert sorted(f for f, _ in images) == ["png", "svg"], got
-    for fmt, data in images:
-        recipe = _recipe(fmt, data)
-        assert recipe["panel"] == PID and PID in recipe["panel_set"]["view"]["layout"]["panelConfigs"], (fmt, recipe.get("panel"))
+    assert all(_recipe(f, d) is None for f, d in images), "the user's own copy alone holds what makes the figure again"
