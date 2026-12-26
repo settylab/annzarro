@@ -976,13 +976,17 @@
             ],
             "maxLength": 1000,
             "default": null
+          },
+          "here": {
+            "type": "boolean",
+            "default": false
           }
         },
         "required": [
           "page"
         ],
         "additionalProperties": false,
-        "about": "the page that shows the guide, and the dataset it has open: without it no guide starts"
+        "about": "the page that shows the guide, the dataset it has open (without it no guide starts), and whether the user pressed Start here"
       }
     },
     "guide_decline": {

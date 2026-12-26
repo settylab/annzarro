@@ -3600,6 +3600,69 @@
     "page": "0123456789abcdef"
    },
    "refusal": "dataset"
+  },
+  {
+   "body": {
+    "here": false,
+    "page": "0123456789abcdef"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "here": null,
+    "page": "0123456789abcdef"
+   },
+   "refusal": "here"
+  },
+  {
+   "body": {
+    "here": true,
+    "page": "0123456789abcdef"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "here": 0,
+    "page": "0123456789abcdef"
+   },
+   "refusal": "here"
+  },
+  {
+   "body": {
+    "here": 1.5,
+    "page": "0123456789abcdef"
+   },
+   "refusal": "here"
+  },
+  {
+   "body": {
+    "here": "",
+    "page": "0123456789abcdef"
+   },
+   "refusal": "here"
+  },
+  {
+   "body": {
+    "here": "x",
+    "page": "0123456789abcdef"
+   },
+   "refusal": "here"
+  },
+  {
+   "body": {
+    "here": [],
+    "page": "0123456789abcdef"
+   },
+   "refusal": "here"
+  },
+  {
+   "body": {
+    "here": {},
+    "page": "0123456789abcdef"
+   },
+   "refusal": "here"
   }
  ],
  "page_bye": [
