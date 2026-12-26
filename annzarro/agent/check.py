@@ -136,7 +136,7 @@ FINDING_ROWS: Tuple[Row, ...] = (
         "10 values (violin) or 5 (box), so its shape is not a distribution of cells", 'draw cells (`boxes: "group_cells"`, or `"gene_cells"` with '
         '`cells: "groups"`), or mode "swarm"'),
     Row(("key_ignored",), ("warning",), "a key of a Box, Violin or Swarm that the arrangement of its boxes leaves without effect, such as `cellAxis` "
-        "under `boxes: gene_cells` without `cells`; or `subset`, `filter` or `where` in a place where nothing reads it", "write what the hint names, or delete the key"),
+        "under `boxes: gene_cells` without `cells`, or `box.violinPoints` in a plot of more points than it draws; or `subset`, `filter` or `where` in a place where nothing reads it", "write what the hint names, or delete the key"),
     Row(("numeric_without_binning",), ("warning",), "a numeric column groups cells only when it is binned", "add `binning` to the factor"),
     Row(("reference_missing", "reference_wrong_type", "reference_loop"), ("error",),
         "a panel reference points at nothing, at the wrong type, or in a circle; or a formula reads a column that the table lacks, or itself", "fix the id, or the column's key"),
@@ -708,11 +708,8 @@ class _Walker:
         if over and cfg.get("scale") == "group":
             ignored("Single cells have no scaling per group: the values are drawn unscaled.", "scale", hint='Take `"var"` (per gene), or leave `scale` out.')
         look = cfg.get("box")
-        if isinstance(look, dict) and look.get("points") == "all":
-            if mode == "violin":
-                ignored("A violin draws no points.", "box", "points", hint='Use mode "swarm" to draw each value, or mode "box".')
-            elif mode == "box" and boxes == "gene_cells":
-                ignored("The cells of a box of every cell are not loaded: only its outliers are drawn.", "box", "points", hint='Use mode "swarm" to draw cells.')
+        if isinstance(look, dict) and look.get("points") == "all" and mode == "violin":
+            ignored("A violin does not read `box.points`.", "box", "points", hint='Write `box.violinPoints: "all"` for its values as dots.')
 
     def _formulas(self, columns: List[Any]) -> None:
         """What a formula reads: ``$0``, ``$1`` are its operands, and ``{col}`` is another column of the table (the page refuses one that is not
@@ -1309,6 +1306,19 @@ def _check_few_values(walker: _Walker, facts: DatasetFacts, cfg: Dict[str, Any],
                "its shape to show a distribution.", "boxes", hint=hint)
 
 
+def _check_violin_points(walker: _Walker, facts: DatasetFacts, cfg: Dict[str, Any], configs: Dict[str, Dict[str, Any]], most: int) -> None:
+    """All values on a violin that the page may leave out. Judged by the whole dataset and the genes the set names, and said without a count: what a
+    condition of the set leaves is never told here."""
+    look, boxes = cfg.get("box"), cfg.get("boxes") or "gene_groups"
+    if walker.ptype != "cell-gene" or cfg.get("mode") != "violin" or not isinstance(look, dict) or look.get("violinPoints") != "all":
+        return
+    held = facts.n_obs if boxes in ("gene_cells", "group_cells") else _groups_at_most(facts, cfg.get("cellAxis"), configs)
+    if held is None or held * max(1, sum(_rows_of_sections(cfg.get("sections"), configs))) <= most:
+        return
+    walker.say("warning", "key_ignored", f"All values draws up to {most:,} points in the whole plot; with more, the violins are drawn without them.",
+               "box", "violinPoints", hint='Use mode "swarm" for more points.')
+
+
 def _levels_of(facts: DatasetFacts) -> Callable[[Any], Optional[Set[str]]]:
     """The complete level texts of an obs column, or None when the facts do not hold every level (as ``levelsOf`` in subset-levels.js)."""
     obs_cols = facts.columns("obs")
@@ -1397,6 +1407,7 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
     configs = {pid: cfg for pid, _, cfg, _ in panels}
     for panel_id, ptype, cfg, walker in panels:
         _check_few_values(walker, facts, cfg, configs)
+        _check_violin_points(walker, facts, cfg, configs, schema["document"]["limits"]["allValuesPoints"])
         _check_refs(walker, facts, limits, cfg, add, values, stored)
         _check_names(walker, facts, values, stored)
         if not (values or stored):

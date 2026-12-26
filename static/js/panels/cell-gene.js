@@ -77,6 +77,7 @@ import { geneReads, scalingGrade, oneRowReadsNoGenes, isDistributionMode, DEFAUL
 import { boxesShape } from '../utils/box-cells.js';
 import { groupBoxesRequest, groupCellsRequest } from '../utils/box-groups.js';
 import { cellsKind, splitBy } from './cell-gene/box-config.js';
+import { allValuesOf } from '../utils/box-summary.js';
 import { offIndexes } from '../utils/group-shown-codes.js';
 import { createCellGeneOrder } from '../utils/cell-gene-order.js';
 import { isAbort } from '../utils/load-scope.js';
@@ -1052,7 +1053,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
                 // what is drawn: a stored 3D over the bar cap is drawn in 2D, and the controls follow the view on screen
                 // and the size legend's dots drawn now (Size legend dots' placeholder), read from the plot itself
-                facts: () => ({ ...(_shown && _shown.model ? { drawn3d: _shown.model.view === '3d', sizeDots: drawnSizeDots() } : {}), serverBoxes: serverTier() || undefined }),
+                facts: () => ({ ...(_shown && _shown.model ? { drawn3d: _shown.model.view === '3d', sizeDots: drawnSizeDots() } : {}), serverBoxes: serverTier() || undefined,
+                    allValues: _shown && _shown.model && _shown.model.boxView ? allValuesOf(_shown.model.boxView.items) : undefined }),
                 exportImage: (format, settings = {}) => { if (_dom && _shown) exportPlot(_dom.plot, format, settings, 'full'); },
                 copyImage: (settings, how) => (_dom && _shown ? copyPlotToClipboard(_dom.plot, settings, how) : false),
                 // the shared Plot options (WP-5a): a whole configuration as one undoable step, or (the session default
@@ -1559,7 +1561,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         function clearPlot() {
             if (_shown && _dom && window.Plotly) window.Plotly.purge(_dom.plot);
-            if (_dom) { setStatusTag(_dom.plot, 'cgene-matrix', null); setStatusTag(_dom.plot, 'cgene-narrow', null); setStatusTag(_dom.plot, 'cgene-capped', null); setStatusTag(_dom.plot, 'cgene-jittered', null); setStatusTag(_dom.plot, 'cgene-notswarm', null); setStatusTag(_dom.plot, 'cgene-crowded', null); _scene.clearTag(); }
+            if (_dom) { setStatusTag(_dom.plot, 'cgene-matrix', null); setStatusTag(_dom.plot, 'cgene-narrow', null); setStatusTag(_dom.plot, 'cgene-capped', null); setStatusTag(_dom.plot, 'cgene-novalues', null); setStatusTag(_dom.plot, 'cgene-jittered', null); setStatusTag(_dom.plot, 'cgene-notswarm', null); setStatusTag(_dom.plot, 'cgene-crowded', null); _scene.clearTag(); }
             // the strip counts what the plot DRAWS: with the drawing gone it says no count (its tags speak), not the old drawing's cells
             if (_shown && _dom) clearCoverageNotice(_dom.plot);
             _shown = null;

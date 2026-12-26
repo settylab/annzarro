@@ -40,7 +40,8 @@ import { limit } from '../../utils/limits.js';
 import { longCsv, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { paletteColours } from '../../utils/palettes.js';
 import { boxCsv } from './draw-box.js';
-import { SWARM_FIELDS, SWARM_WORDS, GENE_PALETTES, ticksOf, groupLegendDefault, colourReason, geneColorsBox, groupColorsBox, syncColourControls } from './options-swarm.js';
+import { cellsKind } from './box-config.js';
+import { SWARM_FIELDS, VIOLIN_POINTS_FIELD, allValuesOff, SWARM_WORDS, GENE_PALETTES, ticksOf, groupLegendDefault, colourReason, geneColorsBox, groupColorsBox, syncColourControls } from './options-swarm.js';
 import { drawnIndexes } from '../../utils/grouping-colours.js';
 import { factorViews, stripsOf } from '../../utils/grouping-factors.js';
 import { createPopover } from '../../ui/popover.js';
@@ -237,11 +238,10 @@ const PLOT_OPTION_FIELDS = Object.freeze([...SWARM_FIELDS,
     // Box and Violin (design A.6): the Boxes section, and Value axis title and Group legend in Axes and Legend
     { id: 'boxWhiskers', section: 'panel:box', type: 'select', path: 'box.whiskers', label: WB.whiskers, dflt: 'tukey', when: shapeMode,
         choices: ['tukey', 'range'].map((v) => [v, WB.whiskersChoice[v]]) },
-    { id: 'boxPoints', section: 'panel:box', type: 'select', path: 'box.points', label: WB.points, dflt: 'outliers', when: shapeMode,
+    { id: 'boxPoints', section: 'panel:box', type: 'select', path: 'box.points', label: WB.points, dflt: 'outliers', when: (config) => shapeMode(config) && !violinMode(config),
         choices: ['outliers', 'all', 'none'].map((v) => [v, WB.pointsChoice[v]]),
-        // single cells are not loaded: the outliers the box kept are all there is to draw
-        choiceOff: (config, env) => (config && config.boxes === 'gene_cells' ? { all: WB.why.allValuesCells }
-            : env && env.serverBoxes ? { all: WB.why.valuesNotLoaded } : {}) },
+        choiceOff: (config, env) => (env && env.serverBoxes ? { all: WB.why.valuesNotLoaded } : cellsKind(config) ? allValuesOff(env) : {}) },
+    VIOLIN_POINTS_FIELD,
     { id: 'boxWidth', section: 'panel:box', type: 'range', path: 'box.width', label: WB.width, dflt: 0.7, min: 0.1, max: 1, step: 0.05, when: boxMode },
     { id: 'boxOpacity', section: 'panel:box', type: 'range', path: 'box.opacity', label: WB.opacity, dflt: 0.5, min: 0, max: 1, step: 0.05, when: shapeMode },
     { id: 'boxColor', section: 'panel:box', type: 'color', path: 'box.color', label: WB.color, dflt: DEFAULT_BOX_COLOR, when: boxMode },
@@ -309,7 +309,6 @@ registerDisabled('cell-gene', (field, c, env) => {
         if (field.id === 'groupLabels' && ticksOf(c) === 'genes') return arrangement === 'gene_cells' ? why.axis.cells : why.axis.groups;
         const colour = colourReason(field.id, c, why);
         if (colour !== undefined) return colour;
-        if (field.id === 'boxPoints' && c.mode === 'violin') return why.violinPoints;
     }
     if (drawnIn3d(c, env) && NOT_IN_3D.has(field.id)) return VOCABULARY.plotOptionsWhy.notIn3d;
     // in dots the footprint's area is Size

@@ -4,6 +4,8 @@
  * box (Whiskers, Points, Fill opacity, Inner box) are not shown in a Swarm; Width, Point color and Mean marker are shared.
  */
 import { SWARM_WORDS } from '../../utils/vocabulary-swarm.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
+import { ALL_VALUES_MAX } from '../../utils/box-summary.js';
 import { cellsKind, groupColoursOn, GROUP_COLOURS_DEFAULT } from './box-config.js';
 import { isDistributionMode } from '../../utils/cell-gene-model.js';
 import { PALETTES } from '../../utils/palettes.js';
@@ -20,6 +22,20 @@ export const SWARM_FIELDS = Object.freeze([
     { id: 'geneLegend', section: 'legend', type: 'check', path: 'legend.genes', label: SWARM_WORDS.geneLegend, dflt: true, when: (config) => isDistributionMode(config.mode) && geneColoursOn(config) },
     { id: 'swarmMedian', section: 'panel:box', type: 'check', path: 'box.median', label: SWARM_WORDS.median, dflt: true, when: swarmMode }
 ]);
+
+/**
+ * All values as a choice that cannot be taken, with its reason: `env.allValues` is what the plot drawn holds (utils/box-summary.js allValuesOf). It is a
+ * Violin's and, over single cells, a Box's; a Box stored with it is drawn as it always was.
+ */
+// export-unused-ok: options.js asks it for the Points of a Box
+export const allValuesOff = (env) => (env && env.allValues && !env.allValues.ok ? { all: SWARM_WORDS.allValuesOff(env.allValues, ALL_VALUES_MAX) } : {});
+
+const POINTS = VOCABULARY.cellGene.box.options;
+/** The Points of a Violin: a key of its own, so what a Box was given does not reach it. */
+// export-unused-ok: options.js puts it after the Points of a Box
+export const VIOLIN_POINTS_FIELD = Object.freeze({ id: 'violinPoints', section: 'panel:box', type: 'select', path: 'box.violinPoints', label: POINTS.points, dflt: 'none',
+    when: (config) => !!config && config.mode === 'violin', help: SWARM_WORDS.allValuesHelp(ALL_VALUES_MAX),
+    choices: ['none', 'all'].map((v) => [v, POINTS.pointsChoice[v]]), choiceOff: (config, env) => allValuesOff(env) });
 
 // export-unused-ok: the Plot options sections' title reads it (options.js)
 export { SWARM_WORDS };

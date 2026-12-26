@@ -158,8 +158,6 @@ const cellGene = Object.freeze({
             }),
             why: Object.freeze({
                 notDrawn: 'Not drawn in Box and Violin.',
-                violinPoints: 'A violin draws no points.',
-                allValuesCells: 'Single cells are not loaded; outliers are drawn.',
                 valuesNotLoaded: 'The values are not loaded; outliers are drawn.',
                 eachColor: "Each box has its group's color.",
                 oneColor: 'The boxes have one color.',

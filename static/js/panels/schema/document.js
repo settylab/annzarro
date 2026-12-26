@@ -12,6 +12,7 @@
  */
 import { string, number, boolean, enumOf, list, object } from './vocabulary.js';
 import { SUBSET_OPS, MAX_NEEDLE, MAX_GROUP_DEPTH, MAX_CONDITIONS, MAX_SEED, MAX_SPEC_CHARS } from '../../utils/subset.js';
+import { ALL_VALUES_MAX } from '../../utils/box-summary.js';
 import { VIEW_SCHEMA_VERSION } from '../../utils/deeplink.js';
 
 /** The name and description limits of a set (annzarro/core/dataset_panel_sets.py MAX_NAME_CHARS; the description is 2000 characters). */
@@ -97,6 +98,6 @@ export const documentGrammar = Object.freeze({
     }),
     limits: Object.freeze({
         setBytes: 1024 * 1024, setDepth: 64, nameChars: NAME_MAX, descriptionChars: DESCRIPTION_MAX,
-        subsetSpecChars: MAX_SPEC_CHARS, subsetGroupDepth: MAX_GROUP_DEPTH, subsetConditions: MAX_CONDITIONS, openPanelsWarn: OPEN_PANELS_WARN
+        subsetSpecChars: MAX_SPEC_CHARS, subsetGroupDepth: MAX_GROUP_DEPTH, subsetConditions: MAX_CONDITIONS, openPanelsWarn: OPEN_PANELS_WARN, allValuesPoints: ALL_VALUES_MAX
     })
 });

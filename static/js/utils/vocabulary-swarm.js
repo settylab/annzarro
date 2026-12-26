@@ -22,6 +22,11 @@ export const SWARM_WORDS = Object.freeze({
     sampled: (s) => `This plot draws ${fmt(s.drawn)} of ${fmt(s.held)} cells: at most ${fmt(s.most)} per swarm, picked at random with a fixed seed. Smaller groups are drawn whole. Median lines, boxes and violins use every cell.`,
     noValuesTag: 'Swarm not drawn',
     noValues: 'The values are not loaded; Box and Violin are drawn from summaries.',
+    /** All values as dots, in a Violin and a Box of single cells: the help, the tag, and why it cannot be taken (`held`: utils/box-summary.js allValuesOf). */
+    allValuesHelp: (most) => `All values draws every value as a dot, up to ${fmt(most)} in the whole plot.`,
+    allValuesTag: 'Values not drawn',
+    allValuesOff: (held, most) => (!held.loaded ? 'The values are not loaded.' : held.points > most
+        ? `All values draws up to ${fmt(most)} points in a plot; this one has ${fmt(held.points)}. A swarm draws more.` : 'Not all cells are loaded.'),
     heading: 'Swarms',
     refOn: 'reference line on',
     refOff: 'reference line off',

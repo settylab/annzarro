@@ -433,7 +433,8 @@
       "subsetSpecChars": 2000,
       "subsetGroupDepth": 2,
       "subsetConditions": 16,
-      "openPanelsWarn": 24
+      "openPanelsWarn": 24,
+      "allValuesPoints": 5000
     }
   },
   "commonKeys": {
@@ -6129,6 +6130,18 @@
               "none"
             ],
             "default": "outliers"
+          },
+          {
+            "key": "box.violinPoints",
+            "section": "panel:box",
+            "label": "Points",
+            "doc": "All values draws every value as a dot, up to 5,000 in the whole plot.",
+            "kind": "enum",
+            "values": [
+              "none",
+              "all"
+            ],
+            "default": "none"
           },
           {
             "key": "box.width",
