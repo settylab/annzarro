@@ -241,3 +241,12 @@ def test_a_check_whose_set_had_no_layout_says_in_next_that_the_sizes_are_not_the
     world.put(rid2, token2, "layout", world.ok(png(), unplaced="evil"))
     world.page.post(f"renders/{rid2}/done", {}, headers={CLAIM: token2})
     assert "next" not in render_tools.get_render(world.app.config, world.user, world.grant(world.record(rid2)["grant"]), rid2), "a tree was read: nothing to say; a non-number is none"
+
+
+def test_a_queued_drawing_says_where_a_box_holds_few_values_and_which_key_has_no_effect(world):
+    gid = world.agent()
+    told = document("cell-gene-a")
+    told["view"]["layout"]["panelConfigs"]["cell-gene-a"] = {"mode": "violin", "sections": []}
+    out = call(world, gid, set=told)
+    assert out["status"] == "waiting_for_user"
+    assert [f["code"] for f in out["findings"]] == ["few_values"] and "group_cells" in out["findings"][0]["hint"]
