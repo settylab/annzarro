@@ -77,15 +77,15 @@ def _listed(values) -> str:
 
 
 def _factors(value) -> list:
-    """Every factor in a panel's settings: what has a source and says which of its levels are on."""
+    """Every row of a panel's settings that can leave levels out: a factor with its source, and a row with levels hidden in the legend."""
     inside = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
-    own = [value] if isinstance(value, dict) and "source" in value else []
+    own = [value] if isinstance(value, dict) and ("source" in value or "hiddenLevels" in value) else []
     return own + [f for v in inside for f in _factors(v)]
 
 
 def _of_factor(factor) -> list:
     kept, out = factor.get("ticked") if factor.get("fixed") is True else None if factor.get("ticked") else factor.get("levels"), factor.get("unticked")
-    return _groups("Only", kept) + _groups("Without", out)
+    return _groups("Only", kept) + _groups("Without", out) + _groups("Without", factor.get("hiddenLevels"))
 
 
 def _plain(ids) -> list:
@@ -137,6 +137,8 @@ def words(document, drawn) -> list:
             out.append(f"A table keeps only rows with {_quoted(search)}")
         out += [s for factor in _factors(config) for s in _of_factor(factor)]
         out += _members(config)
+        if isinstance(single := config.get("groupOverrides"), list):
+            out += _groups("Without", [g.get("key") for g in single if isinstance(g, dict) and g.get("off") is True])
         if isinstance(visible := config.get("visible"), dict):
             out += _groups("Only" if visible.get("mode") == "only" else "Without", visible.get("keys"))
         if tile in drawn and config.get("hideOutliers") is True:
