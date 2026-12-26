@@ -123,8 +123,7 @@ def _with_names(rows) -> tuple:
     """``(rows, names)`` for an answer that brings agents' rows: :func:`_named`, with the names of the datasets of all the user's agents, as
     ``GET state`` gives them. The page shows both at once, and a dataset given now can lengthen the name of one in another row."""
     names_of = _names(rows)
-    agents = grants.user_grants(store.read(_config()), _user())
-    return _named(rows, names_of)[0], datasets.for_page(g.agent_user, [{"datasets": datasets.of_rows([*agents, *rows])}], names_of)[1]
+    return _named(rows, names_of)[0], datasets.for_page(g.agent_user, [{"datasets": list(names_of)}], names_of)[1]
 
 
 def _agents(rows, grant_of) -> list:

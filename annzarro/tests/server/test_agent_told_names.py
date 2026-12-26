@@ -202,3 +202,22 @@ def test_an_answer_to_a_decision_says_the_names_of_the_state(two):
     for paused in (True, False):
         everyone = tab.post("pause-all", {"paused": paused, "version": tab.get("state").get_json()["version"]}).get_json()
         assert everyone["dataset_names"] == names and len(everyone["grants"]) == 2
+
+
+def test_a_decision_is_answered_while_another_tab_gives_the_agent_a_dataset(two, monkeypatch):
+    """Between the look for the names and the answer the store may have one dataset more: the answer tells what it looked at."""
+    from annzarro.server.agent import page_routes
+    app, tab, given = two
+    _, gid, _ = connected(app, tab, datasets=given[:1])
+    with app.app_context():
+        more = datasets.resolve(app.config, tab.user, given[1])
+    names_of = page_routes._names
+
+    def meanwhile(rows):
+        found = names_of(rows)
+        store.update(app.config, lambda data: data["grants"][gid]["datasets"].append(more))
+        return found
+    monkeypatch.setattr(page_routes, "_names", meanwhile)
+    reply = tab.post(f"grants/{gid}/pause")
+    assert reply.status_code == 200, reply.get_data()
+    assert sorted(reply.get_json()["dataset_names"]) == sorted(reply.get_json()["datasets"]) and len(reply.get_json()["datasets"]) == 1
