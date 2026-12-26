@@ -2534,6 +2534,7 @@
   "test_a_request_that_saves_never_leaves_the_frame",
   "test_a_set_whose_filter_this_dataset_cannot_apply_is_drawn_on_the_default_and_says_so",
   "test_a_tab_that_runs_no_animation_frames_still_draws",
+  "test_an_agents_drawing_carries_the_set_as_the_agent_sent_it",
   "test_drawing_a_set_with_a_filter_leaves_the_kept_filter_byte_identical",
   "test_the_apps_page_keeps_no_owner_token_and_sends_no_header_of_its_own",
   "test_the_frame_can_neither_swap_its_storage_back_nor_write_the_address",
@@ -9842,6 +9843,10 @@
  "annzarro/tests/integration/test_export_exact.py": [
   "test_staged_equals_full"
  ],
+ "annzarro/tests/integration/test_export_figure_contents.py": [
+  "test_from_the_figure_makes_the_same_figure",
+  "test_the_bytes_hold_no_word_the_plot_does_not_need"
+ ],
  "annzarro/tests/integration/test_export_gates.py": [
   "test_a_plot_that_is_drawn_twice_is_announced_and_its_file_is_the_reference",
   "test_a_plot_too_large_for_the_limit_alone_fails_with_the_apps_sentence",
@@ -13422,6 +13427,21 @@
   "the digest is exact on counts and weights by position",
   "the real density tail: 3e-18 absolute noise passes, 1e-12 fails"
  ],
+ "annzarro/tests/js/figure-contents.test.mjs": [
+  "a column locked to a cell is named at the export",
+  "a copied link drops the field names and keeps the folder below the data directory",
+  "a downloaded panel set holds no absolute path and no field names",
+  "a figure holds its own plot and nothing with a marker word in it",
+  "a plot keeps which layer and statistic it shows: every key of every kind of source",
+  "a table that filters the plot comes along with its filter, without its title and without columns the filter does not use",
+  "every key the schema lets a plot\\'s source hold is in the list, or is the history it forgets",
+  "every look setting of a plot is let in or named as left out",
+  "every setting the panel schema keeps is let into a figure or named as left out",
+  "the export says what of the data a figure still holds",
+  "the focused cell is in a figure only where it is drawn",
+  "the names a grouping keeps of other datasets are in no figure",
+  "the store a figure, a set file or a link names: no fields, no absolute path"
+ ],
  "annzarro/tests/js/figure-defaults.test.mjs": [
   "${c.id}: the figure at default style is the frozen one",
   "there is a fixture for every case and a case for every fixture"
@@ -15925,8 +15945,8 @@
  ],
  "annzarro/tests/js/recipe-view.test.mjs": [
   "a panel on the closed list leaves its bookkeeping out: no key of the recipe starts with an underscore",
-  "a view with no layout is returned as it is",
-  "the exported panel carries the values of its export, the others stay automatic",
+  "a view with no layout gives an empty recipe view",
+  "the exported panel carries the values of its export; a manual size is the view",
   "the same view from two windows is the same recipe",
   "the window\\'s pixel sizes of the panes are not in the recipe, their structure is",
   "with no export values the automatic fields are left unresolved"
@@ -21179,7 +21199,8 @@
   "test_a_file_outside_the_sets_directory_is_refused",
   "test_a_name_cannot_reach_outside_the_sets_directory",
   "test_a_symlink_out_of_the_sets_directory_is_refused",
-  "test_export_returns_the_stored_document_as_an_attachment"
+  "test_export_returns_the_stored_document_as_an_attachment",
+  "test_the_downloaded_file_names_no_absolute_path_and_no_fields"
  ],
  "annzarro/tests/server/test_password_hash_fallback.py": [
   "test_new_users_get_pbkdf2_without_scrypt",

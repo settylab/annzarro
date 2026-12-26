@@ -164,8 +164,8 @@ const nextFrame = () => new Promise((resolve) => {
  */
 let _sent = null;
 /**
- * In a stage frame, where an agent's drawing is made: the view of the document as the agent sent it, else null. That
- * drawing's recipe is made from it, so it holds nothing the page looked up in the data (a default focus, a cell's row).
+ * Of an agent's drawing (`open(.., {asSent})`, agents/draw-run.js): the view of the document as the agent sent it, else
+ * null. That drawing's recipe is made from it, so it holds nothing the page looked up in the data (a default focus, a cell's row).
  */
 export const sentView = () => _sent;
 
@@ -241,7 +241,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
     /** The tile ids a plan opens, in layout order. */
     const planIds = (plan) => collectTileIds(plan.view && plan.view.layout ? plan.view.layout.hierarchy : []);
 
-    async function open(doc, { dataset = null, allowOtherStore = false, answerYes: yes = false, browser = '', timeoutMs = 0, staged = false, only = null, nameCells = true } = {}) {
+    async function open(doc, { dataset = null, allowOtherStore = false, answerYes: yes = false, browser = '', timeoutMs = 0, staged = false, only = null, asSent = false, nameCells = true } = {}) {
         leaveOutCellNames(nameCells ? null : (name) => (DataManager.getGenes() || []).includes(name));
         _browser = String(browser || '');
         answerYes = !!yes;
@@ -252,7 +252,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         if (window.annzarro && window.annzarro.ready) await window.annzarro.ready;
         const whole = Array.isArray(doc) ? null : panelSetToView(doc);
         if (!whole) return { status: 'error', message: 'This is not a panel set that AnnZarro can read.', webgl: webglInfo() };
-        _sent = window.__azStage && whole.view ? structuredClone(whole.view) : null;    // copied before the page fills it in
+        _sent = asSent && whole.view ? structuredClone(whole.view) : null;    // copied before the page fills it in
         // staged: every plot waits on the closed list, to be opened one at a time; the other panels are as the set saved them
         const sp = staged ? stagePlan(whole, { only }) : null;
         stagedPlots = sp ? sp.plots : [];
