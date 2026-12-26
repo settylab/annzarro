@@ -48,8 +48,8 @@ The number at **For you** says how much waits for you. In the other two parts a 
 **Cancel**, **Pause all agents** and **Revoke all**.
 
 In a wide window your plots make room for the panel. In a narrow one it covers them. The Agents
-button in the header opens and closes it. While it is closed, the button keeps the number, and a small pen on it says that an agent may change this
-view without asking. **Escape** closes the panel too. With the focus on a
+button in the header opens and closes it. While it is closed, the button keeps the number, and a small pen on it says that an agent may add
+panels or change this view without asking; the button's tooltip says which. **Escape** closes the panel too. With the focus on a
 part's name, the arrow keys change the part.
 
 ## Connect an agent

@@ -92,7 +92,7 @@ export function createController(env) {
     const told = env.told || { request: createTold(null, instance), agent: createTold(null, instance) };
     const ended = createEnded(told.request);
     let dismissed = 0;
-    const showButton = () => button.show(buttonState(latest, now(), auto.acting(), messageCount(latest, told), holder.any()));
+    const showButton = () => button.show(buttonState(latest, now(), auto.acting(), messageCount(latest, told), holder.strongest()));
     const uploader = createViewUploader({
         send: (body) => api.putView(body), readDormant: countDormant, now, isLocked: () => mode === 'locked', page: pageId,
         // what the page has applied, and only while a dataset is open and restored and no card waits for an Open (M2-CONTRACT 3h item 2)

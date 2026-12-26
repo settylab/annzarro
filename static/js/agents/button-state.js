@@ -8,12 +8,13 @@
  * connected (a grant used in the last 5 minutes), allowed but none active, none connected.
  */
 import { quoted } from './dom.js';
-import { enums } from './contract.js';
+import { enums, wordsFor } from './contract.js';
 import { named } from './enum-names.js';
 
 const RENDER = named(enums.renderActive);
 
-const ACTS = '. An agent may change this view without asking.';
+/** What an agent may do in this page without asking, by the level it has. */
+const MAY = wordsFor(enums.levels.slice(1), { add: 'An agent may add panels without asking.', change: 'An agent may change this view without asking.' });
 const ACTIVE_MS = 5 * 60 * 1000;
 
 /** The agent's name as it may stand in a label: agent-chosen text, so one short plain line. */
@@ -57,15 +58,15 @@ export function waitingWords(state, messages = 0) {
  * @param {number} now - ms since the epoch
  * @param {string|null} [acted] - the agent whose change was just applied without asking
  * @param {number} [messages] - lines of the panel that wait for the user's word (panel-requests.js `messageCount`)
- * @param {boolean} [acts] - whether an agent may change the view of this page without asking: said behind every state, and a sign of its own
+ * @param {string} [level] - the strongest level this page holds (levels-hold.js): what an agent may do here without asking is said behind every state, and has a sign
  * @returns {{state: string, label: string, badge: number|null, dot: 'none'|'grey'|'green'|'bar', ring: number|null, acts: boolean, announce: string}}
  */
-export function buttonState(state, now, acted = null, messages = 0, acts = false) {
+export function buttonState(state, now, acted = null, messages = 0, level = undefined) {
     const grants = ((state && state.grants) || []).filter(live);
     const allowed = grants.filter((g) => g.status === 'allowed');
     const renders = (state && state.renders) || [];
     const drawing = renders.filter((r) => r.status === RENDER.drawing);
-    const result = (kind, label, extra = {}) => ({ state: kind, label: `Agents: ${label}${acts ? ACTS : ''}`, badge: null, dot: 'none', ring: null, acts, announce: `Agents: ${label}`, ...extra });
+    const result = (kind, label, extra = {}) => ({ state: kind, label: `Agents: ${label}${level ? `. ${MAY[level]}` : ''}`, badge: null, dot: 'none', ring: null, acts: !!level, announce: `Agents: ${label}`, ...extra });
 
     if (acted) return result('acting', `${agentLabel(acted)} changed this view`, { dot: 'green' });
     // a pause keeps what waits (M3 contract 4.2), so it is counted before the pause is said
