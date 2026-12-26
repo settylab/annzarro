@@ -2,6 +2,8 @@
 One function (``server.agent.told``) puts the shown form in place of each raw id and title in a page's text; one function
 (``render_images.without_recipe``) takes the page's recipe out of what an agent reads."""
 import json
+import pathlib
+import re
 import struct
 import zlib
 
@@ -10,6 +12,17 @@ import pytest
 from annzarro.tests.agent.plotspec import store as store_module
 from annzarro.tests.agent.plotspec.test_review_probe_tool9_scope import _ctx, _render, store, world  # noqa: F401  (fixtures)
 from annzarro.tests.agent.plotspec.test_review_probe_tool10_scope import (CELL_A, CELL_B, PID_A, PID_B, _doc, _draw, _png_with_recipe, _stored)
+
+
+def test_why_a_drawing_did_not_come_about_is_told_without_values_too():
+    """The page's own sentences for a drawing it gives up (stage-host.js, draw-run.js): one that held a number would reach an agent without Values as nothing."""
+    from annzarro.server.agent import told
+    code = pathlib.Path(told.__file__).resolve().parents[3] / "static/js/agents"
+    said = [text for name in ("stage-host.js", "draw-run.js") for _, text in re.findall(r"""(['"`])(The (?:(?!\1).)+\.)\1""", (code / name).read_text())]
+    assert {text.split(":")[0].rstrip(".") for text in said} >= {"The drawing did not start", "The panel set was not opened in time", "The drawing broke off"}, said
+    for text in said:
+        if "(${response.status})" not in text:      # for the console alone
+            assert told.without_numbers({"reason": text}) == {"reason": text}
 
 
 def test_the_teller_goes_through_the_texts_of_a_record_and_tries_the_longest_first():

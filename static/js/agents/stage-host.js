@@ -21,7 +21,7 @@ import { documents } from './contract.js';
 /** The longest the frame may take until its app has started, ms: it lists the datasets first, which a slow disk makes long. */
 const START_MS = 60000;
 
-/** `call`, or an error whose words are for the reader (`forReader`) after `ms`. */
+/** `call`, or an error whose words are for the reader (`forReader`) after `ms`. No number in them: an agent without Values is told no sentence that holds one. */
 function within(call, ms, words, win) {
     let timer = null;
     const late = new Promise((_, reject) => { timer = win.setTimeout(() => reject(Object.assign(new Error(words), { forReader: true })), ms); });
@@ -118,7 +118,7 @@ export function createStageHost({ appUrl, headers = () => ({}), win = window, fe
             await app.ready;
         };
         try {
-            await within(orClosed(start()), startMs, `The drawing did not start: the hidden page AnnZarro draws in was not ready after ${Math.round(startMs / 1000)} seconds.`, win);
+            await within(orClosed(start()), startMs, 'The drawing did not start: the hidden page AnnZarro draws in was not ready in time.', win);
         } catch (error) {
             if (frame === there) close();
             throw error;

@@ -1858,6 +1858,7 @@
   "test_get_proposal_with_detail_redacts_each_text_of_a_panel_record",
   "test_get_render_tells_the_pages_message_notices_and_coverage_with_the_shown_id_and_title",
   "test_the_teller_goes_through_the_texts_of_a_record_and_tries_the_longest_first",
+  "test_why_a_drawing_did_not_come_about_is_told_without_values_too",
   "test_without_recipe_drops_the_recipe_chunk_in_every_text_form_and_keeps_the_rest",
   "test_without_recipe_hands_on_only_what_it_can_vouch_for",
   "test_without_recipe_takes_the_svg_metadata_out"
