@@ -93,7 +93,8 @@ def test_an_agent_gets_the_ticked_datasets_and_the_view_stays(world, made):
     assert all(grant["scopes"][p] == {"images": "ask", "values": False} for p in (world.b, extra)), "each starts as one alone does"
     page.wait_for_function("() => document.querySelectorAll('.agents-row .agents-scope').length === 3")
     assert world.tool("describe_dataset", dataset=extra) and page.evaluate(STATE) == before
-    assert page.evaluate("() => document.getElementById('agents-panel').contains(document.activeElement)"), "the keyboard is back in the panel"
+    # the keyboard is back in the panel once the server has said how the agent stands now (controller.js chooseFor)
+    page.wait_for_function("() => document.getElementById('agents-panel').contains(document.activeElement)", timeout=30000)
 
 
 def test_cancel_gives_nothing(world):
