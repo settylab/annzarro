@@ -1,4 +1,4 @@
-"""A link whose filter this AnnZarro cannot read opens, and the page says once that the filter is not applied, or that a part of it was not read.
+"""A link or panel set whose filter this AnnZarro cannot read opens, and the page says once that the filter is not applied, or that a part of it was not read.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -26,9 +26,13 @@ def server(tmp_path_factory):
     proc.wait(20)
 
 
+def _view(url, subset):
+    enc = url.split("#view=")[1]
+    return {**json.loads(base64.urlsafe_b64decode(enc + "=" * (-len(enc) % 4))), "subset": subset}
+
+
 def _with(url, subset):
-    head, enc = url.split("#view=")
-    view = {**json.loads(base64.urlsafe_b64decode(enc + "=" * (-len(enc) % 4))), "subset": subset}
+    head, view = url.split("#view=")[0], _view(url, subset)
     return head + "#view=" + base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
 
 
@@ -52,5 +56,28 @@ def test_a_link_says_what_of_its_filter_was_not_read(server, subset, count, said
         page.reload()      # the address holds what the page shows now, and nothing of what it could not read
         page.wait_for_selector(f".tile[data-tile-id='{PLOT}'] .js-plotly-plot", timeout=60_000)
         wait_count(page, count)
+    finally:
+        s.close()
+
+
+@pytest.mark.parametrize("op,count", [("matches", "600"), ("in", "100 of 600")], ids=["an operator", "well formed"])
+def test_a_panel_set_says_that_its_filter_was_not_read(server, op, count):
+    base, store = server
+    s = Session(base, width=1400, height=900)
+    page = s.page
+    try:
+        document = {"dataset": store, "view": _view(link(base, store), {"where": [{**DONOR, "op": op}]})}
+        page.click("#btn-load-session")
+        page.wait_for_selector("#session-modal", state="visible")
+        page.click("#toggle-upload-btn")
+        page.set_input_files("#session-file-upload", files=[{"name": f"filter_{op}.json", "mimeType": "application/json", "buffer": json.dumps(document).encode()}])
+        page.locator("#upload-card .session-load").click(timeout=30_000)
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}'] .js-plotly-plot", timeout=60_000)
+        wait_count(page, count)
+        if op == "matches":
+            page.locator(SAID).wait_for(timeout=30_000)
+            assert "The filter of this view could not be read, so all cells are shown." in page.locator(SAID).inner_text()
+        page.evaluate("async (id) => { await window.annzarroHeadless.settled([id], { timeoutMs: 30000 }); }", PLOT)
+        assert page.locator(SAID).count() == (1 if op == "matches" else 0)
     finally:
         s.close()
