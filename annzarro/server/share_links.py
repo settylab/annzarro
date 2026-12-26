@@ -31,6 +31,8 @@ DAYS, MAX_DAYS = 7, 30
 MAX_LINKS, MAX_BROWSERS = 50, 100
 #: chosen: seconds between two writes of a browser's last use
 TOUCH_S = 60
+#: chosen: seconds between two times that a link has its dataset read anew because another file number stands there
+ANEW_S = 60
 #: Why a link does not open now, beside its end: ``waits`` until its owner says go on.
 WAITS, ENDED = "waits", "ended"
 _TOKEN = re.compile(r"^[A-Za-z0-9_-]{43}$")
@@ -224,6 +226,18 @@ def look(config, user):
     now = share_stamp.cheap(path)
     if now is not None and now == stamp["cheap"]:
         return None
+    number, asked = now and now[0][1], link.get("anew") or [None, 0]
+    if now is not None and number != stamp["cheap"][0][1] and number != asked[0]:
+        # another folder or file stands there, maybe with the old one's times: nothing remembered of the old one counts
+        if clock() - asked[1] < ANEW_S:
+            return "busy"
+        from annzarro.core import freshness
+        freshness.bump(path)
+
+        def note(links):
+            if lid in links:
+                links[lid]["anew"] = [number, clock()]
+        _update(config, note)
     full = share_stamp.full(path) if now is not None else {}
     if full is None:
         return "busy"
@@ -236,6 +250,19 @@ def look(config, user):
             links[lid]["stamp"]["cheap"] = now
     _update(config, keep)
     return None
+
+
+def touch(config) -> None:
+    """Note the last use of this request's browser, for the owner's list."""
+    lid, _, browser = _by_cookie(config)
+    now, digest = clock(), _digest(request.cookies[cookie_name(config)])
+    if now - browser["last"] < TOUCH_S:
+        return
+
+    def note(links):
+        if digest in links.get(lid, {}).get("browsers", {}):
+            links[lid]["browsers"][digest].update(last=now, address=request.remote_addr or "")
+    _update(config, note)
 
 
 def end_all(config) -> int:

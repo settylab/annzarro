@@ -144,3 +144,28 @@ def test_a_dataset_too_large_to_be_looked_through_counts_as_leading_out(tmp_path
     monkeypatch.setattr(share_stamp, "LOOK_S", 0)
     with pytest.raises(share_stamp.TooLarge):
         share_stamp.leads_out(str(tmp_path / "a.zarr"))
+
+
+def test_a_dataset_whose_names_take_long_is_asked_again_and_read_anew_once(shared, monkeypatch):
+    from annzarro.core import freshness
+    app, own, _, jane, lid = shared
+    replace(own)
+    bumps, real = [], share_stamp.full
+    bump = freshness.bump
+    monkeypatch.setattr(freshness, "bump", lambda path: (bumps.append(path), bump(path)))
+    monkeypatch.setattr(share_stamp, "full", lambda path: None)
+    assert [ask(jane, own) for _ in range(3)] == [(503, "busy")] * 3 and len(bumps) == 1
+    monkeypatch.setattr(share_stamp, "full", real)
+    assert ask(jane, own) == (401, "share_waits")
+
+
+def test_the_last_use_is_noted_once_a_minute(shared, monkeypatch):
+    app, own, alice, jane, lid = shared
+    now = share_links.clock()
+    last = lambda: alice.get(f"{API}/links").get_json()["links"][0]["last"]     # noqa: E731
+    monkeypatch.setattr(share_links, "clock", lambda: now + 30)
+    ask(jane, own)
+    before = last()
+    monkeypatch.setattr(share_links, "clock", lambda: now + 3600)
+    ask(jane, own)
+    assert before < now + 30 and last() == now + 3600

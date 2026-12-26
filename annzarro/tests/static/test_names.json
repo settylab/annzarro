@@ -21865,6 +21865,12 @@
   "test_the_open_addresses_are_these_and_no_others",
   "test_the_own_dataset_is_read_and_no_other_word_opens_one"
  ],
+ "annzarro/tests/server/test_share_limits.py": [
+  "test_one_calculation_of_a_link_at_a_time_and_reading_goes_on",
+  "test_requests_are_counted_for_each_link",
+  "test_the_place_is_free_again_when_the_calculation_ends_or_fails",
+  "test_two_calculations_of_all_guests_together"
+ ],
  "annzarro/tests/server/test_share_links.py": [
   "test_a_guests_cookie_counts_only_where_it_is_protected",
   "test_a_link_for_several_browsers",
@@ -21899,6 +21905,7 @@
  "annzarro/tests/server/test_share_same_dataset.py": [
   "test_a_dataset_that_cannot_be_judged_waits_and_one_still_being_read_is_asked_again",
   "test_a_dataset_too_large_to_be_looked_through_counts_as_leading_out",
+  "test_a_dataset_whose_names_take_long_is_asked_again_and_read_anew_once",
   "test_a_dataset_with_a_link_out_of_it_is_not_shared",
   "test_a_link_out_that_came_later_makes_the_share_link_wait_whoever_reads",
   "test_a_link_that_stays_inside_the_dataset_does_no_harm",
@@ -21906,6 +21913,7 @@
   "test_an_end_while_the_answer_is_made_takes_the_answer_back",
   "test_an_h5ad_file_that_names_another_file_leads_out",
   "test_another_dataset_in_its_place_waits_until_the_owner_says_go_on",
+  "test_the_last_use_is_noted_once_a_minute",
   "test_the_same_dataset_goes_on_and_so_does_a_copy_of_it_in_its_place"
  ],
  "annzarro/tests/server/test_shown_names_open_their_dataset.py": [
