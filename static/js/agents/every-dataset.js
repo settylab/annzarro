@@ -7,7 +7,7 @@ import { h, button, clock, framed, quoted } from './dom.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { limits } from './contract.js';
 import { agentCalls, datasetElement, datasetWords } from './dataset-name.js';
-import { imagesSelect } from './images-select.js';
+import { IMAGES_SHOW, imagesSelect } from './images-select.js';
 
 const DAYS = limits.everyDatasetS / 86400;
 const LABEL = 'Every dataset I can open here, now and later';
@@ -95,7 +95,7 @@ function imagesOfAll(grant, { act, policy }) {
     return [h('div', { class: 'agents-scope' }, h('label', { class: 'me-2', text: 'Images of all of them', attrs: { for: id } }), ' ',
         imagesSelect({ id, label: `Images of every dataset ${quoted(grant.name)} can read this way`, chosen: grant.every.images, policy,
             set: (images) => act(grant.id, (api) => api.everyImages(grant.id, images, grant.version)) }),
-        h('div', { class: 'form-text', text: 'Also datasets that are added later. One you gave by name keeps its own choice.' }))];
+        h('div', { class: 'form-text', text: `${IMAGES_SHOW} Also datasets that are added later. One you gave by name keeps its own choice.` }))];
 }
 
 /** @returns {HTMLElement[]} what the row of an allowed agent says of the rule */

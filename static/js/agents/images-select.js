@@ -1,6 +1,9 @@
 /** The choice of Images: for one dataset given by name, and the one for every dataset the user can open. */
 import { h } from './dom.js';
 
+/** Said beside the choice, before it is made. */
+export const IMAGES_SHOW = 'Images can show the values of single cells.';
+
 const CHOICES = { off: 'Off', ask: 'Ask each time', on: 'Always' };
 
 /** @param {{id: string, label: string, chosen: string, policy: object, set: (images: string) => void}} p */
