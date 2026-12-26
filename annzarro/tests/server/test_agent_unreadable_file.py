@@ -49,6 +49,66 @@ def test_a_start_with_an_unreadable_file_has_agents_off_and_names_it(running, wh
     assert open(path, encoding="utf-8").read() == text, "it is left as it is"
 
 
+def shut(path):
+    """There, and not to be read: the copy belongs to another user, or a folder lies in its place."""
+    if os.path.exists(path):
+        os.unlink(path)
+    os.makedirs(path, mode=0o700)
+
+
+def without_the_right(path):
+    if not hasattr(os, "getuid") or os.getuid() == 0:
+        pytest.skip("whoever runs this may read every file")
+    cut(path, "{}")
+    os.chmod(path, 0)
+
+
+@pytest.mark.parametrize("how", [without_the_right, shut])
+@pytest.mark.parametrize("what", KEPT)
+def test_a_file_that_may_not_be_read_keeps_only_the_agents_off(running, what, how):
+    app, _, _ = running
+    path = KEPT[what](app.config)
+    how(path)
+    again = start_again(app)
+    assert again.test_client().get("/").status_code == 200
+    told = again.test_client().get("/api/v1/agent/cannot-start").get_json()
+    assert path in told["reason"] and "user AnnZarro runs as" in told["advice"]
+
+
+@pytest.mark.parametrize("how", [without_the_right, shut])
+@pytest.mark.parametrize("what", ["agents", "proposals", "guides"])
+def test_the_page_is_told_of_a_file_that_may_not_be_read(running, what, how):
+    app, tab, _ = running
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+    path = KEPT[what](app.config)
+    how(path)
+    reply = tab.get("state")
+    assert (reply.status_code, reply.get_json()["error"]) == (503, "state_unreadable") and path in reply.get_json()["reason"]
+
+
+def test_another_file_that_may_not_be_read_is_no_word_about_agents(running, monkeypatch):
+    app, tab, _ = running
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+
+    def refused(*args):
+        raise PermissionError(13, "Permission denied", "/some/other/file")
+    monkeypatch.setattr(store, "read", refused)
+    reply = tab.get("state")
+    assert reply.status_code == 500 and "state_unreadable" not in reply.get_data(as_text=True) and "/some/other" not in reply.get_data(as_text=True)
+
+
+ROWS = {"agents": "grants", "proposals": "proposals", "guides": "guides", "drawings": "requests", "activity": "records"}
+
+
+@pytest.mark.parametrize("rows", ["7", '{"x": 7}', "[7]"])
+@pytest.mark.parametrize("what", KEPT)
+def test_a_file_edited_into_another_form_keeps_only_the_agents_off(running, what, rows):
+    app, _, _ = running
+    path = KEPT[what](app.config)
+    cut(path, f'{{"{ROWS[what]}": {rows}}}')
+    assert path in start_again(app).test_client().get("/api/v1/agent/cannot-start").get_json()["reason"]
+
+
 @pytest.mark.parametrize("name", RUN)
 def test_a_file_that_every_start_makes_anew_stops_nothing(running, name):
     app, _, _ = running
