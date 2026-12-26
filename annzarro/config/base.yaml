@@ -234,6 +234,13 @@ server:
   # The audit log (annzarro_admin/audit.jsonl beside the users file) rotates
   # at admin_audit_max_mb (0 = never).
   admin_data_roots: []
+  # Links that open ONE dataset to anybody who has them, without an account:
+  # admins | users (administrators, and each account allowed on the Settings
+  # page) | off (such links stop at once). They need sign-in, and HTTPS: only
+  # share_links_http: true lets one be made and opened over plain HTTP from
+  # another computer, where others on the network can read it.
+  share_links: admins
+  share_links_http: false
   admin_reauth_minutes: 30
   admin_rate_per_minute: 30
   admin_audit_max_mb: 50

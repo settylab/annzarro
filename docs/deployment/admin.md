@@ -715,6 +715,25 @@ themselves. (A proxy that sends HTTP Basic credentials is fine: AnnZarro ignores
 treated as coming from this machine: without sign-in plain HTTP is then refused for it, and the owner's unlock and local pairing with it; with sign-in it counts as plain HTTP. Agents' kept
 view of the page is a file in the state directory's `run/` folder (private, 30 minutes at most, removed when the server stops).
 
+(admin-share-links)=
+### Share links without sign-in
+
+A share link opens **one dataset** to anybody who has it, without an account and for a limited time (7 days unless its owner says
+otherwise, 30 at most). Whoever opens it can see and copy that whole dataset, and nothing else: no list, no other dataset, no panel sets
+on the server, no agents.
+
+- [`share.links`]{#policy-share-links} (`server.share_links`): `admins` (the default), `users` or `off`. With `users`, each account needs
+  [`share.links.user`]{#policy-share-links-user} as well, which is off by default. An account that sees only granted datasets never makes
+  one. `off` stops every such link at once.
+- [`share.plain_http`]{#policy-share-plain-http} (`server.share_links_http`, `false` by default): such a link works over HTTPS, or on
+  this computer alone. With `true` it also works over plain HTTP, and others on the network can then read it and see the data. Behind a
+  reverse proxy set `server.proxy_count`; a proxy on the same machine that is not declared and sends no header looks like this computer.
+- A link ends by its date, when its owner or an administrator ends it, when the owner may no longer share or open the dataset, and when
+  the owner's password changes. What somebody saved before stays with them.
+- The audit log has who made and ended which link, and each opening, never the link itself.
+- After a restore of the state directory from a backup, a link that was ended after the backup is open again until its date: end all
+  links then.
+
 ### Outbound hosts
 
 Gene Set Analysis is the one panel that sends gene ids to other servers ({doc}`../user-guide/gene-set`).

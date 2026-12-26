@@ -160,6 +160,17 @@ def end(config, lid, owner=None) -> bool:
     return _update(config, close)
 
 
+def end_all(config) -> int:
+    """End every link that is not ended yet; how many."""
+    def close(links):
+        now, ended = clock(), 0
+        for link in links.values():
+            if link["state"] != ENDED:
+                link["state"], link["ended"], ended = ENDED, now, ended + 1
+        return ended
+    return _update(config, close)
+
+
 # -- the guest of a request ------------------------------------------------------------------
 
 def cookie_name(config) -> str:

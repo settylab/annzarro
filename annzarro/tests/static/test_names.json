@@ -21883,6 +21883,7 @@
   "test_a_link_is_made_and_opens_the_dataset_for_a_browser_without_an_account",
   "test_a_request_that_is_not_understood_makes_no_link",
   "test_a_sign_in_takes_the_guests_cookie_away",
+  "test_an_administrator_ends_all_links_and_nobody_else_does",
   "test_another_site_opens_no_link",
   "test_no_link_is_made_whose_address_would_be_plain_http",
   "test_no_link_to_a_dataset_outside_the_data_folders_or_on_the_web",

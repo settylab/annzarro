@@ -127,6 +127,14 @@ def _end(lid):
     return jsonify({"ok": True})
 
 
+def _end_all():
+    if not permissions.current_user()[1]:
+        return _error(403, "admin_only", "Only an administrator can end all links.")
+    ended = share_links.end_all(current_app.config)
+    audit.record("share.ended_all", detail={"links": ended})
+    return jsonify({"ended": ended})
+
+
 def add_to(app, api_version) -> None:
     """Called after the sign-in wrapper: the page and the opening are for people without an account; the others ask for a sign-in here."""
     from .core import require_auth
@@ -134,5 +142,6 @@ def add_to(app, api_version) -> None:
     app.add_url_rule("/share", "share_page", access.gate("public", guest=True)(_page), methods=["GET"])
     app.add_url_rule(f"{api}/open", "share_open", access.gate("public", guest=True)(_open), methods=["POST"])
     for route, name, view, kind, method in ((f"{api}/links", "share_make", _make, "dataset", "POST"), (f"{api}/links", "share_list", _links, "public", "GET"),
-                                            (f"{api}/links/<lid>/end", "share_end", _end, "public", "POST")):
+                                            (f"{api}/links/<lid>/end", "share_end", _end, "public", "POST"),
+                                            (f"{api}/end-all", "share_end_all", _end_all, "public", "POST")):
         app.add_url_rule(route, name, access.gate(kind)(require_auth(view)), methods=[method])

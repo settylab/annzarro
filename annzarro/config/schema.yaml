@@ -373,6 +373,17 @@ server:
       description: Who has the Refresh dataset button and may refresh a dataset from disk; off (nobody, admins included), admins (needs login) or all
       default: "all"
       security: internal
+    share_links:
+      type: [string, boolean]
+      enum: ["users", "admins", "off", false]
+      description: "Who may make a link that opens one dataset to anybody who has it, without an account; users = administrators and each account with the setting share.links.user. It does nothing without sign-in"
+      default: admins
+      security: internal
+    share_links_http:
+      type: boolean
+      description: Whether such a link may be made and opened over plain HTTP from another computer, where others on the network can read it
+      default: false
+      security: internal
     admin_data_roots:
       type: array
       items:

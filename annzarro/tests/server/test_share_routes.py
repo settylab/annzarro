@@ -68,6 +68,8 @@ def test_over_plain_http_from_elsewhere_there_is_no_button_and_a_token_that_came
 
 def test_no_link_is_made_whose_address_would_be_plain_http(world):
     app, own, alice, _ = world
+    name = app.config.get("SESSION_COOKIE_NAME", "session")
+    alice.client.set_cookie(name, alice.client.get_cookie(name).value, domain="lab.example")
     reply = alice.post(f"{API}/links", {}, query_string={"dataset_path": own}, headers={"Host": "lab.example"})
     assert (reply.status_code, reply.get_json()["reason"]) == (403, "unprotected")
     assert "server.share_links_http" in reply.get_json()["error"]
@@ -124,6 +126,15 @@ def test_the_end_holds_at_once_and_is_the_owners_or_an_administrators(world):
     assert jane.get("/api/v1/data/obs", query_string={"dataset_path": own}).status_code == 200
     assert alice.post(f"{API}/links/{link['id']}/end", {}).status_code == 200
     assert jane.get("/api/v1/data/obs", query_string={"dataset_path": own}).get_json()["reason"] == "share_ended"
+
+
+def test_an_administrator_ends_all_links_and_nobody_else_does(world):
+    app, own, alice, jane = world
+    made(alice, own), made(alice, own)
+    assert alice.post(f"{API}/end-all", {}).status_code == 403
+    reply = Browser(app, "root").post(f"{API}/end-all", {})
+    assert (reply.status_code, reply.get_json()) == (200, {"ended": 2})
+    assert {link["state"] for link in share_links_of(app).values()} == {share_links.ENDED}
 
 
 def test_somebody_signed_in_stays_so_and_does_not_use_the_link_up(world):

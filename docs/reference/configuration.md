@@ -114,6 +114,8 @@ Keys marked * are not in the built-in files; set them in your own file.
 | `text_index_ttl_s` | `1800` | Seconds after which the server reads the datasets again for changes and refreshes the description index; it also continues a crawl that stopped partway. A dataset that has not changed costs a few `stat` calls. An administrator can rebuild at once on the Server health page. |
 | `lock_timeout_s` | `10` | Seconds a request waits for the lock on the users file (every login writes it), the admin state or the panel sets before it answers `503 busy` with `Retry-After`. |
 | `admin_data_roots` | `[]` | Directories inside which an admin may add data directories in the browser ({doc}`../deployment/admin`). Empty: adding is off and the list is read-only. Keep them writable by trusted accounts only. |
+| `share_links` | `admins` | `admins`, `users` (also each account that is allowed on the Settings page) or `off`: who may make a link that opens one dataset to anybody who has it, without an account. Needs sign-in ({ref}`share links <admin-share-links>`). |
+| `share_links_http` | `false` | Whether such a link may be made and opened over plain HTTP from another computer. Others on the network can then read the link and see the data. |
 | `admin_reauth_minutes` | `30` | Minutes the admin's password entry lets them change things in the admin interface. `0`: never asked. |
 | `admin_rate_per_minute` | `30` | Admin changes per minute per admin and gunicorn worker; reads get eight times as many. Over it `429 admin_rate_limited`. At least 1. |
 | `admin_audit_max_mb` | `50` | Size at which the audit log (`annzarro_admin/audit.jsonl` beside the users file) rotates; five rotations are kept. `0`: never. |
