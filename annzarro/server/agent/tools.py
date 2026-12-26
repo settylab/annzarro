@@ -248,13 +248,18 @@ def whoami(ctx, args):
     grant = ctx.grant
     if grant is None:
         raise ToolError("unauthorized")
-    refused = {d: datasets.refusal(ctx.config, ctx.user_name, grant, d) for d in grant["datasets"]}
-    unusable = {d: {"why": no.sentence, **no.for_agent} for d, no in refused.items() if no}
+    refused = {d: datasets.refusal(ctx.config, ctx.user_name, grant, d, kept=True) for d in grant["datasets"]}
+    told = datasets.names(ctx.config, ctx.user_name, grant)
+    unusable = {told[d]: {"why": no.sentence, **no.for_agent} for d, no in refused.items() if no}
     return {"grant": grant["id"], "name": grant["name"], "status": grant["status"], "paused": bool(grant["paused"] or ctx.user_paused),
-            "datasets": list(grant["datasets"]), **({"unusable": unusable} if unusable else {}), "see_view": bool(grant["see_view"]),
-            "scopes": grants.scopes_now(ctx.config, grant),
+            "datasets": list(told.values()), **({"unusable": unusable} if unusable else {}), "see_view": bool(grant["see_view"]),
+            "scopes": {told[d]: scope for d, scope in grants.scopes_now(ctx.config, grant).items() if d in told},
             **{k: v for k, v in levels.of(ctx.config, grant).items() if k != "level_page"}, "expires": grants.iso(grant["expires_ts"]),
             "limits": _limits(ctx.config)}
+
+
+def _told(ctx, stored) -> str:
+    return datasets.told_as(ctx.config, ctx.user_name, ctx.grant, stored)
 
 
 def describe_dataset(ctx, args):
@@ -268,7 +273,7 @@ def describe_dataset(ctx, args):
     except DescribeError:
         raise ToolError("cannot_read") from None
     _log(ctx, "described", ctx.dataset)
-    return result
+    return {**result, "dataset": _told(ctx, ctx.dataset)}
 
 
 def panel_schema(ctx, args):
@@ -338,7 +343,7 @@ def plot_spec(ctx, args):
         # after ``for_agent`` (applied by ``mcp._tool_result``), which can lengthen a path (the agent's name of a dataset): ``wire_size`` applies it.
         def say(answer):
             return with_values_words(answer, ctx.config, ctx.grant, ctx.dataset)
-        answer = say(specify(real, source, panel=args.get("panel"), numbers=args.get("numbers") is not False, name=ctx.dataset,
+        answer = say(specify(real, source, panel=args.get("panel"), numbers=args.get("numbers") is not False, name=_told(ctx, ctx.dataset),
                          values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset), holder=ctx.grant["id"],
                          site=site_lines(ctx.config), measure=lambda a: mcp.wire_size(say(a), ctx)))
     except NoSuchPanel:
@@ -355,12 +360,12 @@ def get_view(ctx, args):
         raise ToolError("not_in_scope", "The user did not let this agent see their view.")
     # the newest kept view of a dataset this grant holds, asked again now: what another tab shows is not this agent's
     page = ctx.grant.get("page") if ctx.grant.get("key") else None
-    found = views.get(ctx.config, ctx.user, lambda path: datasets.named_in_grant(ctx.config, ctx.user_name, ctx.grant, path),
+    found = views.get(ctx.config, ctx.user, lambda path: datasets.named_in_grant(ctx.config, ctx.user_name, ctx.grant, path, kept=True),
                       of=page and (page, *pages.loads(ctx.config, ctx.user, page)))
     _log(ctx, "looked at your view", None)
     if found is None:
         return {"dataset": None, "age_s": None, "view": None, "panels": None, "dormant": 0, "note": "The page has not sent its view yet."}
-    return {**found, "note": VIEW_DATA_NOTE}
+    return {**found, "dataset": _told(ctx, found["dataset"]), "note": VIEW_DATA_NOTE}
 
 
 def _log(ctx, what, dataset, after=""):

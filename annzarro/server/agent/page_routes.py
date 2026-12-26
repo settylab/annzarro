@@ -292,8 +292,9 @@ def _add_datasets(gid, body):
         if grant["status"] == "allowed" and not new:
             grants.decided(grant)
             return dict(grant), new
-        called = datasets.names(_config(), g.agent_user, {"datasets": new})
-        return dict(grants.add_datasets(data, _user(), gid, new, images_cap=cap, most=MAX_DATASETS, called=called, seen=body.get("version"))), new
+        called = datasets.names(_config(), g.agent_user, {**grant, "datasets": [*grant["datasets"], *new]})
+        return dict(grants.add_datasets(data, _user(), gid, new, images_cap=cap, most=MAX_DATASETS, called={dataset: called[dataset] for dataset in new},
+                                        seen=body.get("version"))), new
     try:
         grant, new = store.update(_config(), run)
     except grants.GrantError as error:
@@ -328,7 +329,7 @@ def scope(gid):
     cap, values_on = settings.setting(_config(), "agent.images"), settings.setting(_config(), "agent.values")
 
     def run(data):
-        entry = datasets.named_in_grant(_config(), g.agent_user, grants.owned(data, _user(), gid), dataset) or dataset
+        entry = datasets.named_in_grant(_config(), g.agent_user, grants.owned(data, _user(), gid), dataset, kept=True) or dataset
         return grants.set_scope(data, _user(), gid, entry, images, values, images_cap=cap, values_on=values_on, seen=body.get("version"))
     reply = _decide(gid, "scope", run,
                     'You changed what "{name}" may receive.', {"dataset": dataset[:100], "images": images, "values": values})
@@ -407,7 +408,7 @@ def put_view():
     seeing = [x for x in grants.user_grants(data, _user(), now) if x["status"] == "allowed" and x["see_view"] and grants.live(x, now)
               and not x["paused"] and not data["paused"].get(_user())]
     # a view is kept only for a dataset some grant with the tick holds; a page that moved elsewhere loses its own view, no other's
-    if not any(datasets.in_grant(_config(), g.agent_user, x, upload["dataset"]) for x in seeing):
+    if not any(datasets.in_grant(_config(), g.agent_user, x, upload["dataset"], kept=True) for x in seeing):
         views.drop_page(_config(), _user(), upload["page"])
         return guard.refuse("no_view_grant", 409)
     with datasets.telling(_config(), g.agent_user, {"datasets": [upload["dataset"]]}):          # what is kept is told to agents

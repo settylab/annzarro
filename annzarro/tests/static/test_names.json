@@ -18746,6 +18746,11 @@
   "test_where_agents_are_off_it_says_so_and_names_nothing_to_run",
   "test_where_agents_could_not_start_it_says_that_they_are_off_and_not_why"
  ],
+ "annzarro/tests/server/test_agent_told_names.py": [
+  "test_a_kept_view_is_told_by_the_name_of_its_dataset",
+  "test_every_tool_reads_the_dataset_of_the_name_it_was_told",
+  "test_what_the_user_sets_in_the_row_goes_to_the_dataset_of_that_line"
+ ],
  "annzarro/tests/server/test_agent_tool_answers.py": [
   "test_a_call_of_a_grant_that_is_not_allowed_is_refused_as_pinned",
   "test_the_listing_is_as_pinned",

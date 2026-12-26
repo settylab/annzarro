@@ -122,7 +122,7 @@ def may_draw(config, grant, dataset) -> Verdict:
         return _refused("paused", "The user paused all agents.")
     if live["paused"]:
         return _refused("paused", "The agent was paused.")
-    refused = datasets.refusal(config, name, live, dataset)
+    refused = datasets.refusal(config, name, live, dataset, kept=True)
     if refused is not None:
         return _refused("not_in_scope", refused.ended, refused)
     images = (live["scopes"].get(dataset) or {}).get("images", "off")

@@ -109,7 +109,7 @@ def render(config, user, user_name, grant, args) -> dict:
                     action="agent.render_request", grant=grant["id"], agent=grant["name"], via="agent", address=None,
                     detail={"request": made["id"], "sha256": made["sha256"], "panels": [label(p["id"]) for p in made["panels"]]})
     choice = told.choose(config, made)
-    return {**renders.shown(config, made, choice=choice), **({"findings": page_text.cut_findings(cut, named=choice == told.RAW)} if cut else {}),
+    return {**_shown(config, grant, made, choice), **({"findings": page_text.cut_findings(cut, named=choice == told.RAW)} if cut else {}),
             "next": NEXT_AFTER_RENDER}
 
 
@@ -142,6 +142,11 @@ NEXT_SCALED = "layout.png was taller than 8192 pixels and was scaled down as a w
 NEXT_NO_LAYOUT = ("This set has no layout the page could read, so each plot was drawn at 720 by 450 and layout.png sets them two to a row: "
                   "these are not the sizes of the user's window.")
 NEXT_UNWAITED = "AnnZarro is busy, so this answer did not wait. Call get_render in 10 seconds."
+
+
+def _shown(config, grant, req, choice) -> dict:
+    """A drawing as its agent is told it: its dataset by the name the agent knows."""
+    return {**renders.shown(config, req, choice=choice), "dataset": datasets.told_as(config, renders._name(req["user"]), grant, req["dataset"])}
 
 
 def _need_may_draw(config, grant, req):
@@ -197,7 +202,7 @@ def get_render(config, user, grant, rid) -> dict:
     _need_may_draw(config, grant, req)
     choice = told.choose(config, req)          # once for the whole answer
     svg = told.gives_svg(config, req, choice)
-    out = renders.shown(config, req, choice=choice)
+    out = _shown(config, grant, req, choice)
     names = renders.told_panels(req, choice)
     if req["status"] in ("done", "partial", "cancelled", "failed") or req["results"]:
         document = renders.document_of(config, rid) if req["status"] in ("done", "partial") and choice == told.RAW else None
@@ -264,7 +269,7 @@ def cancel_render(config, user, grant, rid) -> dict:
         req = renders.cancel_by_agent(config, user, grant["id"], rid)
     except renders.RenderError as error:
         raise _refuse(error) from None
-    return renders.shown(config, req, choice=told.choose(config, req))
+    return _shown(config, grant, req, told.choose(config, req))
 
 
 def _named(req, panel, choice):

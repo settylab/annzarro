@@ -187,11 +187,13 @@ def for_page(config, user_name, rows) -> tuple:
     return out, {name: name for name in names_of.values()}
 
 
-def named_in_grant(config, user_name, grant, text):
-    """The grant's own entry for the dataset ``text`` (the entry, the name an agent was told, or a path) when the user can still read it,
-    else None. Records and answers name a dataset by this, never by what a caller wrote (M2-CONTRACT 3h item 6, C3)."""
-    text = _entry(config, user_name, grant, text) or text
-    real = resolve(config, user_name, text)
+def named_in_grant(config, user_name, grant, text, kept=False):
+    """The grant's own entry for the dataset ``text`` when the user can still read it, else None. Records and answers name a dataset by this,
+    never by what a caller wrote (M2-CONTRACT 3h item 6, C3).
+
+    ``text`` is what an agent says: the name it was told, else an entry or a path. With ``kept`` it is what AnnZarro kept or the user's page
+    sends: an entry or a path, and never a name an agent was told, which may be the spelling of another entry."""
+    real = resolve(config, user_name, _entry(config, user_name, grant, text, kept) or text)
     if real is None:
         return None
     for named in grant["datasets"]:
@@ -200,27 +202,34 @@ def named_in_grant(config, user_name, grant, text):
     return None
 
 
-def _entry(config, user_name, grant, text):
-    """The grant's own entry that ``text`` means, whether or not it can be used now, or None: the entry itself, the name an agent is told
-    or was told when the user gave it (a folder granted since can have given it a longer one). A dataset that is not in the grant is never looked for."""
-    if text in grant["datasets"]:
-        return text
-    told_now, before = names(config, user_name, grant), grant.get("called") or {}
-    for means in (lambda stored: told_now[stored] == text, lambda stored: before.get(stored) == text):
-        found = next(filter(means, grant["datasets"]), None)
-        if found is not None:
-            return found
-    return None
+def _entry(config, user_name, grant, text, kept):
+    """The grant's own entry that ``text`` means (``kept``: see :func:`named_in_grant`), whether or not it can be used now, or None. An agent is
+    told a name, or was told it when the user gave the dataset (a folder granted since can have given it a longer one). A dataset that is not in
+    the grant is never looked for."""
+    if not kept:
+        told_now, before = names(config, user_name, grant), grant.get("called") or {}
+        for means in (lambda stored: told_now[stored] == text, lambda stored: before.get(stored) == text):
+            found = next(filter(means, grant["datasets"]), None)
+            if found is not None:
+                return found
+    return text if text in grant["datasets"] else None
 
 
-def refusal(config, user_name, grant, text) -> Optional[Refused]:
+def told_as(config, user_name, grant, stored) -> str:
+    """The name the agent of ``grant`` is told of the dataset AnnZarro kept as ``stored``. Every answer to an agent that says which dataset it is
+    about says this: the entry may be spelled as the name of another one."""
+    return names(config, user_name, grant).get(named_in_grant(config, user_name, grant, stored, kept=True), stored)
+
+
+def refusal(config, user_name, grant, text, kept=False) -> Optional[Refused]:
     """None when the agent of ``grant`` may use the dataset ``text`` now, else which of the two it is. The one place that decides it:
     every tool, every end of a proposal or a drawing and every page reply takes its words from the answer. With ``grant`` None it is asked
-    for the user alone (what they may see of a drawing whose agent is gone), and ``text`` is the name a record keeps."""
+    for the user alone (what they may see of a drawing whose agent is gone), and ``text`` is the name a record keeps. ``kept``: see
+    :func:`named_in_grant`."""
     if grant is not None:
-        if named_in_grant(config, user_name, grant, text) is not None:
+        if named_in_grant(config, user_name, grant, text, kept) is not None:
             return None
-        text = _entry(config, user_name, grant, text)
+        text = _entry(config, user_name, grant, text, kept)
         if text is None:
             return NOT_GIVEN
     elif resolve(config, user_name, text) is not None:
@@ -228,9 +237,9 @@ def refusal(config, user_name, grant, text) -> Optional[Refused]:
     return UNREADABLE
 
 
-def in_grant(config, user_name, grant, text):
+def in_grant(config, user_name, grant, text, kept=False):
     """The real path of ``text`` when it is one of the grant's datasets and the user can still read it, else None."""
-    named = named_in_grant(config, user_name, grant, text)
+    named = named_in_grant(config, user_name, grant, text, kept)
     return None if named is None else resolve(config, user_name, named)
 
 
