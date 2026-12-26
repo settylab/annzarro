@@ -43,6 +43,12 @@ def _elsewhere(browser, server, doc=None, mode="replace", **more):  # noqa: F811
     return ctx, page, mock, row, _card(page, row, ready=False)
 
 
+def _back_at(page, at, size=3):
+    """The user's own view is on screen again, as the entry it was: its one plot with its own point size."""
+    page.wait_for_function("""([at, id, size]) => { const p = window.PanelManager.getPanel(id); const tiles = [...document.querySelectorAll('.tile-container .tile[data-tile-id]')];
+        return ((history.state || {}).azIdx || 0) === at && tiles.length === 1 && tiles[0].dataset.tileId === id && p && p.getConfig().pointSize === size; }""", arg=[at, P1, size], timeout=30000)
+
+
 def _undo(page):
     page.wait_for_function("() => document.getElementById('view-undo').getAttribute('aria-disabled') !== 'true'", timeout=15000)
     page.keyboard.press("Escape")
@@ -64,8 +70,7 @@ def test_open_and_accept_is_one_step_there_and_back(server, browser):  # noqa: F
     assert page.evaluate(IDX) == at + 1, "the switch and the proposal are one step"
     _undo(page)
     _dataset(page, a)
-    page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached", timeout=30000)
-    assert _tiles(page) == [P1] and page.evaluate(SIZE) == 3 and page.evaluate(IDX) == at
+    _back_at(page, at)
     page.wait_for_function("() => document.getElementById('view-redo').getAttribute('aria-disabled') !== 'true'", timeout=15000)
     page.evaluate("() => document.getElementById('view-redo').click()")
     _dataset(page, b)
@@ -86,8 +91,7 @@ def test_accept_on_this_dataset_says_which_one_it_shows_and_sends_no_result(serv
     assert not mock.count("POST", "result") and page.evaluate("() => window.annzarro.getDataset().path").endswith("a.zarr")
     assert sorted(_tiles(page)) == [P1, P3] and page.evaluate(IDX) == at + 1
     _undo(page)
-    page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached", timeout=30000)
-    assert page.evaluate(SIZE) == 3
+    _back_at(page, at)
     ctx.close()
 
 
@@ -146,7 +150,8 @@ def test_a_dataset_that_does_not_open_adds_nothing(server, browser, mode):  # no
     page.click(f"{_card(page, row, ready=False)} button:has-text('Open gone.zarr and')")
     _says(page, "gone.zarr was not opened, so nothing was added.")
     assert _tiles(page) == [P1] and page.evaluate(PANELS) == 1 and row["status"] == "pending" and not mock.count("POST", "accept")
-    assert page.evaluate("() => window.annzarro.getDataset().path").endswith("a.zarr") and page.evaluate(IDX) == at
+    _back_at(page, at)
+    assert page.evaluate("() => window.annzarro.getDataset().path").endswith("a.zarr")
     ctx.close()
 
 
