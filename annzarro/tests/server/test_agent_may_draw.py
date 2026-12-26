@@ -5,6 +5,7 @@ dataset and scopes, so a switch turned off, a pause, a revocation or a lost data
 fails when its check is removed.
 """
 import html
+import json
 import re
 
 import pytest
@@ -339,6 +340,17 @@ def test_cleaning_takes_the_user_s_keys_from_every_panel_and_nothing_from_inside
     assert cleaned["view"]["v"] == 1 and "consent" in document["view"]["layout"]["panelConfigs"]["gene-set-1"], "the input is not changed"
     listed = schema.drop_user_keys({"panelConfigs": [dict(panel)], "view": {"layout": {"panelConfigs": [dict(panel)]}}})
     assert listed == {"panelConfigs": [kept], "view": {"layout": {"panelConfigs": [kept]}}}
+
+
+def test_an_agents_set_cannot_bring_names_the_page_keeps_of_another_dataset(w):
+    """The page would say them in a notice of its own: "Names and colors of groups came along from ..."."""
+    token, _ = w.agent()
+    doc = document("cell-plot-a", "cell-grouping-1")
+    doc["view"]["layout"]["panelConfigs"]["cell-grouping-1"].update(namesOf={"here": "a.zarr#1", "kept": {"MADE UP#2": {"groups": [{"name": "0", "label": "MADE UP"}]}}})
+    made = w.render(token, doc=doc, panels=["cell-plot-a"])
+    status, body = w.claim(made["id"])
+    handed = json.dumps(body["document"])
+    assert status == 200 and "cell-grouping-1" in handed and "namesOf" not in handed and "MADE UP" not in handed
 
 
 # ---- what an agent may write, and how much it may fetch ------------------------------------------------------------------------

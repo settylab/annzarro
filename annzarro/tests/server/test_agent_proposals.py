@@ -783,7 +783,7 @@ def test_the_four_tools_hand_out_no_name_inside_a_sentence(world, monkeypatch):
 
 # ---- review of 8daf9bc6: H1 and L1 to L4 --------------------------------------------------------------------------------------
 
-THEIRS = {"consent": {"selection": "x", "hosts": ["h"]}, "autoUpdate": True}
+THEIRS = {"consent": {"selection": "x", "hosts": ["h"]}, "autoUpdate": True, "namesOf": {"kept": {"MADE UP#2": {"groups": []}}}}
 
 
 def _shaped(shape):
@@ -826,7 +826,7 @@ def test_a_flat_panel_list_is_cleaned_all_the_same(shape):
 def test_no_shape_of_panel_settings_keeps_the_users_own_keys_in_a_proposal(world, shape, mode):
     pid = world.ok(set=_shaped(shape), mode=mode)["proposal"]
     text = world.page.get(f"proposals/{pid}").get_json()["document"]
-    assert "consent" not in text and "autoUpdate" not in text
+    assert "consent" not in text and "autoUpdate" not in text and "namesOf" not in text
     assert ("gene" in text) is (shape == "layout.panelConfigs"), "a top-level copy beside a view is not kept at all"
 
 

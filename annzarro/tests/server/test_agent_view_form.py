@@ -220,3 +220,11 @@ def test_the_other_open_settings_that_are_not_kept_are_named():
     told = _told("cell-grouping", version=1, partitionings=[source])
     assert told["not_shown"] == "Not shown here, and lost if this view is sent back: labels." and "MINE" not in json.dumps(told)
     assert "not_shown" not in _told("cell-grouping", version=1, partitionings=[{**source, "labels": {}}])
+
+
+def test_the_names_given_on_another_dataset_are_never_told():
+    """The page keeps them in a grouping under ``namesOf`` with that dataset's file name, which the agent may not have been given."""
+    kept = {"here": "b.zarr#1", "kept": {"secret.zarr#2": {"groups": [{"name": "1", "label": "B cells", "key": ["c:1"]}]}}}
+    text = json.dumps(_told("cell-grouping", title="Types", namesOf=kept))
+    assert "Types" in text and not any(word in text for word in ("namesOf", "secret", "B cells"))
+    assert "namesOf" not in json.dumps(view_form.panel_schema())

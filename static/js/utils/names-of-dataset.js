@@ -121,7 +121,7 @@ export function namesFor(settings, from, to) {
     if (!here || here === there) return settings;
     const { rest, names } = takeNames(settings);
     const kept = { ...(mark && mark.kept) };
-    if (names) kept[here] = names; else delete kept[here];
+    if (names) kept[here] = names;
     const mine = kept[there] || null;
     delete kept[there];
     if (!names && !mine && !mark) return settings;
@@ -171,4 +171,21 @@ export function withoutKeptNames(view) {
     }
     if (Array.isArray(view.panels)) next.panels = view.panels.map((p) => (isObject(p) && p.config ? { ...p, config: bare(p.config) } : p));
     return next;
+}
+
+/**
+ * A view that an agent wrote, with the names the page keeps of other datasets: the agent is not told of them (server/agent/view_form.py),
+ * so a grouping it sends back lacks them, and would lose them. The names in use are the view's.
+ * @param {Object} view - the view that opens
+ * @param {Object} shown - the view on screen
+ */
+export function withKeptNamesOf(view, shown) {
+    const configs = isObject(view) && isObject(view.layout) ? view.layout.panelConfigs : null;
+    const held = isObject(shown) && isObject(shown.layout) ? shown.layout.panelConfigs : null;
+    if (!isObject(configs) || !isObject(held)) return view;
+    const lost = Object.keys(configs).filter((id) => isGrouping(configs[id]) && !('namesOf' in configs[id]) && keptNames(held[id]).length);
+    if (!lost.length) return view;
+    const panelConfigs = { ...configs };
+    for (const id of lost) panelConfigs[id] = { ...configs[id], namesOf: held[id].namesOf };
+    return { ...view, layout: { ...view.layout, panelConfigs } };
 }

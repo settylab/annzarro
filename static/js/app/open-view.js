@@ -14,6 +14,8 @@ import { endLoadGrant, grantLoad } from '../utils/memory-guard-ui.js';
 import { withSubsetSize } from '../utils/link-confirm.js';
 import { lossSentences, noticeContext } from '../utils/subset-carry.js';
 import { subsetRecord } from '../utils/subset-record.js';
+import { withKeptNamesOf } from '../utils/names-of-dataset.js';
+import { SessionManager } from '../session-manager.js';
 import { BACK_SENTENCE, withBackHint } from '../utils/back-hint.js';
 import { leaveForView } from './preview-entry.js';
 
@@ -109,7 +111,7 @@ export function createViewOpener(host) {
         endLoadGrant();
         const requested = plan.view && 'subset' in plan.view ? plan.view.subset : undefined;
         const carried = await carry(datasetPath, plan.view);
-        const done = await replace({ datasetPath, view: carried.view, closedPanels: plan.closedPanels, label: 'agent proposal', keepFilter: false, preview, brought, into,
+        const done = await replace({ datasetPath, view: withKeptNamesOf(carried.view, SessionManager.captureView()), closedPanels: plan.closedPanels, label: 'agent proposal', keepFilter: false, preview, brought, into,
             what: 'proposal', retry: false });      // it opens again by its own buttons only
         if (done.status === 'cancelled') return { ...done, losses: [], pruned: undefined, subset: null };
         host.history.soon();

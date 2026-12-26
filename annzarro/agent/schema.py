@@ -96,12 +96,17 @@ def user_owned_keys() -> frozenset:
     return frozenset(name for entry in _load()["panelTypes"].values() for name, spec in entry["keys"].items() if spec.get("owner") == "user")
 
 
+#: What the page alone writes in a grouping: names given on other datasets (static/js/utils/names-of-dataset.js). It says them in a notice of its
+#: own, so a set of an agent never brings them, and the key is in no schema an agent is shown.
+PAGE_KEYS = frozenset({"namesOf"})
+
+
 def drop_user_keys(document: Any) -> Any:
-    """A copy of ``document`` without the user's own keys in any panel's settings, whatever the panel's type: every place the page
+    """A copy of ``document`` without the user's own keys and the page's (``PAGE_KEYS``) in any panel's settings, whatever the panel's type: every place the page
     reads settings from, which are ``view.layout.panelConfigs``, the flat ``view.panels`` list and the pre-0.4 ``panelConfigs``
     (each an entry and its ``config``). A map inside a setting (colours by category, say) keeps a key that happens to have such a
     name."""
-    owned = user_owned_keys()
+    owned = user_owned_keys() | PAGE_KEYS
 
     def settings(config):
         if not isinstance(config, dict):

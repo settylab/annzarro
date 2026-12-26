@@ -370,6 +370,28 @@ def test_accept_from_the_card_asks_the_server_first_and_a_409_touches_nothing(se
     ctx.close()
 
 
+@pytest.mark.parametrize("own", [False, True], ids=["none", "its-own"])
+def test_a_view_sent_back_without_the_names_kept_for_another_dataset_keeps_them(server, browser, own):
+    """The agent is not shown them, so its view lacks them, or has some of its own making; the card names no change for it."""
+    _, a, _ = server
+    kept = {"here": "a.zarr#1", "kept": {"other.zarr#2": {"groups": [{"name": "x", "label": "B cells", "key": ["c:x"]}]}}}
+    group = {"id": "cell-grouping-G1", "title": "Types", "version": 1, "partitionings": [{"source": {"type": "obs", "key": "A"}}]}
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock, {**ONE, group["id"]: {**group, "namesOf": kept}})
+    held = "(id) => window.PanelManager.getPanel(id).getConfig().namesOf"
+    before = page.evaluate(held, group["id"])
+    assert "B cells" in json.dumps(before["kept"])
+    sent = {**group, "namesOf": {"here": "a.zarr#1", "kept": {"MADE UP#2": {"groups": [{"name": "x", "label": "MADE UP", "key": ["c:x"]}]}}}} if own else group
+    row = mock.propose(_doc({**CHANGED, group["id"]: sent}), dataset=a)
+    card = _card(page, row)
+    assert "Unchanged: Types" in page.inner_text(card)
+    page.click(f"{card} button:has-text('Accept')")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']")
+    assert page.evaluate(held, group["id"])["kept"] == before["kept"]
+    expect_stays(lambda: "MADE UP" not in page.inner_text("body"), "nothing of the agent's own text may come, so there is no event to wait for", page=page, seconds=1)
+    ctx.close()
+
+
 def test_a_withdrawal_back_and_reload_end_a_preview_and_only_one_runs_at_a_time(server, browser):
     _, a, _ = server
     mock = _mock(a)
