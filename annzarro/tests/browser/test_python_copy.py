@@ -1,4 +1,4 @@
-""""Copy Python" copies from the press, in the Export options and under "Drawn for you".
+""""Copy Python" copies from the press, in the Export options of a plot; "Drawn for you" has none.
 
 The file has to be asked for first. Safari takes a copy only while the press lasts, so the write is issued at once with the text to
 come; on plain http there is no ``navigator.clipboard``, so the text is kept and the next press copies it.
@@ -134,12 +134,11 @@ class Mock(AgentMock):
         return super().answer(method, path, headers, body, url)
 
 
-def drawn_page(browser, root, detail):
+def drawn_page(browser, root):
     mock = Mock()
     mock.grants = [grant("g1")]
     mock.drawn = [{"id": "d1", "agent": "Claude Code", "at": "2026-12-11T14:00:00Z", "description": "x", "dataset": "fixture_small.zarr", "thumb_url": "/x.png",
                    "status": "done", "panels": [{"id": PLOT, "type": "cell-plot", "title": "Drawn", "urls": {"png": "/x.png"}}]}]
-    mock.details["d1"] = [{"panel": PLOT, **detail}]
     ctx, page = _open(browser, root, mock, path=drawn_link())
     if browser.browser_type.name == "chromium":
         ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=root)
@@ -148,39 +147,7 @@ def drawn_page(browser, root, detail):
     return ctx, page
 
 
-FILE = "# AnnZarro drawn\nprint('é')\n"
-DRAWN_NOTE = ".agents-drawn [role=status]"
-
-
-def press_drawn(page):
-    page.click(".agents-drawn-plot button:has-text('Copy Python')")
-
-
-def test_drawn_for_you_fetches_the_file_and_copies_it_at_one_press(engine, on_server):
-    ctx, page = drawn_page(engine, on_server[0], {"python": FILE})
-    page.evaluate(WATCH_WRITES)
-    press_drawn(page)
-    says(page, DRAWN_NOTE, "Python copied.")
-    assert page.evaluate(IN_PRESS) == [True]
-    assert pasted(page) == FILE
-    ctx.close()
-
-
-def test_drawn_for_you_on_plain_http_copies_at_the_second_press(engine, on_server):
-    ctx, page = drawn_page(engine, on_server[0], {"python": FILE})
-    page.evaluate(PLAIN_HTTP)
-    press_drawn(page)
-    says(page, DRAWN_NOTE, AGAIN)
-    press_drawn(page)
-    says(page, DRAWN_NOTE, "Python copied.")
-    assert page.evaluate(COPIES) == [FILE]
-    ctx.close()
-
-
-def test_drawn_for_you_says_so_where_no_file_can_be_made(engine, on_server):
-    ctx, page = drawn_page(engine, on_server[0], {"python": ""})
-    page.evaluate(PLAIN_HTTP)
-    press_drawn(page)
-    says(page, DRAWN_NOTE, "No Python file: This plot's view cannot be read any more.")
-    assert page.evaluate(COPIES) == []
+def test_drawn_for_you_offers_the_plot_and_the_picture_and_no_python(engine, on_server):
+    ctx, page = drawn_page(engine, on_server[0])
+    assert page.locator(".agents-drawn-plot button").all_inner_texts() == ["Add to view", "Download"]
     ctx.close()

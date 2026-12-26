@@ -6512,9 +6512,7 @@
   "test_one_painter_per_host_two_providers_on_one_plot_and_a_shared_score"
  ],
  "annzarro/tests/browser/test_python_copy.py": [
-  "test_drawn_for_you_fetches_the_file_and_copies_it_at_one_press",
-  "test_drawn_for_you_on_plain_http_copies_at_the_second_press",
-  "test_drawn_for_you_says_so_where_no_file_can_be_made",
+  "test_drawn_for_you_offers_the_plot_and_the_picture_and_no_python",
   "test_export_copies_at_one_press_where_the_page_has_a_clipboard",
   "test_export_on_plain_http_copies_at_the_second_press_and_never_an_older_plot"
  ],
