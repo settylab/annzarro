@@ -30,7 +30,7 @@ def _fresh_limits():
 
 def rows_of(app):
     path = state_dir_of(_dir(app)) / "run" / owner.TOKENS_FILE
-    return json.loads(path.read_text())["tokens"]
+    return json.loads(path.read_text(encoding="utf-8"))["tokens"]
 
 
 def _dir(app):
@@ -39,7 +39,7 @@ def _dir(app):
 
 
 def write_rows(app, rows):
-    (state_dir_of(_dir(app)) / "run" / owner.TOKENS_FILE).write_text(json.dumps({"tokens": rows}))
+    (state_dir_of(_dir(app)) / "run" / owner.TOKENS_FILE).write_text(json.dumps({"tokens": rows}), encoding="utf-8")
 
 
 def locked(reply):

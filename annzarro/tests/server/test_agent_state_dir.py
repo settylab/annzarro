@@ -35,7 +35,7 @@ def _app(tmp_path, auth=False, **config):
     """make_agent_app, with the server's warnings (create_app replaces the root logger's handlers, so the log file is what to read)."""
     app = make_agent_app(tmp_path, auth=auth, **config)
     log = tmp_path / "app.log"
-    return app, log.read_text() if log.exists() else ""
+    return app, log.read_text(encoding="utf-8") if log.exists() else ""
 
 
 @pytest.mark.parametrize("auth", [False, True])
@@ -136,8 +136,8 @@ def test_what_someone_else_left_in_a_writable_run_directory_is_removed(tmp_path,
     state = _state(tmp_path, 0o755)
     (state / "run").mkdir()
     planted, mine = state / "run" / "owner-tokens.json", state / "run" / "mine.json"
-    planted.write_text("{}")
-    mine.write_text("{}")
+    planted.write_text("{}", encoding="utf-8")
+    mine.write_text("{}", encoding="utf-8")
     os.chmod(state / "run", 0o777)
     theirs = os.lstat(planted).st_ino
     monkeypatch.setattr(owner, "_is_mine", lambda st: st.st_ino != theirs)
@@ -149,7 +149,7 @@ def test_a_file_that_goes_while_the_run_directory_is_looked_at_does_not_stop_a_s
     """Another process renames its temporary file into place between the listing and the look at it."""
     run = tmp_path / "run"
     run.mkdir(mode=0o700)
-    (run / ".half.tmp").write_text("")
+    (run / ".half.tmp").write_text("", encoding="utf-8")
     scandir = os.scandir
 
     def listed(path):
@@ -206,7 +206,7 @@ def test_what_someone_else_left_that_cannot_be_removed_is_refused_at_every_start
     run = state / "run"
     run.mkdir()
     (run / name).mkdir()
-    (run / "m-file.json").write_text("{}")
+    (run / "m-file.json").write_text("{}", encoding="utf-8")
     os.chmod(run, 0o777)
     theirs = {os.lstat(run / name).st_ino, os.lstat(run / "m-file.json").st_ino}
     monkeypatch.setattr(owner, "_is_mine", lambda st: st.st_ino not in theirs)
@@ -222,7 +222,7 @@ def test_a_foreign_file_in_a_closed_run_directory_is_removed_too(tmp_path, monke
     state = _state(tmp_path, 0o755)
     (state / "run").mkdir(mode=0o700)
     planted = state / "run" / "agent-planted.json"
-    planted.write_text("{}")
+    planted.write_text("{}", encoding="utf-8")
     theirs = os.lstat(planted).st_ino
     monkeypatch.setattr(owner, "_is_mine", lambda st: st.st_ino != theirs)
     assert owner.prepare_run_dir({"state_dir": str(state)}) is None and not planted.exists()
@@ -232,7 +232,7 @@ def test_nothing_is_deleted_through_a_linked_run_directory(tmp_path, monkeypatch
     state = _state(tmp_path, 0o755)
     target = tmp_path / "elsewhere"
     target.mkdir(mode=0o700)
-    (target / "kept.txt").write_text("x")
+    (target / "kept.txt").write_text("x", encoding="utf-8")
     (state / "run").symlink_to(target)
     theirs = os.lstat(target / "kept.txt").st_ino
     monkeypatch.setattr(owner, "_is_mine", lambda st: st.st_ino != theirs)
@@ -256,7 +256,7 @@ def test_another_running_annzarro_is_not_answered_with_a_command_that_removes_it
     config = {"state_dir": str(state)}
     path = owner.run_dir(config) / owner.VIEWS_MARK
     path.parent.mkdir(mode=0o700, exist_ok=True)
-    path.write_text(json.dumps({"pid": os.getppid(), "started": None}))
+    path.write_text(json.dumps({"pid": os.getppid(), "started": None}), encoding="utf-8")
     monkeypatch.setattr(owner.process, "alive", lambda pid, started: True)
     problem = owner.another_start(config)
     assert problem.fix is None and f"Stop the other AnnZarro (process {os.getppid()})" in problem.advice
@@ -271,7 +271,7 @@ def test_the_sentence_reads_as_sentences(tmp_path):
 
 
 def test_a_state_directory_that_cannot_be_used_is_a_problem_and_not_a_crash(tmp_path):
-    (tmp_path / "file").write_text("x")
+    (tmp_path / "file").write_text("x", encoding="utf-8")
     problem = owner.prepare_run_dir({"state_dir": str(tmp_path / "file")})
     assert problem and str(tmp_path / "file") in problem.reason
     assert "Errno" not in problem and "Not a directory" not in problem, "library text stays in the log"

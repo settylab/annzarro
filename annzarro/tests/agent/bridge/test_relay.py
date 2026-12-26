@@ -58,7 +58,7 @@ class App(Started):
 
     @property
     def record(self):
-        return json.loads(self.run_file.read_text())
+        return json.loads(self.run_file.read_text(encoding="utf-8"))
 
     @property
     def door(self):
@@ -80,7 +80,7 @@ class App(Started):
     def told(self, seen):
         """For a command that failed: its words, what its own program asked the run file's AnnZarro again, and the server's log."""
         asked = self.helper("agent", "unlock", "--state-dir", str(self.state))
-        return "\n".join([seen.out, seen.err, f"unlock now: {asked.returncode} {asked.stderr}", self.log.read_text()[-2000:]])
+        return "\n".join([seen.out, seen.err, f"unlock now: {asked.returncode} {asked.stderr}", self.log.read_text(encoding="utf-8")[-2000:]])
 
     # ---- the commands ------------------------------------------------------------------------------------------------------------------------
 

@@ -73,11 +73,11 @@ def test_the_check_command_reads_the_site_lines_of_its_configuration(tmp_path, c
     previous = logging.root.manager.disable
     path = store_module.make_store(tmp_path / "plot.zarr")
     config = tmp_path / "site.yaml"
-    config.write_text("ui:\n  defaults:\n    subset_threshold: 100\n    subset_size: 50\n    large_plot_points: 1\n")
+    config.write_text("ui:\n  defaults:\n    subset_threshold: 100\n    subset_size: 50\n    large_plot_points: 1\n", encoding="utf-8")
     document_ = json.loads(json.dumps(case_module.CASES[[c["name"] for c in case_module.CASES].index("embedding_gene")]["document"]))
     document_["view"].pop("subset", None)
     file = tmp_path / "set.json"
-    file.write_text(json.dumps(document_))
+    file.write_text(json.dumps(document_), encoding="utf-8")
     try:
         main(["--config", str(config), "panel-sets", "check", path, str(file), "--json"])
         checked = json.loads(capsys.readouterr().out)

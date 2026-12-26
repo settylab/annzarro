@@ -38,7 +38,7 @@ LISTED_NO_SIGN_IN = {("POST", "/api/v1/agent/local/hello"), ("POST", "/api/v1/ag
 def _system_ports_from():
     """The first port of the range from which the system gives one to a socket that asks for none (a client's, or port 0)."""
     try:
-        return int(Path("/proc/sys/net/ipv4/ip_local_port_range").read_text().split()[0])
+        return int(Path("/proc/sys/net/ipv4/ip_local_port_range").read_text(encoding="utf-8").split()[0])
     except OSError:
         return 49152
 
@@ -1035,7 +1035,7 @@ def test_a_start_whose_terminal_is_gone_serves(tmp_path):
                 pass
             answered or time.sleep(0.2)
         assert server.poll() is None and answered
-        log = "".join(p.read_text() for p in state.rglob("*.log"))
+        log = "".join(p.read_text(encoding="utf-8") for p in state.rglob("*.log"))
         assert log.count("Agents connect to https://127.0.0.1:") == 1, "and the line can be found"
     finally:
         server.terminate()

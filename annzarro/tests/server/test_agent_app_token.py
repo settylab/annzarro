@@ -19,7 +19,7 @@ def _guarded(tmp_path, token=TOKEN, settings=SETTINGS):
 
 
 def _state_text(tmp_path):
-    return "".join(p.read_text(errors="replace") for p in sorted((tmp_path / "state").rglob("*")) if p.is_file())
+    return "".join(p.read_text(errors="replace", encoding="utf-8") for p in sorted((tmp_path / "state").rglob("*")) if p.is_file())
 
 
 def test_a_local_agent_asks_the_guarded_app_at_the_entrance_and_the_token_is_in_no_file(tmp_path):
@@ -36,7 +36,7 @@ def test_a_local_agent_asks_the_guarded_app_at_the_entrance_and_the_token_is_in_
         assert _get(server.url + "/api/v1/agent/hello")[0] == 403, "pairing opened nothing to a request without the token"
     finally:
         server.stop()
-    assert TOKEN not in server.log.read_text(), "the token reached the server's log"
+    assert TOKEN not in server.log.read_text(encoding="utf-8"), "the token reached the server's log"
 
 
 def test_a_restarted_app_server_writes_a_fresh_run_file_with_neither_secret(tmp_path):
@@ -47,11 +47,11 @@ def test_a_restarted_app_server_writes_a_fresh_run_file_with_neither_secret(tmp_
         try:
             runs = list((tmp_path / "state" / "run").glob("agent-*.json"))
             assert len(runs) == 1, "the earlier start left its run file"
-            records.append(json.loads(runs[0].read_text()))
+            records.append(json.loads(runs[0].read_text(encoding="utf-8")))
             assert SETTINGS not in _state_text(tmp_path) and TOKEN not in _state_text(tmp_path), "a secret of the app reached a file"
         finally:
             server.stop()
-        assert SETTINGS not in server.log.read_text()
+        assert SETTINGS not in server.log.read_text(encoding="utf-8")
     first, second = records
     assert first["instance"] == second["instance"], "the same install: the same file name, rewritten"
     assert all(first[key] != second[key] for key in ("pid", "secret", "started"))

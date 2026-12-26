@@ -113,7 +113,7 @@ def test_the_loop_of_a_careful_agent_twice_over_is_never_refused(agent, drawing)
 def _used(agent, budget):
     import json
     path = owner.run_dir(agent.app.config) / limits.FILE
-    rows = json.loads(path.read_text()) if path.exists() else {}
+    rows = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     return len(rows.get(budget, {}).get(agent.gid, []))
 
 
@@ -244,7 +244,7 @@ def test_initialize_says_that_calls_are_limited(agent):
 
 def test_the_agents_page_has_the_table_of_budgets():
     # the page prints the table with the {call-budgets} directive of docs/_tools/one_source.py; its text is what a reader gets
-    source = (REPO / "docs" / "agents.md").read_text()
+    source = (REPO / "docs" / "agents.md").read_text(encoding="utf-8")
     assert "```{call-budgets}" in source and not re.search(r"^\| `read` \|", source, re.M), "the budgets are typed on the page again"
     import importlib.util
     spec = importlib.util.spec_from_file_location("one_source", REPO / "docs" / "_tools" / "one_source.py")

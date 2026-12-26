@@ -64,12 +64,12 @@ def test_the_tries_of_one_code_are_a_sliding_window_of_a_minute_and_write_nothin
     monkeypatch.setattr(limits, "clock", lambda: real + 59)
     assert tried("f") == 1
     monkeypatch.setattr(limits, "clock", lambda: real + 60)
-    assert tried("f") is None and list(json.loads(_file(app).read_text())["codes"]) == ["f"], \
+    assert tried("f") is None and list(json.loads(_file(app).read_text(encoding="utf-8"))["codes"]) == ["f"], \
         "a code with no try left in its minute is forgotten"
 
 
 def _marks(app):
-    data = json.loads(_file(app).read_text()) if _file(app).exists() else {}
+    data = json.loads(_file(app).read_text(encoding="utf-8")) if _file(app).exists() else {}
     return data.get("waiting", {})
 
 

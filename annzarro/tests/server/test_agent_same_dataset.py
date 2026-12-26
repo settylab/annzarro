@@ -12,7 +12,7 @@ from annzarro.tests.server import agent_keys
 
 def make(path):
     path.mkdir(parents=True)
-    (path / ".zgroup").write_text('{"zarr_format": 2}')          # every zarr opens it; one of format 3 only zarr 3
+    (path / ".zgroup").write_text('{"zarr_format": 2}', encoding="utf-8")          # every zarr opens it; one of format 3 only zarr 3
     return path
 
 

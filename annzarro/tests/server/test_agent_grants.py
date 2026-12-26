@@ -89,7 +89,7 @@ def test_the_path_of_the_program_is_told_to_the_owner_and_to_an_administrator(tm
     login, off = make_world(tmp_path / "a", auth=True), make_world(tmp_path / "b", auth=False, host="0.0.0.0")
     told = lambda app, user=None: Page(app, user).get("state").get_json()["policy"]["reach"]["program"]
     assert told(off) is None, "no such command beside this server"
-    (tmp_path / "bin" / name).write_text("")
+    (tmp_path / "bin" / name).write_text("", encoding="utf-8")
     (tmp_path / "bin" / name).chmod(0o755)
     its = {"path": str(tmp_path / "bin" / name), "platform": sys.platform}
     assert (told(off), told(login, "root"), told(login, "alice"), told(login, "bob")) == (its, its, None, None)
@@ -456,10 +456,10 @@ def test_only_the_hash_of_a_token_is_stored_in_a_private_file(world):
     app, page = world
     token, gid = page.pair()
     path = store.path(app.config)
-    text = open(path).read()
+    text = open(path, encoding="utf-8").read()
     assert token not in text and token[6:] not in text and grants.token_hash(token) in text
     assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
-    activity_text = open(activity.path(app.config)).read() + open(os.path.join(admin_dir(app.config), "audit.jsonl")).read()
+    activity_text = open(activity.path(app.config), encoding="utf-8").read() + open(os.path.join(admin_dir(app.config), "audit.jsonl"), encoding="utf-8").read()
     assert token not in activity_text
 
 
@@ -713,7 +713,7 @@ def test_the_view_is_kept_only_while_a_grant_with_the_tick_is_active(world):
         for name in names:
             if name.startswith("view-"):
                 continue                     # the one place a view is held (C5); every other file must not hold it
-            assert marker not in open(os.path.join(dirpath, name), errors="ignore").read(), f"{name} holds the view"
+            assert marker not in open(os.path.join(dirpath, name), errors="ignore", encoding="utf-8").read(), f"{name} holds the view"
     page.post(f"grants/{gid}/pause")
     assert page.put("view", body).status_code == 409, "paused"
     page.post(f"grants/{gid}/resume")
@@ -762,7 +762,7 @@ def test_every_decision_is_an_activity_record_and_an_audit_record(world):
     assert all(set(r) == {"id", "at", "agent", "grant", "text"} for r in rows)
     directory = admin_dir(app.config)
     assert audit.verify(directory)["ok"] is True
-    lines = [json.loads(l) for l in open(os.path.join(directory, "audit.jsonl"))]
+    lines = [json.loads(l) for l in open(os.path.join(directory, "audit.jsonl"), encoding="utf-8")]
     actions = {l["action"]: l for l in lines}
     assert {"agent.pair", "agent.allow", "agent.scope", "agent.pause", "agent.resume", "agent.revoke", "agent.pairing_made",
             "agent.pairing_voided", "agent.pause_all", "agent.revoke_all"} <= set(actions)
@@ -777,7 +777,7 @@ def test_the_audit_and_activity_never_hold_a_code_or_a_key(world):
     app, page = world
     code = page.post("pairing").get_json()["code"]
     app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "x"})
-    blob = open(activity.path(app.config)).read() + open(os.path.join(admin_dir(app.config), "audit.jsonl")).read()
+    blob = open(activity.path(app.config), encoding="utf-8").read() + open(os.path.join(admin_dir(app.config), "audit.jsonl"), encoding="utf-8").read()
     assert code not in blob and code.replace("-", "") not in blob
 
 
@@ -899,7 +899,7 @@ def test_the_view_lives_in_the_run_directory_as_a_private_file_every_worker_read
     assert re.fullmatch(r"view-[0-9a-f]{16}\.json", path.name) and path.parent.name == "run"
     assert path.name == f"view-{hashlib.sha256(user.encode()).hexdigest()[:16]}.json"
     assert stat.S_IMODE(os.stat(path).st_mode) == 0o600 and stat.S_IMODE(os.stat(path.parent).st_mode) == 0o700
-    assert json.load(open(path))["pages"][PAGE_ID]["view"] == {"v": 1}
+    assert json.load(open(path, encoding="utf-8"))["pages"][PAGE_ID]["view"] == {"v": 1}
     # a different process reads what this one wrote: nothing is held in this module's memory
     assert not [v for v in vars(views).values() if isinstance(v, dict) and v and "view" in str(v)[:200]]
     assert view_of(app.config, user)["dormant"] == 1
@@ -961,11 +961,11 @@ def test_a_recycled_worker_of_one_gunicorn_start_does_not_empty_the_views(tmp_pa
 def test_a_view_file_of_another_user_or_a_damaged_one_is_not_served(world):
     app, page, gid, user = _with_view(world)
     [path] = _view_files(app)
-    body = json.load(open(path))
+    body = json.load(open(path, encoding="utf-8"))
     body["user"] = "user:someone-else"
-    path.write_text(json.dumps(body))
+    path.write_text(json.dumps(body), encoding="utf-8")
     assert view_of(app.config, user) is None
-    path.write_text("{not json")
+    path.write_text("{not json", encoding="utf-8")
     assert view_of(app.config, user) is None
 
 

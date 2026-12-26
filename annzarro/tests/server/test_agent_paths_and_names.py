@@ -142,7 +142,7 @@ def test_the_pairs_are_made_of_the_document_that_is_stored(world, way):
     written, shown, _ = way
     name = world.keep(set_of(written.format(data=world.data)))
     made = world.ok(set=name)
-    held = json.loads((proposals.root_dir(world.app.config) / f"{made['proposal']}.json").read_text())
+    held = json.loads((proposals.root_dir(world.app.config) / f"{made['proposal']}.json").read_text(encoding="utf-8"))
     drawn = renders.withheld_of(world.app.config, world.render(name)["id"])
     for pairs in (held["pairs"], drawn["pairs"]):
         assert shown in pairs and not [raw for raw in pairs if world.data in raw], sorted(pairs)

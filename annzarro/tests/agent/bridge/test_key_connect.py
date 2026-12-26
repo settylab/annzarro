@@ -330,7 +330,7 @@ def test_no_key_is_in_anything_that_is_printed_or_logged(site, caplog):
         said += [site.connect(text, name)[0], site.connect(text, name)[0], json.dumps(site.whoami(name))]
     everything = "\n".join([*said, caplog.text])
     for path in records.agents_dir(site.home).glob("*.key"):
-        for line in path.read_text().splitlines()[1:-1]:
+        for line in path.read_text(encoding="utf-8").splitlines()[1:-1]:
             assert line not in everything
 
 
@@ -427,6 +427,6 @@ def test_a_client_is_answered_at_once_while_the_user_has_not_allowed_the_agent(s
 
 def test_a_run_file_from_another_computer_names_it(site):
     run = next((records.Path(site.state_dir) / "run").glob("agent-*.json"))
-    run.write_text(json.dumps({**json.loads(run.read_text()), "host": "node01"}))
+    run.write_text(json.dumps({**json.loads(run.read_text(encoding="utf-8")), "host": "node01"}), encoding="utf-8")
     site.shut_door()
     assert _local(site).startswith("This AnnZarro was started on node01. Run the agent there, or use the prompt from its Agents panel.")

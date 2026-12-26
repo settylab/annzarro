@@ -10,11 +10,11 @@ def test_a_link_planted_at_the_old_temporary_name_is_never_followed(tmp_path):
     state = tmp_path / "state"
     state.mkdir()
     victim = tmp_path / "bashrc"
-    victim.write_text("precious\n")
+    victim.write_text("precious\n", encoding="utf-8")
     for name in (f"server.json.{os.getpid()}.tmp", "server.json.tmp", f".server.json.{os.getpid()}.tmp"):
         os.symlink(victim, state / name)
     assert server_record.write(state, "127.0.0.1", 8765, str(tmp_path)) == state / "server.json"
-    assert victim.read_text() == "precious\n"
+    assert victim.read_text(encoding="utf-8") == "precious\n"
     assert server_record.read(state)["port"] == 8765
 
 
@@ -22,10 +22,10 @@ def test_a_link_planted_at_server_json_itself_is_replaced_not_followed(tmp_path)
     state = tmp_path / "state"
     state.mkdir()
     victim = tmp_path / "target"
-    victim.write_text("precious\n")
+    victim.write_text("precious\n", encoding="utf-8")
     os.symlink(victim, state / "server.json")
     server_record.write(state, "127.0.0.1", 1, str(tmp_path))
-    assert victim.read_text() == "precious\n" and not (state / "server.json").is_symlink()
+    assert victim.read_text(encoding="utf-8") == "precious\n" and not (state / "server.json").is_symlink()
 
 
 def test_the_record_is_mode_0600_and_leaves_no_temporary_file(tmp_path):

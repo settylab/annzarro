@@ -54,7 +54,7 @@ class World:
         for folder in (self.state / "run", self.state / "panel-sets", self.state / "logs", self.cache,
                        tmp_path / "xdg" / "annzarro", self.named.parent):
             folder.mkdir(parents=True, exist_ok=True)
-        self.named.write_text("server: {}\n")
+        self.named.write_text("server: {}\n", encoding="utf-8")
         # these tests are about links followed; the server's default refuses an .h5ad that holds links (test_h5ad_external_files.py)
         self.config = {"state_dir": str(self.state), "cache_dir": str(self.cache), "config_files": [str(self.named)],
                        "host": "127.0.0.1", "follow_h5ad_external_files": True, **config}
@@ -79,14 +79,14 @@ class World:
                 "users": self.tmp / "users" / "users.json", "log": self.log, "rotated-log": self.tmp / "app.log.1",
                 "named-config": self.named}[kind]
         if kind == "users":
-            table = json.loads(path.read_text())
+            table = json.loads(path.read_text(encoding="utf-8"))
             table.setdefault("alice", {})["note"] = MARKER
-            path.write_text(json.dumps(table))
+            path.write_text(json.dumps(table), encoding="utf-8")
         elif kind == "log":
-            with open(path, "a") as fh:
+            with open(path, "a", encoding="utf-8") as fh:
                 fh.write(MARKER + "\n")
         else:
-            path.write_text(json.dumps({"secret": MARKER}))
+            path.write_text(json.dumps({"secret": MARKER}), encoding="utf-8")
         return path
 
 
@@ -329,7 +329,7 @@ def test_a_dataset_whose_root_is_a_link_into_the_state_folder_is_refused_by_ever
     for rule, answer in own.items():
         _as_confined(answer, confined[rule], rule)
     assert _log_count(world) == before
-    log = world.log.read_text()
+    log = world.log.read_text(encoding="utf-8")
     assert auth or "leads into AnnZarro's own files" in log
     assert "linked.zarr" in log
 
@@ -409,7 +409,7 @@ def test_every_slot_with_a_chunk_linked_to_an_own_file_is_refused(tmp_path, monk
     own = read(world, world.target("run"))
     assert own[0] >= 400, own
     _as_confined(own, confined, slot)
-    assert "leads into AnnZarro's own files" in world.log.read_text()
+    assert "leads into AnnZarro's own files" in world.log.read_text(encoding="utf-8")
 
 
 def _document(store, element):
@@ -438,7 +438,7 @@ def test_a_metadata_file_linked_to_an_own_file_is_refused(tmp_path, monkeypatch,
 
     twin = _twin(tmp_path, monkeypatch)
     donor = twin.tmp / "donor.json"
-    donor.write_text('{"zarr_format": 2}')
+    donor.write_text('{"zarr_format": 2}', encoding="utf-8")
     confined = read(twin, donor)
     world = World(tmp_path, monkeypatch, False, False)
     target = world.target(kind)
@@ -460,14 +460,14 @@ def test_the_consolidated_listing_linked_to_an_own_file_is_refused(tmp_path, mon
 
     twin = _twin(tmp_path, monkeypatch)
     donor = twin.tmp / "donor.json"
-    donor.write_text('{"zarr_format": 2}')
+    donor.write_text('{"zarr_format": 2}', encoding="utf-8")
     confined = read(twin, donor)
     world = World(tmp_path, monkeypatch, False, False)
     own = read(world, world.target("run"))
     # as the confined read: an error where the listing is the root's own document (zarr 3); where it is only an index
     # beside the metadata files (zarr 2) the dataset is read from those files
     _as_confined(own, confined, "info")
-    assert "leads into AnnZarro's own files" in world.log.read_text()
+    assert "leads into AnnZarro's own files" in world.log.read_text(encoding="utf-8")
 
 
 # -- nothing is opened on the way, and the listings show nothing ----------------------------------------------------------
@@ -539,7 +539,7 @@ def test_the_description_search_does_not_read_an_own_file(tmp_path, monkeypatch)
     kept = text_index.load(world.app.config)
     assert kept is not None and len(kept) == 2, "the crawl reached both datasets"
     assert MARKER not in json.dumps(kept.entries)
-    assert "leads into AnnZarro's own files" in world.log.read_text()
+    assert "leads into AnnZarro's own files" in world.log.read_text(encoding="utf-8")
     response = world.client.get("/api/v1/datasets/text-search", query_string={"q": MARKER})
     assert response.get_json()["results"] == [], response.get_data()[:400]
 
@@ -612,7 +612,7 @@ def _h5_link_kinds(world, holder):
     secret = holder / "kept.h5"
     _own_h5(secret)
     run = holder / "raw.bin"
-    run.write_text(MARKER * 4)
+    run.write_text(MARKER * 4, encoding="utf-8")
     data = world.data
     made = {}
     _h5ad(data / "external-link.h5ad")
@@ -661,7 +661,7 @@ def test_an_h5ad_that_leads_into_an_own_folder_is_refused(tmp_path, monkeypatch,
     for (url, _, _), a, b in zip(H5_ROUTES, own, confined):
         _as_confined(a, b, url)
     assert own[0][0] >= 400, own[0]
-    assert "leads into AnnZarro's own files" in world.log.read_text()
+    assert "leads into AnnZarro's own files" in world.log.read_text(encoding="utf-8")
 
 
 def test_an_h5ad_with_a_link_to_another_file_opens_as_before(tmp_path, monkeypatch):
@@ -713,7 +713,7 @@ def test_a_data_folder_inside_the_state_folder_serves_its_datasets(tmp_path, mon
     data = state_dir_of(tmp_path) / "shared" / "data"
     data.mkdir(parents=True)
     world = World(tmp_path, monkeypatch, False, False, data_dir=str(data), follow_symlinks_outside=follow)
-    assert world.log.read_text().count("lies inside AnnZarro's own folder") == 1
+    assert world.log.read_text(encoding="utf-8").count("lies inside AnnZarro's own folder") == 1
     store = _plain(data / "here.zarr")
     response = _read(world, store)
     assert response.status_code == 200 and response.get_json()["data"] == [7] * 4, response.get_data()[:300]
@@ -738,7 +738,7 @@ def test_a_configuration_file_read_at_start_is_named_as_own(tmp_path, monkeypatc
     from annzarro.utils.config_manager import ConfigManager
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     named = tmp_path / "site.yaml"
-    named.write_text("server:\n  port: 8123\n")
+    named.write_text("server:\n  port: 8123\n", encoding="utf-8")
     manager = ConfigManager()
     manager.load_config(config_path=str(named))
     assert str(named) in manager.to_flask_config().get("config_files", [])
@@ -808,7 +808,7 @@ def test_datasets_in_a_data_folder_shared_with_own_files_are_served_and_the_own_
     if arrangement == "under-legacy-sessions":
         folder = data / "sessions"
         folder.mkdir()
-        (folder / "kept.json").write_text("{}")
+        (folder / "kept.json").write_text("{}", encoding="utf-8")
     world = World(tmp_path, monkeypatch, False, False, data_dir=str(data), **config)
     store = _plain(folder / "here.zarr")
     served = _read(world, store)
@@ -818,7 +818,7 @@ def test_datasets_in_a_data_folder_shared_with_own_files_are_served_and_the_own_
         own = str(data / "run" / "server-1.json")          # the run folder of this state folder
     else:
         own = str(folder / "mine.json")                    # a saved panel set
-    with open(own, "w") as fh:
+    with open(own, "w", encoding="utf-8") as fh:
         fh.write(json.dumps({"note": MARKER}))
     other = _plain(folder / "there.zarr")
     _relink(_chunk_of(os.path.join(other, "uns", "real")), own)
@@ -867,7 +867,7 @@ def test_every_folder_the_server_owns_is_left_out_of_a_listing_of_the_folder_it_
     from annzarro.server import panel_sets
     (tmp_path / "data").mkdir()
     users = tmp_path / "data" / "users.json"
-    users.write_text("{}")
+    users.write_text("{}", encoding="utf-8")
     world = World(tmp_path, monkeypatch, False, False, user_file=str(users))
     (world.data / "annzarro_admin").mkdir(exist_ok=True)
     _plain(world.data / "annzarro_admin" / "p.zarr")
@@ -943,7 +943,7 @@ def test_an_admin_folder_added_earlier_inside_an_own_folder_is_named_at_start(tm
 def test_the_details_of_a_deeper_link_into_an_own_folder_give_no_time(tmp_path, monkeypatch):
     world = World(tmp_path, monkeypatch, False, False)
     os.symlink(world.state, world.data / "lnk")
-    (world.state / "run" / "x.json").write_text(MARKER)
+    (world.state / "run" / "x.json").write_text(MARKER, encoding="utf-8")
     response = world.client.get("/api/v1/datasets/details", query_string={"path": str(world.data / "lnk" / "run" / "x.json")})
     assert response.status_code != 200 or response.get_json().get("modified") is None, response.get_data()[:300]
     _no_trace(response, "details")
@@ -1094,7 +1094,7 @@ def test_a_hop_through_a_linked_file_reaches_an_own_file_however_many_files_are_
     secret = state / "note.json" if kind == "storage" else _own_h5_secret(state)
     state.mkdir(exist_ok=True)
     if kind == "storage":
-        secret.write_text(json.dumps({"secret": MARKER}))
+        secret.write_text(json.dumps({"secret": MARKER}), encoding="utf-8")
     out, hop = _hop_files(tmp_path, kind, secret)
     top = data / "t.h5ad"
     with h5py.File(top, "w") as fh:

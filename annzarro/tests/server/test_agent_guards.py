@@ -331,7 +331,7 @@ def test_the_instance_id_is_128_bits_private_and_stable(tmp_path):
 
 def test_a_file_that_is_not_an_instance_id_stops_the_start_instead_of_being_replaced(tmp_path):
     (tmp_path / "state").mkdir(mode=0o700)
-    (tmp_path / "state" / instance.FILE_NAME).write_text("not an id")
+    (tmp_path / "state" / instance.FILE_NAME).write_text("not an id", encoding="utf-8")
     for auth in (True, False):
         with pytest.raises(RuntimeError):
             make_agent_app(tmp_path, auth=auth)
@@ -354,7 +354,7 @@ def test_owner_tokens_are_stored_hashed_and_end_with_revoke_and_clear(tmp_path):
     assert owner.prepare_run_dir(app.config) is None
     token = owner.issue_token(app.config)
     assert token.startswith("azown_") and owner.token_valid(app.config, token)
-    stored = (tmp_path / "state" / "run" / owner.TOKENS_FILE).read_text()
+    stored = (tmp_path / "state" / "run" / owner.TOKENS_FILE).read_text(encoding="utf-8")
     assert token not in stored and token[6:] not in stored
     other = owner.issue_token(app.config)
     assert owner.revoke_token(app.config, token) is True

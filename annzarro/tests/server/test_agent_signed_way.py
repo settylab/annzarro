@@ -227,7 +227,7 @@ def test_a_nonce_that_cannot_be_written_down_refuses_the_request(made, ran, monk
 def test_a_spent_list_that_cannot_be_read_refuses_the_request(made, ran):
     app, _, tab = made
     agent = joined(app, tab)
-    (owner.run_dir(app.config) / nonces.SPENT_FILE).write_text("{")
+    (owner.run_dir(app.config) / nonces.SPENT_FILE).write_text("{", encoding="utf-8")
     with pytest.raises(signed.MayHaveHappened):
         agent.call()
     assert ran == []

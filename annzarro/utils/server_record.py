@@ -36,7 +36,7 @@ def write(state_dir, host: str, port: int, data_dir: str, sign_in: bool = False,
         # group-writable state directory) is never opened, let alone truncated (review M2-bridgefix M1)
         fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="." + name + ".", suffix=".tmp")
         try:
-            with os.fdopen(fd, "w") as handle:  # the descriptor is the handle's from here: nothing below leaks it
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:  # the descriptor is the handle's from here: nothing below leaks it
                 json.dump(body, handle)
             file_lock.patiently(os.replace, tmp, path)
         except BaseException:
@@ -68,7 +68,7 @@ def read(state_dir, name: str = FILE) -> Optional[Dict[str, Any]]:
         st = path.lstat()
         if not stat.S_ISREG(st.st_mode) or (hasattr(os, "getuid") and st.st_uid != os.getuid()):
             return None
-        body = json.loads(path.read_text())
+        body = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     if (not isinstance(body, dict) or type(body.get("pid")) is not int or type(body.get("port")) is not int

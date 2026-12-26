@@ -89,9 +89,9 @@ def switch_off(app):
     """As another worker's administrator does it."""
     path = overlay.path(app.config)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    data = json.load(open(path)) if os.path.exists(path) else {"version": 1}
+    data = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {"version": 1}
     data.setdefault("policy", {})[KEY] = False
-    with open(path + ".new", "w") as fh:
+    with open(path + ".new", "w", encoding="utf-8") as fh:
         json.dump(data, fh)
     os.replace(path + ".new", path)
 
@@ -113,7 +113,7 @@ def test_a_file_that_does_not_say_it_clearly_is_off(app, content):
     assert not agents.turned_off(app.config)
     path = overlay.path(app.config)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as fh:
+    with open(path, "w", encoding="utf-8") as fh:
         fh.write(content)
     try:
         assert agents.turned_off(app.config)

@@ -77,10 +77,10 @@ def test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked(world, tmp_p
 
     # only the token's hash is kept, in a private file, and no record holds the token
     path = store.path(app.config)
-    text = open(path).read()
+    text = open(path, encoding="utf-8").read()
     assert token not in text and token[6:] not in text and grants.token_hash(token) in text
     assert os.name == "nt" or stat.S_IMODE(os.stat(path).st_mode) == 0o600       # Windows has no such modes
-    records = open(activity.path(app.config)).read() + open(os.path.join(admin_dir(app.config), "audit.jsonl")).read()
+    records = open(activity.path(app.config), encoding="utf-8").read() + open(os.path.join(admin_dir(app.config), "audit.jsonl"), encoding="utf-8").read()
     assert token not in records
 
     # pending: it may ask who it is, and nothing about the data

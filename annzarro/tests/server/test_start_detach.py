@@ -58,10 +58,10 @@ def test_a_second_start_on_its_port_leaves_the_running_servers_record(tmp_path, 
     record = tmp_path / "home" / "server.json"
     try:
         assert code == 0, said
-        before = record.read_text()
+        before = record.read_text(encoding="utf-8")
         code, again = _annzarro(tmp_path, "start", *mode, "--host", "127.0.0.1", "--port", str(port), "--data-dir", str(tmp_path / "data"), "--no-browser")
         assert code == 1, again
-        assert record.exists() and record.read_text() == before
+        assert record.exists() and record.read_text(encoding="utf-8") == before
         assert _annzarro(tmp_path, "stop")[0] == 0 and not record.exists()
     finally:
         for pid in map(int, re.findall(r"PID: (\d+)", said)):

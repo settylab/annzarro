@@ -91,7 +91,7 @@ def own_site(folder):
     """A TLS server with a certificate of its own making: ``(address, certificate file)``."""
     key, pem = os.path.join(folder, "key.pem"), os.path.join(folder, "cert.pem")
     conf = os.path.join(folder, "openssl.cnf")
-    with open(conf, "w") as f:
+    with open(conf, "w", encoding="utf-8") as f:
         f.write(f"[req]\ndistinguished_name=n\nx509_extensions=e\nprompt=no\n[n]\nCN={OWN}\n[e]\nsubjectAltName=DNS:{OWN}\n"
                 "basicConstraints=critical,CA:TRUE\nsubjectKeyIdentifier=hash\nextendedKeyUsage=serverAuth\n")
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-config", conf, "-keyout", key, "-out", pem],

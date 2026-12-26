@@ -30,6 +30,6 @@ def python(folder):
     if os.name == "nt":
         return sys.executable
     path = folder / "python"
-    path.write_text(f'#!/bin/sh\nPYTHONIOENCODING=cp1252 PYTHONPATH="{Path(__file__).parent}:$PYTHONPATH" exec "{sys.executable}" "$@"\n')
+    path.write_text(f'#!/bin/sh\nPYTHONIOENCODING=cp1252 PYTHONPATH="{Path(__file__).parent}:$PYTHONPATH" exec "{sys.executable}" "$@"\n', encoding="utf-8")
     path.chmod(0o700)
     return str(path)

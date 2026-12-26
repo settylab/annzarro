@@ -129,7 +129,7 @@ def mode(path):
 
 def tries_everything(started, stranger):
     text = connected(started)
-    run = json.loads(next((started.state / "run").glob("agent-*.json")).read_text())
+    run = json.loads(next((started.state / "run").glob("agent-*.json")).read_text(encoding="utf-8"))
     ports = {"page": started.port, "entrance": urlsplit(run["entrance"]).port}
     grants = started.grants()
     assert list(grants) == [NAME]
@@ -139,7 +139,7 @@ def tries_everything(started, stranger):
     for folder in (started.state, started.folder / "home"):
         folder.chmod(0o755)                              # what keeps the other one out must be what AnnZarro wrote
     control = started.state / "control"
-    control.write_text("x")
+    control.write_text("x", encoding="utf-8")
     control.chmod(0o644)
     if stranger.other:
         assert stranger.python(READ, str(control)).returncode == 0, "the control: the other account reaches the state folder"

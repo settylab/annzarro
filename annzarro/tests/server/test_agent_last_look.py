@@ -234,7 +234,7 @@ def test_the_store_that_cannot_be_read_gives_nothing(site, meanwhile):
     app.config["PROPAGATE_EXCEPTIONS"] = False
 
     def cut():
-        with open(store.path(app.config), "w") as f:
+        with open(store.path(app.config), "w", encoding="utf-8") as f:
             f.write('{"grants": {"x')
     meanwhile(cut)
     reply = raw(agent, "describe_dataset", dataset="a.zarr")

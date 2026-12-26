@@ -82,7 +82,7 @@ def write_run(state, stub, secret=SECRET, instance=INSTANCE, pid=None, mode=0o60
     path = run / f"agent-{instance}.json"
     said = {"instance": instance, "url": f"http://127.0.0.1:{PAGE_PORT}", "port": PAGE_PORT, "pid": os.getpid() if pid is None else pid,
             "started": "2030-01-01T00:00:00Z", "secret": secret.hex(), "host": host, "entrance": stub.address, "server_key": stub.key, "versions": [1], **fields}
-    path.write_text(json.dumps({k: v for k, v in said.items() if v is not None}))
+    path.write_text(json.dumps({k: v for k, v in said.items() if v is not None}), encoding="utf-8")
     os.chmod(path, mode)
     return path
 
@@ -146,7 +146,7 @@ class StubAnnZarro:
         with tempfile.TemporaryDirectory() as folder:
             pem = Path(certificate(Path(folder), None, None))
             context.load_cert_chain(pem)
-            text = pem.read_text()
+            text = pem.read_text(encoding="utf-8")
         self.key = fingerprint.of(keys.spki_of(ssl.PEM_cert_to_DER_cert(text[text.index("-----BEGIN CERT"):])), wire.SERVER_KEY_PREFIX)
         self.httpd = _Server(("127.0.0.1", 0), _Handler)
         self.httpd.daemon_threads, self.httpd.stub = True, self

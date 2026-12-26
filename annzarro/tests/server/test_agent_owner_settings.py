@@ -117,7 +117,7 @@ def _loaded(tmp_path, monkeypatch, text):
     monkeypatch.setattr(ConfigManager, "SYSTEM_CONFIG_PATH", str(tmp_path / "system.yaml"))
     monkeypatch.setattr(ConfigManager, "USER_CONFIG_PATH", str(tmp_path / "user.yaml"))
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "user.yaml").write_text(text)
+    (tmp_path / "user.yaml").write_text(text, encoding="utf-8")
     manager = ConfigManager()
     manager.load_config(env="production")
     return manager

@@ -116,7 +116,7 @@ def _files(tmp_path, monkeypatch, *names):
     for name in names:
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("x")
+        path.write_text("x", encoding="utf-8")
         paths.append(str(path))
     return datasets, paths
 

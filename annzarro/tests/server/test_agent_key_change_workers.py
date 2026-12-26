@@ -61,7 +61,7 @@ def test_a_replaced_worker_makes_no_key_where_the_folder_went_away(site, entranc
     shutil.rmtree(folder)
     _replace_all(served)
     assert not list(folder.glob("*.key")) and served.page_answers()
-    assert "Agent features are off: " in served.log.read_text()
+    assert "Agent features are off: " in served.log.read_text(encoding="utf-8")
 
 
 def test_a_replaced_worker_serves_no_key_that_was_put_there_by_hand(site):      # noqa: F811
@@ -72,7 +72,7 @@ def test_a_replaced_worker_serves_no_key_that_was_put_there_by_hand(site):      
     identity._frame(folder, name, instance.instance_id(config))
     identity._make_current(folder, name)
     _replace_all(served)
-    assert "holds another key than the one this AnnZarro serves" in served.log.read_text() and served.page_answers()
+    assert "holds another key than the one this AnnZarro serves" in served.log.read_text(encoding="utf-8") and served.page_answers()
 
 
 @pytest.mark.parametrize("how", ["announced", "at once"])
@@ -193,4 +193,4 @@ def test_changes_under_load_show_no_key_that_was_never_made(site):      # noqa: 
     assert not failed and len(shown) > 1 and shown <= made
     assert _each(served, pids, lambda: _key_shown(served)) == [key] * len(pids) and _run_file(served)["server_key"] == key
     assert {p.name for p in identity.directory(config).iterdir() if p.suffix in (".key", ".crt")} == {f"{key}.key", f"{key}.crt"}
-    assert set(served.workers()) == set(pids) and "Traceback" not in served.log.read_text()
+    assert set(served.workers()) == set(pids) and "Traceback" not in served.log.read_text(encoding="utf-8")

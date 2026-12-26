@@ -35,7 +35,7 @@ def test_the_administrator_lists_every_users_grants_without_token_material_and_r
     assert tokens.authenticate(app.config, ta, "x") is None and tokens.authenticate(app.config, tb, "x")
     from annzarro.server.admin import audit, state_dir
     assert audit.verify(state_dir(app.config))["ok"]
-    rows = [json.loads(l) for l in open(os.path.join(state_dir(app.config), "audit.jsonl"))]
+    rows = [json.loads(l) for l in open(os.path.join(state_dir(app.config), "audit.jsonl"), encoding="utf-8")]
     mine = [r for r in rows if r["action"] == "agent.admin_revoke"]
     assert len(mine) == 1 and mine[0]["actor"] == "root" and mine[0]["target"] == ga
     assert root.client.post("/api/v1/admin/agents/nope/revoke", headers=unsafe_headers(root.client), data="{}").status_code == 404

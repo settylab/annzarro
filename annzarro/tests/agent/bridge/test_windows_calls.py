@@ -40,7 +40,7 @@ def test_two_programs_that_change_one_file_lose_nothing(tmp_path):
              "for _ in range(200): atomic_store.update_json(sys.argv[1], lambda d: d.update(n=d['n'] + 1), {'n': 0})")
     python, path = winlike.python(tmp_path), tmp_path / "n.json"
     both = [subprocess.Popen([python, "-c", count, str(path)], env={**os.environ, "PYTHONPATH": world.REPO}) for _ in range(2)]
-    assert [one.wait(60) for one in both] == [0, 0] and json.loads(path.read_text()) == {"n": 400}
+    assert [one.wait(60) for one in both] == [0, 0] and json.loads(path.read_text(encoding="utf-8")) == {"n": 400}
 
 
 def refuses(monkeypatch, where, name, times):

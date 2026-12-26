@@ -184,7 +184,7 @@ def test_a_second_start_beside_a_live_one_leaves_agents_off_and_touches_nothing(
     path = owner.run_dir(app.config) / owner.VIEWS_MARK
     other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
     try:
-        path.write_text(json.dumps({"pid": other.pid, "started": datetime.now(timezone.utc).isoformat()}))
+        path.write_text(json.dumps({"pid": other.pid, "started": datetime.now(timezone.utc).isoformat()}), encoding="utf-8")
         held = {p.name: p.read_bytes() for p in owner.run_dir(app.config).iterdir() if p.is_file()}
         second = make_agent_app(tmp_path, auth=False)
         assert "annzarro_agent" not in second.extensions

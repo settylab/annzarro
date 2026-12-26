@@ -39,7 +39,8 @@ class Started:
         self.env.update(HOME=str(folder / "home"), PYTHONPATH=REPO, PYTHONUNBUFFERED="1")
         (folder / "home").mkdir(mode=0o700)
         self.settings = {"ANNZARRO_SERVER_HOST": "127.0.0.1", "ANNZARRO_SERVER_PORT": str(self.port), "ANNZARRO_SERVER_STATE_DIR": str(self.state),
-                         "ANNZARRO_SERVER_DATA_DIR": str(folder / "data"), "ANNZARRO_AGENT_CONNECTIONS": "1", "ANNZARRO_AUTH_DISABLED": "1", **env}
+                         "ANNZARRO_SERVER_DATA_DIR": str(folder / "data"), "ANNZARRO_AGENT_CONNECTIONS": "1", "ANNZARRO_AUTH_DISABLED": "1",
+                         "PYTHONIOENCODING": "utf-8", **env}
         self.start()
 
     @property
@@ -48,7 +49,7 @@ class Started:
 
     def start(self):
         self.detached = False
-        with open(self.log, "a") as log:
+        with open(self.log, "a", encoding="utf-8") as log:
             self.process = subprocess.Popen([self.python, "-m", "annzarro.cli", "start", "--no-browser"], env={**self.env, **self.settings},
                                             stdout=log, stderr=subprocess.STDOUT, cwd=self.folder)
         self.unlock()
@@ -57,7 +58,7 @@ class Started:
         """Once it answers: the page of the user, unlocked."""
         end = time.monotonic() + 60
         while not self._answers():
-            assert (self.process.poll() is None or self.detached) and time.monotonic() < end, self.log.read_text()[-3000:]
+            assert (self.process.poll() is None or self.detached) and time.monotonic() < end, self.log.read_text(encoding="utf-8")[-3000:]
             time.sleep(0.1)
         if self.settings.get("ANNZARRO_AGENT_ENTRANCE") == "false":          # `agent unlock` needs the entrance
             from annzarro.server.agent import owner

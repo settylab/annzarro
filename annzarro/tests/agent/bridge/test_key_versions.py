@@ -387,7 +387,7 @@ def told_older(tmp_path):
     """A PYTHONPATH for a program of this Python that takes its OpenSSL for an older one, and so offers P-384 alone."""
     folder = tmp_path / "older"
     folder.mkdir()
-    (folder / "sitecustomize.py").write_text("import ssl\nssl.OPENSSL_VERSION_INFO = (3, 4, 0, 0, 0)\n")
+    (folder / "sitecustomize.py").write_text("import ssl\nssl.OPENSSL_VERSION_INFO = (3, 4, 0, 0, 0)\n", encoding="utf-8")
     return os.pathsep.join([str(folder), prompt_world.REPO])
 
 

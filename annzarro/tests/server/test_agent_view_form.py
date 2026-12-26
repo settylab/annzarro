@@ -121,7 +121,7 @@ def test_a_users_own_key_is_dropped_by_the_schemas_mark_too(monkeypatch):
 def test_a_saved_view_of_the_app_keeps_its_panels_and_what_they_show(name):
     """The normal form must not empty a real view: every panel stays, with its title and the data its plots show."""
     path = REPO / "annzarro/tests/compat" / name
-    given = json.loads(path.read_text())["view"]
+    given = json.loads(path.read_text(encoding="utf-8"))["view"]
     view, _ = view_form.normal(given, None)
     assert view.get("subset") == given.get("subset")
     before, after = given["layout"]["panelConfigs"], view["layout"]["panelConfigs"]
@@ -137,7 +137,7 @@ def test_a_saved_view_of_the_app_keeps_its_panels_and_what_they_show(name):
 
 
 def test_the_view_keys_are_the_ones_the_page_knows():
-    source = (REPO / "static/js/utils/deeplink.js").read_text()
+    source = (REPO / "static/js/utils/deeplink.js").read_text(encoding="utf-8")
     body = source[source.index("function normalizeView("):]
     body = body[:body.index("\nexport ") if "\nexport " in body else 4000]
     for key in views.VIEW_KEYS:
@@ -159,7 +159,7 @@ def test_the_server_keeps_the_normal_form_never_the_upload(seeing):
     app, page = seeing
     assert page.put("view", upload(view=_hostile_view(), panels=_records())).status_code == 200
     [path] = Path(app.config["state_dir"], "run").glob("view-*.json")
-    [kept] = json.loads(path.read_text())["pages"].values()
+    [kept] = json.loads(path.read_text(encoding="utf-8"))["pages"].values()
     _assert_clean({"view": kept["view"], "panels": kept["panels"]})
     assert kept["view"]["layout"]["panelConfigs"]["cell-plot-1"]["title"].startswith("ignore")
     assert views.get(app.config, grants.OWNER, lambda name: name)["panels"] == kept["panels"]

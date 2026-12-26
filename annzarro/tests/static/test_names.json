@@ -22570,6 +22570,7 @@
   "test_the_old_palette_words_are_gone_from_the_page"
  ],
  "annzarro/tests/static/test_pipes_name_their_encoding.py": [
+  "test_every_text_file_names_its_encoding",
   "test_every_text_pipe_names_its_encoding"
  ],
  "annzarro/tests/static/test_saving_asks.py": [
@@ -22715,6 +22716,7 @@
   "test_without_the_alias_only_a_failure_that_says_it_needs_the_address_is_expected"
  ],
  "annzarro/tests/utils/test_config_precedence.py": [
+  "test_a_configuration_is_read_and_the_log_written_as_utf8_whatever_the_system_uses",
   "test_a_number_from_the_environment_stays_a_number",
   "test_a_switch_from_the_environment_reads_on_and_off_too",
   "test_a_text_from_the_environment_is_read_as_before",

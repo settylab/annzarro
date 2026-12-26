@@ -2453,7 +2453,7 @@ def register_data_routes(app, api_version):
         if not os.path.exists(file_path):
             return None
         try:
-            with open(file_path, 'r') as f:
+            with open(file_path, 'r', encoding="utf-8") as f:
                 data = json.load(f)
             return data if isinstance(data, dict) else {}
         except Exception as e:
@@ -2718,7 +2718,7 @@ def register_data_routes(app, api_version):
                 return jsonify({"error": f"Session file not found: {sanitized_name if 'sanitized_name' in locals() else os.path.basename(file_path)}"}), 404
             
             # Load session data
-            with open(file_path, 'r') as f:
+            with open(file_path, 'r', encoding="utf-8") as f:
                 session_data = json.load(f)
             return jsonify(path_display.set_shown(session_data))
         except Exception as e:
@@ -2835,7 +2835,7 @@ def register_data_routes(app, api_version):
                 return jsonify({"error": "Cannot export file outside sessions directory"}), 403
             
             # Load session data to get the original name for download
-            with open(file_path, 'r') as f:
+            with open(file_path, 'r', encoding="utf-8") as f:
                 session_data = json.load(f)
                 download_name = session_data.get("name", os.path.basename(file_path))
             
@@ -2952,7 +2952,7 @@ def register_data_routes(app, api_version):
                     return jsonify({"error": f"Session not found: {old_name}"}), 404
             
                 # Load session data
-                with open(old_file_path, 'r') as f:
+                with open(old_file_path, 'r', encoding="utf-8") as f:
                     session_data = json.load(f)
                 author = permissions.texts_writer(session_data)
 
@@ -3136,7 +3136,7 @@ def register_data_routes(app, api_version):
                     return jsonify({"error": f"Session not found: {source_name}"}), 404
             
                 # Load session data
-                with open(source_file_path, 'r') as f:
+                with open(source_file_path, 'r', encoding="utf-8") as f:
                     session_data = json.load(f)
                 author = permissions.texts_writer(session_data)
 

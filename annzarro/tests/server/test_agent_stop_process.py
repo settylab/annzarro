@@ -40,7 +40,7 @@ def test_sigterm_removes_the_run_file_and_the_owner_tokens(tmp_path):
         assert len(_secrets(tmp_path / "state")) == 2, "the run file and the tokens exist while the server runs"
     finally:
         code = server.stop()
-    assert code == 0, server.log.read_text()[-2000:]
+    assert code == 0, server.log.read_text(encoding="utf-8")[-2000:]
     assert _secrets(tmp_path / "state") == []
 
 

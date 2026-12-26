@@ -83,10 +83,10 @@ class World:
         return self.page.post(f"proposals/{pid}/result", self.body(pid, phase=phase, panels=panels, subset=subset))
 
     def rows(self):
-        return json.loads((proposals.root_dir(self.app.config) / proposals.INDEX).read_text())["proposals"]
+        return json.loads((proposals.root_dir(self.app.config) / proposals.INDEX).read_text(encoding="utf-8"))["proposals"]
 
     def stored_text(self):
-        return "".join(p.read_text() for p in proposals.root_dir(self.app.config).glob("*.json"))
+        return "".join(p.read_text(encoding="utf-8") for p in proposals.root_dir(self.app.config).glob("*.json"))
 
 
 @pytest.fixture
@@ -234,7 +234,7 @@ def test_no_record_holds_the_document_or_a_filter(world):
     pid = world.ok(set=secret)["proposal"]
     world.accept(pid)
     from annzarro.server.admin import state_dir as admin_dir
-    audit = open(os.path.join(admin_dir(world.app.config), "audit.jsonl")).read()
+    audit = open(os.path.join(admin_dir(world.app.config), "audit.jsonl"), encoding="utf-8").read()
     records = json.dumps(activity.of(world.app.config, world.user, limit=50)[0])
     for text in (audit, records):
         assert "SECRET" not in text
@@ -959,7 +959,7 @@ def test_an_unasked_accept_is_recorded_with_the_pages_name_and_id(tmp_path, monk
     pid = world.ok()["proposal"]
     assert world.accept(pid, auto=True, filters={}).status_code == 200
     world.result(pid, "accepted")
-    rows = [json.loads(line) for line in open(os.path.join(admin_dir(world.app.config), "audit.jsonl"))]
+    rows = [json.loads(line) for line in open(os.path.join(admin_dir(world.app.config), "audit.jsonl"), encoding="utf-8")]
     [made] = [r for r in rows if r["action"] == "agent.proposal_accept"]
     assert made["detail"]["page"] == PAGE and made["detail"]["applied"] == "unasked"
     [said] = [r["text"] for r in activity.of(world.app.config, world.user)[0] if "without asking" in r["text"]]

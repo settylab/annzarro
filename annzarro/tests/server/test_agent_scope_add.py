@@ -121,7 +121,7 @@ def test_add_writes_one_activity_and_one_audit_record(world):
     app, page = world
     _, gid = allowed(page)
     add(page, gid)
-    with open(os.path.join(admin_dir(app.config), "audit.jsonl")) as fh:
+    with open(os.path.join(admin_dir(app.config), "audit.jsonl"), encoding="utf-8") as fh:
         got = [r for r in map(json.loads, fh) if r["action"] == "agent.scope_add"]
     assert len(got) == 1 and got[0]["target"] == gid and got[0]["detail"] == {"dataset": kept(page, "b.zarr")}
     [line] = [r for r in page.get("activity").get_json()["records"] if r.get("dataset") == kept(page, "b.zarr")]
@@ -179,7 +179,7 @@ def test_a_list_is_added_in_one_change_at_what_one_dataset_starts_with(more):
     assert body["datasets"] == [kept(page, "a.zarr"), kept(page, "b.zarr"), kept(page, "c.zarr"), kept(page, "d.zarr")]
     assert all(body["scopes"][name] == {"images": "ask", "values": False} for name in body["datasets"])
     assert not described(app, token, "d.zarr")[1]
-    with open(os.path.join(admin_dir(app.config), "audit.jsonl")) as fh:
+    with open(os.path.join(admin_dir(app.config), "audit.jsonl"), encoding="utf-8") as fh:
         got = [r for r in map(json.loads, fh) if r["action"] == "agent.scope_add"]
     assert [r["detail"] for r in got] == [{"datasets": [kept(page, "b.zarr"), kept(page, "c.zarr"), kept(page, "d.zarr")]}]
     texts = [r["text"] for r in page.get("activity").get_json()["records"]]        # without sign-in: 'You (page 59a5) let ...'
@@ -218,7 +218,7 @@ def test_a_second_press_of_the_same_choice_changes_nothing_more(more):
     after = held(app, gid)
     assert add_all(page, gid, "b.zarr", "c.zarr", version=seen).status_code == 200
     assert held(app, gid)["datasets"] == after["datasets"] == [kept(page, "a.zarr"), kept(page, "b.zarr"), kept(page, "c.zarr")]
-    with open(os.path.join(admin_dir(app.config), "audit.jsonl")) as fh:
+    with open(os.path.join(admin_dir(app.config), "audit.jsonl"), encoding="utf-8") as fh:
         assert sum(json.loads(line)["action"] == "agent.scope_add" for line in fh) == 1
 
 

@@ -662,10 +662,10 @@ def test_the_audit_log_and_activity_say_what_was_drawn_and_never_hold_an_image(e
     assert files, "the audit log exists"
     blob = base64.b64encode(data).decode()
     for path in files + [p for p in Path(env.app.config["state_dir"]).iterdir() if p.is_file()]:
-        assert blob[:60] not in path.read_text(errors="ignore"), f"an image reached {path}"
+        assert blob[:60] not in path.read_text(errors="ignore", encoding="utf-8"), f"an image reached {path}"
     rows = env.page.get("activity").get_json()["records"]
     assert any("(images sent)" in r["text"] and "2 plots" in r["text"] for r in rows)
-    text = " ".join(open(p, errors="ignore").read() for p in files)
+    text = " ".join(open(p, errors="ignore", encoding="utf-8").read() for p in files)
     done = [json.loads(line[line.index("{"):]) for line in text.splitlines() if '"agent.render_done"' in line]
     assert done and done[-1]["detail"]["bytes"] == 2 * len(data) and done[-1]["detail"]["sha256"] == env.record(rid)["sha256"]
     assert done[-1]["detail"]["panels"] == ["cell-plot-a", "cell-plot-b"]

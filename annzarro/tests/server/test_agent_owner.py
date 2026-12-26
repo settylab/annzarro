@@ -45,7 +45,7 @@ def _fresh_limits():
 
 def run_of(app):
     instance = app.extensions["annzarro_agent"].instance
-    return json.loads((state_dir_of(app_dir(app)) / "run" / f"agent-{instance}.json").read_text())
+    return json.loads((state_dir_of(app_dir(app)) / "run" / f"agent-{instance}.json").read_text(encoding="utf-8"))
 
 
 def app_dir(app):
@@ -84,7 +84,7 @@ def test_the_run_file_is_0600_in_a_0700_directory_and_holds_the_documented_field
     assert stat.S_IMODE(run_dir.stat().st_mode) == 0o700
     path = run_dir / f"agent-{app.extensions['annzarro_agent'].instance}.json"
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    record = json.loads(path.read_text())
+    record = json.loads(path.read_text(encoding="utf-8"))
     assert set(record) == {"instance", "url", "port", "pid", "started", "secret", "host"}
     assert len(record["secret"]) == 64 and record["secret"] == record["secret"].lower() and int(record["secret"], 16) >= 0
     assert record["url"] == "http://127.0.0.1:8765" and record["port"] == 8765 and record["pid"] == os.getpid()
@@ -229,7 +229,7 @@ def test_a_run_file_of_an_earlier_start_with_the_same_pid_is_not_kept(tmp_path, 
     monkeypatch.setattr(owner, "under_gunicorn", lambda: True)
     monkeypatch.setattr(owner, "owner_pid", lambda: os.getpid())
     assert owner.start_run(app.config, instance) is None and run_of(app) == first, "a worker of the same start keeps it"
-    owner.run_file(app.config, instance).write_text(json.dumps({**first, "started": "2001-01-01T00:00:00+00:00"}))
+    owner.run_file(app.config, instance).write_text(json.dumps({**first, "started": "2001-01-01T00:00:00+00:00"}), encoding="utf-8")
     assert owner.start_run(app.config, instance) is None and run_of(app)["secret"] != first["secret"]
 
 
@@ -239,7 +239,7 @@ def test_a_start_in_a_state_folder_another_computer_used_last_says_so(tmp_path, 
     monkeypatch.setattr(owner.logger, "warning", lambda text, *args: said.append(text % args))
     make_agent_app(tmp_path, auth=False)
     assert said == [], "this computer's own"
-    path.write_text(json.dumps({**json.loads(path.read_text()), "host": "node7"}))
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "host": "node7"}), encoding="utf-8")
     make_agent_app(tmp_path, auth=False)
     assert len(said) == 1 and "was last used by an AnnZarro started on node7. If that one still runs" in said[0]
 
@@ -409,7 +409,7 @@ def test_the_exchange_sets_no_cookie_and_stores_no_key(tmp_path):
     assert "Set-Cookie" not in reply.headers and "Set-Cookie" not in client.post(f"{LOCAL}/hello", json={"nonce": "56" * 16}).headers
     for path, _, names in os.walk(tmp_path / "state"):
         for name in names:
-            assert key not in open(os.path.join(path, name), errors="ignore").read(), f"{name} holds the key"
+            assert key not in open(os.path.join(path, name), errors="ignore", encoding="utf-8").read(), f"{name} holds the key"
 
 
 def test_a_key_lives_five_minutes(tmp_path, monkeypatch):
@@ -530,7 +530,7 @@ def test_the_unlock_file_for_start_holds_a_working_key_and_only_where_there_is_a
     import re
     app = make_agent_app(tmp_path, auth=False)
     path = owner.unlock_file(app.config, "http://127.0.0.1:8765/")
-    keys = re.findall(r"#owner=([0-9a-f]{32})", path.read_text())
+    keys = re.findall(r"#owner=([0-9a-f]{32})", path.read_text(encoding="utf-8"))
     assert len(keys) == 2 and keys[0] == keys[1], "the refresh and the link"
     assert owner.exchange_key(app.config, keys[0])[0] == "ok"
     login = make_agent_app(tmp_path / "login", auth=True)
@@ -674,7 +674,7 @@ def test_two_real_identities(tmp_path):
         state, home = base / "state", base / "home"
         owner_header = {owner.HEADER: owner.issue_token({"state_dir": str(state)})}
         run_file = next((state / "run").glob("agent-*.json"))
-        port = json.loads(run_file.read_text())["port"]
+        port = json.loads(run_file.read_text(encoding="utf-8"))["port"]
         connect = [sys.executable, "-c", WATCHED_CLI, "agent", "connect", "--local", "--state-dir", str(state)]
         connected = subprocess.run(connect, env=server.env, capture_output=True, text=True, encoding="utf-8", timeout=90)
         assert connected.returncode == 0 and "TRIED" in connected.stderr, ("the control", connected.stderr[-2000:])
@@ -684,7 +684,7 @@ def test_two_real_identities(tmp_path):
         # the helper closed both folders: what keeps the other account out must be the modes of what AnnZarro wrote
         for folder in (state, home):
             folder.chmod(0o755)
-        (state / "control").write_text("x")
+        (state / "control").write_text("x", encoding="utf-8")
         (state / "control").chmod(0o644)
         assert python_as_second(READ, str(state / "control")).returncode == 0, "the other account reaches the state folder"
         written = sorted(f for folder in (state, home) for f in folder.rglob("*") if f.is_file() and f.name != "control")
@@ -786,7 +786,7 @@ def test_a_plain_server_started_from_a_path_with_gunicorn_in_it_is_not_a_gunicor
 # ---- M2-CONTRACT 3b: Lock and the owner's records ------------------------------------------------------------------------------
 
 def _tokens_on_disk(app):
-    return (tmp_run(app) / "owner-tokens.json").read_text()
+    return (tmp_run(app) / "owner-tokens.json").read_text(encoding="utf-8")
 
 
 def tmp_run(app):
@@ -850,11 +850,11 @@ def test_unlock_and_lock_each_write_an_activity_and_an_audit_record_and_hold_no_
     rows, _ = activity.of(app.config, "owner")
     page = owner.page_name(token)
     assert [r["text"] for r in rows] == [f"You (page {page}) locked a page.", f"You (page {page}) unlocked a page."]
-    lines = [json.loads(l) for l in open(os.path.join(state_dir(app.config), "audit.jsonl"))]
+    lines = [json.loads(l) for l in open(os.path.join(state_dir(app.config), "audit.jsonl"), encoding="utf-8")]
     mine = [l for l in lines if l["action"].startswith("agent.owner_")]
     assert [l["action"] for l in mine] == ["agent.owner_unlock", "agent.owner_lock"] and all(l["addr"] for l in mine)
     assert audit.verify(state_dir(app.config))["ok"]
-    blob = open(activity.path(app.config)).read() + open(os.path.join(state_dir(app.config), "audit.jsonl")).read()
+    blob = open(activity.path(app.config), encoding="utf-8").read() + open(os.path.join(state_dir(app.config), "audit.jsonl"), encoding="utf-8").read()
     assert key not in blob and token not in blob and owner._digest(token) not in blob
 
 
@@ -915,7 +915,7 @@ def test_the_browser_is_given_a_file_and_never_the_key(tmp_path, server_log, mon
     files = [p for p in path.iterdir() if p.name.startswith("open-")]
     assert len(files) == 1 and opened[0] == files[0].resolve().as_uri()
     assert stat.S_IMODE(files[0].stat().st_mode) == 0o600
-    text = files[0].read_text()
+    text = files[0].read_text(encoding="utf-8")
     import re
     keys = re.findall(r"#owner=([0-9a-f]{32})", text)
     assert len(keys) == 2 and keys[0] == keys[1] and 'name="referrer" content="no-referrer"' in text and "<script" not in text
@@ -945,7 +945,7 @@ def test_files_of_an_earlier_run_go_at_the_next_start_and_at_stop(tmp_path):
     owner.stop_views(app.config)
     assert not path.exists()
     stale = owner.run_dir(app.config) / "open-0123456789abcdef.html"
-    stale.write_text("x")
+    stale.write_text("x", encoding="utf-8")
     make_agent_app(tmp_path, auth=False)
     assert not stale.exists()
 
@@ -962,7 +962,7 @@ def test_a_run_directory_that_refuses_the_write_gives_the_plain_address_the_sent
     opened = _open(app, monkeypatch, result=True)
     assert opened == ["http://127.0.0.1:8765/"]
     assert owner.LOCKED_SENTENCE in capsys.readouterr().out
-    data = json.loads((owner.run_dir(app.config) / owner.HANDSHAKE_FILE).read_text())
+    data = json.loads((owner.run_dir(app.config) / owner.HANDSHAKE_FILE).read_text(encoding="utf-8"))
     assert data["keys"] == {}, "no key exists"
 
 
@@ -971,7 +971,7 @@ def test_a_browser_that_does_not_open_the_file_leaves_no_file_and_no_key(tmp_pat
     for kwargs in ({"result": False}, {"raises": RuntimeError("no display")}):
         _open(app, monkeypatch, **kwargs)
         assert not [p for p in owner.run_dir(app.config).iterdir() if p.name.startswith("open-")]
-        assert json.loads((owner.run_dir(app.config) / owner.HANDSHAKE_FILE).read_text())["keys"] == {}
+        assert json.loads((owner.run_dir(app.config) / owner.HANDSHAKE_FILE).read_text(encoding="utf-8"))["keys"] == {}
     assert owner.LOCKED_SENTENCE in capsys.readouterr().out
     assert not any("#owner=" in line or "azown" in line for line in server_log)
 
@@ -1055,6 +1055,6 @@ def test_a_browser_that_does_not_open_the_file_forgets_only_the_key_that_file_ca
     other_key, _ = owner.make_unlock_key(app.config)
     monkeypatch.setattr(webbrowser, "open", lambda url: False)
     server_module.open_in_browser(app, {}, "http", 8765, wait=0)
-    keys = json.loads((owner.run_dir(app.config) / owner.HANDSHAKE_FILE).read_text())["keys"]
+    keys = json.loads((owner.run_dir(app.config) / owner.HANDSHAKE_FILE).read_text(encoding="utf-8"))["keys"]
     assert list(keys) == [owner._digest(other_key)]
     assert owner.exchange_key(app.config, other_key)[0] == "ok"

@@ -214,7 +214,7 @@ def test_the_audit_line_says_what_was_specified_and_whether_numbers_were_given(w
     answer, _ = call(client, token, "plot_spec", ASK)
     assert answer["numbers"]["status"] == "ok", answer["numbers"]
     assert any(f"specified the plots of a panel set of {entry} with their numbers" in t for t in texts()), texts()[:3]
-    rows = [json.loads(line) for line in open(__import__("os").path.join(__import__("annzarro.server.admin", fromlist=["x"]).state_dir(app.config), "audit.jsonl"))]
+    rows = [json.loads(line) for line in open(__import__("os").path.join(__import__("annzarro.server.admin", fromlist=["x"]).state_dir(app.config), "audit.jsonl"), encoding="utf-8")]
     mine = [r for r in rows if r["action"] == "agent.tool" and "specified the plots" in json.dumps(r)]
     assert len(mine) == 2 and all(r["via"] == f"agent:{gid}" for r in mine)
     assert "MARKER" not in json.dumps(rows)

@@ -24,5 +24,5 @@ def source_hash(source: Path = SOURCE) -> str:
 if __name__ == "__main__":
     value = source_hash()
     if "--write" in sys.argv:
-        RECORD.write_text(value + "\n")
+        RECORD.write_text(value + "\n", encoding="utf-8")
     print(value)

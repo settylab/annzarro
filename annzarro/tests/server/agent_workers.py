@@ -33,35 +33,35 @@ class Site(Served):
         clean.update(HOME=str(tmp_path), PYTHONPATH=REPO, PYTHONUNBUFFERED="1", ANNZARRO_SERVER_HOST="127.0.0.1", ANNZARRO_SERVER_PORT=str(self.page),
                      ANNZARRO_SERVER_WORKERS="3", ANNZARRO_AGENT_CONNECTIONS="1", ANNZARRO_SERVER_STATE_DIR=str(self.state),
                      ANNZARRO_SERVER_DATA_DIR=str(tmp_path / "data"), **({} if sign_in else {"ANNZARRO_AUTH_DISABLED": "1"}), **env)
-        with open(self.log, "w") as log:
+        with open(self.log, "w", encoding="utf-8") as log:
             self.process = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "serve"], env=clean, stdout=log, stderr=subprocess.STDOUT, cwd=tmp_path)
         self.until(lambda: self.apps() == 3 and self.page_answers(), 90)
-        said = LINE.findall(self.log.read_text())
+        said = LINE.findall(self.log.read_text(encoding="utf-8"))
         self.port, self.key = (int(said[0][0]), said[0][1]) if said else (None, None)
         self.lines = len(said)
 
     def until(self, what, within):
         deadline = time.monotonic() + within
         while not what():
-            assert self.process.poll() is None and time.monotonic() < deadline, self.log.read_text()[-3000:]
+            assert self.process.poll() is None and time.monotonic() < deadline, self.log.read_text(encoding="utf-8")[-3000:]
             time.sleep(0.1)
 
     def apps(self):
         """How many workers have made their app so far, the replaced ones included. A pid is in the log before that."""
-        return self.log.read_text().count("Registered all routes")
+        return self.log.read_text(encoding="utf-8").count("Registered all routes")
 
     def workers(self):
         """The pids of the workers that live. A test that asks is skipped where there is no /proc (macOS)."""
         if not os.path.isdir("/proc"):
             pytest.skip("the workers that live, and that they stand still, are read from /proc")
-        pids = re.findall(r"Booting worker with pid: (\d+)", self.log.read_text())
+        pids = re.findall(r"Booting worker with pid: (\d+)", self.log.read_text(encoding="utf-8"))
         return [int(pid) for pid in pids if self._lives(pid)]
 
     @staticmethod
     def _lives(pid):
         """Whether the process is there and no zombie; it may end at any moment, also between the opening and the reading of its file."""
         try:
-            with open(f"/proc/{pid}/stat") as stat:
+            with open(f"/proc/{pid}/stat", encoding="utf-8") as stat:
                 return "Z" not in stat.read().split(")")[1][:3]
         except (FileNotFoundError, ProcessLookupError):
             return False
@@ -104,7 +104,7 @@ def _stop(pids):
     for pid in pids:
         os.kill(pid, signal.SIGSTOP)
     deadline = time.monotonic() + 10
-    while not all(stat.read_text().rsplit(")", 1)[1].split()[0] == "T" for pid in pids for stat in Path(f"/proc/{pid}/task").glob("*/stat")):
+    while not all(stat.read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0] == "T" for pid in pids for stat in Path(f"/proc/{pid}/task").glob("*/stat")):
         assert time.monotonic() < deadline, "not stopped"
         time.sleep(0.01)
 
@@ -142,7 +142,7 @@ def _come(config):
     """The day of the announced key has come."""
     path = identity.directory(config) / "identity.json"
     with atomic_store.locked(str(path)):
-        record = json.loads(path.read_text())
+        record = json.loads(path.read_text(encoding="utf-8"))
         record["next"]["from"] = identity._iso(identity.clock() - 1)
         atomic_store.write_json(str(path), record)
 
@@ -157,4 +157,4 @@ def _each(served, pids, what):
 
 
 def _run_file(served):
-    return json.loads(next((served.state / "run").glob("agent-*.json")).read_text())
+    return json.loads(next((served.state / "run").glob("agent-*.json")).read_text(encoding="utf-8"))

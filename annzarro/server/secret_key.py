@@ -42,7 +42,7 @@ def secret_key_path(user_file_path):
 
 def _read_key(path):
     try:
-        with open(path, "r") as f:
+        with open(path, "r", encoding="utf-8") as f:
             key = f.read().strip()
         return key or None
     except FileNotFoundError:
@@ -62,7 +62,7 @@ def _create_key(path):
     fd, tmp = tempfile.mkstemp(prefix=".annzarro_secret_", dir=directory)
     try:
         # mkstemp creates the file 0600, so the key is never world-readable
-        with os.fdopen(fd, "w") as f:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(key + "\n")
         try:
             os.link(tmp, path)

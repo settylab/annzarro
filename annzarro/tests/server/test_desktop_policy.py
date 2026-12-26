@@ -57,7 +57,7 @@ def effective(app, name):
 
 
 def audit_records(app):
-    return [json.loads(line) for line in open(os.path.join(app.admin_dir, "audit.jsonl")) if line.strip()]
+    return [json.loads(line) for line in open(os.path.join(app.admin_dir, "audit.jsonl"), encoding="utf-8") if line.strip()]
 
 
 def test_every_registry_key_has_a_desktop_decision():
@@ -191,7 +191,7 @@ def test_the_view_serves_the_desktop_words_and_the_limits_keep_their_text(owner)
 def test_issues_about_hidden_keys_are_not_shown(owner):
     stored = os.path.join(owner.admin_dir, "overlay.json")
     os.makedirs(owner.admin_dir, exist_ok=True)
-    with open(stored, "w") as f:
+    with open(stored, "w", encoding="utf-8") as f:
         json.dump({"version": 1, "policy": {HIDDEN_PANEL: "bogus", "ui.defaults.point_size": 7}}, f)
     body = view(owner)
     assert not [i for i in body["issues"] if i["name"] == HIDDEN_PANEL]

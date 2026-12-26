@@ -156,7 +156,7 @@ def test_two_live_servers_need_a_name(stub, state):
 
 def test_a_malformed_run_file_is_refused(stub, state):
     p = write_run(state, stub)
-    p.write_text("{not json")
+    p.write_text("{not json", encoding="utf-8")
     os.chmod(p, 0o600)
     with pytest.raises(local.LocalError, match="another user"):
         local.unlock(str(state))

@@ -43,7 +43,7 @@ def state(tmp_path):
 def _endpoint(home, state, mode=0o600, **over):
     record = {"instance": INSTANCE, "state_dir": str(state), "pid": os.getpid(), "started": "2030-01-01T00:00:00+00:00", **over}
     path = home / ".annzarro" / "agent-endpoint.json"
-    path.write_text(json.dumps(record))
+    path.write_text(json.dumps(record), encoding="utf-8")
     os.chmod(path, mode)
     return path
 
@@ -74,7 +74,7 @@ def test_anything_wrong_with_the_endpoint_file_says_one_sentence_and_sends_nothi
     elif why == "dead pid":
         _endpoint(home, state, pid=_dead_pid())
     elif why == "not json":
-        _endpoint(home, state).write_text("{")
+        _endpoint(home, state).write_text("{", encoding="utf-8")
     elif why != "no file":
         _endpoint(home, state)
     if why == "open directory":

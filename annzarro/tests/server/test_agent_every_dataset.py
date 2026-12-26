@@ -23,7 +23,7 @@ DAY = 86400
 
 def make(path):
     path.mkdir(parents=True, exist_ok=True)
-    (path / ".zgroup").write_text('{"zarr_format": 2}')          # every zarr opens it; one of format 3 only zarr 3
+    (path / ".zgroup").write_text('{"zarr_format": 2}', encoding="utf-8")          # every zarr opens it; one of format 3 only zarr 3
     return path
 
 
@@ -39,7 +39,7 @@ class World:
             make(self.data / name)
         make(self.data / "a.zarr" / "obs")
         (self.data / "plain").mkdir()
-        (self.data / "notes.txt").write_text("x")
+        (self.data / "notes.txt").write_text("x", encoding="utf-8")
         for name in ("one/lab", "two/lab"):
             (tmp / "more" / name).mkdir(parents=True)
         if auth:

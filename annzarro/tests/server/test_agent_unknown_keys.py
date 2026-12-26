@@ -29,7 +29,7 @@ def _loaded(tmp_path, monkeypatch, text):
     monkeypatch.setattr(ConfigManager, "SYSTEM_CONFIG_PATH", str(tmp_path / "system.yaml"))
     monkeypatch.setattr(ConfigManager, "USER_CONFIG_PATH", str(tmp_path / "user.yaml"))
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "user.yaml").write_text(text)
+    (tmp_path / "user.yaml").write_text(text, encoding="utf-8")
     manager = ConfigManager()
     manager.load_config(env="production")
     return manager
@@ -66,16 +66,16 @@ def test_the_shipped_defaults_and_every_declared_key_are_known(tmp_path, monkeyp
 def test_an_app_built_without_the_configuration_check_warns_too(tmp_path):
     log = tmp_path / "app.log"     # create_app replaces the root logger's handlers, so the log file is what to read
     make_world(tmp_path, agent={"connections": True, "conections": True}, log_file=str(log))
-    assert "Unknown setting agent.conections" in log.read_text()
+    assert "Unknown setting agent.conections" in log.read_text(encoding="utf-8")
 
 
 @pytest.mark.skipif(os.name == "nt", reason="stops the server with SIGTERM")
 def test_a_real_start_says_it_on_its_output_and_in_its_log(tmp_path):
     for name in ("home", "data", "state"):
         (tmp_path / name).mkdir(mode=0o700)
-    (tmp_path / "site.yaml").write_text(TYPOS + f"server:\n  log_file: {tmp_path / 'server.log'}\n")
+    (tmp_path / "site.yaml").write_text(TYPOS + f"server:\n  log_file: {tmp_path / 'server.log'}\n", encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if not k.startswith("ANNZARRO_")}
-    env.update(HOME=str(tmp_path / "home"), ANNZARRO_CONFIG=str(tmp_path / "site.yaml"),
+    env.update(HOME=str(tmp_path / "home"), ANNZARRO_CONFIG=str(tmp_path / "site.yaml"), PYTHONIOENCODING="utf-8",
                PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -92,7 +92,7 @@ def test_a_real_start_says_it_on_its_output_and_in_its_log(tmp_path):
                 urllib.request.urlopen(f"http://127.0.0.1:{port}/api/v1/config", timeout=2)
                 break
             except OSError:
-                assert proc.poll() is None and time.monotonic() < deadline, out.read_text()[-3000:]
+                assert proc.poll() is None and time.monotonic() < deadline, out.read_text(encoding="utf-8")[-3000:]
                 try:
                     proc.wait(0.2)
                 except subprocess.TimeoutExpired:
@@ -103,5 +103,5 @@ def test_a_real_start_says_it_on_its_output_and_in_its_log(tmp_path):
             proc.wait(30)
         except subprocess.TimeoutExpired:
             proc.kill()
-    for text in (out.read_text(), (tmp_path / "server.log").read_text()):
+    for text in (out.read_text(encoding="utf-8"), (tmp_path / "server.log").read_text(encoding="utf-8")):
         assert "agent.conections" in text and "agent.owner_idle_hours" in text

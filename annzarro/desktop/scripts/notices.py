@@ -151,7 +151,7 @@ def native_entry(name, table=NATIVE):
 
 def read_toc(path):
     """The entries of a PyInstaller TOC file: (name, source path, type)."""
-    data = ast.literal_eval(Path(path).read_text())
+    data = ast.literal_eval(Path(path).read_text(encoding="utf-8"))
     entries = []
 
     def walk(node):
@@ -357,7 +357,7 @@ def write_notices(dist_dir, build_dir, site_packages, python_prefix, exe_name=No
         if not files:
             (folder / "NO-LICENSE-FILE.txt").write_text(
                 f"{key} {d['version']} ships no licence file in its wheel; its metadata "
-                f"declares: {d['license'] or 'nothing'}.\n")
+                f"declares: {d['license'] or 'nothing'}.\n", encoding="utf-8")
         inventory.append({"component": f"{key} {d['version']}", "licence": d["license"] or "UNKNOWN",
                           "shipped": "Python package (pip wheel)",
                           "notice": f"python-packages/{folder.name}/",

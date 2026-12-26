@@ -103,7 +103,7 @@ def test_the_endpoint_file_is_private_points_at_the_state_directory_and_holds_no
     path = _endpoint(home)
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     assert set(data) == {"instance", "state_dir", "pid", "started", "host"}
     assert data["instance"] == app.extensions["annzarro_agent"].instance
     assert Path(data["state_dir"]) == tmp_path / "state" and data["pid"] == os.getpid()
@@ -132,7 +132,7 @@ def test_a_directory_others_can_write_gets_no_file_and_keeps_its_permissions(tmp
 
 def _plant(home, **record):
     (home / ".annzarro").mkdir(mode=0o700, exist_ok=True)
-    _endpoint(home).write_text(json.dumps(record))
+    _endpoint(home).write_text(json.dumps(record), encoding="utf-8")
     os.chmod(_endpoint(home), 0o600)
 
 
@@ -145,10 +145,10 @@ def _dead_pid():
 def test_a_file_left_by_a_stopped_server_is_replaced_and_a_live_servers_is_kept(tmp_path, home):
     _plant(home, instance="a" * 32, state_dir="/data/proj-x", pid=_dead_pid(), started="x")
     assert desktop.write_endpoint(INSTANCE, "/data/proj-y") is None
-    assert json.loads(_endpoint(home).read_text())["instance"] == INSTANCE
+    assert json.loads(_endpoint(home).read_text(encoding="utf-8"))["instance"] == INSTANCE
     _plant(home, instance="a" * 32, state_dir="/data/proj-x", pid=os.getppid(), started="x")
     assert desktop.write_endpoint(INSTANCE, "/data/proj-y")
-    assert json.loads(_endpoint(home).read_text())["instance"] == "a" * 32
+    assert json.loads(_endpoint(home).read_text(encoding="utf-8"))["instance"] == "a" * 32
 
 
 def test_a_clean_stop_removes_only_its_own_file(home):

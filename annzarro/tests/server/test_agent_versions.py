@@ -226,7 +226,7 @@ def test_hello_and_the_signed_answers_say_the_versions_and_the_next_key(made, st
 def test_the_run_file_says_what_is_offered(serve, monkeypatch):  # noqa: F811
     monkeypatch.setattr(versions, "KNOWN", (1, 9))
     served = serve()
-    assert json.loads(owner.run_file(served.app.config, served.app.extensions["annzarro_agent"].instance).read_text())["versions"] == [1, 9]
+    assert json.loads(owner.run_file(served.app.config, served.app.extensions["annzarro_agent"].instance).read_text(encoding="utf-8"))["versions"] == [1, 9]
 
 
 # ---- somebody on the way ------------------------------------------------------------------------------------------------------------

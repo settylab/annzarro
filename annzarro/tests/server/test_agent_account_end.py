@@ -53,7 +53,7 @@ def _cli(tmp_path, app, *argv):
     """``annzarro user ...`` as run on the server's machine: the environment names the server's state directory."""
     cfg = tmp_path / "site.yaml"
     cfg.write_text(json.dumps({"server": {"log_file": str(tmp_path / "cli.log"), "state_dir": app.config["state_dir"]},
-                               "auth": {"user_file": app.config["user_file"]}}))
+                               "auth": {"user_file": app.config["user_file"]}}), encoding="utf-8")
     with pytest.MonkeyPatch.context() as environment:
         environment.setenv("ANNZARRO_HOME", app.config["state_dir"])
         return cli.main(["--config", str(cfg), "user", *argv])
@@ -97,7 +97,7 @@ def _proposal(app, gid, user="user:bob"):
     row = {"id": "p1", "user": user, "grant": gid, "agent": held["name"], "dataset": "a.zarr", "status": "pending", "created_ts": now,
            "expires_ts": now + 3600, "reviewing_until": None, "bytes": 2, "results": {}, "account": held.get("account")}
     proposals.update(app.config, lambda data: data["proposals"].__setitem__("p1", row))
-    (proposals.root_dir(app.config) / "p1.json").write_text("{}")
+    (proposals.root_dir(app.config) / "p1.json").write_text("{}", encoding="utf-8")
 
 
 def _audit(app, action):

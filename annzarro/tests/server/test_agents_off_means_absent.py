@@ -109,7 +109,7 @@ def test_the_walk_sees_a_run_file_planted_in_the_state_directory(tmp_path):
     make_app(tmp_path)
     run = os.path.join(paths.user_state_dir(), "run")
     os.makedirs(run, exist_ok=True)
-    with open(os.path.join(run, "agent-x.json"), "w") as fh:
+    with open(os.path.join(run, "agent-x.json"), "w", encoding="utf-8") as fh:
         fh.write("{}")
     data_side, state_side = _agent_files(tmp_path)
     assert data_side == [] and state_side == ["run", os.path.join("run", "agent-x.json")]
@@ -120,7 +120,7 @@ def test_the_walk_sees_each_file_the_agent_modules_name(tmp_path, name):
     """Negative control for every name: ``instance-id`` says neither agent nor run."""
     from annzarro.utils import paths
     make_app(tmp_path)
-    with open(os.path.join(paths.user_state_dir(), name), "w") as fh:
+    with open(os.path.join(paths.user_state_dir(), name), "w", encoding="utf-8") as fh:
         fh.write("x")
     assert _agent_files(tmp_path) == ([], [name])
 
@@ -216,7 +216,7 @@ def test_off_in_the_desktop_app_by_the_users_file_is_absent_too(tmp_path, monkey
     monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     user = tmp_path / "user.yaml"
-    user.write_text("agent:\n  connections: false\n")
+    user.write_text("agent:\n  connections: false\n", encoding="utf-8")
     monkeypatch.setattr(ConfigManager, "USER_CONFIG_PATH", str(user))
     monkeypatch.delenv("ANNZARRO_AGENT_CONNECTIONS", raising=False)
     manager = ConfigManager()

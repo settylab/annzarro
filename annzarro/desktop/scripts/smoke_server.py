@@ -119,7 +119,7 @@ def check_agents(server, log_path, env, cwd, base, dataset):
     def helper(*words):
         return run("agent", *words)
 
-    with open(log_path, errors="replace") as f:
+    with open(log_path, errors="replace", encoding="utf-8") as f:
         said = re.search(r"Agents connect to https://127\.0\.0\.1:(\d+)  key (AZS1-\S+)", f.read())
     check(said is not None, "the start names the encrypted address for agents and its key")
     port, key = int(said.group(1)), said.group(2)
@@ -202,7 +202,7 @@ def main(argv=None):
     data_dir = os.path.join(tmp, "data")
     os.makedirs(os.path.join(data_dir, "datasets"))
     # The variables the app sets, from the file the app reads (electron/server-env.json).
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "electron", "server-env.json")) as f:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "electron", "server-env.json"), encoding="utf-8") as f:
         app_env = json.load(f)
     global TOKEN
     TOKEN = secrets.token_urlsafe(32)
@@ -215,7 +215,7 @@ def main(argv=None):
            "--data-dir", data_dir, "--auth-disabled", "--no-browser", *(["--agents"] if args.agents else [])]
     print("+", " ".join(cmd), flush=True)
     log_path = os.path.join(tmp, "server.log")
-    log = open(log_path, "w")
+    log = open(log_path, "w", encoding="utf-8")
     started = time.time()
     proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=tmp, env=env)
     ok = False
@@ -234,7 +234,7 @@ def main(argv=None):
               f"/api/v1/datasets answered after {time.time() - started:.1f}s: {body[:200]!r}")
         json.loads(body)
 
-        with open(PINS) as f, open(log_path, errors="replace") as said:
+        with open(PINS, encoding="utf-8") as f, open(log_path, errors="replace", encoding="utf-8") as said:
             pinned = re.search(r"^truststore==(\S+)", f.read(), re.M).group(1)
             line = re.search(r"Certificates of web sites: (.*)", said.read())
         check(line is not None and f"(truststore {pinned})" in line.group(1),
@@ -290,7 +290,7 @@ def main(argv=None):
         log.close()
         if not ok:
             print("---- server log ----")
-            with open(log_path, errors="replace") as f:
+            with open(log_path, errors="replace", encoding="utf-8") as f:
                 print(f.read()[-20000:])
         shutil.rmtree(tmp, ignore_errors=True)
     print("smoke test passed")

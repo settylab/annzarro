@@ -61,7 +61,7 @@ def test_off_nothing_of_it_answers_and_nothing_is_said(tmp_path, auth, agent):
             assert sent.status_code in (401, 403)
     assert client.post(API + "visitor").status_code in (404, 405)
     assert "visitor" not in client.get(API + "hello").get_data(as_text=True)
-    assert not os.path.exists(store.path(app.config)) or "visitor" not in open(store.path(app.config)).read()
+    assert not os.path.exists(store.path(app.config)) or "visitor" not in open(store.path(app.config), encoding="utf-8").read()
 
 
 def test_off_the_owner_is_told_nothing_of_it_either(tmp_path, monkeypatch):

@@ -383,13 +383,13 @@ def test_the_file_is_written_at_most_every_thirty_seconds_for_a_load(made):
     app, clock, tab = made
     tab.poll()
     path = pages._path(app.config)
-    before = open(path).read()
+    before = open(path, encoding="utf-8").read()
     clock.on(pages.ASK_S - 1)
     tab.poll()
-    assert open(path).read() == before
+    assert open(path, encoding="utf-8").read() == before
     clock.on(1)
     tab.poll()
-    assert open(path).read() != before
+    assert open(path, encoding="utf-8").read() != before
 
 
 def test_the_list_of_pages_stays_small(made):

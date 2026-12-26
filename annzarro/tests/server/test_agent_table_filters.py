@@ -266,7 +266,7 @@ def test_nothing_of_a_filter_is_kept_or_told_to_the_agent(world):
     assert "secret-donor" not in json.dumps(world.page.get("activity").get_json())
     upload(world, was)
     look(world)
-    kept = open(views._path(world.app.config, grants.OWNER)).read()
+    kept = open(views._path(world.app.config, grants.OWNER), encoding="utf-8").read()
     assert "secret-donor" not in kept and '"seen"' in kept
 
 

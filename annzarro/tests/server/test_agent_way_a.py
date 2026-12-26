@@ -22,7 +22,7 @@ ENTRANCE_FIELDS = {"entrance", "server_key", "versions"}
 
 
 def _record(served):
-    return json.loads(next((state_dir_of_served(served) / "run").glob("agent-*.json")).read_text())
+    return json.loads(next((state_dir_of_served(served) / "run").glob("agent-*.json")).read_text(encoding="utf-8"))
 
 
 def state_dir_of_served(served):
@@ -31,7 +31,7 @@ def state_dir_of_served(served):
 
 def _change(served, **fields):
     path = next((state_dir_of_served(served) / "run").glob("agent-*.json"))
-    path.write_text(json.dumps({k: v for k, v in {**json.loads(path.read_text()), **fields}.items() if v is not None}))
+    path.write_text(json.dumps({k: v for k, v in {**json.loads(path.read_text(encoding="utf-8")), **fields}.items() if v is not None}), encoding="utf-8")
 
 
 class Door:
@@ -119,7 +119,7 @@ def door():
 
 
 def _key_of(pem):
-    return fingerprint.of(keys.spki_of(ssl.PEM_cert_to_DER_cert(open(pem).read()[open(pem).read().index("-----BEGIN CERT"):])), "AZS1")
+    return fingerprint.of(keys.spki_of(ssl.PEM_cert_to_DER_cert(open(pem, encoding="utf-8").read()[open(pem, encoding="utf-8").read().index("-----BEGIN CERT"):])), "AZS1")
 
 
 def _says_hello(request, secret=SECRET):

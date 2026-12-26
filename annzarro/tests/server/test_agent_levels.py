@@ -272,7 +272,7 @@ def test_revoke_and_revoke_all_end_the_level(world, clock):
 
 def held(app):
     try:
-        with open(levels.path(app.config)) as fh:
+        with open(levels.path(app.config), encoding="utf-8") as fh:
             return json.load(fh)
     except FileNotFoundError:
         return {}
@@ -301,7 +301,7 @@ def test_the_level_file_is_private_and_the_grant_store_only_ever_says_ask(world,
     _, gid = allowed(page)
     for level in ("add", "change", "ask"):
         set_level(page, gid, level)
-        assert '"level"' not in open(store.path(app.config)).read()
+        assert '"level"' not in open(store.path(app.config), encoding="utf-8").read()
     set_level(page, gid, "change")
     assert os.stat(levels.path(app.config)).st_mode & 0o777 == 0o600
     assert os.path.dirname(levels.path(app.config)).endswith("run")
@@ -372,7 +372,7 @@ def test_another_tabs_level_is_not_taken_back_by_the_old_holders_renewal(world, 
 # ---- records -----------------------------------------------------------------------------------------------------------------
 
 def records(app, action="agent.level"):
-    with open(os.path.join(admin_dir(app.config), "audit.jsonl")) as fh:
+    with open(os.path.join(admin_dir(app.config), "audit.jsonl"), encoding="utf-8") as fh:
         return [r for r in map(json.loads, fh) if r["action"] == action]
 
 
@@ -433,7 +433,7 @@ def test_the_pause_of_a_third_drawing_cancel_ends_the_level_at_once(world, clock
         for _ in range(renders.CANCELS_TO_PAUSE):
             reply = page.post(f"renders/{consented(env, gid)}/cancel")
         assert reply.get_json()["paused"] is True
-        with open(levels.path(app.config)) as handle:
+        with open(levels.path(app.config), encoding="utf-8") as handle:
             assert gid not in json.load(handle), "gone with the pause, not at the next read"
         assert [r["detail"]["level"] for r in records(app)] == ["change", "ask"]
         assert page.post(f"grants/{gid}/resume").status_code == 200

@@ -197,7 +197,7 @@ def test_a_session_grant_has_no_token_stores_only_the_hash_of_the_session_id_and
     payload, _ = call(client, None, "pair", {"code": code, "name": "Claude Code"}, session=session)
     gid = payload["grant"]
     page.post(f"grants/{gid}/allow", {"datasets": [on_disk(app, "a.zarr")]})
-    assert open(store.path(app.config)).read().count(session) == 0 and grants.token_hash(session) in open(store.path(app.config)).read()
+    assert open(store.path(app.config), encoding="utf-8").read().count(session) == 0 and grants.token_hash(session) in open(store.path(app.config), encoding="utf-8").read()
     assert call(client, None, "describe_dataset", {"dataset": "a.zarr"}, session=session)[1] is False
     assert call(client, None, "whoami", session="azmcp_" + "A" * 43).status_code == 401, "an unbound session id is nothing"
     assert call(client, None, "whoami", session="azmcp_short").status_code == 401
@@ -421,7 +421,7 @@ def test_a_set_source_that_is_not_a_document_or_a_stored_name_is_refused(world, 
 def test_a_missing_stored_set_is_an_error_without_a_path_and_a_file_of_that_name_is_not_read(world, tmp_path, monkeypatch):
     app, page, client = world
     token, gid = allowed(page)
-    (tmp_path / "data" / "secret").write_text("{}")
+    (tmp_path / "data" / "secret").write_text("{}", encoding="utf-8")
     monkeypatch.chdir(tmp_path / "data")
     payload, is_error = call(client, token, "check_panel_set", {"dataset": "a.zarr", "set": "secret"})
     assert is_error and payload["error"] == "set_not_found" and payload["sets"] == [] and str(tmp_path) not in json.dumps(payload)
@@ -544,10 +544,10 @@ def test_tool_calls_are_activity_and_audit_records_with_the_agent_as_actor_and_n
         assert any("Claude Code" in t and needle in t for t in texts), needle
     directory = admin_dir(app.config)
     assert audit.verify(directory)["ok"] is True
-    rows = [json.loads(line) for line in open(os.path.join(directory, "audit.jsonl"))]
+    rows = [json.loads(line) for line in open(os.path.join(directory, "audit.jsonl"), encoding="utf-8")]
     tool_rows = [r for r in rows if r["action"] == "agent.tool"]
     assert len(tool_rows) == 3 and all(r["via"] == f"agent:{gid}" for r in tool_rows)
-    blob = open(activity.path(app.config)).read() + open(os.path.join(directory, "audit.jsonl")).read()
+    blob = open(activity.path(app.config), encoding="utf-8").read() + open(os.path.join(directory, "audit.jsonl"), encoding="utf-8").read()
     assert token not in blob and marker not in blob
 
 
@@ -724,7 +724,7 @@ def test_a_wait_with_no_room_answers_at_once_with_the_status_and_next_and_takes_
     payload, is_error = call(client, token, "wait_for_render", {"id": "r1"})
     assert time.monotonic() - started < 1 and not is_error
     assert payload == {"id": "r1", "status": "queued", "done": 0, "next": "AnnZarro is busy, so this answer did not wait. Call get_render in 10 seconds."}
-    assert gid not in json.loads((owner_run(app) / limits.FILE).read_text())["waiting"]
+    assert gid not in json.loads((owner_run(app) / limits.FILE).read_text(encoding="utf-8"))["waiting"]
 
 
 def test_the_unwaited_answer_spends_the_tool_limit(world, drawing):
@@ -745,7 +745,7 @@ def test_a_finished_request_is_answered_before_any_mark_is_taken(world, drawing)
     limits.begin_wait(app.config, "someone-else", "other-user")
     payload, is_error = call(client, token, "wait_for_render", {"id": "r1"})          # the stub's request is "done"
     assert not is_error and payload["status"] == "done" and "next" not in payload
-    assert gid not in json.loads((owner_run(app) / limits.FILE).read_text())["waiting"]
+    assert gid not in json.loads((owner_run(app) / limits.FILE).read_text(encoding="utf-8"))["waiting"]
 
 
 def test_the_wait_tool_describes_the_busy_answer(world, drawing):
@@ -838,7 +838,7 @@ def test_at_most_four_pages_of_a_user_are_kept_the_newest(world):
     for n in range(6):
         assert page.put("view", _view_of("a.zarr", focus=f"tab{n}", page=f"{n}" * 16)).status_code == 200
     [path] = Path(app.config["state_dir"], "run").glob("view-*.json")
-    assert sorted(json.loads(path.read_text())["pages"]) == [f"{n}" * 16 for n in (2, 3, 4, 5)] and views.MAX_PAGES == 4
+    assert sorted(json.loads(path.read_text(encoding="utf-8"))["pages"]) == [f"{n}" * 16 for n in (2, 3, 4, 5)] and views.MAX_PAGES == 4
 
 
 def test_the_answer_for_a_view_of_another_dataset_is_the_one_for_no_view_at_all(world):

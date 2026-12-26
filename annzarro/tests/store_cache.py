@@ -51,12 +51,12 @@ def cached(path, key, build):
         return path
     entry = os.path.join(root, hashlib.sha1(key.encode("utf-8")).hexdigest())
     store = os.path.join(entry, "store" + os.path.splitext(path)[1])
-    with open(entry + ".lock", "a") as lock:
+    with open(entry + ".lock", "a", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if not os.path.exists(entry + ".done"):
             shutil.rmtree(entry, ignore_errors=True)
             os.mkdir(entry)
             build(store)
-            open(entry + ".done", "w").close()
+            open(entry + ".done", "w", encoding="utf-8").close()
     _copy(store, path)
     return path

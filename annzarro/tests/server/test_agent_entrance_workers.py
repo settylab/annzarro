@@ -67,7 +67,7 @@ def test_a_removed_agent_is_refused_by_every_worker_at_the_next_request(site, tm
 
 def test_way_a_works_before_and_after_every_worker_was_replaced_and_the_port_is_free_after_the_stop(site):
     served = site()
-    record = json.loads(next((served.state / "run").glob("agent-*.json")).read_text())
+    record = json.loads(next((served.state / "run").glob("agent-*.json")).read_text(encoding="utf-8"))
     assert (record["entrance"], record["server_key"]) == (f"https://127.0.0.1:{served.port}", served.key)
     assert local.unlock(str(served.state))["key"]
     _replace_all(served)
@@ -157,14 +157,14 @@ def test_where_the_port_is_taken_agents_are_off_and_the_page_is_up(site):
         port = other.getsockname()[1]
         served = site(ANNZARRO_AGENT_PORT=str(port))
         assert served.port is None and served.page_answers()
-        assert f"the agent port {port} is in use" in served.log.read_text()
+        assert f"the agent port {port} is in use" in served.log.read_text(encoding="utf-8")
         assert not list((served.state / "run").glob("agent-*.json"))
 
 
 def test_with_the_entrance_off_there_is_none(site):
     served = site(ANNZARRO_AGENT_ENTRANCE="false")
     assert served.port is None and served.page_answers() and (served.state / "agent-identity" / "identity.json").exists()
-    assert "entrance" not in json.loads(next((served.state / "run").glob("agent-*.json")).read_text())
+    assert "entrance" not in json.loads(next((served.state / "run").glob("agent-*.json")).read_text(encoding="utf-8"))
 
 
 # ---- the parts -----------------------------------------------------------------------------------------------------------------------

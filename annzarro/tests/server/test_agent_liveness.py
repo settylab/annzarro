@@ -26,7 +26,7 @@ def _run_file(tmp_path, started):
     run.mkdir(mode=0o700)
     path = run / f"agent-{INSTANCE}.json"
     path.write_text(json.dumps({"instance": INSTANCE, "url": "http://127.0.0.1:1", "port": 1, "pid": os.getppid(), "started": started,
-                                "secret": "ab" * 32}))
+                                "secret": "ab" * 32}), encoding="utf-8")
     path.chmod(0o600)
     return {"state_dir": str(tmp_path)}
 
@@ -34,7 +34,7 @@ def _run_file(tmp_path, started):
 @pytest.mark.parametrize("started,held", [(LATER, True), (LONG_AGO, False)])
 def test_a_start_holds_the_run_directory_only_while_its_process_runs(tmp_path, started, held):
     (tmp_path / "run").mkdir(mode=0o700)
-    (tmp_path / "run" / owner.VIEWS_MARK).write_text(json.dumps({"pid": os.getppid(), "started": started}))
+    (tmp_path / "run" / owner.VIEWS_MARK).write_text(json.dumps({"pid": os.getppid(), "started": started}), encoding="utf-8")
     assert bool(owner.another_start({"state_dir": str(tmp_path)})) is held
 
 
@@ -42,10 +42,10 @@ def test_a_start_holds_the_run_directory_only_while_its_process_runs(tmp_path, s
 def test_the_endpoint_file_of_a_reused_pid_is_replaced(tmp_path, monkeypatch, started, held):
     path = tmp_path / ".annzarro" / "agent-endpoint.json"
     path.parent.mkdir(mode=0o700)
-    path.write_text(json.dumps({"instance": OTHER, "state_dir": "x", "pid": os.getppid(), "started": started}))
+    path.write_text(json.dumps({"instance": OTHER, "state_dir": "x", "pid": os.getppid(), "started": started}), encoding="utf-8")
     monkeypatch.setattr(desktop, "endpoint_path", lambda: path)
     assert bool(desktop.write_endpoint(INSTANCE, str(tmp_path))) is held
-    assert json.loads(path.read_text())["instance"] == (OTHER if held else INSTANCE)
+    assert json.loads(path.read_text(encoding="utf-8"))["instance"] == (OTHER if held else INSTANCE)
 
 
 def test_the_bridge_dials_no_run_file_of_a_reused_pid(tmp_path):

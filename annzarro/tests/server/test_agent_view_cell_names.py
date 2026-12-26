@@ -54,7 +54,7 @@ def test_a_part_of_a_name_is_not_told_and_comes_back(op):
 def test_the_page_knows_the_same_stand_in():
     from pathlib import Path
     import annzarro
-    assert f"const CELL_STANDIN = '{CELL_STANDIN}';" in (Path(annzarro.__file__).parents[1] / "static/js/agents/users-cells.js").read_text()
+    assert f"const CELL_STANDIN = '{CELL_STANDIN}';" in (Path(annzarro.__file__).parents[1] / "static/js/agents/users-cells.js").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("name", ["1", "a"])

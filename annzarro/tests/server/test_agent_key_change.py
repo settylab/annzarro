@@ -41,7 +41,7 @@ def _files(app):
 
 
 def _run(app):
-    return json.loads(owner.run_file(app.config, _name(app.config)).read_text())
+    return json.loads(owner.run_file(app.config, _name(app.config)).read_text(encoding="utf-8"))
 
 
 @pytest.fixture
@@ -135,7 +135,7 @@ def test_the_entrance_changes_its_key_with_no_restart_and_the_agents_go_on(real,
     assert _shown(served) == key == served.entrance.fingerprint == _run(served.app)["server_key"]
     assert served.ask("POST", "/mcp", body=b"{}", cert=cert).status == 400, "its certificate is of the key before, and it is the agent still"
     assert _files(served.app) == {f"{key}.key", f"{key}.crt", f"{old}.crt"}, "nothing signs with the old key any more"
-    record = json.loads((_folder(served.app) / "identity.json").read_text())
+    record = json.loads((_folder(served.app) / "identity.json").read_text(encoding="utf-8"))
     assert (record["current"], record["next"], [row["key"] for row in record["issuers"]]) == (key, None, [old])
 
 
@@ -193,7 +193,7 @@ def test_way_a_believes_no_other_key_when_the_run_file_names_none(real, tmp_path
     served, _ = real
     path, (key, _) = owner.run_file(served.app.config, _name(served.app.config)), _announce(served.app)
     _shown(served)                  # the entrance has looked at the run file: it does so where its key or the announcement changed
-    path.write_text(json.dumps({**_run(served.app), "server_key": key}))          # not the one that answers
+    path.write_text(json.dumps({**_run(served.app), "server_key": key}), encoding="utf-8")          # not the one that answers
     with pytest.raises(local.LocalError, match="Nothing was sent"):
         local.unlock(str(owner.run_dir(served.app.config).parent))
 
@@ -313,7 +313,7 @@ def test_two_changes_in_a_row(here):
             clock.on(4 * DAY)
         assert clock.now >= begins and agent.call().status == 200 and agent.side.door == key
         seen.append(key)
-    record = json.loads((_folder(app) / "identity.json").read_text())
+    record = json.loads((_folder(app) / "identity.json").read_text(encoding="utf-8"))
     assert record["current"] == seen[2] and [row["key"] for row in record["issuers"]] == seen[:2]
 
 
@@ -323,7 +323,7 @@ def _state_after(app):
     """What New key promises, as facts of the files."""
     data = store.read(app.config)
     return {"live": [g["id"] for g in data["grants"].values() if grants.live(g, grants.clock())], "invitations": data.get("invitations", {}),
-            "issuers": json.loads((_folder(app) / "identity.json").read_text())["issuers"], "files": len(_files(app))}
+            "issuers": json.loads((_folder(app) / "identity.json").read_text(encoding="utf-8"))["issuers"], "files": len(_files(app))}
 
 
 NOTHING_LEFT = {"live": [], "invitations": {}, "issuers": [], "files": 2}
@@ -353,7 +353,7 @@ def test_a_copy_of_the_state_folder_opens_nothing_afterwards(here, tmp_path):
     app, clock = here
     tab, config = Tab(app, "a"), app.config
     shutil.copytree(owner.run_dir(config).parent, tmp_path / "copied")
-    stolen = json.loads(next((tmp_path / "copied" / "run").glob("agent-*.json")).read_text())
+    stolen = json.loads(next((tmp_path / "copied" / "run").glob("agent-*.json")).read_text(encoding="utf-8"))
     made_before, _ = owner.make_unlock_key(config)
     client = app.test_client()
 
@@ -423,7 +423,7 @@ def _link(folder, tmp_path):
     folder.symlink_to(tmp_path / "elsewhere")
 
 
-SPOILT = {"open to others": lambda f, t: f.chmod(0o755), "a link": _link, "a damaged record": lambda f, t: (f / "identity.json").write_text("{"),
+SPOILT = {"open to others": lambda f, t: f.chmod(0o755), "a link": _link, "a damaged record": lambda f, t: (f / "identity.json").write_text("{", encoding="utf-8"),
           "no record and two keys": lambda f, t: (identity._new_key(f), (f / "identity.json").unlink()), "gone": lambda f, t: shutil.rmtree(f),
           "a key open to others": lambda f, t: next(f.glob("*.key")).chmod(0o644)}
 
@@ -509,7 +509,7 @@ def test_a_worker_that_joins_makes_no_key_and_takes_no_other(here, monkeypatch):
 def test_a_record_names_keys_and_nothing_else(here, spoil):
     app, _ = here
     path = _folder(app) / "identity.json"
-    path.write_text(json.dumps({**json.loads(path.read_text()), **spoil}))
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), **spoil}), encoding="utf-8")
     for ask in (identity.read, identity.look):
         with pytest.raises(identity.IdentityError, match="does not know its form"):
             ask(app.config)

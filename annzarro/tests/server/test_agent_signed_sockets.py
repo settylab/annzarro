@@ -49,17 +49,17 @@ def gunicorn_at(app, tmp_path, workers=3):
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
-    (tmp_path / "served.py").write_text(GUNICORN)
+    (tmp_path / "served.py").write_text(GUNICORN, encoding="utf-8")
     env = {**os.environ, "WORLD": str(tmp_path), "PYTHONPATH": os.pathsep.join([str(tmp_path), *sys.path])}
-    log = open(tmp_path / "gunicorn.log", "w")
+    log = open(tmp_path / "gunicorn.log", "w", encoding="utf-8")
     child = subprocess.Popen([sys.executable, "-m", "gunicorn", "-w", str(workers), "-k", "gthread", "--threads", "4", "-b", f"127.0.0.1:{port}",
                               "served:application()"], env=env, stdout=log, stderr=log)
     end = time.monotonic() + 90
     while time.monotonic() < end:
-        if child.poll() is not None or (tmp_path / "gunicorn.log").read_text().count("Agent connections are on") >= workers:
+        if child.poll() is not None or (tmp_path / "gunicorn.log").read_text(encoding="utf-8").count("Agent connections are on") >= workers:
             break
         time.sleep(0.2)
-    said = (tmp_path / "gunicorn.log").read_text()
+    said = (tmp_path / "gunicorn.log").read_text(encoding="utf-8")
     assert said.count("Agent connections are on") >= workers and "Agent features are off" not in said, said[-3000:]
 
     def stop():

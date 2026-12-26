@@ -39,7 +39,7 @@ def parse_shard(text):
 def load_durations():
     out = {}
     for path in DURATIONS.values():
-        with open(path) as fh:
+        with open(path, encoding="utf-8") as fh:
             out.update(json.load(fh))
     return out
 

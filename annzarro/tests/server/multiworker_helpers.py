@@ -159,11 +159,11 @@ def start_cluster(tmp_path, workers=2, extra_server="", users=(("root", True), (
   admin_data_roots: ["{parent}"]
 {extra_server}auth:
   user_file: "{users_file}"
-""")
+""", encoding="utf-8")
     env = dict(os.environ, ANNZARRO_CONFIG=str(site), ANNZARRO_HOME=str(tmp_path / "home"),
                PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""), PYTHONUNBUFFERED="1")
     port = free_port()
-    log = open(tmp_path / "gunicorn.log", "w")
+    log = open(tmp_path / "gunicorn.log", "w", encoding="utf-8")
     proc = subprocess.Popen(
         [gunicorn, "-c", "python:annzarro.server.gunicorn_config", "--bind", f"127.0.0.1:{port}",
          "--workers", str(workers), "annzarro.tests.server.admin_wsgi:create_wsgi_app()"],
@@ -177,7 +177,7 @@ def start_cluster(tmp_path, workers=2, extra_server="", users=(("root", True), (
             break
         except OSError:
             if proc.poll() is not None:
-                pytest.fail("gunicorn exited: " + (tmp_path / "gunicorn.log").read_text()[-2000:])
+                pytest.fail("gunicorn exited: " + (tmp_path / "gunicorn.log").read_text(encoding="utf-8")[-2000:])
             time.sleep(min(0.5, 0.1 * (_ + 1)))
     else:
         pytest.fail("gunicorn did not start")

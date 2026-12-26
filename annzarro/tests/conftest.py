@@ -40,7 +40,7 @@ _swapped_here = False
 def _swapped_by_another_run():
     """The pid of a live run that has the fixture swapped, else None."""
     try:
-        with open(_MARK) as fh:
+        with open(_MARK, encoding="utf-8") as fh:
             pid = int(fh.read())
         os.kill(pid, 0)
     except (OSError, ValueError):
@@ -138,7 +138,7 @@ def pytest_configure(config):
     try:
         kw = dict(target=400, shard_factor=2, pair_shard_factor=4, min_shard_bytes=0) if SHARDED else {}
         converted = convert(_FIXTURE, os.path.join(work, "fixture_small.zarr"), sharded=SHARDED, **kw)
-        with open(_MARK, "w") as fh:
+        with open(_MARK, "w", encoding="utf-8") as fh:
             fh.write(str(os.getpid()))
         os.rename(_FIXTURE, _ASIDE)
         shutil.move(converted, _FIXTURE)

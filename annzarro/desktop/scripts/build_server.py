@@ -128,7 +128,7 @@ def main(argv=None):
     # Record exactly what was frozen, next to the binary.
     freeze = subprocess.run([str(py), "-m", "pip", "freeze", "--exclude-editable"],
                             check=True, capture_output=True, text=True).stdout
-    (out / "server-requirements.txt").write_text(freeze)
+    (out / "server-requirements.txt").write_text(freeze, encoding="utf-8")
 
     # Licences of everything frozen in: CPython, each pip distribution, each
     # native library. Fails the build on a library with no known notice or

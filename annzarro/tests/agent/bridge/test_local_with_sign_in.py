@@ -27,7 +27,7 @@ def state(tmp_path):
 def _record(state, sign_in):
     """This process's server record (alive and ours), saying whether that server has sign-in."""
     path = server_record.write(state, "127.0.0.1", 1, str(state))
-    path.write_text(json.dumps({**json.loads(path.read_text()), "sign_in": sign_in}))
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "sign_in": sign_in}), encoding="utf-8")
 
 
 def _run(capsys, state, *words):
@@ -58,7 +58,7 @@ def test_without_a_live_record_of_a_sign_in_server_the_sentence_is_the_other_use
         path = server_record.record_path(state)
         gone = subprocess.Popen([sys.executable, "-c", "pass"])
         gone.wait(30)
-        path.write_text(path.read_text().replace(f'"pid": {os.getpid()}', f'"pid": {gone.pid}'))
+        path.write_text(path.read_text(encoding="utf-8").replace(f'"pid": {os.getpid()}', f'"pid": {gone.pid}'), encoding="utf-8")
     rc, err = _run(capsys, state, "connect", "--local")
     assert rc == 1 and "started by another user" in err and "sign-in" not in err
 
@@ -77,7 +77,7 @@ def test_a_running_server_with_sign_in_is_what_the_bridge_reads(tmp_path, capsys
         port = s.getsockname()[1]
     env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_AGENT_CONNECTIONS="1", ANNZARRO_AUTH_ENABLED="true",
                ANNZARRO_SERVER_HOST="127.0.0.1", ANNZARRO_SERVER_PORT=str(port), ANNZARRO_SERVER_DATA_DIR=str(tmp_path / "data"),
-               ANNZARRO_EXIT_WITH_PARENT=str(os.getpid()), ANNZARRO_HEADLESS="1", PYTHONPATH=str(REPO))
+               ANNZARRO_EXIT_WITH_PARENT=str(os.getpid()), ANNZARRO_HEADLESS="1", PYTHONPATH=str(REPO), PYTHONIOENCODING="utf-8")
     env.pop("ANNZARRO_AUTH_DISABLED", None)
     env.pop("ANNZARRO_CONFIG", None)
     words = ["serve"] if how == "serve" else ["start", "--no-browser"]
@@ -95,7 +95,7 @@ def test_a_running_server_with_sign_in_is_what_the_bridge_reads(tmp_path, capsys
             except OSError:
                 try:
                     proc.wait(timeout=0.5)
-                    pytest.fail("server exited at start: " + log.read_text()[-2000:])
+                    pytest.fail("server exited at start: " + log.read_text(encoding="utf-8")[-2000:])
                 except subprocess.TimeoutExpired:
                     pass
         else:
@@ -103,7 +103,7 @@ def test_a_running_server_with_sign_in_is_what_the_bridge_reads(tmp_path, capsys
         record = server_record.read(home, server_record.SERVE_FILE if how == "serve" else server_record.FILE)
         server = psutil.Process(record["pid"])         # in a virtual environment on Windows ``proc`` only starts it, and ends first
         rc, err = _run(capsys, home, "connect", "--local")
-        assert rc == 1 and "has sign-in, so `--local` does not apply" in err, err + log.read_text()[-2000:]
+        assert rc == 1 and "has sign-in, so `--local` does not apply" in err, err + log.read_text(encoding="utf-8")[-2000:]
         rc, err = _run(capsys, home, "unlock")
         assert rc == 1 and "there is nothing to unlock" in err, err
     finally:

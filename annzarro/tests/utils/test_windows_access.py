@@ -66,7 +66,7 @@ def test_reading_is_no_writing_and_each_right_to_change_is(monkeypatch, tmp_path
 def test_windows_itself_a_new_folder_is_closed_an_opened_one_is_not_and_the_command_closes_it(tmp_path):
     folder = tmp_path / "keys"
     folder.mkdir(mode=0o700)
-    (folder / "key").write_text("x")
+    (folder / "key").write_text("x", encoding="utf-8")
     assert windows_access.problem(folder) is None and windows_access.problem(folder / "key") is None
     subprocess.run(["icacls", str(folder), "/grant", f"*{USERS}:(OI)(CI)R"], check=True)
     for path in (folder / "key", folder):

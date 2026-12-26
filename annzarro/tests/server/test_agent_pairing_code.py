@@ -173,7 +173,7 @@ def test_a_wrong_try_with_the_right_first_half_leaves_the_stored_code_as_it_was(
 
 def test_the_hosting_checklist_says_which_limit_is_a_workers():
     """None is, since the operator's item 4."""
-    page = " ".join((REPO / "docs" / "deployment" / "hosting-checklist.md").read_text().split())
+    page = " ".join((REPO / "docs" / "deployment" / "hosting-checklist.md").read_text(encoding="utf-8").split())
     assert "and how often a pairing code may be tried) hold for the whole server, whatever the number of workers." in page
     assert "counted in each worker" not in page
 
@@ -296,10 +296,10 @@ def test_a_count_goes_with_its_code(world):
     path = owner.run_dir(app.config) / limits.FILE
     first = _code(page)
     _try(client, _second_half_wrong(first))
-    (old,) = json.loads(path.read_text())["codes"]
+    (old,) = json.loads(path.read_text(encoding="utf-8"))["codes"]
     second = _code(page)                                                         # a new code voids the old one
     _try(client, _second_half_wrong(second))
-    assert len(json.loads(path.read_text())["codes"]) == 1 and old not in json.loads(path.read_text())["codes"]
+    assert len(json.loads(path.read_text(encoding="utf-8"))["codes"]) == 1 and old not in json.loads(path.read_text(encoding="utf-8"))["codes"]
 
 
 def test_a_try_that_cannot_be_counted_is_refused_and_hashes_nothing(world, hashes, monkeypatch):
@@ -333,7 +333,7 @@ A_WORKERS_OWN = {
 
 def _changing_names(path):
     """Module-level names bound to something mutable, and names a function rebinds with ``global``."""
-    tree = ast.parse(path.read_text())
+    tree = ast.parse(path.read_text(encoding="utf-8"))
     made_once = {"compile", "getLogger", "frozenset", "tuple", "namedtuple", "Path", "Budget", "Shape", "int", "float", "str", "bytes"}
     names = set()
     for node in tree.body:

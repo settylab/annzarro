@@ -17,7 +17,7 @@ import pytest
 
 REPO = str(Path(__file__).resolve().parents[3])
 # the variables the app sets, from the file the app reads (desktop/electron/server-env.json), as scripts/smoke_server.py loads them
-APP = json.loads((Path(REPO) / "annzarro" / "desktop" / "electron" / "server-env.json").read_text())
+APP = json.loads((Path(REPO) / "annzarro" / "desktop" / "electron" / "server-env.json").read_text(encoding="utf-8"))
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="stops the server with SIGTERM")
 
 
@@ -37,12 +37,12 @@ class Server:
         os.chmod(home, 0o700)
         os.chmod(state, 0o700)
         if user_yaml:
-            (xdg / "annzarro" / "config.yaml").write_text(user_yaml)
+            (xdg / "annzarro" / "config.yaml").write_text(user_yaml, encoding="utf-8")
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
         env = {name: value for name, value in os.environ.items() if not name.startswith("ANNZARRO_")}
-        env.update(HOME=str(home), XDG_CONFIG_HOME=str(xdg), PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""), **env_extra)
+        env.update(HOME=str(home), XDG_CONFIG_HOME=str(xdg), PYTHONIOENCODING="utf-8", PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""), **env_extra)
         self.env, self.url, self.endpoint = env, f"http://127.0.0.1:{port}", home / ".annzarro" / "agent-endpoint.json"
         self.log = tmp_path / "server.log"
         with open(self.log, "wb") as out:
@@ -58,7 +58,7 @@ class Server:
                 pass
             self.proc_wait(0.2)
         self.proc.kill()
-        pytest.fail("the server did not start:\n" + self.log.read_text()[-3000:])
+        pytest.fail("the server did not start:\n" + self.log.read_text(encoding="utf-8")[-3000:])
 
     def proc_wait(self, seconds):
         try:
@@ -85,13 +85,13 @@ def test_in_the_app_agents_work_without_a_flag_and_the_endpoint_goes_at_sigterm(
         assert _get(server.url + "/api/v1/agent/hello")[0] == 200, "agents are on by default in the app"
         code, body = _get(server.url + "/agent/lane")
         assert code == 403 and "locked" in body, (code, body[:200])
-        record = json.loads(server.endpoint.read_text())
+        record = json.loads(server.endpoint.read_text(encoding="utf-8"))
         assert sorted(record) == ["host", "instance", "pid", "started", "state_dir"] and record["pid"] == server.proc.pid, record
         paired = server.cli("agent", "connect", "--app", "--name", "probe")
         assert paired.returncode == 0, (paired.stdout, paired.stderr)
     finally:
         status = server.stop()
-    assert status == 0, server.log.read_text()[-3000:]
+    assert status == 0, server.log.read_text(encoding="utf-8")[-3000:]
     assert not server.endpoint.exists(), "the endpoint file was left after SIGTERM"
 
 

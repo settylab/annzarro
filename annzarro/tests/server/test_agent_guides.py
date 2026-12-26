@@ -197,14 +197,14 @@ def test_the_store_is_closed_to_others_and_forgets_a_user(world):
     path = guides.root_dir(world.app.config) / "index.json"
     assert path.stat().st_mode & 0o077 == 0 and path.parent.stat().st_mode & 0o077 == 0
     guides.forget_user(world.app.config, grants.user_key(None))
-    assert json.loads(path.read_text())["guides"] == {}
+    assert json.loads(path.read_text(encoding="utf-8"))["guides"] == {}
 
 
 def test_ended_guides_do_not_pile_up(world, monkeypatch):
     monkeypatch.setattr(guides, "KEEP_PER_USER", 3)
     for _ in range(6):
         world.post(world.made(), "decline")
-    assert len(json.loads((guides.root_dir(world.app.config) / "index.json").read_text())["guides"]) <= 3
+    assert len(json.loads((guides.root_dir(world.app.config) / "index.json").read_text(encoding="utf-8"))["guides"]) <= 3
 
 
 @pytest.mark.parametrize("how", ["done", "ended", "declined", "superseded", "withdrawn", "expired"])

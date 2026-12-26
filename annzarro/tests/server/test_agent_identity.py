@@ -87,7 +87,7 @@ def test_the_first_start_makes_a_p384_key_its_certificate_and_the_record(state):
     spki = key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
     assert made.fingerprint == fingerprint.of(spki, "AZS1")
     assert (made.key_file, made.certificate_file) == (folder / f"{made.fingerprint}.key", folder / f"{made.fingerprint}.crt")
-    record = json.loads((folder / "identity.json").read_text())
+    record = json.loads((folder / "identity.json").read_text(encoding="utf-8"))
     assert dt.datetime.fromisoformat(record.pop("made")).tzinfo is not None
     assert record == {"version": 1, "current": made.fingerprint, "next": None, "issuers": []}
 
@@ -337,7 +337,7 @@ def test_another_key_beside_the_current_one_changes_nothing_until_the_record_nam
                                   '{"version": 1, "current": "../../elsewhere"}', '{"version": 1}', "\x00"])
 def test_a_record_that_cannot_be_read_stops_the_start(state, text):
     _prepare(state)
-    (_folder(state) / "identity.json").write_text(text)
+    (_folder(state) / "identity.json").write_text(text, encoding="utf-8")
     before = _contents(state)
     assert "identity.json" in _refused(state).reason and _contents(state) == before
 
@@ -491,7 +491,7 @@ def test_a_start_with_a_wrong_clock_makes_a_certificate_that_is_good_when_the_cl
     with monkeypatch.context() as patched:
         patched.setattr(identity, "datetime", Wrong)
         made = _prepare(state)
-    assert json.loads((_folder(state) / "identity.json").read_text())["made"].startswith(str(year)), "the clock was wrong"
+    assert json.loads((_folder(state) / "identity.json").read_text(encoding="utf-8"))["made"].startswith(str(year)), "the clock was wrong"
     before = _contents(state)
     assert fingerprint.matches(made.fingerprint, _handshake(made, _agent_certificate(state, made)), "AZS1")
     assert _prepare(state) == made and _contents(state) == before, "nothing is made again when the clock moves"
@@ -534,7 +534,7 @@ def test_the_command_says_why_there_is_none(state, monkeypatch, capsys):
 def test_a_record_of_a_later_version_is_not_read(state):
     _prepare(state)
     path = _folder(state) / "identity.json"
-    path.write_text(json.dumps({**json.loads(path.read_text()), "version": 2}))
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "version": 2}), encoding="utf-8")
     assert "identity.json" in _refused(state).reason
 
 
@@ -585,7 +585,7 @@ def test_a_library_that_is_too_old_is_said_at_the_first_start(state, monkeypatch
 def test_the_oldest_library_is_the_one_the_package_asks_for():
     import tomllib
     from pathlib import Path
-    project = tomllib.loads((Path(__file__).resolve().parents[3] / "pyproject.toml").read_text())["project"]
+    project = tomllib.loads((Path(__file__).resolve().parents[3] / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     assert f"cryptography>={identity.OLDEST_LIBRARY}" in project["dependencies"]
 
 
@@ -598,7 +598,7 @@ def test_what_a_killed_write_left_goes_at_the_next_start(state):
         path.chmod(0o600)
     others = [folder / "notes.tmp", folder / ".hidden"]
     for path in others:
-        path.write_text("mine")
+        path.write_text("mine", encoding="utf-8")
     before = _contents(state)
     identity.read(_config(state))
     assert all(p.exists() for p in left), "a reader changes nothing"
