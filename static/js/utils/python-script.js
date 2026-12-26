@@ -1,5 +1,5 @@
 /**
- * "Copy Python" and "Save Python" of a plot's Export options: a Python file that makes the plot again with `annzarro.export_panels`.
+ * "Copy Python" and "Save Python" of a plot's Export options: a Python file that makes the plot again with the package's `export_panels`.
  *
  * The page sends what the plot's figure would carry as its recipe (the view, the plot's tile id) and the size Export would use; the
  * server writes the file (annzarro/headless/script.py: the one generator), cut to the plot and the panels it reads, with the dataset's

@@ -10,10 +10,12 @@ import os
 
 from flask import current_app, has_request_context, jsonify, request
 
+from annzarro.core import get_reader
 from annzarro.core.remote import is_remote_path
 from annzarro.headless import script
 from annzarro.headless.errors import InputError
 from annzarro.server import access, forwarded, path_display, request_body, site
+from annzarro.server.routes import data_routes
 
 #: What a request may set of the export, beside the view and the plot.
 SETTINGS = ("width", "height", "scale", "background")
@@ -36,6 +38,11 @@ def register_export_script_routes(app, api_version):
     @access.gate("dataset")
     def export_python_file():
         dataset = request.args.get("dataset_path")
+        if dataset:
+            try:
+                get_reader(dataset)    # a missing store answers before the body is looked at, as on every route
+            except Exception as exc:
+                return data_routes._reader_error_response(exc, dataset)
         body = request_body.json_object()
         view, panel = body.get("view"), body.get("panel")
         if not dataset or not isinstance(view, dict) or not isinstance(panel, str):

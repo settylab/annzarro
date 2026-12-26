@@ -72,6 +72,7 @@ ROUTES = [
     ("POST", "/api/v1/dataset/panel-sets/save?dataset_path={p}"),
     ("POST", "/api/v1/dataset/panel-sets/delete?dataset_path={p}"),
     ("POST", "/api/v1/dataset/panel-sets/default?dataset_path={p}"),
+    ("POST", "/api/v1/export/python?dataset_path={p}"),
     ("GET", "/api/v1/datasets/{seg}"),
     ("GET", "/api/v1/datasets/{seg}/info"),
     ("GET", "/api/v1/datasets/{seg}/uns/structure"),
@@ -234,6 +235,7 @@ def test_every_route_is_classified(layout):
                                         "/api/v1/cache/reset?dataset_path={p}",
                                         "/api/v1/data/gene_score?dataset_path={p}",
                                         "/api/v1/data/cell_groups?dataset_path={p}",
+                                        "/api/v1/export/python?dataset_path={p}",
                                         "/api/v1/dataset/panel-sets/save?dataset_path={p}",
                                         "/api/v1/dataset/panel-sets/delete?dataset_path={p}",
                                         "/api/v1/dataset/panel-sets/default?dataset_path={p}") else "GET"
