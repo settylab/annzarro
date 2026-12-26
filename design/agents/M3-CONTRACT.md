@@ -1167,8 +1167,8 @@ Written 2026-12-26 from the code at `410f571ab`. Where this section and one abov
   opacity is left out of the view.
 - **The second net:** a panel that shows fewer than there are, for any reason but a sample, or does not say how many, is told without numbers, also where the document has no
   condition the server knows.
-- **Without a press** (a proposal applied unasked), and in every `get_view`, a panel is only `shown` or `failed`. The page reports once, when all panels have
-  settled.
+- **Without a press** (a proposal applied unasked), and in `get_view` where the view has a condition, a panel is only `shown` or `failed`. After a proposal
+  applied unasked the page reports the panels once, when all have settled.
 - Whether Values are on is asked once for each answer (`told.choose`) and handed on.
 
 ### 17.5 Several proposals
