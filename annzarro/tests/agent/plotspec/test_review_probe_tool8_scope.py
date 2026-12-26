@@ -3,7 +3,6 @@ redaction then does to the answer's structure. Synthetic data only; each test fa
 import copy
 import json
 import logging
-from types import SimpleNamespace
 
 import pytest
 
@@ -46,9 +45,8 @@ def _ctx(store, monkeypatch):
     monkeypatch.setattr(datasets, "values_allowed", lambda *a, **k: False)
     monkeypatch.setattr(proposal_tools, "_record", lambda *a, **k: None)
     monkeypatch.setattr(proposals, "create", lambda *a, **k: None)
-    return SimpleNamespace(config={}, user_name=None, user="u", address=None, user_paused=False, dataset=None, gone=None,
-                           grant={"id": "g1", "name": "agent", "status": "allowed", "paused": False, "account": None, "see_view": False,
-                                  "scopes": {}, "datasets": ["plot.zarr"]})
+    return tools.Context({}, {"id": "g1", "user": "u", "name": "agent", "status": "allowed", "paused": False, "account": None, "see_view": False,
+                              "scopes": {}, "datasets": ["plot.zarr"]}, False, None)
 
 
 # ---- (a) scope ----------------------------------------------------------------------------------------------------------------------
