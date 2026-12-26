@@ -47,7 +47,9 @@ LOOK = """() => {
     return { ring: box(document.querySelector('.agents-guide-ring')), box: box(guide), what: text('.agents-guide-what'), where: text('.agents-guide-where'),
              state: text('.agents-guide-state'), count: text('.agents-guide-count') };
 }"""
-FRAMES = "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))))"
+#: After three frames, the first in which the ring is as in the one before (at most 60): while its control moves, the ring is hidden for a frame.
+SETTLED = """() => new Promise((done) => { let last = null, n = 0; const tick = () => { const ring = document.querySelector('.agents-guide-ring');
+    const now = ring ? ring.hidden + ring.style.cssText : ''; n += 1; if ((n > 3 && now === last) || n > 60) done(); else { last = now; requestAnimationFrame(tick); } }; requestAnimationFrame(tick); })"""
 
 
 WHY = """(sel) => [...document.querySelectorAll(sel)].map((e) => { const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -69,8 +71,7 @@ def start(page, *steps, agent="Claude Code", dataset=None):
 
 
 def look(page):
-    page.evaluate(FRAMES)
-    return page.evaluate(LOOK)
+    return page.evaluate(f"async () => {{ await ({SETTLED})(); return ({LOOK})(); }}")          # in one frame
 
 
 def kept(page, name):
@@ -88,9 +89,8 @@ BOTH = """(sel) => ['.agents-guide-ring', sel].map((s) => { const all = document
 
 
 def ring_and_control(page, selector):
-    """Both boxes of one moment: a plot that is still settling moves its controls, and the ring follows within a frame."""
-    page.evaluate(FRAMES)
-    return page.evaluate(BOTH, selector)
+    """Both boxes in one frame, the ring settled."""
+    return page.evaluate(f"async (sel) => {{ await ({SETTLED})(); return ({BOTH})(sel); }}", selector)
 
 
 BUTTON_FREE = """() => { const r = document.getElementById('btn-agents').getBoundingClientRect();
