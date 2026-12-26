@@ -2,7 +2,7 @@
 import { h } from './dom.js';
 
 /** Said beside the choice, before it is made. */
-export const IMAGES_SHOW = 'Images can show the values of single cells.';
+export const IMAGES_SHOW = 'Images can show numbers and the values of single cells.';
 
 const CHOICES = { off: 'Off', ask: 'Ask each time', on: 'Always' };
 

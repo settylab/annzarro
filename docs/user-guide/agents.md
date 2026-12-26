@@ -133,7 +133,7 @@ It cannot change your view, accept a proposal for you or give itself more access
 box, AnnZarro never receives your view for it.
 
 The agent's row can give it more or less, dataset by dataset. **Images** decides whether it may have plots drawn.
-Images can show the values of single cells, also while **Values** is off.
+Images can show numbers and the values of single cells, also while **Values** is off.
 Which cells a drawing was asked for, such as "Only cells where age > 41.5", stands on its card, at the finished drawing and in **Activity**,
 in AnnZarro's own words.
 **Values (exact coordinates and the numbers of plots)** also gives it the numbers behind the plots, such as cell counts and

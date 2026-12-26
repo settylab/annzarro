@@ -195,5 +195,5 @@ test("a drawing says before the press which cells its set chooses, and that imag
     const card = (more) => waitingSection({ grants: [], renders: [{ id: "r1", grant: "g1", agent: "Claude", dataset: "a.zarr", status: "waiting_for_user", panels: [], ...more }] }, { names: {} })[1];
     const lines = (more) => findAll(card(more), (n) => /agents-condition\b/.test(n.className || "")).map(text);
     assert.deepEqual([lines({ conditions }), lines({ conditions: [] }), lines({})], [conditions, [], []]);
-    assert.match(text(card({})), /Images can show the values of single cells\./);
+    assert.match(text(card({})), /Images can show numbers and the values of single cells\./);
 });

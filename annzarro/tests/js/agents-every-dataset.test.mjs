@@ -73,7 +73,7 @@ test('while the rule holds, one choice of Images is there for all of them, withi
     const options = (node) => [...node.querySelectorAll('option')].map((o) => [o.attrs.value, o.attrs.selected !== undefined]);
     const [all, words] = select('ask', { images: 'on' });
     assert.deepEqual(options(all), [['off', false], ['ask', true], ['on', false]]);
-    assert.match(words, /Images of all of them.*Off.*Ask each time.*Always.*Images can show the values of single cells\..*Also datasets that are added later/);
+    assert.match(words, /Images of all of them.*Off.*Ask each time.*Always.*Images can show numbers and the values of single cells\..*Also datasets that are added later/);
     all.value = 'on';
     all.listeners.change[0]();
     assert.deepEqual(sent, [['a1', 'on', '1']]);
