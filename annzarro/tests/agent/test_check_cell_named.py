@@ -57,6 +57,31 @@ def test_the_stand_in_of_get_view_names_no_cell():
         assert refusing(_findings(WAYS[way](CELL_STANDIN))) == [], way
 
 
+def _facts_with_a_copy(categories=None):
+    """The dataset with one more categorical column, ``barcode``: as many groups as cells, or ``categories``."""
+    facts = _with_slots(layers="L")
+    facts.structure["obs"]["columns"].append({"name": "barcode", "kind": "categorical", "categories": facts.n_obs if categories is None else categories})
+    return facts
+
+
+@pytest.mark.parametrize("key", ["_index", "barcode"])
+@pytest.mark.parametrize("place", ["x", "y", "color"])
+def test_a_plot_is_not_drawn_by_the_cell_names(key, place):
+    document = _panel("cell-plot", **{place: {"type": "obs", "key": key, "column": ""}})
+    found = check_document(document, _facts_with_a_copy(), values=False).as_dict()["findings"]
+    assert [f["code"] for f in refusing(found)] == ["cell_named"], found
+    for how in ({"values": True}, {"values": False, "stored": True}):
+        assert "cell_named" not in [f["code"] for f in check_document(document, _facts_with_a_copy(), **how).as_dict()["findings"]]
+
+
+def test_the_cell_id_on_hover_and_a_column_of_groups_stay_free():
+    hover = _panel("cell-plot", hoverInfo=[{"type": "obs", "key": "_index", "column": ""}])
+    groups = _panel("cell-plot", color={"type": "obs", "key": "barcode", "column": ""})
+    fewer = _facts_with_a_copy(DatasetFacts.read(STORE).n_obs - 1)
+    for document in (hover, groups):
+        assert "cell_named" not in [f["code"] for f in check_document(document, fewer, values=False).as_dict()["findings"]]
+
+
 def test_a_gene_and_a_condition_on_a_column_stay_free():
     column = sorted(DatasetFacts.read(STORE).columns("obs"))[0]
     for document in (_panel("gene-table", searchText="GENE1"), _view(plot(), constants={"focusedGene": "GENE999"}),

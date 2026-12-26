@@ -1989,7 +1989,9 @@
  ],
  "annzarro/tests/agent/test_check_cell_named.py": [
   "test_a_gene_and_a_condition_on_a_column_stay_free",
+  "test_a_plot_is_not_drawn_by_the_cell_names",
   "test_a_set_that_names_a_cell_is_refused_and_does_not_say_whether_the_cell_is_there",
+  "test_the_cell_id_on_hover_and_a_column_of_groups_stay_free",
   "test_the_stand_in_of_get_view_names_no_cell",
   "test_with_values_and_in_a_set_the_dataset_stores_a_cell_may_be_named"
  ],
