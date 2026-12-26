@@ -2644,7 +2644,7 @@
   "test_add_this_dataset_asks_and_then_the_agent_may_work_with_it",
   "test_run_6_a_change_applies_unasked_is_undone_and_recorded_and_a_subset_asks",
   "test_the_add_level_brings_panels_closed_and_undo_removes_just_those",
-  "test_the_button_says_that_an_agent_may_change_this_view_and_no_more_after_a_pause",
+  "test_the_button_says_what_an_agent_may_do_without_asking_and_no_more_after_a_pause",
   "test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so",
   "test_the_menu_asks_first_and_a_cancel_leaves_ask",
   "test_three_undos_set_the_agent_to_ask",
@@ -10117,9 +10117,9 @@
   "poller: sends the ETag back, keeps going at the cadence, a 304 keeps the state",
   "poller: with no grants it asks every 30 s, so that the server knows the page is open",
   "removing the key from the address keeps everything else",
-  "that an agent may change this view stands behind every state, and is not announced anew with each",
   "waiting beats connected and drawing",
-  "waiting: an agent to allow, or a drawing to consent to, with a count badge"
+  "waiting: an agent to allow, or a drawing to consent to, with a count badge",
+  "what an agent may do without asking stands behind every state, and is not announced anew with each"
  ],
  "annzarro/tests/js/agents-cannot-start.test.mjs": [
   "a reason without a command gives its advice and no code block",
@@ -10306,6 +10306,7 @@
   "an agent that left for another page is not renewed here, also where the answer comes during the renewals",
   "no agents module saves, deletes or renames, or reaches Settings or the administrator (contract 8.4)",
   "nothing is tried in a hidden tab, on another dataset, under a question, without the holding page, or above the level",
+  "of the levels this page holds the strongest is told, whatever their order",
   "one at a time: the second waits for the first",
   "the button says which agent changed the view, over waiting and paused, and nothing when none did",
   "the notice names what the page found changed, three of them, beside the words of the agent; Review has them all",

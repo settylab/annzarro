@@ -228,11 +228,12 @@ def _set_level(world, page, level):
     page.evaluate("() => document.querySelector('#agents-panel .btn-close').click()")
 
 
-def test_the_button_says_that_an_agent_may_change_this_view_and_no_more_after_a_pause(world):
+@pytest.mark.parametrize("level, may", [("add", "add panels"), ("change", "change this view")])
+def test_the_button_says_what_an_agent_may_do_without_asking_and_no_more_after_a_pause(world, level, may):
     page = world.page()
-    said, sign = "An agent may change this view without asking.", page.locator("#btn-agents .agents-acts")
+    said, sign = f"An agent may {may} without asking.", page.locator("#btn-agents .agents-acts")
     assert said not in page.get_attribute("#btn-agents", "aria-label") and sign.is_hidden()
-    _set_level(world, page, "change")
+    _set_level(world, page, level)
     assert page.is_hidden("#agents-panel") and sign.is_visible(), "a sign of its own, not a color"
     assert page.get_attribute("#btn-agents", "aria-label").endswith(said) and page.get_attribute("#btn-agents", "title").endswith(said)
     page.click("#btn-agents")

@@ -281,6 +281,17 @@ test('the button says which agent changed the view, over waiting and paused, and
     assert.equal(buttonState(state, 0).state, 'paused');
 });
 
+test('of the levels this page holds the strongest is told, whatever their order', async () => {
+    const { h } = await holder();
+    assert.equal(h.strongest(), undefined);
+    for (const [levels, told] of [[['add'], 'add'], [['change', 'add'], 'change'], [['add', 'change'], 'change'], [['ask'], undefined]]) {
+        h.shown(levels.map((level, i) => row(`g${i}`, level)));
+        assert.equal(h.strongest(), told);
+    }
+    h.clear();
+    assert.equal(h.strongest(), undefined);
+});
+
 test('the row offers the levels under the cap, the other tab its Stop, and Add this dataset only outside the grant', async () => {
     const { levelLines } = await load('agents/panel-levels.js');
     const ctx = { pageId: PAGE, openPath: '/data/proj-x/b.zarr', policy: { images: 'on' } };
