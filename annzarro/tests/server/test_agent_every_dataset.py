@@ -27,6 +27,11 @@ def make(path):
     return path
 
 
+def below(path, folder):
+    """The whole ``path`` as a test writes it: from ``folder``, with "/" on every system."""
+    return os.path.relpath(path, folder).replace(os.sep, "/")
+
+
 class World:
     def __init__(self, tmp, auth=False):
         self.tmp, self.data = tmp, tmp / "data"
@@ -50,7 +55,7 @@ class World:
     def called(self, text, now=NOW):
         with self.app.test_request_context("/"):
             path = every.called(self.config, self.user, self.grant, text, now)
-        return path and os.path.relpath(path, self.data)
+        return path and below(path, self.data)
 
     def holds(self, path, now=NOW):
         with self.app.test_request_context("/"):
@@ -153,7 +158,7 @@ def test_a_folder_hidden_since_the_walk_hides_what_is_in_it(world):
 def test_an_added_folder_is_named_and_two_of_one_name_are_both_left_out(world):
     make(world.tmp / "more" / "one" / "lab" / "x.zarr")
     world.add_root(world.tmp / "more" / "one" / "lab")
-    assert "lab/x.zarr" in world.names() and world.called("lab/x.zarr").endswith("one/lab/x.zarr")
+    assert "lab/x.zarr" in world.names() and world.called("lab/x.zarr") == "../more/one/lab/x.zarr"
     world.add_root(world.tmp / "more" / "two" / "lab")
     assert not [n for n in world.names() if n.startswith("lab")], "also while the second holds no dataset"
     assert world.called("lab/x.zarr") is None
@@ -315,7 +320,7 @@ def named(world, text, kept=False):
         path = datasets.named_in_grant(world.config, world.user, world.grant, text, kept)
         refused = datasets.refusal(world.config, world.user, world.grant, text, kept)
         assert (refused is None) is (path is not None), "one place decides"
-    return path and os.path.relpath(path, world.data)
+    return path and below(path, world.data)
 
 
 @pytest.fixture
@@ -493,7 +498,7 @@ def test_the_first_use_of_each_dataset_is_noted_once(site, monkeypatch):
     notes = [r for r in told["records"] if "for the first time" in r["text"]]
     assert [told["dataset_names"][r["dataset"]] for r in notes] == ["b.zarr"], "a.zarr was given by name"
     assert notes[0]["dataset_text"] in notes[0]["text"], "the page puts the name in its place"
-    assert [path.rsplit("/", 1)[-1] for path in tab.row(gid)["every"]["read"]] == ["b.zarr"]
+    assert [os.path.basename(path) for path in tab.row(gid)["every"]["read"]] == ["b.zarr"]
 
 
 def test_a_code_and_a_site_that_does_not_offer_it_give_no_rule(site):
@@ -714,7 +719,7 @@ def test_the_row_names_the_last_used_first_and_the_list_all_of_them(site, monkey
         assert reads(agent, name) is True
         clock.on(61)
     row, told = tab.row(gid)["every"], tab.get(f"grants/{gid}/every").get_json()
-    last = lambda paths: [path.rsplit("/", 1)[-1] for path in paths]          # noqa: E731
+    last = lambda paths: [os.path.basename(path) for path in paths]          # noqa: E731
     assert last(row["read"]) == ["a.zarr", "c.zarr"] and row["used"] == 3 and last(told["used"]) == ["a.zarr", "c.zarr", "b.zarr"]
     assert len([r for r in tab.get("activity").get_json()["records"] if "for the first time" in r["text"]]) == 1
 
