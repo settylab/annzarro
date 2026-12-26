@@ -44,6 +44,33 @@ test('a proposal is told when its agent was revoked, not when it was decided or 
     assert.deepEqual(lines(waited, state({ proposals: [proposal('p1')], paused: true })), [], 'a pause keeps a proposal');
 });
 
+test('a guide that waited is told when a pause or a revoke ended it, not when it was answered, replaced or running', () => {
+    const guide = (id, page = null) => ({ id, grant: 'g1', agent: 'Claude Code', page });
+    const waited = state({ guides: [guide('a')] });
+    const told = (because) => [['a', 'Claude Code', `’s guide ended before you answered, because ${because}.`]];
+    assert.deepEqual(lines(waited, state({ guides: [], paused: true, grants: [agent('allowed', { paused: true })] })), told('you paused all agents'));
+    assert.deepEqual(lines(waited, state({ guides: [], grants: [agent('allowed', { paused: true })] })), told('the agent was paused'));
+    assert.deepEqual(lines(waited, state({ guides: [], grants: [agent('revoked')] })), told('the agent was revoked'));
+    // the answer to the press reaches the page before the state without the guide does
+    assert.deepEqual(lines({ ...waited, paused: true }, state({ guides: [], paused: true })), told('you paused all agents'));
+    assert.deepEqual(lines({ ...waited, grants: [agent('allowed', { paused: true })] }, state({ guides: [], grants: [agent('allowed', { paused: true })] })), told('the agent was paused'));
+    assert.deepEqual(lines(waited, { ...waited, paused: true }), [], 'not yet gone');
+    assert.deepEqual(lines(waited, state({ guides: [], grants: [agent('revoked', { ended: 'session' })] })), []);
+    assert.deepEqual(lines(waited, state({ guides: [] })), [], 'declined, over its time, or started and closed in another tab');
+    assert.deepEqual(lines(waited, state({ guides: [guide('b')] })), [], 'a newer one is in its place');
+    assert.deepEqual(lines(waited, state({ guides: [guide('a', '0123456789abcdef')] })), [], 'started');
+    assert.deepEqual(lines(state({ guides: [guide('a', '0123456789abcdef')] }), state({ guides: [], paused: true })), [], 'one that runs says its end itself');
+    const kept = createTold(null, 'i'), over = state({ guides: [], paused: true });
+    for (const _ of ['this page', 'after a reload']) {
+        const ended = createEnded(kept);
+        ended.note(waited, over);
+        ended.note(over, over);
+        assert.equal(ended.shown().length, _ === 'this page' ? 1 : 0, 'said once, and not again once dismissed');
+        ended.dismiss('a');
+    }
+    assert.equal(waitingCount(over), 0, 'it is not counted');
+});
+
 test('a line stays until the user dismisses it, whatever comes later, and none is left for another user', () => {
     const told = createTold(null, 'i');
     const ended = createEnded(told);

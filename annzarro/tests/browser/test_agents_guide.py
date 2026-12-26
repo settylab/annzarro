@@ -743,6 +743,20 @@ def test_the_ring_goes_while_the_panel_is_unfolded(offered):
     assert page.is_hidden("#agents-strip")
 
 
+def test_a_waiting_guide_that_a_pause_ended_is_told_in_for_you_until_the_user_dismisses_it(offered):
+    page, mock = offered(("plot.options", "Open it."))
+    _panel(page)
+    page.wait_for_selector("#agents-pane-you .agents-guide-card")
+    mock.guides = []          # what the server makes of it at the press
+    page.click("button:text-is('Pause all agents')")
+    line = page.locator("#agents-pane-you .agents-ended")
+    expect(line).to_contain_text("\u2019s guide ended before you answered, because you paused all agents.", timeout=30000)
+    assert "Claude Code" in line.locator(".agents-frame-text").inner_text(), "the name stands in the agent's frame"
+    assert page.inner_text("#agents-tab-you") == "For you" and page.locator(".agents-badge:visible").count() == 0, "it is not counted"
+    line.locator("button:text-is('Dismiss')").click()
+    expect(line).to_have_count(0)
+
+
 def test_a_guide_whose_agent_was_paused_ends_in_the_page(offered):
     page, mock = offered(("plot.options", "Open it."))
     _panel(page)
@@ -752,3 +766,4 @@ def test_a_guide_whose_agent_was_paused_ends_in_the_page(offered):
     mock.bump()
     page.wait_for_function("() => !document.getElementById('agents-guide')", timeout=30000)
     assert "its agent was paused" in page.inner_text("body")
+    assert page.locator(".agents-ended").count() == 0, "its end is said once"
