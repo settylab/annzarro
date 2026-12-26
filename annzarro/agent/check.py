@@ -118,6 +118,11 @@ FINDING_ROWS: Tuple[Row, ...] = (
         "see {ref}`data references <agents-data-references>`"),
     Row(("many_levels",), ("warning",), "a categorical column of a Cell Count or Cell-Gene Plot has more levels than the plot draws",
         "bin or group the levels, or take a coarser column"),
+    Row(("few_values",), ("warning",), "a box or violin of group values (`boxes: gene_groups`, the default, or `group_genes`) holds fewer than "
+        "10 values (violin) or 5 (box), so its shape is not a distribution of cells", 'draw cells (`boxes: "group_cells"`, or `"gene_cells"` with '
+        '`cells: "groups"`), or mode "swarm"'),
+    Row(("key_ignored",), ("warning",), "a key of a Box, Violin or Swarm that the arrangement of its boxes leaves without effect, such as `cellAxis` "
+        "under `boxes: gene_cells` without `cells`", "write what the hint names, or delete the key"),
     Row(("numeric_without_binning",), ("warning",), "a numeric column groups cells only when it is binned", "add `binning` to the factor"),
     Row(("reference_missing", "reference_wrong_type", "reference_loop"), ("error",),
         "a panel reference points at nothing, at the wrong type, or in a circle; or a formula reads a column that the table lacks, or itself", "fix the id, or the column's key"),
@@ -657,6 +662,39 @@ class _Walker:
                          value=key, has_value=True)
         if (keys.get("columns", {}).get("items") or {}).get("computed") and isinstance(cfg.get("columns"), list):
             self._formulas(cfg["columns"])
+        if self.ptype == "cell-gene":
+            self._left_without_effect(cfg)
+
+    def _left_without_effect(self, cfg: Dict[str, Any]) -> None:
+        """A key of a Box, Violin or Swarm that the arrangement of its boxes leaves without effect (the page's ``cellsKind``, ``scaleBox`` and
+        ``draw-box.js``). Keys kept for another mode are not named: the schema says of each that it is."""
+        mode, boxes = cfg.get("mode"), cfg.get("boxes") or "gene_groups"
+        if mode not in _BOX_MODES:
+            return
+        def say(message: str, *parts: str, hint: str) -> None:
+            self.say("warning", "key_ignored", message, *parts, hint=hint)
+        split, axis = cfg.get("cells") == "groups", _is_axis(cfg.get("cellAxis"))
+        if boxes == "gene_cells" and axis and not split:
+            say("With `boxes: gene_cells` a box holds every cell shown of one gene: `cellAxis` does not split it.", "cellAxis",
+                hint='Write `cells: "groups"` for one box per gene in each group, or `boxes: "group_cells"` for one box per group.')
+        elif split and boxes == "gene_cells" and not axis:
+            say("There are no groups to split by.", "cells", hint="Write `cellAxis`, or leave `cells` out.")
+        elif split and boxes in ("gene_groups", "group_genes"):
+            say("Only `boxes: gene_cells` reads `cells`; these boxes hold group values, not cells.", "cells",
+                hint='For boxes of cells write `boxes: "gene_cells"` with `cells: "groups"`, or `boxes: "group_cells"`.')
+        over = boxes in ("gene_cells", "group_cells")
+        color = cfg.get("color")
+        if over and isinstance(color, dict) and color.get("stat") not in (None, "mean"):
+            say("Boxes of cells hold each cell's own value: no statistic of a group is computed, only `color.layer` is read.", "color", "stat",
+                hint="Leave `stat` out, or take boxes over groups.")
+        if over and cfg.get("scale") == "group":
+            say("Single cells have no scaling per group: the values are drawn unscaled.", "scale", hint='Take `"var"` (per gene), or leave `scale` out.')
+        look = cfg.get("box")
+        if isinstance(look, dict) and look.get("points") == "all":
+            if mode == "violin":
+                say("A violin draws no points.", "box", "points", hint='Use mode "swarm" to draw each value, or mode "box".')
+            elif mode == "box" and boxes == "gene_cells":
+                say("The cells of a box of every cell are not loaded: only its outliers are drawn.", "box", "points", hint='Use mode "swarm" to draw cells.')
 
     def _formulas(self, columns: List[Any]) -> None:
         """What a formula reads: ``$0``, ``$1`` are its operands, and ``{col}`` is another column of the table (the page refuses one that is not
@@ -1132,6 +1170,92 @@ def _has_binning(walker: _Walker, item: Dict[str, Any], cfg: Dict[str, Any], mod
     return bool(parts) and mode is not None and parts[0] in (numeric.get(mode) or ())
 
 
+#: The modes that draw one shape of many values, and the fewest values that shape says more about than it invents. A violin is a density: from
+#: fewer than ten it is mostly the smoothing. A box draws five numbers: from fewer than five it shows more than it was given.
+FEW_VALUES = {"violin": 10, "box": 5}
+_BOX_MODES = ("box", "violin", "swarm")
+
+
+def _is_axis(value: Any) -> bool:
+    return isinstance(value, dict) and value.get("type") not in (None, "none") and isinstance(value.get("key"), str) and value["key"] != ""
+
+
+def _levels_on(facts: DatasetFacts, factor: Any, column: Any) -> Optional[int]:
+    """How many levels of an obs column a factor (or a cell axis) leaves on, at most; None when that takes computing (a number, binned or not)."""
+    col = facts.columns("obs").get(column) if isinstance(column, str) else None
+    n = col.get("categories") if col and col.get("kind") == "categorical" else None
+    if not isinstance(n, int) or not isinstance(factor, dict):
+        return None
+    ticked, unticked = factor.get("ticked"), factor.get("unticked")
+    if factor.get("fixed") is True and isinstance(ticked, list):
+        return min(n, len(ticked))
+    return max(0, n - len(unticked)) if isinstance(unticked, list) else n
+
+
+def _groups_at_most(facts: DatasetFacts, axis: Any, configs: Dict[str, Dict[str, Any]]) -> Optional[int]:
+    """The most groups a cell axis can give: 1 without one, the levels of its column, or the combinations of its Cell Grouping's factors."""
+    if not _is_axis(axis):
+        return 1
+    if axis["type"] == "obs":
+        return _levels_on(facts, axis, axis["key"])
+    grouping = configs.get(axis["key"]) if axis["type"] == "cell-group" else None
+    factors = grouping.get("partitionings") if isinstance(grouping, dict) else None
+    if not isinstance(factors, list) or not factors:
+        return None
+    most = 1
+    for factor in factors:
+        source = factor.get("source") if isinstance(factor, dict) else None
+        n = _levels_on(facts, factor, source.get("key")) if isinstance(source, dict) and source.get("type") == "obs" else None
+        if n is None:
+            return None
+        most *= n
+    return most
+
+
+def _rows_of_sections(entries: Any, configs: Dict[str, Dict[str, Any]]) -> List[int]:
+    """The rows of each section whose genes the set itself names: single genes that follow one another are one section; a Gene Table's rows
+    are its filter's and are left out."""
+    out: List[int] = []
+    run = 0
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        if isinstance(entry.get("gene"), str):
+            run += 1
+            continue
+        out, run = out + ([run] if run else []), 0
+        source, how = entry.get("source"), entry.get("rows", "genes")
+        recipe = configs.get(source) if isinstance(source, str) and panel_type_of(source) == "gene-signature" else None
+        if how == "set":
+            out.append(1)
+        elif isinstance(recipe, dict):
+            genes = [g for key in ("genes", "down") for g in (recipe.get(key) if isinstance(recipe.get(key), list) else []) if isinstance(g, str)]
+            if genes:
+                out.append(len(set(genes)) + (1 if how == "both" else 0))
+    return out + ([run] if run else [])
+
+
+def _check_few_values(walker: _Walker, facts: DatasetFacts, cfg: Dict[str, Any], configs: Dict[str, Dict[str, Any]]) -> None:
+    """A box or violin of the group values that looks like a distribution of cells and is made of a handful of them."""
+    mode, boxes = cfg.get("mode"), cfg.get("boxes") or "gene_groups"
+    line = FEW_VALUES.get(mode) if isinstance(mode, str) else None
+    if walker.ptype != "cell-gene" or line is None or boxes not in ("gene_groups", "group_genes"):
+        return
+    if boxes == "gene_groups":
+        held, what = _groups_at_most(facts, cfg.get("cellAxis"), configs), "one value of each group"
+    else:
+        rows = _rows_of_sections(cfg.get("sections"), configs)
+        held, what = min(rows) if rows else None, "one value of each row of its section"
+    if held is None or not 0 < held < line:
+        return
+    hint = ('For the cells themselves write `boxes: "group_cells"` (one box per group) or `boxes: "gene_cells"` with `cells: "groups"`; '
+            'mode "swarm" draws each value as a point.')
+    if not _is_axis(cfg.get("cellAxis")):
+        hint += " Without `cellAxis` there is one group: write it."
+    walker.say("warning", "few_values", f"A {mode} holds {what}, not the cells: here at most {held} value{'' if held == 1 else 's'}, too few for "
+               "its shape to show a distribution.", "boxes", hint=hint)
+
+
 def _levels_of(facts: DatasetFacts) -> Callable[[Any], Optional[Set[str]]]:
     """The complete level texts of an obs column, or None when the facts do not hold every level (as ``levelsOf`` in subset-levels.js)."""
     obs_cols = facts.columns("obs")
@@ -1201,7 +1325,9 @@ def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, 
 def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any], panels: List[Tuple[str, str, Dict[str, Any], "_Walker"]],
            add: Callable[[Dict[str, Any]], None], values: bool = True, site: Optional[Dict[str, Any]] = None) -> None:
     limits = schema.get("limits", {})
+    configs = {pid: cfg for pid, _, cfg, _ in panels}
     for panel_id, ptype, cfg, walker in panels:
+        _check_few_values(walker, facts, cfg, configs)
         _check_refs(walker, facts, limits, cfg, add, values)
         _check_names(walker, facts, values)
         _check_equal_aspect(walker, cfg)

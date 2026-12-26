@@ -1965,6 +1965,19 @@
   "test_with_values_on_a_missing_cell_is_still_a_warning_and_gene_names_stay_structure",
   "test_write_keeps_the_subset_whole"
  ],
+ "annzarro/tests/agent/test_check_box_keys.py": [
+  "test_a_box_per_gene_over_three_groups_is_said_to_hold_three_values",
+  "test_a_column_whose_levels_are_not_known_without_computing_says_nothing",
+  "test_a_group_over_genes_holds_the_rows_of_its_section",
+  "test_a_key_the_arrangement_leaves_without_effect_is_named",
+  "test_boxes_over_cells_a_swarm_and_the_other_modes_are_not_said_to_hold_few",
+  "test_keys_that_act_and_keys_kept_for_another_mode_are_not_named",
+  "test_levels_that_are_turned_off_are_not_counted",
+  "test_the_groups_of_a_grouping_in_the_set_are_counted_as_the_product_of_its_factors",
+  "test_the_line_is_ten_values_for_a_violin_and_five_for_a_box",
+  "test_the_split_by_groups_that_gene_over_cells_leaves_out_is_named",
+  "test_without_cell_groups_a_box_holds_one_value"
+ ],
  "annzarro/tests/agent/test_check_computed_columns.py": [
   "test_a_computed_column_is_a_column",
   "test_a_computed_column_is_one_of_a_table_only",
@@ -18582,6 +18595,7 @@
   "test_a_figure_is_read_through_its_reference_by_its_own_grant_only",
   "test_a_filter_of_sixty_values_is_judged_on_the_whole_body_not_on_the_record_cut_to_fifty",
   "test_a_finished_drawing_carries_its_code_linkage_and_a_reference_per_image",
+  "test_a_queued_drawing_says_where_a_box_holds_few_values_and_which_key_has_no_effect",
   "test_a_set_with_errors_is_answered_with_its_findings_and_nothing_is_queued",
   "test_a_valid_set_is_queued_with_the_check_s_cleaned_document_and_recorded",
   "test_an_agent_reads_only_its_own_drawings_and_gets_references_not_bytes",

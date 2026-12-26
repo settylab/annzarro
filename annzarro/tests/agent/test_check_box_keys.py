@@ -38,7 +38,7 @@ def test_levels_that_are_turned_off_are_not_counted():
 
 
 def test_the_line_is_ten_values_for_a_violin_and_five_for_a_box():
-    seven = plot("box", cellAxis=axis(fixed=True, ticked=list("abcdefg")))
+    seven = plot("box", cellAxis=axis("ct", fixed=True, ticked=list("abcdefg")))
     assert said(seven, "few_values") == []
     seven["cell-gene-a"]["mode"] = "violin"
     assert len(said(seven, "few_values")) == 1

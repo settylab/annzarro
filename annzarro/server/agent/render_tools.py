@@ -110,8 +110,8 @@ def render(config, user, user_name, grant, args) -> dict:
                     action="agent.render_request", grant=grant["id"], agent=grant["name"], via="agent", address=None,
                     detail={"request": made["id"], "sha256": made["sha256"], "panels": [label(p["id"]) for p in made["panels"]]})
     choice = told.choose(config, made)
-    return {**_shown(config, grant, made, choice), **({"findings": page_text.cut_findings(cut, named=choice == told.RAW)} if cut else {}),
-            "next": NEXT_AFTER_RENDER}
+    findings = [f for f in answer["findings"] if f["code"] in SAID_OF_A_DRAWING] + (page_text.cut_findings(cut, named=choice == told.RAW) if cut else [])
+    return {**_shown(config, grant, made, choice), **({"findings": findings} if findings else {}), "next": NEXT_AFTER_RENDER}
 
 
 def subset_not_applied(record) -> bool:
@@ -134,6 +134,8 @@ NOT_APPLIED = {"level": "warning", "code": "subset_not_applied",
                "hint": "Do not describe the image as filtered."}
 
 
+#: the warnings of the check that a queued drawing's answer repeats: the picture would be drawn, and read as something it is not
+SAID_OF_A_DRAWING = ("few_values", "key_ignored")
 NEXT_AFTER_RENDER = "Call wait_for_render or get_render with this id."
 #: one sentence for the description of ``render`` (M2-CONTRACT 3e item 5)
 CHECK_SIZE_NOTE = ("Check images are drawn at the size the layout gives each plot's tile in a 1440 by 900 window. A row with no saved height is as tall as the window "
