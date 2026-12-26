@@ -47,10 +47,12 @@ def test_an_open_page_loses_its_agents_at_once_and_finds_them_paused(world, size
         assert "js/agents" not in fresh.content()
         with pytest.raises(Exception):
             world.agent.tool("whoami")
+        page.wait_for_selector(".notification[data-stays='1']:has-text('An administrator has turned agents off here.')", timeout=1000)
     finally:
         _turn(admin, False)
     page.wait_for_selector("#btn-agents:not([hidden])", timeout=45000)
     page.get_by_text("Yours are paused: open Agents and press Resume all agents to go on.").wait_for()
+    assert page.get_by_text("An administrator has turned agents off here.").count() == 0
     state = world.state()
     assert state["paused"] and not [p for p in state["proposals"] if p["status"] == "pending"]
     page.locator("#btn-agents").click()

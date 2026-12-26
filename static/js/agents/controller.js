@@ -421,7 +421,13 @@ export function createController(env) {
     const TURNED_OFF = 'An administrator has turned agents off here.';
     const ON_AGAIN = 'Agents are on again here.';
     const ON_AGAIN_PAUSED = `${ON_AGAIN} Yours are paused: open Agents and press Resume all agents to go on.`;
-    const say = (text) => (env.notify || (() => {}))('Agents', text, 'info');
+    let said = null;
+    /** Stays until the user closes it, who may be away now; the next one takes its place. */
+    const say = (text) => {
+        const before = said && document.getElementById(said);
+        if (before) before.remove();
+        said = env.notify ? env.notify('Agents', text, 'info', 0) : null;
+    };
     let tellOn = false;
 
     /** Agents went off on the server while this page was open: nothing of them stays in it. Said once, and only to a user who had something of it. */
