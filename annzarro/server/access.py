@@ -1029,6 +1029,13 @@ def _still_a_guest(response):
     return current_app.make_response(_guest_out(share_links.had_one(config) or "share_ended"))
 
 
+def shown_uns(keys):
+    """The names in ``uns`` (a list, or a dict by name) the requester is offered: a guest not the one they cannot read (_closed_key)."""
+    if guest() is None:
+        return keys
+    return {k: v for k, v in keys.items() if k != "annzarro"} if isinstance(keys, dict) else [k for k in keys if k != "annzarro"]
+
+
 def _closed_key():
     """Whether the request names a key inside the dataset that a guest is not given: one that is not spelled plainly, or what AnnZarro
     keeps in ``uns/annzarro`` (panel sets, whose texts are other people's)."""

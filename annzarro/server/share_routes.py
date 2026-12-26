@@ -7,7 +7,7 @@ from __future__ import annotations
 import os
 from urllib.parse import urlsplit
 
-from flask import current_app, jsonify, make_response, render_template, request
+from flask import current_app, has_request_context, jsonify, make_response, render_template, request
 
 from annzarro.utils.loopback import is_loopback
 
@@ -174,12 +174,22 @@ def at_start(app) -> None:
                 current_app.logger.exception("Share links are off, but the open ones could not be put on hold")
 
 
+def _left(config, root) -> None:
+    """A read led out of the dataset at ``root``. Where its share links cannot be put on hold, a guest's read fails and everybody else's goes on."""
+    try:
+        share_links.left(config, root)
+    except Exception:       # noqa: BLE001  (whatever kept it from being written)
+        if not has_request_context() or access.guest() is not None:
+            raise
+        current_app.logger.exception("A share link's dataset leads out of itself, but the link could not be put on hold")
+
+
 def add_to(app, api_version) -> None:
     """Called after the sign-in wrapper: the page and the opening are for people without an account; the others ask for a sign-in here."""
     from .core import require_auth
     from annzarro.core import store_confine
     api, config = f"/api/{api_version}/share", app.config
-    store_confine.on_leave(lambda root: share_links.left(config, root))
+    store_confine.on_leave(lambda root: _left(config, root))
     app.add_url_rule("/share", "share_page", access.gate("public", guest=True)(_page), methods=["GET"])
     app.add_url_rule(f"{api}/open", "share_open", access.gate("public", guest=True)(_open), methods=["POST"])
     app.add_url_rule(f"{api}/view", "share_view", access.gate("public", guest=True)(_view), methods=["GET"])

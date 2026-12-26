@@ -398,6 +398,7 @@ def register_zarr_routes(app, api_version):
             
             # Add dataset path to response
             result["dataset_path"] = dataset_path
+            result.update({key: access.shown_uns(result[key]) for key in ("uns", "uns_structure") if result.get(key)})
             
             return jsonify(result)
         except Exception as e:
@@ -465,9 +466,7 @@ def register_zarr_routes(app, api_version):
                 }), 404
                 
             # Get uns structure with encoding types
-            uns_structure = zarr_reader.get_uns_structure(dataset_path=dataset_path)
-            if access.guest() is not None:      # what they cannot read is not offered (access._closed_key)
-                uns_structure = {key: value for key, value in uns_structure.items() if key != "annzarro"}
+            uns_structure = access.shown_uns(zarr_reader.get_uns_structure(dataset_path=dataset_path))
             
             return jsonify({
                 "dataset_path": dataset_path,

@@ -105,6 +105,21 @@ def test_a_link_out_that_came_later_makes_the_share_link_wait_whoever_reads(shar
     assert alice.post(f"{API}/links/{lid}/go-on", {}).get_json()["reason"] == "leads_out"         # still so
 
 
+@pytest.mark.parametrize("reader", ["guest", "owner"])
+def test_a_link_out_where_the_share_links_cannot_be_written_stops_the_guest_and_nobody_else(shared, monkeypatch, reader):
+    app, own, alice, jane, lid = shared
+    other = os.path.join(os.path.dirname(own), "b.zarr")
+    shutil.rmtree(os.path.join(own, "obs", "leiden"))
+    os.symlink(os.path.join(other, "obs", "leiden"), os.path.join(own, "obs", "leiden"))
+
+    def full(*_, **__):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(share_links, "_update", full)
+    reply = {"guest": jane, "owner": alice}[reader].get(OBS, query_string={"dataset_path": own, "columns": "leiden"})
+    assert reply.status_code == (500 if reader == "guest" else 200) and state(app, lid) == "open"
+    assert ("error" in reply.get_json()) == (reader == "guest")
+
+
 def test_an_end_while_the_answer_is_made_takes_the_answer_back(shared, monkeypatch):
     app, own, _, jane, lid = shared
     from annzarro.server.routes import data_routes

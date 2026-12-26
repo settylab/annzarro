@@ -799,7 +799,12 @@ def register_data_routes(app, api_version):
             return jsonify({"error": "dataset_path parameter is required"}), 400
         
         try:
-            return process_file.extract_metadata(dataset_path_str, _reader_for(dataset_path_str))
+            reply = process_file.extract_metadata(dataset_path_str, _reader_for(dataset_path_str))
+            if access.guest() is None or isinstance(reply, tuple):          # a tuple: an error and its status
+                return reply
+            told = reply.get_json()
+            told["uns"]["keys"] = access.shown_uns(told["uns"]["keys"])
+            return jsonify(told)
         except Exception as exc:
             return _reader_error_response(exc, dataset_path_str)
     
