@@ -205,6 +205,14 @@ def test_a_change_without_asking_leaves_the_dataset_of_the_same_name_alone(world
     assert _size(page) == 3
 
 
+def counted_with_values_only(world, dataset, proposed, cells):
+    """Of a proposal with a condition an agent without Values hears that the condition was applied, and no count; with Values the count of `dataset`'s cells."""
+    if not world.grant()["scopes"][dataset]["values"]:
+        assert world.status(proposed)["result"]["subset"] == {"applied": True}
+        world.user("POST", f"/api/v1/agent/grants/{world.gid}/scope", {"dataset": dataset, "values": True, "version": world.grant()["version"]})
+    assert world.status(proposed)["result"]["subset"]["n_total"] == cells
+
+
 def test_the_same_proposal_opens_on_its_own_dataset(world):
     """The way itself works: the page takes it where the given dataset is open, and the agent is told of that one."""
     page = _page(world, world.a, GIVEN)
@@ -213,4 +221,5 @@ def test_the_same_proposal_opens_on_its_own_dataset(world):
     page.wait_for_function(f"() => {{ const p = window.PanelManager.getPanel('{P1}'); return p && p.getConfig().pointSize === 9; }}", timeout=45000)
     _until_reported(page)
     told = _told(world, proposed)["proposal"]
-    assert told["status"] == "accepted" and told["result"]["subset"]["n_total"] == GIVEN
+    assert told["status"] == "accepted"
+    counted_with_values_only(world, world.a, proposed, GIVEN)

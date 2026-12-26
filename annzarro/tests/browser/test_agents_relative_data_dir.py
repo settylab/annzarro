@@ -9,7 +9,7 @@ import pytest
 
 from annzarro.tests.browser.test_agents_levels import World, _agent_name, _open_panel, _size_is, browser  # noqa: F401  (a fixture)
 from annzarro.tests.browser.test_agents_proposals import P1
-from annzarro.tests.browser.test_agents_same_name import OPEN, SHORT, SUBSET, _card, _is_report, serve
+from annzarro.tests.browser.test_agents_same_name import OPEN, SHORT, SUBSET, _card, _is_report, counted_with_values_only, serve
 from annzarro.tests.browser.test_what_will_change import plot, view_of
 
 
@@ -43,5 +43,5 @@ def test_the_open_dataset_is_given_read_and_proposed_for(world):
     with page.expect_response(_is_report, timeout=45000):
         page.click(accept, timeout=30000)
     _size_is(page, 9)
-    told = world.status(made)
-    assert told["status"] == "accepted" and told["result"]["subset"]["n_total"] == OPEN
+    assert world.status(made)["status"] == "accepted"
+    counted_with_values_only(world, given[1], made, OPEN)
