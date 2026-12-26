@@ -124,12 +124,12 @@ def _page_of(owner_server, browser, request, tmp_path, panels):  # noqa: F811
     return world, world.page(panels=panels)
 
 
-OVER_THE_TABLE = {"id": G, "title": "Groups", "version": 1, "partitionings": [{"source": {"type": "table", "key": T, "column": ""}, "labels": {"c:in": "my T cells"}}]}
+OVER_THE_TABLE = {"id": G, "title": "Groups", "version": 1, "partitionings": [{"source": {"type": "table", "key": T, "column": ""}}], "groupOverrides": [_group("in", label="my T cells")]}
 
 
 @pytest.mark.parametrize("named", [True, False], ids=["named", "no-name"])
 def test_a_filter_that_a_name_hangs_on_waits_and_one_without_goes_through(owner_server, browser, request, tmp_path, named):  # noqa: F811
-    over = OVER_THE_TABLE if named else {**OVER_THE_TABLE, "partitionings": [{"source": OVER_THE_TABLE["partitionings"][0]["source"]}]}
+    over = OVER_THE_TABLE if named else {**OVER_THE_TABLE, "groupOverrides": []}
     world, page = _page_of(owner_server, browser, request, tmp_path, {P1: plot(P1, pointSize=3, autoPointSize=False), T: TABLE, G: over})
     page.wait_for_function(f"() => ((document.querySelector(`.tile[data-tile-id='{T}'] .dataTables_info`) || {{}}).textContent || '').includes('of 100 entries')", timeout=60000)
     try:
@@ -139,7 +139,8 @@ def test_a_filter_that_a_name_hangs_on_waits_and_one_without_goes_through(owner_
         made = _change(world, view)
         if named:
             _waits(world, page, made)
-            assert any("“my T cells” is made of other cells here" in line for line in _card(page))
+            lines = _card(page)
+            assert any("“my T cells” is made of other cells here" in line for line in lines), lines
         else:
             _size_is(page, 9)
             assert any(line.startswith("Filter of “Cells”: grp < 7.") for line in _lines(page))

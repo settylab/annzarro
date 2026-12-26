@@ -260,7 +260,7 @@ def _plot_let_go(view, configs):
 
 
 def _table_under_a_new_id(view, configs):
-    configs[U] = {**configs.pop(T), "id": U, "searchBuilderConfig": {"criteria": []}}
+    configs[U] = {**configs.pop(T), "id": U, "title": "Cell Table", "searchBuilderConfig": {"criteria": []}}
     configs[P1]["tableFilter"] = U
     view["layout"]["hierarchy"] = _tile_renamed(view["layout"]["hierarchy"], T, U)
 
@@ -295,6 +295,22 @@ def test_what_reads_or_holds_the_filter_changes_by_name(seen, change):
     lines = _lines(page)
     assert any(NAMED[change].replace("One", title) in line for line in lines), lines
     assert world.unasked(sent["structuredContent"])
+
+
+def test_a_table_under_a_new_id_and_the_users_title_waits(seen):
+    """Whoever reads the title takes it for the table that was there."""
+    world, page = seen
+    view = _view(world, page)
+    configs = view["layout"]["panelConfigs"]
+    title = configs[T]["title"]
+    _table_under_a_new_id(view, configs)
+    configs[U]["title"] = title
+    _set_level(world, page, "change")
+    sent = _send(world, view, None)
+    assert not sent["isError"], json.dumps(sent)[:1500]
+    _waits(world, page, sent["structuredContent"])
+    _open_panel(page, "For you")
+    page.wait_for_selector(f".agents-proposal .change-card li:has-text('“{title}” is there already; this is another one')", timeout=30000)
 
 
 def test_the_page_lists_what_changed_apart_from_the_agents_words(seen):
