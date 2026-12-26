@@ -671,30 +671,30 @@ class _Walker:
         mode, boxes = cfg.get("mode"), cfg.get("boxes") or "gene_groups"
         if mode not in _BOX_MODES:
             return
-        def say(message: str, *parts: str, hint: str) -> None:
+        def ignored(message: str, *parts: str, hint: str) -> None:
             self.say("warning", "key_ignored", message, *parts, hint=hint)
         split, axis = cfg.get("cells") == "groups", _is_axis(cfg.get("cellAxis"))
         if boxes == "gene_cells" and axis and not split:
-            say("With `boxes: gene_cells` a box holds every cell shown of one gene: `cellAxis` does not split it.", "cellAxis",
+            ignored("With `boxes: gene_cells` a box holds every cell shown of one gene: `cellAxis` does not split it.", "cellAxis",
                 hint='Write `cells: "groups"` for one box per gene in each group, or `boxes: "group_cells"` for one box per group.')
         elif split and boxes == "gene_cells" and not axis:
-            say("There are no groups to split by.", "cells", hint="Write `cellAxis`, or leave `cells` out.")
+            ignored("There are no groups to split by.", "cells", hint="Write `cellAxis`, or leave `cells` out.")
         elif split and boxes in ("gene_groups", "group_genes"):
-            say("Only `boxes: gene_cells` reads `cells`; these boxes hold group values, not cells.", "cells",
+            ignored("Only `boxes: gene_cells` reads `cells`; these boxes hold group values, not cells.", "cells",
                 hint='For boxes of cells write `boxes: "gene_cells"` with `cells: "groups"`, or `boxes: "group_cells"`.')
         over = boxes in ("gene_cells", "group_cells")
         color = cfg.get("color")
         if over and isinstance(color, dict) and color.get("stat") not in (None, "mean"):
-            say("Boxes of cells hold each cell's own value: no statistic of a group is computed, only `color.layer` is read.", "color", "stat",
+            ignored("Boxes of cells hold each cell's own value: no statistic of a group is computed, only `color.layer` is read.", "color", "stat",
                 hint="Leave `stat` out, or take boxes over groups.")
         if over and cfg.get("scale") == "group":
-            say("Single cells have no scaling per group: the values are drawn unscaled.", "scale", hint='Take `"var"` (per gene), or leave `scale` out.')
+            ignored("Single cells have no scaling per group: the values are drawn unscaled.", "scale", hint='Take `"var"` (per gene), or leave `scale` out.')
         look = cfg.get("box")
         if isinstance(look, dict) and look.get("points") == "all":
             if mode == "violin":
-                say("A violin draws no points.", "box", "points", hint='Use mode "swarm" to draw each value, or mode "box".')
+                ignored("A violin draws no points.", "box", "points", hint='Use mode "swarm" to draw each value, or mode "box".')
             elif mode == "box" and boxes == "gene_cells":
-                say("The cells of a box of every cell are not loaded: only its outliers are drawn.", "box", "points", hint='Use mode "swarm" to draw cells.')
+                ignored("The cells of a box of every cell are not loaded: only its outliers are drawn.", "box", "points", hint='Use mode "swarm" to draw cells.')
 
     def _formulas(self, columns: List[Any]) -> None:
         """What a formula reads: ``$0``, ``$1`` are its operands, and ``{col}`` is another column of the table (the page refuses one that is not
@@ -1225,7 +1225,7 @@ def _rows_of_sections(entries: Any, configs: Dict[str, Dict[str, Any]]) -> List[
             continue
         out, run = out + ([run] if run else []), 0
         source, how = entry.get("source"), entry.get("rows", "genes")
-        recipe = configs.get(source) if isinstance(source, str) and panel_type_of(source) == "gene-signature" else None
+        recipe = configs.get(source) if isinstance(source, str) else None      # a signature writes its genes; a table writes none
         if how == "set":
             out.append(1)
         elif isinstance(recipe, dict):
