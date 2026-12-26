@@ -83,7 +83,7 @@ def test_the_cell_the_user_has_in_focus_is_in_no_picture_an_agent_gets(world):
         pictures.append(_drawn(world, page))
         for panel, (read, own) in pictures[-1].items():
             assert png_text(read) is None and png_text(own), panel
-            assert json.loads(png_text(own))["panel_set"]["view"]["constants"].get("focusedCell") != cell, "the drawing starts from the set, not from the user's page"
+            assert "focusedCell" not in json.loads(png_text(own))["panel_set"]["view"].get("constants", {}), "the drawing starts from the set, not from the user's page"
     for panel in PANELS:
         assert pictures[0][panel][0] == pictures[1][panel][0], f"{panel}: the same picture whatever the user has in focus"
 
