@@ -343,7 +343,7 @@ held_in_the_master()"""
     shown = str(said.value)
     assert shown.index("a worker, process") < shown.index("in held_in_the_worker") < shown.index("the master, process") < shown.index("in held_in_the_master")
     assert shown.splitlines()[-1] == "up" and "Error in sitecustomize" not in shown and process.poll() is not None
-    assert not worker.is_running() or worker.status() == psutil.STATUS_ZOMBIE
+    assert not worker.is_running() or worker.status() in (psutil.STATUS_ZOMBIE, psutil.STATUS_DEAD)
 
 
 def test_a_serve_start_holds_the_run_files_address(tmp_path):
