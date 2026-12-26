@@ -4615,7 +4615,7 @@ const App = (function() {
      */
     async function _loadSessions() {
         try {
-            return isGuest() ? [] : await SessionManager.listSessions();
+            return await SessionManager.listSessions();
         } catch (error) {
             console.error('Error loading panel sets:', error);
             return [];

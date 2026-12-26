@@ -12,13 +12,10 @@ BODY = {"shape": "grouping", "partitionings": [{"source": {"type": "obs", "key":
 
 
 @pytest.fixture
-def world(site, monkeypatch):     # noqa: F811
+def world(site):     # noqa: F811
     """``begin(client)``: the answer of a real calculation of which nothing has been taken yet."""
     app, data = site
     own, open_ones = os.path.join(data, "a.zarr"), []
-    now = [share_links.clock()]
-    monkeypatch.setattr(share_links, "clock", lambda: now[0])
-    monkeypatch.setattr(share_limits, "steps", lambda: now[0])
 
     def begin(client):
         cookie = share_links.cookie_name(app.config)
@@ -27,20 +24,20 @@ def world(site, monkeypatch):     # noqa: F811
         reply = client.post(GROUPS, query_string={"dataset_path": own}, json=BODY, headers={csrf.CSRF_HEADER: token, "Origin": "http://localhost"})
         open_ones.append(reply)
         return reply
-    yield app, own, begin, now
+    yield app, own, begin
     for reply in open_ones:
         reply.close()
 
 
 def test_the_answer_comes_whole(world):
-    app, own, begin, _ = world
+    app, own, begin = world
     reply = begin(guest(app, own)[1])
     assert reply.status_code == 200, reply.get_data()
     assert reply.is_streamed and b'"type": "result"' in reply.get_data().replace(b'":"', b'": "')
 
 
 def test_the_place_is_held_until_the_last_block_and_free_when_the_browser_leaves(world):
-    app, own, begin, _ = world
+    app, own, begin = world
     _, client = guest(app, own)
     other = second_browser(app, client)
     first = begin(client)
@@ -55,7 +52,7 @@ def test_the_place_is_held_until_the_last_block_and_free_when_the_browser_leaves
 
 
 def test_an_answer_nobody_began_to_take_frees_its_place(world):
-    app, own, begin, _ = world
+    app, own, begin = world
     _, client = guest(app, own)
     begin(client).close()
     again = begin(client)
@@ -64,18 +61,17 @@ def test_an_answer_nobody_began_to_take_frees_its_place(world):
 
 @pytest.mark.parametrize("what", ["ended", "replaced"])
 def test_nothing_more_is_sent_when_the_link_ends_or_waits(world, what):
-    app, own, begin, now = world
+    app, own, begin = world
     lid, client = guest(app, own)
     reply = begin(client)
     first = next(reply.response)
     with app.app_context():
         share_links.end(app.config, lid) if what == "ended" else share_links.hold(app.config, lid, "replaced")
-    now[0] += 2
     assert first and list(reply.response) == []
 
 
 def test_an_answer_that_is_taken_back_leaves_no_calculation_behind(world, monkeypatch):
-    app, own, begin, _ = world
+    app, own, begin = world
     lid, client = guest(app, own)
     closed, view = [], app.view_functions["cell_groups_route"]
 

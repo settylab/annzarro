@@ -2,8 +2,6 @@
  * The page a share link leads to: the token behind the # leaves the address at once and is sent only when the button is pressed. The view that came
  * with the link goes on in the address, as with any link.
  */
-import { buildDeepLinkUrl, encodeViewPayload } from './utils/deeplink.js';
-
 const button = document.getElementById('share-open');
 const said = document.getElementById('share-said');
 const root = button.dataset.root;
@@ -19,6 +17,7 @@ button.addEventListener('click', async () => {
         if (reply.ok) {
             const came = await globalThis.fetch(`${root}/api/v1/share/view`, { cache: 'no-store' });
             const { view } = came.ok ? await came.json() : {};
+            const { buildDeepLinkUrl, encodeViewPayload } = await import('./utils/deeplink.js');        // not before: it asks for the settings
             location.replace(view ? buildDeepLinkUrl(`${location.origin}${root}/`, answer.dataset, await encodeViewPayload(view))
                 : `${root}/?dataset_path=${encodeURIComponent(answer.dataset)}`);
         } else said.textContent = answer.error;

@@ -33,6 +33,7 @@ import { windowId, rememberWindowId, createAutosaveSlot, lockedWindowId, windowI
 import { autosaveDocument } from './utils/autosave-document.js';
 import { writeHistory as _writeHistory, dropMarkerWhenQuiet, drawingNote, markerStore, viewOnItsWay } from './utils/session-marker.js';
 import { onUndecidedPreview } from './app/preview-entry.js';
+import { isGuest } from './utils/guest.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import { ledger, drawsInFlight, outOfMemoryPanels, crashedLastTime } from './utils/memory-guard-ui.js';
 
@@ -269,6 +270,7 @@ const SessionManager = (function() {
      * @returns {Promise<Array>}
      */
     async function listSessions(includeLast = Config.AUTOSAVE.SHOW_IN_LIST && Config.AUTOSAVE.ENABLED) {
+        if (isGuest()) return [];
         if (includeLast) await _slot.sweep().catch(() => {});      // a window that closed since is a last session now
         const last = includeLast ? lastSessions().map((entry, lastIndex) => ({
             name: `${LAST_PREFIX}${entry.key}`, isLastSession: true, isLocalOnly: true, entry, lastIndex,
