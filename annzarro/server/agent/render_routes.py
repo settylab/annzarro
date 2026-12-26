@@ -188,18 +188,12 @@ def get_one(rid):
     def run():
         req = renders.find(renders.read(_config()), _user(), rid)
         _need_readable(req)
-        one = request.args.get("panel")          # "Copy Python": the whole file of one plot, made when the user presses (never in the state)
-        config = _config()
-        document = renders.document_of(config, rid) if req["status"] in ("done", "partial") and one is None else None
+        document = renders.document_of(_config(), rid) if req["status"] in ("done", "partial") else None
         detail = []
         for p in req["panels"]:
             got = req["results"].get(p["id"]) or {}
-            if not got.get("ok") or one not in (None, p["id"]):
-                continue
-            linked = render_linkage.of_panel(req, p["id"], got, document)
-            if one is not None:
-                linked["python"] = render_linkage.whole_file(config, req, p["id"], got)
-            detail.append(linked)
+            if got.get("ok"):
+                detail.append(render_linkage.of_panel(req, p["id"], got, document))
         return jsonify({**_shown(req), "panels_detail": detail})
     return _answer(run)
 
@@ -243,7 +237,7 @@ def _drawn_for(config, user):
                 continue
             urls = {f: f"{root}{BASE}/{r['id']}/panels/{p['id']}/{f}" for f in got["images"]}
             linked = render_linkage.of_panel(r, p["id"], got)
-            linked.pop("python", None)          # the state holds no file: the page asks for one plot's when the user presses (get_one)
+            linked.pop("python", None)          # the page shows none, and asks for the state every few seconds
             panels.append({**renders.titled(p), **linked, "urls": urls})
         first = next((x for x in panels if "png" in x["urls"] or x["urls"]), None)
         out.append({"id": r["id"], "grant": r["grant"], "agent": r["agent"], "at": grants.iso(r["ended_ts"]), "description": label(r["reason"], 200) or label(r["set_name"]),

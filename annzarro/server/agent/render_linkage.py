@@ -10,9 +10,8 @@ import shlex
 
 from annzarro.agent.describe import label
 from annzarro.headless import script
-from annzarro.headless.errors import InputError
 
-from . import datasets, render_images, renders
+from . import render_images
 
 
 def _slug(text, fallback):
@@ -36,18 +35,6 @@ def _quote(text):
     if text.startswith("-"):
         text = "./" + text
     return text if re.fullmatch(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*", text) else shlex.quote(text)
-
-
-def whole_file(config, req, panel, got) -> str:
-    """The file "Copy Python" gives the user for one drawn plot (:mod:`annzarro.headless.script`); '' where the stored set is gone."""
-    from annzarro.server.routes.export_script import path_shown
-    try:
-        view = renders.document_of(config, req["id"]).get("view")
-        path, web = path_shown(datasets.file_of(config, renders._name(req["user"]), req["dataset"]))
-        return script.export_script(view, panel, dataset=path, web_address=web, fmt=next(iter(got.get("images") or {}), "png"),
-                                    **{name: req.get(name) or None for name in ("width", "height", "scale")})
-    except (OSError, ValueError, AttributeError, InputError):
-        return ""
 
 
 def of_panel(req, panel, got, with_document=None, name=None) -> dict:

@@ -44,9 +44,9 @@ export function createDrawApi({ getOwner = () => null, getVisitor = () => null, 
         heartbeat: (render, claim, { phase, current }) => send('POST', path(render, '/heartbeat'), { phase, current }, claim),
         upload: (render, claim, panel, body) => send('PUT', path(render, `/panels/${encodeURIComponent(panel)}`), body, claim),
         done: (render, claim) => send('POST', path(render, '/done'), {}, claim),
-        /** A drawing; with `panel`, that one plot and its Python file. */
-        get: async (render, panel) => {
-            const response = await fetchImpl(path(render, panel ? `?panel=${encodeURIComponent(panel)}` : ''), { credentials: 'same-origin', cache: 'no-store', headers: headers() });
+        /** A drawing. */
+        get: async (render) => {
+            const response = await fetchImpl(path(render), { credentials: 'same-origin', cache: 'no-store', headers: headers() });
             const data = await readJson(response);
             if (!response.ok) throw new DrawApiError(response.status, data && data.error);
             return data;

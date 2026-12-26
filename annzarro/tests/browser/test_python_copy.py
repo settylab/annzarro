@@ -140,8 +140,6 @@ def drawn_page(browser, root):
     mock.drawn = [{"id": "d1", "agent": "Claude Code", "at": "2026-12-11T14:00:00Z", "description": "x", "dataset": "fixture_small.zarr", "thumb_url": "/x.png",
                    "status": "done", "panels": [{"id": PLOT, "type": "cell-plot", "title": "Drawn", "urls": {"png": "/x.png"}}]}]
     ctx, page = _open(browser, root, mock, path=drawn_link())
-    if browser.browser_type.name == "chromium":
-        ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=root)
     _panel(page)
     page.wait_for_selector(".agents-drawn-plot")
     return ctx, page

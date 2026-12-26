@@ -42,13 +42,13 @@ async function fileOf({ proof, url, body }) {
 }
 
 /**
- * "Copy Python", here and under "Drawn for you": copy the file `make` asks for (utils/clipboard.js copyMade).
+ * "Copy Python": copy the file `make` asks for (utils/clipboard.js copyMade).
  * @param {string} key - everything the file is made from
  * @param {() => Promise<string>} make
  * @param {string} refused - the sentence where this browser takes no copy at all
  * @returns {Promise<string>} what happened, for the line under the buttons
  */
-export async function copyPython(key, make, refused) {
+async function copyPython(key, make, refused) {
     try {
         const how = await copyMade(key, make);
         if (how === 'copied') return 'Python copied.';

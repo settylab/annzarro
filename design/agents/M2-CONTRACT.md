@@ -402,7 +402,7 @@ filter-intent M1 `420bd246` (local tip; `origin` holds `71c0863d`), bridge `e1a4
 - **Order of the panel**, top to bottom: owner warning, drawing status, Waiting for you, **Drawn for you**, Agents,
   Connect an agent, Activity, foot (amendment 3: "a new section under Waiting for you"). The section is absent
   while `state.drawn` is empty: no heading and no empty text. `panel.js` places it; the drawing lane's `drawn` hook
-  fills it (Download, Copy Python, Add to view), the page's fallback being the plain list.
+  fills it (Add to view, Download), the page's fallback being the plain list.
 - **Kind names.** A panel's kind is shown by the `label` of its type in `static/js/panels/schema/` ("Cell Plot"),
   AnnZarro's own text, never the raw id and never text from the request; a type without a label shows "Panel". A
   panel's title is the agent's text: on the consent card the list of plots stands inside the framed, attributed

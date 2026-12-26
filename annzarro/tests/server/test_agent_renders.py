@@ -563,16 +563,6 @@ def test_the_state_holds_no_python_file_and_reads_no_document(env, monkeypatch):
     assert not read and "export_panels(" not in json.dumps(drawn)
 
 
-def test_the_file_of_one_drawn_plot_is_asked_for_by_its_id(env):
-    rid, token = claimed(env)
-    finish(env, rid, token)
-    detail = env.page.get(f"renders/{rid}?panel=cell-plot-b").get_json()["panels_detail"]
-    assert [d["panel"] for d in detail] == ["cell-plot-b"]
-    assert detail[0]["python"].startswith("# AnnZarro ") and "from annzarro import export_panels" in detail[0]["python"] and "cell-plot-b" in detail[0]["python"]
-    assert "document" not in detail[0]["panel_set"], "the view is in the file"
-    assert env.page.get(f"renders/{rid}?panel=cell-plot-zzz").get_json()["panels_detail"] == []
-
-
 def test_results_are_kept_for_the_keep_time_and_then_deleted_with_their_files(env):
     rid, token = claimed(env)
     finish(env, rid, token)

@@ -1,6 +1,6 @@
 /**
  * "Drawn for you" (amendment 3): the last results as thumbnails with the agent, the time and the description (agent text, framed), and for
- * each plot Download, Copy Python and Add to view. A drawn plot opens in the view only when the user presses Add to view.
+ * each plot Add to view and Download. A drawn plot opens in the view only when the user presses Add to view.
  *
  * The pictures are fetched with the page's own headers (the owner header with login off) and shown from a Blob, never from an address the
  * browser would load by itself. "Add to view" opens the plot where a new panel would, under a fresh id, as one step Undo takes back; the
@@ -9,7 +9,6 @@
 import { h, button, clock, quoted } from './dom.js';
 import { agentText, agentName } from './frame.js';
 import { datasetElement } from './dataset-name.js';
-import { copyPython } from '../utils/python-script.js';
 import { addPlot, notNow } from './drawn-add.js';
 import { kindLabel } from './panel-kinds.js';
 
@@ -33,15 +32,6 @@ function plotRow(api, drawn, panel, note) {
             setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         } catch { note('That picture is no longer kept.'); }
     };
-    // the state holds no file: this plot's is asked for at the press
-    const file = async () => {
-        let detail;
-        try { detail = await api.get(drawn.id, panel.id); } catch { throw new Error('That drawing is no longer kept.'); }
-        const made = (detail.panels_detail || []).find((p) => p.panel === panel.id);
-        if (!made || !made.python) throw new Error('This plot\'s view cannot be read any more.');
-        return made.python;
-    };
-    const copy = async () => note(await copyPython(`drawn ${drawn.id} ${panel.id}`, file, 'Could not copy: use Add to view, then Save Python in the plot\'s options.'));
     const add = async (event) => {
         if (adding || (event && event.detail > 1)) return;       // a double click is one press
         const why = notNow(drawn);
@@ -57,8 +47,7 @@ function plotRow(api, drawn, panel, note) {
     };
     return h('div', { class: 'agents-drawn-plot d-flex gap-2 align-items-start mb-2' }, thumb(api, panel.urls[first], panel.title || panel.id),
         h('div', { class: 'small flex-grow-1' }, h('div', {}, kindLabel(panel.type), panel.title ? ` ${quoted(panel.title)}` : ''),
-            h('div', { class: 'd-flex gap-1 flex-wrap mt-1' }, button('Add to view', add, { kind: 'primary' }), button('Download', save),
-                button('Copy Python', copy, { attrs: { title: 'Copy the Python code that draws this plot' } }))));
+            h('div', { class: 'd-flex gap-1 flex-wrap mt-1' }, button('Add to view', add, { kind: 'primary' }), button('Download', save))));
 }
 
 /** The `drawn` hook of the panel (agents/hooks.js). */

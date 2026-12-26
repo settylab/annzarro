@@ -18666,7 +18666,6 @@
   "test_the_agents_own_cancel_does_not_count_and_a_cancel_after_the_end_changes_nothing",
   "test_the_audit_log_and_activity_say_what_was_drawn_and_never_hold_an_image",
   "test_the_cli_snippet_quotes_a_name_for_a_shell",
-  "test_the_file_of_one_drawn_plot_is_asked_for_by_its_id",
   "test_the_keys_of_a_fact_the_page_reports_are_cleaned_too",
   "test_the_limits_follow_the_settings",
   "test_the_oldest_results_go_first_when_a_user_holds_more_than_the_limit",
