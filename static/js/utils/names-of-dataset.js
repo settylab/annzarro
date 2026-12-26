@@ -219,7 +219,7 @@ export function withoutKeptNames(view) {
 
 /**
  * A view that an agent wrote, with the names the page keeps of other datasets: the agent is not told of them (server/agent/view_form.py),
- * so a grouping it sends back lacks them, and would lose them. The names in use are the view's.
+ * so a panel it sends back lacks them, and would lose them. The names in use are the view's.
  * @param {Object} view - the view that opens
  * @param {Object} shown - the view on screen
  */
@@ -227,7 +227,7 @@ export function withKeptNamesOf(view, shown) {
     const configs = isObject(view) && isObject(view.layout) ? view.layout.panelConfigs : null;
     const held = isObject(shown) && isObject(shown.layout) ? shown.layout.panelConfigs : null;
     if (!isObject(configs) || !isObject(held)) return view;
-    const lost = Object.keys(configs).filter((id) => isGrouping(configs[id]) && !('namesOf' in configs[id]) && keptNames(held[id]).length);
+    const lost = Object.keys(configs).filter((id) => isObject(configs[id]) && !('namesOf' in configs[id]) && keptNames(held[id]).length);
     if (!lost.length) return view;
     const panelConfigs = { ...configs };
     for (const id of lost) panelConfigs[id] = { ...configs[id], namesOf: held[id].namesOf };

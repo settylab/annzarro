@@ -97,7 +97,7 @@ def test_a_switch_leaves_the_name_behind_offers_it_and_brings_it_back(page, serv
     open_dataset(page, b)
     notice = page.locator(NOTICE)
     notice.wait_for(timeout=30000)
-    assert "came along from a.zarr" in notice.inner_text() and GIVEN in notice.inner_text() and notice.count() == 1
+    assert 'came along from "a.zarr"' in notice.inner_text() and GIVEN in notice.inner_text() and notice.count() == 1
     _wait(page, panel, False)
     assert not _in_use(page, panel)
     notice.get_by_role("button", name="Use them here too").click()
