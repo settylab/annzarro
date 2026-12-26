@@ -113,8 +113,8 @@ export function createViewUploader({ send, readDormant, readView, readDataset, c
                 // (an unchanged poll) is not read as "still none held" while the send it caused may be on its way.
                 const noneHeld = state.view_held === false && heldAnswer !== state;
                 if (sig === last && now() - lastAt < RESEND_MS && !noneHeld) return false;
-                // a transition began while this was read: what was read may be neither view
-                if (waits() || epoch() !== readAt) return false;
+                // a transition began while this was read, or another dataset is open: what was read may be neither view
+                if (waits() || epoch() !== readAt || readDataset() !== dataset) return false;
                 if (noneHeld) heldAnswer = state;
                 await send(body);
                 last = sig;

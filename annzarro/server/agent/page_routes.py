@@ -11,7 +11,7 @@ import re
 from annzarro.agent import wire
 from flask import current_app, g, jsonify, request
 
-from . import activity, datasets, grants, guard, levels, owner, pages, pairing, proposals, state as state_module, store, tokens, views
+from . import activity, datasets, grants, guard, levels, owner, pages, pairing, proposals, renders, state as state_module, store, tokens, views
 from .shape import PAGE_ID, Route, Shape
 from annzarro.server.policy import agents as settings
 
@@ -112,23 +112,27 @@ def _records(rows):
     return rows, {row["dataset"]: row["dataset"] for row in rows if row.get("dataset")}
 
 
-def _against_open(rows, opened):
-    """The rows, each with ``is_open``: whether its dataset, or one of an agent's, is the one the asking page has open (``datasets.is_open``).
-    Asked of what the row keeps, before a restricted user's rows are renamed: the names of two sections may differ for one dataset."""
-    known = {}
+def _open_ones(opened) -> list:
+    """Which datasets of the user's agents, proposals and drawings, as their rows keep them, are the one the asking page has open."""
+    if not opened:
+        return []
+    asked = [*proposals.stamp(_config(), _user()), *(r for r in renders.read(_config())["requests"].values() if r["user"] == _user())]
+    kept = {d for grant in store.read(_config())["grants"].values() if grant["user"] == _user() for d in grant["datasets"]}
+    return sorted(d for d in kept | {row["dataset"] for row in asked} if datasets.is_open(_config(), g.agent_user, d, opened))
 
-    def same(stored):
-        if stored not in known:
-            known[stored] = opened is not None and datasets.is_open(_config(), g.agent_user, stored, opened)
-        return known[stored]
-    return [{**row, "is_open": any(map(same, row["datasets"] if "datasets" in row else [row["dataset"]]))} for row in rows]
+
+def _against_open(rows, ones) -> list:
+    """The rows, each with ``is_open``: whether its dataset, or one of an agent's, is one of ``ones`` (:func:`_open_ones`). Asked of what the row
+    keeps, before a restricted user's rows are renamed: the names of two sections may differ for one dataset."""
+    return [{**row, "is_open": any(d in ones for d in (row["datasets"] if "datasets" in row else [row["dataset"]]))} for row in rows]
 
 
 def get_state():
     token, page, load, opened = request.headers.get(owner.HEADER), _asked(), _asked("load"), request.args.get("open")
     if page and load:
         pages.heard(_config(), _user(), page, load)
-    tag = state_module.etag(_config(), _user(), _instance(), token, page, opened)
+    ones = _open_ones(opened)
+    tag = state_module.etag(_config(), _user(), _instance(), token, page, [opened, ones])
     headers = {"ETag": tag, "Cache-Control": "no-store"}
     if request.headers.get("If-None-Match") == tag:
         reply = current_app.response_class(status=304)
@@ -136,7 +140,7 @@ def get_state():
         body = state_module.build(_config(), _user(), token, page)
         body["dataset_names"] = {}
         for key in ("grants", "renders", "drawn", "proposals"):
-            body[key] = _against_open(body[key], opened)
+            body[key] = _against_open(body[key], ones)
         for key in ("grants", "requests", "renders", "drawn", "proposals", "activity_tail"):
             body[key], names = (_records if key == "activity_tail" else _named)(body[key])
             body["dataset_names"].update(names)

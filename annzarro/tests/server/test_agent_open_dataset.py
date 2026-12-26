@@ -105,3 +105,23 @@ def test_another_open_dataset_is_another_answer(two):  # noqa: F811
         assert again.status_code == 304
     asked = {"page": tab.page, "load": tab.load, "open": given[1]}
     assert tab.client.get(path, query_string=asked, headers={**tab.headers, "If-None-Match": tags[given[0]]}).status_code == 200
+
+
+def test_a_file_that_could_not_be_reached_once_is_told_as_soon_as_it_can(two):  # noqa: F811
+    """The answers are part of the tag: what is said of the open dataset does not stand on because nothing else changed."""
+    app, tab, given = two
+    proposal_of(app, tab, given, 0)
+    with app.app_context():
+        path = datasets.resolve(app.config, tab.user, given[0])
+    asked = {"page": tab.page, "load": tab.load, "open": given[0]}
+
+    def poll(tag=None):
+        return tab.client.get("/api/v1/agent/state", query_string=asked, headers={**tab.headers, **({"If-None-Match": tag} if tag else {})})
+    there = poll()
+    assert [row["is_open"] for row in there.get_json()["proposals"]] == [True]
+    os.rename(path, path + ".away")
+    grant = poll(there.headers["ETag"])
+    assert grant.status_code == 200 and [row["is_open"] for row in grant.get_json()["grants"]] == [False]
+    os.rename(path + ".away", path)
+    back = poll(grant.headers["ETag"])
+    assert back.status_code == 200 and [row["is_open"] for row in back.get_json()["grants"]] == [True]

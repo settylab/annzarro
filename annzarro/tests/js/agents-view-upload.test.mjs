@@ -256,3 +256,17 @@ test("a card that opens while the view is being read stops the send", async () =
     assert.equal(await u.onState({ grants: [g()] }), false);
     assert.equal(sent.length, 0);
 });
+
+test("a view is sent only while the dataset it was read on is the open one", async () => {
+    for (const step of ["readView", "readRecords", "readDormant"]) {
+        const sent = [];
+        let open = DATASET;
+        const parts = { readView: { v: 1 }, readRecords: [], readDormant: 0 };
+        const reads = Object.fromEntries(Object.entries(parts).map(([name, value]) => [name, async () => { if (name === step) open = "other.zarr"; return value; }]));
+        const u = createViewUploader({ readDataset: () => open, send: async (b) => { sent.push(b); }, ...reads });
+        assert.equal(await u.onState({ grants: [g()] }), false, step);
+        assert.deepEqual(sent, [], step);
+        assert.equal(await u.onState({ grants: [g()] }), true, "the next answer sends what is open then");
+        assert.equal(sent[0].dataset, "other.zarr");
+    }
+});

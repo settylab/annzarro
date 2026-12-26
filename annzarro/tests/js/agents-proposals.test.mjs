@@ -284,7 +284,7 @@ test('the result body the page builds passes the server\'s own validator (propos
     const { panelRecords } = await load('agents/view-upload.js');
     const records = { 'cell-plot-a': { panel: 'cell-plot-a', state: 'ready', message: '', coverage: null, notices: [], rect: [0, 0, 1, 1], drawn: {} } };
     const body = { sha256: 'a'.repeat(64), page: 'b'.repeat(16), phase: 'preview', panels: panelRecords(['cell-plot-a', 'cell-plot-b'], records),
-        subset: { requested: { n: 5 }, applied: null, n: 5, n_total: 9 } };
+        subset: { requested: { n: 5 }, applied: null, n: 5, n_total: 9 }, dataset: 'a.zarr' };
     const python = process.env.ANNZARRO_PYTHON || 'python3';
     const code = 'import json,sys\nfrom annzarro.server.agent import proposal_form as f\nprint(json.dumps(f.result_body(json.load(sys.stdin))))';
     const { spawnSync } = await import('node:child_process');
@@ -293,7 +293,7 @@ test('the result body the page builds passes the server\'s own validator (propos
     assert.equal(run.status, 0, `${python}: ${run.error || run.stderr}`);
     const taken = JSON.parse(run.stdout);
     assert.equal(taken.panels['cell-plot-a'].state, 'ready');
-    assert.deepEqual(Object.keys(taken).sort(), ['page', 'panels', 'phase', 'sha256', 'subset']);
+    assert.deepEqual(Object.keys(taken).sort(), ['dataset', 'page', 'panels', 'phase', 'sha256', 'subset']);
 });
 
 // ---- the button (5.1) ----

@@ -10267,6 +10267,7 @@
   "a locked page sends nothing, even when view_held is false; one that locks during the read does not send either",
   "a page sends its view only for an agent whose page it is, or one from before pages",
   "a send still in flight blocks another, whatever the answers say",
+  "a view is sent only while the dataset it was read on is the open one",
   "a view the server refused (409: no grant holds its dataset) is not sent again until it changes, whatever the answers say",
   "an unchanged view is sent again before the server forgets it (30 minutes, C5)",
   "nothing is read or sent while a link card or a set card is showing, or where no dataset is open and restored",
@@ -18065,6 +18066,7 @@
   "test_two_datasets_of_one_name_are_told_apart"
  ],
  "annzarro/tests/server/test_agent_open_dataset.py": [
+  "test_a_file_that_could_not_be_reached_once_is_told_as_soon_as_it_can",
   "test_a_proposal_is_accepted_only_on_its_own_dataset",
   "test_an_agent_reads_nothing_of_a_dataset_it_was_not_given_in_a_result",
   "test_another_open_dataset_is_another_answer",
