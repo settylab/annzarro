@@ -575,17 +575,11 @@ export function createViewHistory(host) {
         holdAddress(url) { _cancelledLink = { url }; },
         start: _startUrlSync,
         soon: _syncUrlSoon,
-        /** The address follows the view now, a pending write dropped. */
-        writeNow({ force = false } = {}) {
+        /** The address follows the view now, a pending write dropped; `key: {}`, which no action has, makes what changed an entry of its own. */
+        writeNow(options = {}) {
             clearTimeout(_urlSyncTimer);
             _urlSyncTimer = null;
-            return _syncUrlNow(force ? { force } : {});
-        },
-        /** What changed since the last entry is written now, as an entry of its own whoever changed it (a key no other action has). */
-        writeStep() {
-            clearTimeout(_urlSyncTimer);
-            _urlSyncTimer = null;
-            return _syncUrlNow({ key: {} });
+            return _syncUrlNow(options);
         },
         putState: (state) => _replace(state, window.location.href),      // a state the browser lost (app/preview-entry.js)
         begin, join, takeBack, status, step,

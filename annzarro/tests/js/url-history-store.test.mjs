@@ -28,6 +28,13 @@ test('a size the page works out itself is no difference, and one the user set is
     assert.ok(!sameButFilledIn(plot({ autoPointSize: true, pointSize: 4 }), plot({ autoPointSize: true, pointSize: 5, title: 'U' })));
 });
 
+test('controls that are shown are no difference to a panel that does not say so, and hidden ones are', () => {
+    const plot = (config) => key('a', { v: 1, layout: { panelConfigs: { p: { title: 'T', ...config } } }, store: { path: 'a.zarr' } });
+    assert.ok(sameButFilledIn(plot({}), plot({ controlsVisible: true })));
+    assert.ok(!sameButFilledIn(plot({}), plot({ controlsVisible: false })));
+    assert.ok(!sameButFilledIn(plot({ controlsVisible: true }), plot({ controlsVisible: false })));
+});
+
 test('a size without a switch is the user\'s: Cell Count keeps its points\' size and opacity so', () => {
     const plot = (config) => key('a', { v: 1, layout: { panelConfigs: { p: { title: 'T', ...config } } }, store: { path: 'a.zarr' } });
     for (const [was, now] of [[{}, { pointSize: 6 }], [{ pointSize: 6 }, { pointSize: 9 }], [{ pointOpacity: 1 }, { pointOpacity: 0.4 }]]) {

@@ -20,6 +20,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.agent.schema import panel_schema  # noqa: E402
 from annzarro.server.agent import owner  # noqa: E402
 from annzarro.tests.browser.agent_standin import connected, takes_page  # noqa: E402
 from annzarro.tests.browser.agents_parts import show_part  # noqa: E402
@@ -379,6 +380,43 @@ def test_undo_in_the_notice_never_takes_back_what_the_user_did_after_the_change(
     assert page.locator(f"{CHANGED} button:text-is('Undo')").count() == 0 and _size(page) == own != 9
     page.click("#view-undo")
     _size_is(page, 9)
+    page.click(f"{CHANGED} button:text-is('Undo')")
+    _size_is(page, 3)
+    page.wait_for_selector(CHANGED, state="detached", timeout=15000)
+
+
+GROUPS = [{"source": {"type": "obs", "key": "A"}}]
+#: Every panel type, as an agent sets one up with little: what a panel writes by itself when it is built again comes on top.
+EACH_TYPE = {
+    "cell-plot": plot("cell-plot-X"), "gene-plot": {}, "gene-set": {}, "gene-signature": {}, "cell-gene": {}, "cell-count": {},
+    "cell-table": {"columns": [{"type": "obs", "key": "A", "column": ""}]}, "gene-table": {}, "cell-grouping": {"version": 1, "partitionings": GROUPS},
+}
+
+
+def test_every_panel_type_is_in_the_walk():
+    assert set(EACH_TYPE) == set(panel_schema()["panelTypes"])
+
+
+@pytest.mark.parametrize("kind", sorted(EACH_TYPE))
+def test_undo_in_the_notice_works_after_a_step_away_and_back_with_every_panel_type(world, kind):
+    """A panel closed and brought back by Undo is built again: it writes no key that makes the view another one."""
+    page, tile = world.page(), f"{kind}-X"
+    _set_level(world, page, "change")
+    panels = {P1: plot(P1, pointSize=9, autoPointSize=False), tile: {**EACH_TYPE[kind], "id": tile, "title": "X"}}
+    world.tool("propose_view", dataset=world.a, set={"view": view_of(panels)}, mode="replace", description="one more", reason="to look")
+    _size_is(page, 9)
+    page.wait_for_selector(f"{CHANGED} button:text-is('Undo')", timeout=15000)
+    seen = "async () => (await import('/static/js/app/proposal-host.js')).proposalHost().seen()"
+    until(page, f"async () => (await ({seen})()).still")
+    noted = page.evaluate(seen)["view"]
+    page.click(f".tile[data-tile-id='{tile}'] .tile-close")
+    page.wait_for_selector(f"{CHANGED}:has-text('{SINCE}')", timeout=15000)
+    page.click("#view-undo")
+    page.wait_for_selector(f".tile[data-tile-id='{tile}']", timeout=15000)
+    until(page, f"async () => (await ({seen})()).still")
+    page.wait_for_selector(f"{CHANGED} button:text-is('Undo')", timeout=15000)
+    configs = [json.loads(view.split("\n", 1)[1])["layout"]["panelConfigs"][tile] for view in (noted, page.evaluate(seen)["view"])]
+    assert configs[0] == configs[1], "the panel as it was"
     page.click(f"{CHANGED} button:text-is('Undo')")
     _size_is(page, 3)
     page.wait_for_selector(CHANGED, state="detached", timeout=15000)

@@ -150,13 +150,14 @@ const pagesOwn = (config) => Object.entries(follows()).filter(([, on]) => on in 
 
 /**
  * The key of a view (`path\nviewJson`) without what the page fills in itself, which is no step of the user's: the store record, whose
- * fingerprint arrives late, and a value that follows its switch (a point size worked out again once a plot has settled).
+ * fingerprint arrives late, a value that follows its switch (a point size worked out again once a plot has settled), and `controlsVisible`
+ * true, which a panel built again writes where it had no key: controls are shown then as well.
  */
 export function withoutFilledIn(key) {
   const settings = (config) => {
     if (!config || typeof config !== 'object') return config;
     const own = pagesOwn(config);
-    return Object.fromEntries(Object.entries(config).filter(([k]) => !own.includes(k)));
+    return Object.fromEntries(Object.entries(config).filter(([k, value]) => !own.includes(k) && !(k === 'controlsVisible' && value === true)));
   };
   const [path, json] = key.split('\n');
   if (!json) return `${path}\n`;

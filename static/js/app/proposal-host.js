@@ -112,7 +112,7 @@ export function createProposalHost(page) {
         },
 
         /** Resolves when what changed on screen since the last entry of the history has its own. */
-        written: () => page.history.writeStep(),
+        written: () => page.history.writeNow({ key: {} }),
 
         /** Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load or never came. */
         back(at, before) {

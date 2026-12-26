@@ -2679,6 +2679,7 @@
   "test_a_second_tab_shows_stop_and_applies_nothing_and_closing_the_holder_ends_the_level",
   "test_add_this_dataset_asks_and_then_the_agent_may_work_with_it",
   "test_an_agent_has_one_notice_clear_of_the_agents_button_and_it_goes_with_its_changes",
+  "test_every_panel_type_is_in_the_walk",
   "test_run_6_a_change_applies_unasked_is_undone_and_recorded_and_a_subset_asks",
   "test_the_add_level_brings_panels_closed_and_undo_removes_just_those",
   "test_the_button_says_what_an_agent_may_do_without_asking_and_no_more_after_a_pause",
@@ -2689,6 +2690,7 @@
   "test_undo_in_the_notice_leaves_an_edit_that_no_event_told_of",
   "test_undo_in_the_notice_never_takes_back_what_the_user_did_after_the_change",
   "test_undo_in_the_notice_pressed_right_after_an_edit_leaves_the_edit",
+  "test_undo_in_the_notice_works_after_a_step_away_and_back_with_every_panel_type",
   "test_undo_of_an_add_takes_a_panel_that_cannot_be_built_out_of_the_view_and_the_saved_session"
  ],
  "annzarro/tests/browser/test_agents_other_dataset.py": [
@@ -10405,6 +10407,7 @@
   "an edit that went into the entry of the agent’s change is not taken back with it",
   "each agent has its own notice; the other’s change is a step after it, and an Undo counts for the one it names",
   "no agents module saves, deletes or renames, or reaches Settings or the administrator (contract 8.4)",
+  "nor after a step more and a step back: what the agent’s change left is noted once",
   "nothing is tried in a hidden tab, on another dataset, under a question, without the holding page, or above the level",
   "of the levels this page holds the strongest is told, whatever their order",
   "one at a time: the second waits for the first",
@@ -16881,6 +16884,7 @@
   "a size the page works out itself is no difference, and one the user set is",
   "a size without a switch is the user\\'s: Cell Count keeps its points\\' size and opacity so",
   "another setting or another dataset is a difference",
+  "controls that are shown are no difference to a panel that does not say so, and hidden ones are",
   "two views that differ in the store record only are the same"
  ],
  "annzarro/tests/js/url-history.test.mjs": [
