@@ -37,6 +37,8 @@ account:
    before it closes the first.
 3. Press **Make link** and copy it. It is shown once.
 
+To come back later, the guest opens the share link again in the same browser, not the address of the dataset.
+
 Anybody who has the link can see and copy the **whole dataset**: all cells, all columns and everything stored with them, not only your
 view. They see your view first and may change it and save pictures; they get no list, no other dataset, no panel sets and no agents.
 
