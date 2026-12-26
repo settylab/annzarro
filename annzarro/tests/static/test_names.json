@@ -15018,6 +15018,7 @@
  ],
  "annzarro/tests/js/opened-form-matrix.test.mjs": [
   "${type}.${key} (${cls}): the four cases",
+  "a plot is built with the margins its set names: a padding left out is not filled in before the plot does so itself",
   "every type that is opened has every key classed: an undeclared key is K12, and K12 is read from the incoming side only",
   "openedForm is idempotent: opening an opened form changes nothing"
  ],

@@ -28,7 +28,7 @@ import { normalizeRecipe } from '../../utils/gene-signature.js';
 import { normalizeGrouping } from '../../utils/cell-grouping.js';
 import { normalizeCountPlot } from '../../utils/count-plot-model.js';
 import { shownHoverInfo } from '../plot-utilities/hover-columns.js';
-import { STYLE_KEYS, adoptStyle, openedMargins } from '../plot-utilities/plot-options.js';
+import { STYLE_KEYS, DEFAULT_MARGINS, adoptStyle } from '../plot-utilities/plot-options.js';
 import { effectiveStyleOf, followLookOf, LOOK_TYPES } from '../../utils/session-style.js';
 import { normalizeConfig, settleSource } from '../gene-set-utilities/state.js';
 import { settlePlotSource } from '../plot-utilities/dataset-fill.js';
@@ -69,7 +69,6 @@ function openPlot(type, config, env) {
     settings.color.auto = true;       // the page's own none, not one the user chose: the dataset's default takes its place (dataset-fill.js)
     Object.assign(settings, restoreColorRange(options));
     legacyFont(settings);
-    if (settings.margins) settings.margins = openedMargins(settings.margins);
     if (type === 'cell-plot') settings.hoverInfo = shownHoverInfo(settings.hoverInfo, 'cells');
     // On Default: the look is the session's default, whichever session this opens in (utils/session-style.js); the built-in look is the page's (env.siteDefaults.style)
     if (settings.styleDefault === true && env && env.siteDefaults && env.siteDefaults.style) {
@@ -280,6 +279,8 @@ function valueFor(type, key, cls, form, spec) {
         return form.styleDefault === true && !ADOPTED.has(form) ? undefined : value;
     }
     default:
+        // the plot fills a side or a padding its margins lack (normalizePlotOptions), after this form: here for the compare alone
+        if (key === 'margins' && value && PLOT_LOOK_TYPES.includes(type)) return { ...DEFAULT_MARGINS, ...value };
         return value === undefined && spec && 'default' in spec ? defaultOf(spec) : value;
     }
 }

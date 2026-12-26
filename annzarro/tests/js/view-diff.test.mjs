@@ -69,6 +69,7 @@ test("a margin without the padding no control shows opens with it, and a look th
   const all = { l: 80, r: 80, t: 30, b: 60, pad: 4 }, sides = { t: 30, r: 80, b: 60, l: 80 };
   const of = (was, will) => diffViews(side(view({ open: { "cell-plot-1": plot(was) } })), side(view({ open: { "cell-plot-1": plot(will) } })));
   assert.equal(of({ margins: all }, { margins: sides }).same, true, "opening fills the padding, so nothing changes");
+  assert.equal(of({ margins: { ...all, t: 80 } }, { margins: { ...sides, t: 80 } }).same, true, "a top of 80 without a padding opens at 80");
   const labels = (was, will) => of(was, will).panels[0].changes.map(c => c.label);
   assert.deepEqual(labels({ margins: all }, { margins: { ...sides, l: 100 } }), ["Other settings: margins"]);
   assert.deepEqual(labels({ margins: { ...all, pad: 0 } }, { margins: sides }), ["Other settings: margins"], "a padding of its own is lost, and that is a change");

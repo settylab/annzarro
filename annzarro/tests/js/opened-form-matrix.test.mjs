@@ -128,3 +128,11 @@ test("openedForm is idempotent: opening an opened form changes nothing", () => {
     assert.equal(canon(openedForm(type, once, {})), canon(once), type);
   }
 });
+
+test("a plot is built with the margins its set names: a padding left out is not filled in before the plot does so itself", async () => {
+  const { normalizePlotOptions } = await import("../../../static/js/panels/plot-utilities/plot-options.js");
+  for (const type of ["cell-plot", "gene-plot"]) {
+    const margins = { t: 80, r: 80, b: 60, l: 80 };
+    assert.deepEqual(normalizePlotOptions(openedForm(type, { margins })).margins, { ...margins, pad: 4 }, type);
+  }
+});
