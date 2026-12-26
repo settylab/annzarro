@@ -229,7 +229,7 @@ def test_a_document_that_names_a_server_path_reaches_a_restricted_user_as_it_was
 
 
 def test_no_record_holds_the_document_or_a_filter(world):
-    secret = doc(name="SECRETNAME", subset={"where": [{"col": "nothing_SECRETCOL", "op": "==", "value": "SECRETVALUE"}]})
+    secret = doc(name="SECRETNAME", subset={"where": [{"col": "nothing_SECRETCOL", "op": "contains", "value": "SECRETVALUE"}]})
     pid = world.ok(set=secret)["proposal"]
     world.accept(pid)
     from annzarro.server.admin import state_dir as admin_dir
@@ -829,7 +829,7 @@ def test_no_shape_of_panel_settings_keeps_the_users_own_keys_in_a_proposal(world
 
 
 def test_a_result_holds_the_users_n_and_seed_no_more_than_their_filter(world):
-    mine = {"col": "a_column", "op": "==", "value": "x"}
+    mine = {"col": "a_column", "op": "contains", "value": "x"}
     for spec, kept in (({"where": [mine]}, {"where": [mine]}), ({"where": [mine], "n": 100, "seed": 1}, {"where": [mine], "n": 100, "seed": 1})):
         pid = world.ok(set=doc(subset=spec))["proposal"]
         applied = {"where": [mine], "n": 100, "seed": 1}

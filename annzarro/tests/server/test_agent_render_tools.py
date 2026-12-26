@@ -43,7 +43,8 @@ def test_a_set_with_errors_is_answered_with_its_findings_and_nothing_is_queued(w
 
 #: subsets the page cannot read, and would open with other cells for
 UNREADABLE = {"no col": {"n": None, "where": [{"type": "obs", "key": "A", "op": "in", "values": ["x"]}]}, "a text": "A == x", "a list": [{"col": "A", "op": "in", "values": ["x"]}],
-              "no such op": {"where": [{"col": "A", "op": "is", "value": "x"}]}}
+              "no such op": {"where": [{"col": "A", "op": "is", "value": "x"}]}, "a condition in no list": {"where": {"col": "A", "op": "in", "values": ["x"]}},
+              "a key too many": {"where": [{"col": "A", "op": "in", "values": ["x"], "negate": True}]}, "a key misspelled": {"wher": [{"col": "A", "op": "in", "values": ["x"]}]}}
 
 
 @pytest.mark.parametrize("subset", UNREADABLE.values(), ids=UNREADABLE)
@@ -51,7 +52,7 @@ def test_a_subset_that_cannot_be_read_is_never_drawn_with_other_cells(world, sub
     gid, wanted = world.agent(), document()
     wanted["view"]["subset"] = subset
     out = call(world, gid, set=wanted)
-    assert out["status"] == "invalid" and [(f["level"], f["code"], f["path"]) for f in out["findings"]] == [("error", "bad_subset", "/view/subset")], out
+    assert out["status"] == "invalid" and {(f["level"], f["code"], f["path"].startswith("/view/subset")) for f in out["findings"]} == {("error", "bad_subset", True)}, out
     assert renders.read(world.app.config)["requests"] == {}
 
 

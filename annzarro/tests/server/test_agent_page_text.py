@@ -166,7 +166,7 @@ def test_a_drawing_queued_before_its_user_was_restricted_ends_where_a_path_canno
 
 def test_a_cut_value_is_told_with_its_place(world):
     data = world.app.config["data_dir"]
-    wanted = doc(subset={"where": [{"col": "cell_type", "op": "==", "value": f"{data}/T"}]})
+    wanted = doc(subset={"where": [{"col": "cell_type", "op": "contains", "value": f"{data}/T"}]})
     made = world.ok(set=wanted, reason=f"As in {data}/notes.")
     assert document_of(world, made)["view"]["subset"]["where"][0]["value"] == "T"
     told = [f for f in made["findings"] if f["code"] == "path_left_out"]

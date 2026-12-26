@@ -1988,7 +1988,10 @@
  ],
  "annzarro/tests/agent/test_check_misplaced_subset.py": [
   "test_a_choice_of_cells_put_where_nothing_reads_it_is_said_once",
-  "test_a_subset_in_its_place_is_not_named"
+  "test_a_subset_in_its_place_is_not_named",
+  "test_a_subset_is_never_read_in_part",
+  "test_a_subset_the_page_reads_whole_is_not_refused",
+  "test_the_subset_get_view_tells_can_be_sent_back"
  ],
  "annzarro/tests/agent/test_check_reference_chains.py": [
   "test_a_group_statistic_column_that_is_only_shown_is_no_loop",
