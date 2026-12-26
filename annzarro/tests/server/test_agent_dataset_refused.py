@@ -114,7 +114,11 @@ def test_a_proposal_ends_with_its_reason_and_one_record_whoever_asks_first(lane,
     records = lane.ended()
     assert len(records) == 1, records
     only = records[0]
-    assert only["text"].startswith(f'{record}, so a proposal of "Test agent" for ') and only["agent"] == "Test agent" and only["dataset"], only
+    assert only["text"].startswith(f'{record}, so a proposal of "Test agent" for ') and only["agent"] == "Test agent", only
+    if reason == "unreadable":          # it is not theirs to see any more: told by the file's own name, no folder
+        assert only["text"].endswith(" for d.zarr, which you can no longer open, ended.") and "dataset" not in only and "dataset_text" not in only, only
+    else:
+        assert only["dataset"], only
 
 
 @pytest.mark.parametrize("reason", WORDS)

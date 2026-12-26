@@ -468,3 +468,35 @@ def test_activity_names_a_dataset_by_its_whole_path_however_long_that_is(tmp_pat
     assert len(set(names)) == 2 and all(name.endswith("lab/x.zarr") for name in names), names
     if restricted:
         assert set(names) == {"one/lab/x.zarr", "two/lab/x.zarr"}, "no folder above what they were granted"
+
+
+@pytest.mark.parametrize("deep", [0, 6], ids=["a short path", "a path that is shortened"])
+@pytest.mark.parametrize("granted", [True, False], ids=["still theirs", "no longer theirs"])
+def test_old_lines_of_activity_are_told_to_a_user_restricted_since_as_they_may_see_the_dataset_now(tmp_path, monkeypatch, granted, deep):
+    from annzarro.server.agent import activity
+    from annzarro.tests.server.agent_keys import Tab
+    app, _ = agent_keys.world(tmp_path, monkeypatch, auth=True, agent={"connections": True})
+    path = str(make(tmp_path.joinpath("data", "SECRETPARENT", *["SECRETPARENT" + "p" * 48] * deep, "one", "SECRETSIDE" if not granted else "lab", "x.zarr")))
+    kept = [path, os.path.relpath(path, tmp_path / "data")]            # the second as an earlier version kept it
+    with app.app_context():
+        for text in kept:
+            activity.record(app.config, user="user:bob", action="agent.tool", agent="A", via="agent",
+                            **activity.about(app.config, "user:bob", '"{agent}" looked at {dataset}.', text, agent="A"))
+    tab = Tab(app, "a", "bob")
+
+    def lines():
+        replies = [tab.get("state"), tab.get("activity")]
+        rows = [[row for row in reply.get_json()[key] if "looked at" in row["text"]] for reply, key in zip(replies, ("activity_tail", "records"))]
+        assert [len(found) for found in rows] == [2, 2]
+        return replies, [row for found in rows for row in found]
+    assert all("SECRETPARENT" in row["dataset"] for row in lines()[1]), "it was theirs to see then"
+    access.set_restricted(app.config, "bob", True)
+    if granted:
+        access.add_grant(app.config, "bob", "dir", os.path.dirname(path), actor="root")
+    replies, rows = lines()
+    assert not any("SECRET" in reply.get_data(as_text=True) for reply in replies)
+    if granted:
+        assert {(row["text"], row["dataset"], row["dataset_text"]) for row in rows} == {('"A" looked at lab/x.zarr.', "lab/x.zarr", "lab/x.zarr")}
+        assert all(reply.get_json()["dataset_names"]["lab/x.zarr"] == "lab/x.zarr" for reply in replies)
+    else:
+        assert {row["text"] for row in rows} == {'"A" looked at x.zarr, which you can no longer open.'} and not any("dataset" in row for row in rows)

@@ -18707,6 +18707,7 @@
   "test_an_agents_row_says_what_the_agent_calls_a_dataset_where_the_page_says_it_otherwise",
   "test_an_old_grant_with_one_name_for_two_datasets_tells_them_apart",
   "test_no_two_datasets_are_shown_by_one_name_whatever_the_order",
+  "test_old_lines_of_activity_are_told_to_a_user_restricted_since_as_they_may_see_the_dataset_now",
   "test_the_state_is_told_anew_when_the_folders_change_that_name_a_dataset",
   "test_what_waits_ends_when_the_datasets_link_is_pointed_at_another_file"
  ],
