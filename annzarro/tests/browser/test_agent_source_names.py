@@ -9,8 +9,8 @@ import pytest
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") != "1":
     pytest.importorskip("playwright.sync_api")
 
-from annzarro.tests.browser.test_agent_drawing_alone import world  # noqa: E402,F401  (fixture)
-from annzarro.tests.browser.test_agents_levels import P1, _set_level, owner_server, plot, view_of  # noqa: E402,F401  (owner_server: fixture)
+from annzarro.tests.browser.test_agent_drawing_alone import owner_server, world  # noqa: E402,F401  (fixtures)
+from annzarro.tests.browser.test_agents_levels import P1, _set_level, plot, view_of  # noqa: E402
 from annzarro.tests.browser.test_agents_proposals import _wait  # noqa: E402
 from annzarro.tests.browser.test_dark_theme import browser  # noqa: E402,F401  (fixture)
 
@@ -32,6 +32,7 @@ def _panels():
 @pytest.mark.parametrize("level", ["ask", "change"])
 def test_the_name_a_set_gives_a_source_is_shown_nowhere(world, level):  # noqa: F811
     page = world.page()
+    page.set_viewport_size({"width": 1500, "height": 2600})      # a plot below the window is not computed
     if level == "change":
         _set_level(world, page, "change")
     made = world.tool("propose_view", dataset=world.a, set={"view": view_of(_panels())}, mode="replace", description="colored by a column", reason="to look")

@@ -5,7 +5,9 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 import base64
 import json
 import os
+import re
 
+import numpy as np
 import pytest
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") != "1":
@@ -13,21 +15,43 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") != "1":
 
 from annzarro.agent import wire  # noqa: E402
 from annzarro.headless.recipe import png_text  # noqa: E402
-from annzarro.tests.browser.test_agents_levels import P1, World, _agent_name, _http, owner_server, plot, view_of  # noqa: E402,F401  (owner_server: fixture)
+from annzarro.tests.browser import test_agents_levels as levels  # noqa: E402
+from annzarro.tests.browser.test_agents_levels import P1, World, _agent_name, _http, plot, view_of  # noqa: E402
 from annzarro.tests.browser.test_dark_theme import browser  # noqa: E402,F401  (fixture)
-from annzarro.tests.browser.test_agents_proposals import _wait  # noqa: E402
+from annzarro.tests.browser.test_agents_proposals import N, _store, _wait  # noqa: E402
+from annzarro.tests.server.test_focus_rows import _array  # noqa: E402
+from annzarro.tests.zarr_compat import open_group  # noqa: E402
 
 PANELS = {P1: plot(P1, highlightFocusedCell=True),
           "gene-plot-G": {"id": "gene-plot-G", "title": "One cell", "x": {"type": "layer", "key": "X", "column": "", "locked": False}, "y": {"type": "var", "key": "mean", "column": ""}}}
 
 
-def _drawn(world, page):
-    """``{plot: (what the agent reads, the user's own copy)}`` of a set that names no cell in focus."""
-    made = world.tool("render", dataset=world.a, set={"view": view_of(PANELS)}, purpose="figure")
+def _store_with_neighbors(path):
+    _store(path)
+    _array(open_group(str(path), "r+").create_group("obsp"), "near", np.random.default_rng(2).random((N, N), dtype=np.float32))
+
+
+@pytest.fixture(scope="module")
+def owner_server(tmp_path_factory):
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(levels, "_store", _store_with_neighbors)
+        yield from levels._serve(tmp_path_factory, False)
+
+
+def _drawn(world, page, panels=PANELS, answers=None, **view):
+    """``{plot: (what the agent reads, the user's own copy)}`` of a set that names no cell in focus; ``answers`` gets what ``get_render`` said."""
+    made = world.tool("render", dataset=world.a, set={"view": view_of(panels, **view)}, purpose="figure")
     _http(world.root, "POST", f"/api/v1/agent/renders/{made['id']}/consent", {}, world.headers)
     seen = {}
-    _wait(page, lambda: seen.update(world.tool("get_render", id=made["id"])) or seen["status"] in ("done", "partial", "failed"), "the drawing ends", 90)
+
+    def ended():
+        page.evaluate("() => new Promise((r) => setTimeout(r, 1000))")       # an agent may ask 60 times a minute
+        seen.update(world.tool("get_render", id=made["id"]))
+        return seen["status"] in ("done", "partial", "failed")
+    _wait(page, ended, "the drawing ends", 90)
     assert seen["status"] == "done", seen
+    if answers is not None:
+        answers.append(json.dumps(seen))
     out = {}
     for result in seen["results"]:
         address = result["images"][0]["uri"]
@@ -59,3 +83,29 @@ def test_the_cell_the_user_has_in_focus_is_in_no_picture_an_agent_gets(world):
             assert json.loads(png_text(own))["panel_set"]["view"]["constants"].get("focusedCell") != cell, "the drawing starts from the set, not from the user's page"
     for panel in PANELS:
         assert pictures[0][panel][0] == pictures[1][panel][0], f"{panel}: the same picture whatever the user has in focus"
+
+
+WORDS = "the cell in focus"
+FOLLOWS = {"type": "obsp", "key": "near", "column": "", "locked": False}
+
+
+def _following(worded):
+    """A plot over genes, one with its axis and one with its color on the cell in focus; ``worded``: the axes titled by hand, as a drawing without names has them."""
+    gene = {"x": {"type": "layer", "key": "X", "column": "", "locked": False}, "y": {"type": "var", "key": "mean", "column": ""}}
+    title = {"gene-plot-G": {"xaxisTitle": f"layer.X \u00b7 {WORDS}"}, "cell-plot-N": {"xaxisTitle": f"obsp.near \u00b7 {WORDS}"}} if worded else {}
+    return {"gene-plot-G": {"id": "gene-plot-G", "title": "One cell", **gene, **title.get("gene-plot-G", {})},
+            "cell-plot-N": plot("cell-plot-N", x=FOLLOWS, highlightFocusedCell=False, **title.get("cell-plot-N", {}))}
+
+
+@pytest.mark.parametrize("values", [False, True], ids=["without values", "with values"])
+def test_a_plot_of_the_cell_in_focus_names_no_cell_without_values(world, values):
+    if values:
+        world.user("POST", f"/api/v1/agent/grants/{world.gid}/scope", {"dataset": world.a, "images": "ask", "values": True})
+    page, answers = world.page(), []
+    said, worded = _drawn(world, page, _following(False), answers), _drawn(world, page, _following(True))
+    for panel in said:
+        assert (said[panel][0] == worded[panel][0]) is not values, f"{panel}: the title is the cell's name with Values, the words without"
+    colored = {"cell-plot-C": plot("cell-plot-C", color=FOLLOWS, highlightFocusedCell=False)}
+    _drawn(world, page, colored, answers)
+    if not values:
+        assert not [text for text in answers if re.search(r"\bc0\b", text)], answers

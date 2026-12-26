@@ -185,3 +185,12 @@ def test_a_picture_that_cannot_be_kept_is_still_handed_out(world, monkeypatch):
     _, data = render_tools.read_resource(world.app.config, world.user, world.grant(gid), image["uri"])
     assert len(data) == image["bytes"] > 0 and png_text(data) is None
     assert not list((renders.root_dir(world.app.config) / rid).glob("*.alone*"))
+
+
+@pytest.mark.parametrize("values", [False, True], ids=["without values", "with values"])
+def test_the_page_is_told_whether_a_drawing_may_name_a_cell(world, values):
+    gid = world.agent(values=values)
+    made = renders.create(world.app.config, world.user, world.grant(gid), dataset=kept(world.app, "a.zarr"), document=document("cell-plot-a"), purpose="figure", panels=None,
+                          formats=["png"], width=None, height=None, scale=None, reason="r")
+    world.page.post(f"renders/{made['id']}/consent")
+    assert world.page.post(f"renders/{made['id']}/claim", {"kind": "same"}).get_json()["name_cells"] is values
