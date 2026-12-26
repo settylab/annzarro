@@ -21918,7 +21918,8 @@
   "test_the_list_tells_the_owner_and_never_the_token",
   "test_the_page_of_a_link_holds_a_button_and_nothing_of_the_dataset",
   "test_tries_are_counted_for_each_address",
-  "test_who_may_not_share_makes_none"
+  "test_who_may_not_share_makes_none",
+  "test_without_a_links_token_nothing_opens_and_no_cookie_is_given"
  ],
  "annzarro/tests/server/test_share_same_dataset.py": [
   "test_a_calculation_that_read_outside_sends_the_guest_nothing_of_it",

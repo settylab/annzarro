@@ -57,7 +57,8 @@ def over(login):
 
 def _open():
     config = current_app.config
-    if not csrf.origin_ok():
+    # the page does not know whether somebody is signed in, so it sends no token; a browser always says where a POST comes from
+    if not csrf.origin_ok() or not (request.headers.get("Origin") or request.headers.get("Sec-Fetch-Site")):
         return csrf.refuse()
     wait = _limiter().take(request.remote_addr, TRIES)
     if wait is not None:
@@ -198,7 +199,7 @@ def add_to(app, api_version) -> None:
     api, config = f"/api/{api_version}/share", app.config
     store_confine.on_leave(lambda root: _left(config, root))
     app.add_url_rule("/share", "share_page", access.gate("public", guest=True)(_page), methods=["GET"])
-    app.add_url_rule(f"{api}/open", "share_open", access.gate("public", guest=True)(_open), methods=["POST"])
+    app.add_url_rule(f"{api}/open", "share_open", csrf.exempt(access.gate("public", guest=True)(_open)), methods=["POST"])
     app.add_url_rule(f"{api}/view", "share_view", access.gate("public", guest=True)(_view), methods=["GET"])
     for route, name, view, kind, method in ((f"{api}/links", "share_make", _make, "dataset", "POST"), (f"{api}/links", "share_list", _links, "public", "GET"),
                                             (f"{api}/links/<lid>/end", "share_end", _end, "public", "POST"),

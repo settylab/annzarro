@@ -152,6 +152,12 @@ def test_a_sign_in_takes_the_guests_cookie_away(world):
     assert any(c.startswith(share_links.COOKIE) and "Max-Age=0" in c for c in reply.headers.getlist("Set-Cookie"))
 
 
+@pytest.mark.parametrize("body", [{}, {"token": None}, {"token": "x" * 43}])
+def test_without_a_links_token_nothing_opens_and_no_cookie_is_given(world, body):
+    reply = Browser(world[0]).post(f"{API}/open", body)
+    assert (reply.status_code, reply.get_json()["reason"]) == (404, "not_open") and not reply.headers.getlist("Set-Cookie")
+
+
 def test_tries_are_counted_for_each_address(world):
     app, *_ = world
     tries = [Browser(app).post(f"{API}/open", {"token": "x" * 43}).status_code for _ in range(40)]

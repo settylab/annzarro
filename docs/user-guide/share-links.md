@@ -32,8 +32,8 @@ only** with **Copy link** is the link above; Enter copies it. **Anyone with this
 account:
 
 1. Type whom it is for (your list shows it) and for how many days: 7, at most 30.
-2. **Only the first browser that opens it** is ticked: the link is of no use to anybody else afterwards. Whoever changes the computer needs
-   a new one.
+2. **Only the first browser that opens it** is ticked: the link is of no use to anybody else afterwards. Whoever changes the computer, or
+   signs in to an account in that browser, needs a new one.
 3. Press **Make link** and copy it. It is shown once.
 
 Anybody who has the link can see and copy the **whole dataset**: all cells, all columns and everything stored with them, not only your
@@ -46,7 +46,8 @@ know who that was.
 - A link is **on hold** when the cells, genes or columns of the dataset changed, when another dataset took its place or when something in
   it is a link to a file outside of it. Open the dataset and look; **Resume** lets the link go on to the dataset as it is now. Changed values
   alone do not hold it: the guest sees them.
-- Such a link opens in a browser only. Pasted into **Open link…**, it offers **Open in browser**.
+- Such a link opens in a browser where nobody is signed in: to try your own, take a private window. It stops working there once
+  somebody signs in. Pasted into **Open link…**, it offers **Open in browser**.
 
 The administrator's settings are in {ref}`admin-share-links`.
 
