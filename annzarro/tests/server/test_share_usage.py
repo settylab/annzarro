@@ -14,6 +14,7 @@ from annzarro.tests.server.test_share_routes import API, made
 from annzarro.tests.server.test_share_switch import listed, read
 
 OBS = "/api/v1/data/obs"
+MB = 1024 * 1024
 
 
 @pytest.fixture(autouse=True)
@@ -79,8 +80,34 @@ def test_the_list_has_the_sums_and_the_days_and_nothing_of_what_was_looked_at(si
     assert stat.S_IMODE(os.stat(_file(site)).st_mode) == 0o600
     row = listed(site.alice, used["id"])["usage"]
     (day, (pages, sent)), = kept[used["id"]].items()
-    assert row == {"pages": pages, "bytes": sent, "days": [[day, pages, sent]]} and pages == 1
+    assert 0 < sent < MB and row == {"pages": 1, "bytes": 0, "days": [[day, pages, 0]]}
     assert listed(site.alice, fresh["id"])["usage"] == {"pages": 0, "bytes": 0, "days": []}
+
+
+def test_the_list_has_whole_megabytes_only(site):     # noqa: F811
+    """The length of an answer could tell which column it was."""
+    used, _, _ = site.links()
+    share_usage.write(site.app)
+    with open(_file(site), "w", encoding="utf-8") as handle:
+        json.dump({"version": 1, "links": {used["id"]: {"2026-12-24": [2, 3 * MB + 9485], "2026-12-25": [1, 2 * MB - 1]}}}, handle)
+    assert listed(site.alice, used["id"])["usage"] == {"pages": 3, "bytes": 4 * MB, "days": [["2026-12-25", 1, MB], ["2026-12-24", 2, 3 * MB]]}
+
+
+def test_a_link_on_hold_or_ended_is_not_counted_as_opened(site):     # noqa: F811
+    used, jane, _ = site.links()
+    pages = lambda: _kept(site)[used["id"]][_today(site)][0]     # noqa: E731
+    ask = lambda: jane.get("/", query_string={"dataset_path": "a.zarr"})     # noqa: E731
+    ask()
+    assert pages() == 1
+    site.tick(False)
+    ask()
+    site.tick(True)
+    assert listed(site.alice, used["id"])["state"] == "waits"
+    ask()
+    assert pages() == 1
+    assert site.alice.post(f"{API}/links/{used['id']}/end", {}).status_code == 200
+    ask()
+    assert pages() == 1
 
 
 def test_two_workers_add_to_the_same_sums_and_a_worker_writes_once_a_while(site, monkeypatch):     # noqa: F811

@@ -168,25 +168,54 @@ def test_what_the_server_refuses_is_said_in_sight_below_many_links_too(world):
 
 
 @pytest.mark.parametrize("size", [(1440, 900), (390, 800)])
-def test_admin_has_everybodys_links_open_on_hold_and_ended_apart(world, size):
+def test_admin_has_everybodys_links_on_hold_open_and_ended_apart(world, size):
     page = world._signed_in().new_page()
     page.set_viewport_size({"width": size[0], "height": size[1]})
     _list(ROWS)(page)
     page.goto(f"{world.root}/admin#share-links")
-    expect(page.locator(".share-part")).to_have_text(["Open (2)", "On hold (1)", "Ended (1)"])
-    expect(page.locator(".share-link-row strong")).to_have_text(["one", "two", "three", "four"])
+    expect(page.locator(".share-part")).to_have_text(["On hold (1)", "Open (2)", "Ended (1)"])
+    expect(page.locator(".share-link-row strong")).to_have_text(["three", "one", "two", "four"])
     expect(page.locator(".share-link-row", has_text="three")).to_contain_text("Made by bob")
-    expect(page.locator(".share-link-row button")).to_have_text(["End now", "End link of a-long-name-of-somebody-else", "Resume", "End link of bob"])
+    expect(page.locator(".share-link-row button")).to_have_text(["Resume", "End link of bob", "End now", "End link of a-long-name-of-somebody-else"])
     expect(page.locator(".share-link-row", has_text="four")).to_be_hidden()
     page.click("summary:has-text('Ended (1)')")
     expect(page.locator(".share-link-row", has_text="four")).to_be_visible()
     _fits(page, "#admin-main")
+    first = page.locator(".share-part").first.bounding_box()["y"]
+    assert page.locator("text=End all links").bounding_box()["y"] < first, "above the list"
     page.click("text=End all links")
     expect(page.locator(".share-end-all p")).to_contain_text("End all 3 links, of a-long-name-of-somebody-else (1), alice (1), bob (1)?")
     expect(page.locator(".share-end-all >> text=Cancel")).to_be_focused()
     _fits(page, "#admin-main")
     page.keyboard.press("Enter")
     expect(page.locator(".share-end-all button")).to_have_text(["End all links\u2026"])
+
+
+def test_the_use_of_a_link_on_hold_has_its_own_line_and_no_date_or_size_is_broken(world):
+    page = _owner(world, (390, 800), prepare=_list([ROWS[0], _row("held", state="waits", why="replaced", opened=1, last="2026-12-20", usage=USED)]))
+    _open(page)
+    expect(page.locator(".share-link-row", has_text="held").get_by_text("Last used 2026-12-20 in 1 browser \u00b7 Opened 14 times, 38 MB sent", exact=True)).to_be_visible()
+    broken = page.evaluate("""() => {
+        const out = [], walk = document.createTreeWalker(document.querySelector('.share-dialog .share-links').closest('section'), NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) for (const hit of walk.currentNode.data.matchAll(/\\d{4}-\\d\\d-\\d\\d|\\d+ MB/g)) {
+            const range = document.createRange();
+            range.setStart(walk.currentNode, hit.index);
+            range.setEnd(walk.currentNode, hit.index + hit[0].length);
+            const tops = [...range.getClientRects()].map((r) => Math.round(r.top));
+            if (new Set(tops).size !== 1 && tops.length) out.push(hit[0]);
+        }
+        return out;
+    }""")
+    assert broken == []
+
+
+def test_admin_leads_to_the_setting_of_who_may_make_links(world):
+    page = world._signed_in().new_page()
+    _list([])(page)
+    page.goto(f"{world.root}/admin#share-links")
+    expect(page.locator("#admin-main")).to_contain_text("Settings says who may make them.")
+    page.locator("#admin-main").get_by_role("link", name="Settings", exact=True).click()
+    expect(page.locator("#admin-nav .active")).to_have_text("Settings")
 
 
 def test_end_all_links_ends_them_on_the_real_server(world):
