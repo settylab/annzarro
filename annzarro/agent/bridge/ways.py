@@ -117,10 +117,10 @@ def try_page(place: Place, notes=()) -> Reached:
     try:
         told = side.hello()
     except signed.WrongKey as error:
-        if error.status == 404 and switched_off(place):
-            raise CannotConnect(sentences.SWITCHED_OFF) from None
         kind = CannotConnect if error.unknown_host or error.older else NotHere
-        raise kind(sentences.wrong_key(error, shown)) from None
+        failed = kind(sentences.wrong_key(error, shown))
+        failed.may_be_off = error.status == 404
+        raise failed from None
     except signed.WayOff:
         raise WayClosed(sentences.way_off(place.port)) from None
     except signed.NotSent as error:
@@ -156,7 +156,7 @@ def try_doors(places) -> Reached:
 def choose(*places: Place, door=True) -> Reached:
     """The door at every place, else the page's port at every place. ``door=False``: it was looked for a short while ago. Raises NotHere where
     this AnnZarro answers at none, with ``others``: what else is to be said of single places."""
-    notes, failed = {}, []
+    notes, failed, silent = {}, [], []
     if door:
         try:
             return try_doors(places)
@@ -172,6 +172,14 @@ def choose(*places: Place, door=True) -> Reached:
             failed.append(NotHere(sentences.nothing_answers(place.url)))
         except CannotConnect as error:
             failed.append(error)
+            if getattr(error, "may_be_off", False):
+                silent.append((len(failed) - 1, place))
+    for at, place in silent:            # only now: a program that is not this AnnZarro is asked nothing more where another address has it
+        try:
+            if _in_time(len(places), switched_off, place):
+                failed[at] = CannotConnect(sentences.SWITCHED_OFF)
+        except _TooLong:
+            pass
     nowhere = failed[0] if len(failed) == 1 else NotHere(sentences.nowhere([place.url for place in places], places[0].port))
     nowhere.others = [error.said.text for error in failed if not isinstance(error, NotHere)] + [sentences.PROXY_NOT_USED] * any(map(_passes_over, places))
     raise nowhere
