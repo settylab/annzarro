@@ -4,8 +4,9 @@ embedded in the image, a Python snippet and a command. Built from the stored req
 from __future__ import annotations
 
 import json
-import shlex
+import os
 import re
+import shlex
 
 from annzarro.agent.describe import label
 from annzarro.headless import script
@@ -21,7 +22,7 @@ def _slug(text, fallback):
 
 def snippet(req, panel, fmt) -> dict:
     """``{"python", "cli"}`` for one plot. The dataset is named by its name in the data directory, the user puts their path."""
-    dataset = req["dataset"].rsplit("/", 1)[-1] or req["dataset"]
+    dataset = os.path.basename(req["dataset"]) or req["dataset"]
     document = _slug(label(req.get("set_name") or ""), "panel-set") + ".json"          # ``label``: a path is cut before its slashes go
     more = [f"{name}={req[name]}" for name in ("width", "height", "scale") if req.get(name)] + ['out="figures"']
     python = "from annzarro import export_panels\n" + script.call(json.dumps(dataset), json.dumps(document), panel, fmt, more, quote=json.dumps)

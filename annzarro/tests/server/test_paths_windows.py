@@ -7,7 +7,7 @@ import types
 import pytest
 
 from annzarro.server import access, confinement, path_display
-from annzarro.server.agent import datasets
+from annzarro.server.agent import datasets, render_linkage
 from annzarro.tests.server.test_access_windows import Volume
 from annzarro.tests.server.test_path_display_json import LONG as LONG_TEXTS
 from annzarro.tests.server.test_path_display_json import holds_to_the_length
@@ -170,3 +170,13 @@ def test_a_data_folder_at_the_top_of_a_drive_tells_only_the_last_name(windows, d
     for path in (f"{data}\\lab\\secret.zarr", f"{data.lower()}/lab/secret.zarr", f"{data}/lab\\secret.zarr"):
         told = agent(f"no {path} here".replace("C:\\\\", "C:\\"))
         assert told == "no secret.zarr here"
+
+
+@pytest.mark.parametrize("folder", ["Data", "Lab M\u00fcller", "it's"], ids=["plain", "beyond-ascii", "a-quote"])
+def test_the_lines_that_make_a_plot_again_name_the_dataset_alone(windows, monkeypatch, folder):
+    agent, _ = windows(f"C:\\lab\\{folder}", restricted=False)
+    monkeypatch.setattr(render_linkage, "os", datasets.os, raising=False)
+    lines = render_linkage.snippet({"dataset": f"C:\\lab\\{folder}\\a.zarr", "set_name": "story"}, "cell-plot-a", "png")
+    assert lines["cli"] == "annzarro export a.zarr --from cell-plot-a.png"
+    assert 'export_panels("a.zarr", "story.json"' in lines["python"]
+    assert {key: agent(line) for key, line in lines.items()} == lines
