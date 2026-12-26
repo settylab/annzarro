@@ -14,7 +14,7 @@ LOOK_S, NAMES_S = 20, 5
 #: chosen: seconds a dataset stands still before a look at it is kept; the files of names looked at in each request, and how often where there are more
 SETTLE_S, FILES, FILES_S = 2, 64, 60
 _MARKS = (".zmetadata", "zarr.json", ".zattrs", ".zgroup")
-_GROUPS = ("X", "obs", "var", "layers", "obsm", "varm", "obsp", "varp", "uns", "raw")
+_GROUPS = ("X", "obs", "var", "layers", "obsm", "varm", "obsp", "varp", "uns", "raw", os.path.join("raw", "var"))
 _seen, _many, _indexes = {}, {}, {}         # of each dataset the last look and since when; the files of a folder; the name of an index
 
 monotonic = time.monotonic
@@ -48,7 +48,8 @@ def _index_of(group):
                 name = told.get("_index")
             except (OSError, ValueError, AttributeError):
                 name = None
-            _indexes[path] = (seen, name if isinstance(name, str) else "_index")
+            plain = isinstance(name, str) and name not in ("", ".", "..") and "\0" not in name and os.path.basename(name) == name
+            _indexes[path] = (seen, name if plain else "_index")
         return _indexes[path][1]
     return "_index"
 
