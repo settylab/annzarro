@@ -27,6 +27,7 @@ import {
     axisMap, lineCondition, rightPolygon, clipLine, snap45, fitInside, columnRef, plotMode
 } from '../../utils/line-select.js';
 import { getColumnDisplayName } from './column-read.js';
+import { pointerPaused } from '../plot-utilities/resize-stretch.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const TABLE_SOURCES = {
@@ -408,6 +409,7 @@ function geometry(o) {
 function onDown(o, e) {
     if (e.button !== 0 || !active || active.busy) return;
     e.preventDefault();
+    if (pointerPaused(plotDiv(o.panel))) return;     // the picture is not at the place its axes say (a resize)
     const geo = geometry(o);
     const p = { x: e.clientX - geo.left, y: e.clientY - geo.top };
     if (p.x < 0 || p.y < 0 || p.x > geo.w || p.y > geo.h) return;

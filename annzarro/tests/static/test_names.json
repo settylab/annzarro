@@ -5808,6 +5808,9 @@
  "annzarro/tests/browser/test_no_stale_click_agents_panel.py": [
   "test_a_plot_takes_nothing_from_the_pointer_while_the_agents_panel_makes_room"
  ],
+ "annzarro/tests/browser/test_no_stale_line.py": [
+  "test_a_line_drawn_while_the_plot_is_stretched_filters_nothing_and_the_right_rows_after"
+ ],
  "annzarro/tests/browser/test_no_unnamed_legend.py": [
   "test_a_categorical_legend_survives_an_axis_change",
   "test_open_without_the_colour_then_change_an_axis",
