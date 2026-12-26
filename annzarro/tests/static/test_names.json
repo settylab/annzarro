@@ -4826,7 +4826,8 @@
  ],
  "annzarro/tests/browser/test_filter_not_read.py": [
   "test_a_link_says_what_of_its_filter_was_not_read",
-  "test_a_panel_set_says_that_its_filter_was_not_read"
+  "test_a_panel_set_says_that_its_filter_was_not_read",
+  "test_one_notice_says_both_that_the_filter_was_not_read_and_that_the_fields_differ"
  ],
  "annzarro/tests/browser/test_filter_typed_while_column_arrives.py": [
   "test_after_a_pause_in_the_field_the_rows_come_and_the_keys_stay_in_the_filter",

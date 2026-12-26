@@ -60,6 +60,27 @@ def test_a_link_says_what_of_its_filter_was_not_read(server, subset, count, said
         s.close()
 
 
+def test_one_notice_says_both_that_the_filter_was_not_read_and_that_the_fields_differ(server):
+    """The notice is about the filter first: its title stays when the dataset has changed too."""
+    s = Session(server[0], width=1400, height=900)
+    page = s.page
+    try:
+        page.goto(link(*server))
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}'] .js-plotly-plot", timeout=60_000)
+        page.wait_for_function("() => { const v = window.sessionManager.captureView(); return !!(v.store && v.store.fp && v.store.fp.meta); }", timeout=30_000)
+        view = page.evaluate("() => window.sessionManager.captureView()")
+        view["store"]["fp"]["meta"] = "0" * len(view["store"]["fp"]["meta"])
+        view["subset"] = {"where": [{**DONOR, "op": "matches"}]}
+        url = link(*server).split("#view=")[0] + "#view=" + base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+        page.goto("about:blank")
+        page.goto(url)
+        said = page.locator(SAID)
+        said.wait_for(timeout=60_000)
+        assert said.count() == 1 and "Filter not read" in said.inner_text() and "fields differ" in said.inner_text()
+    finally:
+        s.close()
+
+
 @pytest.mark.parametrize("op,count", [("matches", "600"), ("in", "100 of 600")], ids=["an operator", "well formed"])
 def test_a_panel_set_says_that_its_filter_was_not_read(server, op, count):
     base, store = server
