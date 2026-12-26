@@ -20,10 +20,10 @@ def test_the_check_tool_looks_a_cell_up_only_with_the_values_scope(tmp_path):
     page, client = Page(app), app.test_client()
     token, gid = allowed(page)
     codes = _codes(client, token)
-    assert "focus_not_checked" in codes and "focus_not_found" not in codes
+    assert "cell_named" in codes and "focus_not_found" not in codes
     assert page.post(f"grants/{gid}/scope", {"dataset": on_disk(app, "a.zarr"), "values": True}).status_code == 200
     codes = _codes(client, token)
-    assert "focus_not_found" in codes and "focus_not_checked" not in codes
+    assert "focus_not_found" in codes and "cell_named" not in codes
 
 
 @pytest.mark.parametrize("values", [False, True])

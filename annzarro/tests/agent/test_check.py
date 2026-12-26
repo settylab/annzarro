@@ -613,15 +613,15 @@ def test_a_dataset_column_name_with_bidi_and_tag_characters_reaches_the_answer_o
 def _focus(name, values):
     document = plot()
     document["view"] = {**document["view"], "constants": {"focusedCell": name}}
-    return [f for f in check_document(document, DatasetFacts.read(STORE), values=values).findings if f["code"].startswith("focus_")]
+    return [f for f in check_document(document, DatasetFacts.read(STORE), values=values).findings if f["code"].startswith("focus_") or f["code"] == "cell_named"]
 
 
 def test_with_values_off_a_present_cell_and_an_absent_cell_get_the_same_answer():
     cell = sorted(DatasetFacts.read(STORE).names("cells"))[0]
     present, absent = _focus(cell, False), _focus("no_such_cell_zzz", False)
-    assert [f["code"] for f in present] == ["focus_not_checked"] == [f["code"] for f in absent]
+    assert [f["code"] for f in present] == ["cell_named"] == [f["code"] for f in absent]
     assert {k: v for k, v in present[0].items() if k != "value"} == {k: v for k, v in absent[0].items() if k != "value"}
-    assert all(f["level"] == "note" for f in present)
+    assert all(f["level"] == "error" for f in present)
 
 
 def test_with_values_on_a_missing_cell_is_still_a_warning_and_gene_names_stay_structure():
@@ -647,9 +647,9 @@ def test_with_values_off_a_locked_reference_neither_confirms_nor_denies_a_cell_n
 
     def answer(name, values):
         document = doc({f"{ptype}-a": {"id": f"{ptype}-a", "color": {"type": slot, "key": key, "column": name, "locked": True}}})
-        return [f for f in check_document(document, facts, values=values).findings if f["code"] in ("name_missing", "focus_not_checked")]
+        return [f for f in check_document(document, facts, values=values).findings if f["code"] in ("name_missing", "cell_named")]
     present, absent = answer(cell, False), answer("PATIENT_ZZ_absent", False)
-    assert [f["code"] for f in present] == ["focus_not_checked"] == [f["code"] for f in absent]
+    assert [f["code"] for f in present] == ["cell_named"] == [f["code"] for f in absent]
     assert {k: v for k, v in present[0].items() if k != "value"} == {k: v for k, v in absent[0].items() if k != "value"}
     assert [f["code"] for f in answer(cell, True)] == [] and [f["code"] for f in answer("PATIENT_ZZ_absent", True)] == ["name_missing"]
 

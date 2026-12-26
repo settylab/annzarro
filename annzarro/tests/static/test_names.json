@@ -1985,6 +1985,12 @@
   "test_the_split_by_groups_that_gene_over_cells_leaves_out_is_named",
   "test_without_cell_groups_a_box_holds_one_value"
  ],
+ "annzarro/tests/agent/test_check_cell_named.py": [
+  "test_a_gene_and_a_condition_on_a_column_stay_free",
+  "test_a_set_that_names_a_cell_is_refused_and_does_not_say_whether_the_cell_is_there",
+  "test_the_stand_in_of_get_view_names_no_cell",
+  "test_with_values_and_in_a_set_the_dataset_stores_a_cell_may_be_named"
+ ],
  "annzarro/tests/agent/test_check_computed_columns.py": [
   "test_a_computed_column_is_a_column",
   "test_a_computed_column_is_one_of_a_table_only",
@@ -2101,6 +2107,7 @@
   "test_every_code_raised_at_another_level_than_its_table_is_registered_as_newly_read",
   "test_pin",
   "test_pin_a_locked_cell_with_values_off_is_a_note_and_a_gene_is_still_looked_up",
+  "test_pin_a_locked_cell_with_values_off_is_refused_and_a_gene_is_still_looked_up",
   "test_pin_a_panel_without_facts_is_read_by_tier_1_alone",
   "test_pin_reference_closed",
   "test_pin_the_focused_gene_and_cell_of_the_view",

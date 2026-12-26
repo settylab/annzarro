@@ -82,6 +82,10 @@ class Row(NamedTuple):
 #: What ``get_view`` writes into a table's filter in place of its conditions (``server/agent/view_form.py``). A set that still holds a mark without the
 #: conditions is refused: opened, it would take the user's filter away.
 FILTER_MARKS = ("criteria_total", "withheld")
+#: What stands for a cell's name where Values are off: in the answers (``plotspec/redact.py``) and in the view ``get_view`` tells.
+CELL_STANDIN = "<cell name>"
+CELL_NAMED = ("error", "cell_named", "This names a single cell, or reads the cell names. That needs Values, whether the cell is there or not.")
+CELL_NAMED_HINT = "Leave it out: the user's own focused and locked cells stay. Choose cells by a column, or ask the user to turn Values on."
 FILTER_WITHHELD = ("This table has a filter, and its conditions are withheld: it may show fewer rows than the dataset has. A view sent back without them "
                    "would delete the filter.")
 
@@ -151,6 +155,8 @@ FINDING_ROWS: Tuple[Row, ...] = (
         "is repeated: it is written as `<free text N>`", "ask again when `message` says so; else say so when you report; with Values the text is shown"),
     Row(("filter_left_out",), ("error",), "the set holds a table whose filter `get_view` left out (`criteria_total`, `withheld`): opened like this it would lose the filter",
         "write the whole filter and delete the two marks, propose new panels with `add`, or ask the user"),
+    Row(("cell_named",), ("error",), "without Values, a set you write names no single cell: no focused or locked cell, no condition on the cell names, no search in a "
+        "Cell Table (it reads them)", "leave it out (the user's own focus stays), choose cells by a column, or ask the user to turn Values on"),
     Row(("typed_text_withheld",), ("note",), "without Values, the text typed into the filter or search of a table is not repeated", "the table may show fewer rows than the dataset has: "
         "do not read it as unfiltered, and say so when you report"),
     Row(("names_not_checked",), ("note",), f"the cell or gene names of the dataset were not read (`message` gives the reason; the check reads no more than "
@@ -1032,8 +1038,29 @@ def _config_ref_entity(walker: _Walker, slot: str) -> Optional[str]:
     return "genes" if walker.entry.get("entity") == "cells" else "cells"
 
 
+def _reads_cell_names(node: Any) -> bool:
+    """Whether a table's saved filter has a condition on the column of the cell names (its key, or its title where no key is written)."""
+    stack = [node]
+    while stack:
+        entry = stack.pop()
+        if isinstance(entry, dict) and isinstance(entry.get("criteria"), list):
+            stack.extend(entry["criteria"])
+        elif isinstance(entry, dict) and (entry.get("origData") == filter_intent.CELL_NAMES or entry.get("data") == "Cell ID"):
+            return True
+    return False
+
+
+def _check_cells_named(walker: _Walker, cfg: Dict[str, Any]) -> None:
+    """The places of a panel, beyond its references and its named strings, where a set the caller wrote picks cells by name."""
+    if walker.entry.get("entity") != "cells" or "searchBuilderConfig" not in walker.entry["keys"]:
+        return
+    lists = [k for k, spec in walker.entry["keys"].items() if spec.get("holds") == "names" and cfg.get(k)]
+    for key in lists + ["searchText"] * bool(cfg.get("searchText")) + ["searchBuilderConfig"] * _reads_cell_names(cfg.get("searchBuilderConfig")):
+        walker.say(*CELL_NAMED, key, hint=CELL_NAMED_HINT)
+
+
 def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cfg: Dict[str, Any], add: Callable[[Dict[str, Any]], None],
-                values: bool = True) -> None:
+                values: bool = True, stored: bool = False) -> None:
     slots = walker.schema["slots"]
     tables = {name: (facts.columns(name), facts.columns_complete(name)) for name, s in slots.items() if _is_table_slot(s)}
     levels_max = limits.get("limits.grid_categorical_levels", 200)
@@ -1084,8 +1111,10 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
             elif ref.get("locked") is True and ref.get("column"):
                 entity = _config_ref_entity(walker, slot)
                 if entity == "cells" and not values:  # a cell's name is neither confirmed nor denied with data values off (Q15 (a), L24)
-                    say("note", "focus_not_checked", "A locked reference names a cell; it was not looked up: this connection does not read data values.",
-                        "column", hint="The panels will say whether it is there when the set is opened.")
+                    if stored:
+                        say("note", "focus_not_checked", "A locked reference names a cell; it was not looked up: this connection does not read data values.", "column")
+                    elif ref["column"] != CELL_STANDIN:
+                        say(*CELL_NAMED, "column", hint=CELL_NAMED_HINT)
                     continue
                 names = facts.names(entity) if entity else None
                 if names is not None and str(ref["column"]) not in names:
@@ -1104,7 +1133,7 @@ def _entity_of(schema: Dict[str, Any], slot: Any) -> Optional[str]:
     return axis if axis in ("cells", "genes") else None
 
 
-def _check_names(walker: _Walker, facts: DatasetFacts, values: bool) -> None:
+def _check_names(walker: _Walker, facts: DatasetFacts, values: bool, stored: bool = False) -> None:
     """The strings the schema says name something in the dataset (the ``names`` of their spec): a layer, a gene, a cell. The Cell-Gene Plot's
     Color and Size statistics read a layer (absent is the implicit one; "count" reads none) and its sections name genes one by one; the
     descriptor holds them as plain strings, so tier 1 cannot know they are names (review M4)."""
@@ -1131,9 +1160,11 @@ def _check_names(walker: _Walker, facts: DatasetFacts, values: bool) -> None:
             else:
                 walker.say("warning", "name_missing", "This key names a gene this dataset does not have.", *parts, value=name, has_value=True)
         elif _entity_of(walker.schema, kind) == "cells" and name:
-            if not values:
-                walker.say("note", "focus_not_checked", "A cell named here was not looked up: this connection does not read data values.", *parts,
-                           hint="The panels will say whether it is there when the set is opened.")
+            if not values and stored:
+                walker.say("note", "focus_not_checked", "A cell named here was not looked up: this connection does not read data values.", *parts)
+            elif not values:
+                if name != CELL_STANDIN:
+                    walker.say(*CELL_NAMED, *parts, hint=CELL_NAMED_HINT)
             elif cells is not None and name not in cells:
                 walker.say("warning", "name_missing", "This key names a cell this dataset does not have.", *parts, value=name, has_value=True)
 
@@ -1269,6 +1300,18 @@ def _levels_of(facts: DatasetFacts) -> Callable[[Any], Optional[Set[str]]]:
     return levels
 
 
+def _subset_cells_named(subset: Dict[str, Any], add: Callable[[Dict[str, Any]], None]) -> None:
+    """A subset the caller wrote that reads the cell names, in a condition at any depth or to balance by."""
+    def names(c: Any) -> bool:
+        if filter_intent.is_group(c):
+            return any(names(m) for logic in ("any", "all") if isinstance(c.get(logic), list) for m in c[logic])
+        given = c.get("values") if isinstance(c, dict) else None
+        return isinstance(c, dict) and c.get("col") == filter_intent.CELL_NAMES and not (given and given == [CELL_STANDIN] * len(given))
+    where = subset.get("where") if isinstance(subset.get("where"), list) else []
+    for path in [("where", i) for i, c in enumerate(where) if names(c)] + [("balance",)] * (filter_intent.stored_subset(subset)["balance"] == filter_intent.CELL_NAMES):
+        add(finding(*CELL_NAMED, path=pointer("view", "subset", *path), hint=CELL_NAMED_HINT))
+
+
 def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, Any]], None]) -> bool:
     """The findings of a set's own subset against the dataset (design-0100-filter-intent, section 3), from the page's own reading of what a
     dataset lacks (:func:`annzarro.agent.filter_intent.dormant_of`). Warnings and notes only: a filter that names what this dataset lacks is
@@ -1323,13 +1366,15 @@ def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, 
 
 
 def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any], panels: List[Tuple[str, str, Dict[str, Any], "_Walker"]],
-           add: Callable[[Dict[str, Any]], None], values: bool = True, site: Optional[Dict[str, Any]] = None) -> None:
+           add: Callable[[Dict[str, Any]], None], values: bool = True, site: Optional[Dict[str, Any]] = None, stored: bool = False) -> None:
     limits = schema.get("limits", {})
     configs = {pid: cfg for pid, _, cfg, _ in panels}
     for panel_id, ptype, cfg, walker in panels:
         _check_few_values(walker, facts, cfg, configs)
-        _check_refs(walker, facts, limits, cfg, add, values)
-        _check_names(walker, facts, values)
+        _check_refs(walker, facts, limits, cfg, add, values, stored)
+        _check_names(walker, facts, values, stored)
+        if not (values or stored):
+            _check_cells_named(walker, cfg)
         _check_equal_aspect(walker, cfg)
     constants = doc_view.get("constants") if isinstance(doc_view.get("constants"), dict) else {}
     constant_specs = schema["document"]["view"]["keys"]["constants"].get("keys") or {}
@@ -1337,14 +1382,19 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
         name = constants.get(key)
         if isinstance(name, str) and name and entity == "cells" and not values:
             # with data values off a cell's name is neither confirmed nor denied: cell names are often sample or patient ids (Q15 (a), L24)
-            add(finding("note", "focus_not_checked", f"The cell named in `constants.{key}` was not looked up: this connection does not read data values.",
-                        path=pointer("view", "constants", key), hint="The panels will say whether it is there when the set is opened."))
+            if stored:
+                add(finding("note", "focus_not_checked", f"The cell named in `constants.{key}` was not looked up: this connection does not read data values.",
+                            path=pointer("view", "constants", key)))
+            elif name != CELL_STANDIN:
+                add(finding(*CELL_NAMED, path=pointer("view", "constants", key), hint=CELL_NAMED_HINT))
         elif isinstance(name, str) and name:
             names = facts.names(entity)
             if names is not None and name not in names:
                 add(finding("warning", "focus_not_found", f"The {'gene' if entity == 'genes' else 'cell'} named in `constants.{key}` is not in this dataset.",
                             path=pointer("view", "constants", key), value=name, hint="The panels will say it is missing; pick one the dataset has."))
     subset = doc_view.get("subset")
+    if not (values or stored) and isinstance(subset, dict):
+        _subset_cells_named(subset, add)
     page_would_not_apply = _subset_findings(facts, subset, add) or (isinstance(subset, dict) and filter_intent.subset_refused(subset) is not None)
     # the cells that open, against the lines the page asks at (the defaults of the base configuration)
     defaults = {**site_defaults(), **(site or {})}        # the site's lines when the caller has them, else the built-in ones
@@ -1510,7 +1560,7 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
         result.tiers = [0, 1]
         if facts is not None and not too_deep:       # past ``setDepth`` the set is not walked again (tier 2's walks recurse over any/all groups)
             view = document.get("view") if isinstance(document.get("view"), dict) else {}
-            _tier2(schema, facts, view, result.walkers, result.add, values, site)
+            _tier2(schema, facts, view, result.walkers, result.add, values, site, bool(stored))
             result.tiers.append(2)
             result.dataset = {"cells": facts.n_obs, "genes": facts.n_vars}
             for entity in sorted(facts.skipped_names):

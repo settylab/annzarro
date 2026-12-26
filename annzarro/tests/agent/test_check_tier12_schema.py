@@ -222,13 +222,13 @@ def test_pin_reference_closed():
     assert check_document(doc, make_facts()).findings == expected
 
 
-def test_pin_a_locked_cell_with_values_off_is_a_note_and_a_gene_is_still_looked_up():
+def test_pin_a_locked_cell_with_values_off_is_refused_and_a_gene_is_still_looked_up():
     configs = {"cell-plot-a": {"x": {"type": "obsp", "key": "graph", "column": "zz", "locked": True},
                                "y": {"type": "layer", "key": "counts", "column": "zz", "locked": True}}}
     assert run(configs, values=False) == [
-        F("note", "focus_not_checked", "cell-plot-a", "cell-plot-a/x/column",
-          "A locked reference names a cell; it was not looked up: this connection does not read data values.",
-          "The panels will say whether it is there when the set is opened."),
+        F("error", "cell_named", "cell-plot-a", "cell-plot-a/x/column",
+          "This names a single cell, or reads the cell names. That needs Values, whether the cell is there or not.",
+          "Leave it out: the user's own focused and locked cells stay. Choose cells by a column, or ask the user to turn Values on."),
         F("error", "name_missing", "cell-plot-a", "cell-plot-a/y/column", "A locked reference names a gene this dataset does not have.", value="zz")]
 
 
@@ -238,8 +238,8 @@ def test_pin_the_focused_gene_and_cell_of_the_view():
     got = [(f["level"], f["code"], f["path"], f["message"]) for f in check_document(doc, make_facts()).findings if f["code"] == "focus_not_found"]
     assert got == [("warning", "focus_not_found", "/view/constants/focusedGene", "The gene named in `constants.focusedGene` is not in this dataset."),
                    ("warning", "focus_not_found", "/view/constants/focusedCell", "The cell named in `constants.focusedCell` is not in this dataset.")]
-    got = [(f["level"], f["code"], f["path"]) for f in check_document(doc, make_facts(), values=False).findings if f["code"].startswith("focus_")]
-    assert got == [("warning", "focus_not_found", "/view/constants/focusedGene"), ("note", "focus_not_checked", "/view/constants/focusedCell")]
+    got = [(f["level"], f["code"], f["path"]) for f in check_document(doc, make_facts(), values=False).findings if f["code"].startswith("focus_") or f["code"] == "cell_named"]
+    assert got == [("warning", "focus_not_found", "/view/constants/focusedGene"), ("error", "cell_named", "/view/constants/focusedCell")]
 
 
 def test_pin_a_panel_without_facts_is_read_by_tier_1_alone():
@@ -351,7 +351,7 @@ def test_C6_a_gene_or_a_cell_named_by_a_key_of_another_type_is_looked_up_and_is_
     assert got == [("warning", "name_missing", "gene-set-a/title", "nope")]
     patched(lambda s: s["panelTypes"]["gene-set"]["keys"]["title"].update(names="obs"))
     assert [(f["level"], f["code"]) for f in run(configs)] == [("warning", "name_missing")]
-    assert [(f["level"], f["code"]) for f in run(configs, values=False)] == [("note", "focus_not_checked")]
+    assert [(f["level"], f["code"]) for f in run(configs, values=False)] == [("error", "cell_named")]
 
 
 def test_C21_a_gene_and_a_cell_named_in_the_constants_come_from_the_names_attribute(patched):
