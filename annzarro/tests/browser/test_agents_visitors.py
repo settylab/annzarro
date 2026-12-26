@@ -50,7 +50,7 @@ class Browser(World):
 @pytest.fixture
 def served(tmp_path_factory):
     root, proc = _serve(tmp_path_factory, CONFIG.replace("connections: true\n", "connections: true\n  visitors: true\n"))
-    home = max(tmp_path_factory.getbasetemp().glob("home*"), key=lambda p: p.stat().st_mtime)
+    home = proc.home
     try:
         yield root, {"state_dir": str(home)}
     finally:

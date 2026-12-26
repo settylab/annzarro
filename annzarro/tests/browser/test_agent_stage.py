@@ -33,8 +33,7 @@ CONFIG = "agent:\n  connections: true\nui:\n  autosave:\n    interval_ms: 200\n"
 def agents(tmp_path_factory):
     """(root url, state dir) of a server without sign-in, with agents on and an autosave every 200 ms."""
     root, proc = _serve(tmp_path_factory, CONFIG)
-    homes = sorted(tmp_path_factory.getbasetemp().glob("home*"), key=lambda p: p.stat().st_mtime)
-    home = next(h for h in reversed(homes) if (h / "config.yaml").read_text() == CONFIG)
+    home = proc.home
     assert (home / "instance-id").exists(), "the state directory is the home directory"
     try:
         yield root, {"state_dir": str(home)}

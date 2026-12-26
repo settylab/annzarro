@@ -95,7 +95,7 @@ def test_activity_names_a_dataset_as_the_button_does_and_shows_no_path(browser, 
     assert len(str(data / deep)) > 100
     root, proc = _serve(tmp_path_factory, CONFIG, data_dir=str(data))
     try:
-        home = max(tmp_path_factory.getbasetemp().glob("home*/instance-id"), key=lambda p: p.stat().st_mtime).parent
+        home = proc.home
         headers, instance = _owner({"state_dir": str(home)}), (home / "instance-id").read_text().strip()
         user = lambda method, path, body: _http(root, method, path, body, headers)      # noqa: E731
         agent = connected(root, user, tmp_path, "Reader", PAGE, ["lab/x.zarr"])

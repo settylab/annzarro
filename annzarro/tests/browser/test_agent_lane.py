@@ -46,8 +46,7 @@ def agents(tmp_path_factory):
     finally:
         for name, value in before.items():
             os.environ.pop(name, None) if value is None else os.environ.__setitem__(name, value)
-    homes = sorted(tmp_path_factory.getbasetemp().glob("home*"), key=lambda p: p.stat().st_mtime)
-    home = next(h for h in reversed(homes) if (h / "instance-id").exists())
+    home = proc.home
     try:
         yield root, {"state_dir": str(home)}
     finally:
@@ -155,7 +154,7 @@ def sampled_agents(tmp_path_factory):
     finally:
         for name, value in before.items():
             os.environ.pop(name, None) if value is None else os.environ.__setitem__(name, value)
-    home = next(h for h in tmp_path_factory.getbasetemp().glob("home*") if (h / "config.yaml").read_text() == config)
+    home = proc.home
     try:
         yield root, {"state_dir": str(home)}
     finally:

@@ -70,11 +70,12 @@ def _free_port():
 
 
 def _serve(tmp_path_factory, config=None, data_dir=None, auth=False):
-    """Start a server of its own; ``(root, process)``. Its output is in ``server.log`` in its home folder."""
+    """Start a server of its own; ``(root, process)``. Its home folder is ``process.home``, with its output in ``server.log``."""
     home = tmp_path_factory.mktemp("home")
     for _ in range(3):      # the port is free when it is chosen; another process may take it before the server does
         root, proc = _start(home, _free_port(), config, data_dir, auth)
         if root:
+            proc.home = home
             return root, proc
     pytest.fail("the server did not start:\n" + (home / "server.log").read_text(errors="replace")[-4000:])
 
