@@ -32,7 +32,8 @@ def test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so(server
     page.goto(f"{root}/#owner={key}")
     page.wait_for_selector("#btn-agents[data-state='idle']", timeout=30000)
     _panel(page)
-    assert page.text_content(".agents-unlocked-until").startswith("This page stays unlocked until ")
+    said = page.text_content(".agents-unlocked-until")
+    assert said.startswith("This page stays unlocked until ") and said.endswith(", or until AnnZarro is started again.")
     path = os.path.join(state_dir, "run", owner.TOKENS_FILE)
     with open(path) as handle:
         data = json.load(handle)

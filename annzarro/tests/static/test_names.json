@@ -2898,6 +2898,7 @@
   "test_a_text_that_is_no_request_code_is_answered_beside_the_field",
   "test_an_agent_connects_with_the_prompt_and_the_code_it_prints",
   "test_copy_asks_for_the_prompt_anew",
+  "test_for_you_says_that_an_agent_belongs_to_another_page_and_brings_it_with_what_waits",
   "test_remove_ends_an_agent_that_is_not_the_users",
   "test_the_agent_stays_with_the_page_over_reload_back_and_a_second_dataset"
  ],

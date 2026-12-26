@@ -15,7 +15,7 @@ import { agentsSection } from './panel-agents.js';
 import { waitingSection, drawingSection, drawnSection } from './panel-waiting.js';
 import { createConnectSection } from './panel-connect.js';
 import { createGiveSection } from './panel-give.js';
-import { requestsSection, messageCount } from './panel-requests.js';
+import { requestsSection, messageCount, elsewhere } from './panel-requests.js';
 import { waitingCount, waitingWords } from './button-state.js';
 import { NEW_KEY, VISITORS_AGENTS, VISITORS_MAY } from './connect-words.js';
 import { canMakeKey } from './api.js';
@@ -151,7 +151,7 @@ export function createPanel(ctx) {
             pause.disabled = !some;
             revoke.disabled = !grants.length;
             // the date is always said: a time alone would read as today's
-            const until = unlocked && h('p', { class: 'small text-muted w-100 mb-0 agents-unlocked-until', text: `This page stays unlocked until ${clock(unlocked, new Date(0))}.` });
+            const until = unlocked && h('p', { class: 'small text-muted w-100 mb-0 agents-unlocked-until', text: `This page stays unlocked until ${clock(unlocked, new Date(0))}, or until AnnZarro is started again.` });
             // without sign-in the page is the owner's; whose press it is with sign-in is the route's to say
             const newKey = (ctx.canMakeKey ?? canMakeKey) && state.login === false && !state.visitor ? button('New key\u2026', async () => {
                 if (await askInCard(foot, NEW_KEY, 'Make a new key')) await ctx.act('all', (api) => api.newKey());
@@ -185,7 +185,7 @@ export function createPanel(ctx) {
         const context = { ...ctx, names: state.dataset_names };
         section('drawing', hosts.drawing, [state.renders, state.dataset_names], () => drawingSection(state, context));
         section('waiting', hosts.waiting, [ctx.toldKey ? ctx.toldKey() : 0, state.grants && state.grants.filter((g) => g.status === 'pending' || (state.renders || []).some((r) => r.grant === g.id)),
-            (state.grants || []).filter((g) => g.connected).map((g) => [g.id, g.name, g.status, g.page, g.way, g.connected, g.same_name_as, g.agent_calls]), state.renders, state.proposals, ctx.proposalsKey(), state.guides, ctx.guidesKey ? ctx.guidesKey() : null, state.dataset_names], () => waitingSection(state, context));
+            (state.grants || []).filter((g) => g.connected).map((g) => [g.id, g.name, g.status, g.page, g.way, g.connected, g.same_name_as, g.agent_calls]), elsewhere(state).map((g) => [g.id, g.name, g.page, g.version]), state.renders, state.proposals, ctx.proposalsKey(), state.guides, ctx.guidesKey ? ctx.guidesKey() : null, state.dataset_names], () => waitingSection(state, context));
         section('requests', hosts.requests, [ctx.toldKey ? ctx.toldKey() : 0, state.requests], () => (ctx.told ? requestsSection(state, context) : []));
         const openPath = ctx.openPath ? ctx.openPath() : null;
         section('agents', hosts.agents, [state.grants, state.policy, state.paused, state.dataset_names, openPath], () => agentsSection(state, { ...context, openPath }));

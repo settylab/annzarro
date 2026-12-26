@@ -7,7 +7,7 @@ import { agentName } from './frame.js';
 import { fromWords, sameNameAs, otherWords } from './allow-facts.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { agentCalls, datasetElement } from './dataset-name.js';
-import { WAITING, CAME_ALREADY, REQUEST_ENDED, connectedWords, changedWayWords, closedPageWords, otherPageWords, moveQuestion } from './connect-words.js';
+import { WAITING, CAME_ALREADY, REQUEST_ENDED, connectedWords, changedWayWords, closedPageWords, otherPageWords, waitsElsewhereWords, moveQuestion } from './connect-words.js';
 
 const endedLine = (request) => `${request.id} ended`;
 const cameLine = (grant) => `${grant.id} ${grant.connected.at}`;
@@ -65,13 +65,24 @@ export function arrivalCards(state, ctx) {
     });
 }
 
-/** Where the agent's page is, if it is not this one, with the press that moves the agent here. */
-export function pageLine(grant, ctx, card) {
+/** The agents that belong to another page than this one, or to none that is open. */
+export const elsewhere = (state) => (state.grants || []).filter((g) => g.status === 'allowed' && g.page !== undefined && g.page !== 'here');
+
+/** Where the agent's page is, if it is not this one, with the press that moves the agent here. `waits`: said of what it asks, under "For you". */
+export function pageLine(grant, ctx, card, waits = false) {
     if (grant.page === undefined || grant.page === 'here') return null;
     const other = grant.page === 'open';
+    const words = waits ? waitsElsewhereWords(grant.name, other) : other ? otherPageWords(grant.name) : closedPageWords(grant.name);
     const press = button(other ? 'Move here' : 'Use here', async () => {
         if (other && !(await askInCard(card, moveQuestion(grant.name), 'Move'))) return;
         await ctx.usePage(grant);
-    }, { focusKey: `page-${grant.id}` });
-    return h('div', { class: 'small agents-page-line' }, ...(other ? otherPageWords(grant.name) : closedPageWords(grant.name)), ' ', press);
+    }, { focusKey: `page-${waits ? 'w-' : ''}${grant.id}` });
+    return h('div', { class: 'small agents-page-line' }, ...words, ' ', press);
 }
+
+/** One line under "For you" for each of them. */
+export const elsewhereLines = (state, ctx) => elsewhere(state).map((grant) => {
+    const box = h('div', { class: 'agents-elsewhere mb-2', attrs: { tabindex: '-1' }, data: { grant: grant.id } });
+    box.append(pageLine(grant, ctx, box, true));
+    return box;
+});

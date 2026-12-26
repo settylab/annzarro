@@ -23,8 +23,10 @@ from annzarro.tests.browser.agent_standin import StandIn  # noqa: E402
 from annzarro.tests.browser.agents_parts import show_part  # noqa: E402
 from annzarro.tests.browser.test_agent_stage import _owner, agents  # noqa: E402,F401  (fixture: a server with agents on)
 from annzarro.tests.browser.test_agents_page import DATA_DIR, REPO, _free_port  # noqa: E402
+from annzarro.tests.browser.test_agents_proposals import P1  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_agents_real_routes import _http  # noqa: E402
+from annzarro.tests.browser.test_what_will_change import plot, view_of  # noqa: E402
 from annzarro.tests.browser.waits import dialog_open, expect_stays  # noqa: E402
 
 expect = playwright.expect
@@ -551,6 +553,28 @@ def test_a_closed_tab_leaves_its_agent_without_a_page_until_use_here(world):
     show_part(second, "Agents")
     line.locator("button:text-is('Use here')").click()
     expect(line).to_have_count(0)
+    assert world.seen(agent.grant, world.page_id(second))["page"] == "here"
+
+
+def test_for_you_says_that_an_agent_belongs_to_another_page_and_brings_it_with_what_waits(world):
+    first = world.page()
+    agent = world.connected(first)
+    second = world.panel(world.page())
+    line, waiting = second.locator("#agents-pane-you .agents-elsewhere"), second.locator("#agents-pane-you")
+    expect(line).to_contain_text("belongs to another page of yours. What it proposes waits there.")
+    expect(waiting).not_to_contain_text("Nothing is waiting.")
+    agent.tool("render", dataset=DATASET, set={"view": view_of({P1: plot(P1)})}, reason="to look")
+    drawn = first.locator("#agents-pane-you .agents-card button:text-is('Draw')")
+    expect(drawn).to_have_count(1, timeout=30000)
+    assert "waiting" not in second.get_attribute("#btn-agents", "aria-label"), "the button counts what waits in its own page"
+    line.locator("button:text-is('Move here')").click()
+    second.click("#agents-pane-you .session-card-ask button:text-is('Cancel')")
+    assert world.seen(agent.grant, world.page_id(second))["page"] == "open", "no press but Move brings it"      # not asked as the first page: that would keep it open
+    first.close()
+    expect(line).to_contain_text("belongs to a page that was closed. What it proposes waits there.", timeout=60000)
+    line.locator("button:text-is('Use here')").click()
+    expect(line).to_have_count(0)
+    expect(waiting.locator(".agents-card button:text-is('Draw')")).to_have_count(1)
     assert world.seen(agent.grant, world.page_id(second))["page"] == "here"
 
 

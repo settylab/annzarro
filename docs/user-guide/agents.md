@@ -82,8 +82,8 @@ An agent belongs to the browser tab you connected it in: that tab's view is the 
 proposals and drawings show there. Reloading the tab keeps it; a duplicated tab is a new page.
 To take the agent to another tab, press **Move here** in its row there, or **Use here** if its tab was closed.
 
-When you closed the browser and come back, do the same: what the agent proposed or asked to draw meanwhile is not under **For you** until
-the agent belongs to the page you are in.
+When you closed the browser and come back, **For you** says so and has the same button: what the agent proposed or asked to draw meanwhile
+shows there once the agent belongs to the page you are in.
 
 ## Allow
 
