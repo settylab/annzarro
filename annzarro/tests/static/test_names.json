@@ -6995,6 +6995,7 @@
  ],
  "annzarro/tests/browser/test_share_dialog.py": [
   "test_a_guest_sees_the_view_that_came_with_the_link_and_nothing_else_until_it_ends",
+  "test_a_link_that_waits_is_resumed_in_the_list_of_the_real_server",
   "test_a_link_without_sign_in_pasted_into_the_page_goes_to_a_browser",
   "test_a_row_says_how_the_link_stands_and_what_can_be_done",
   "test_enter_copies_todays_link_and_escape_closes",
@@ -21899,6 +21900,20 @@
   "test_the_file_opens_nothing_and_is_the_owners_alone",
   "test_what_ends_a_link_ends_it_for_the_browser_that_has_it",
   "test_who_may_share"
+ ],
+ "annzarro/tests/server/test_share_rights.py": [
+  "test_a_data_folder_that_is_named_no_more_counts_as_lost_and_one_that_is_away_does_not",
+  "test_a_file_changed_by_hand_and_changed_back_lets_the_links_wait",
+  "test_a_file_that_cannot_be_read_for_a_moment_opens_nothing_and_holds_nothing",
+  "test_a_hold_that_could_not_be_written_is_written_before_the_right_is_given_back",
+  "test_a_new_password_and_an_account_that_goes_end_the_links_and_the_list_says_so",
+  "test_a_right_is_not_given_back_while_the_hold_cannot_be_written_and_everything_else_goes_on",
+  "test_a_right_lost_while_the_dataset_is_read_lets_no_link_go_on",
+  "test_a_right_taken_by_hand_and_given_back_opens_no_link",
+  "test_a_right_that_was_lost_and_comes_back_opens_no_link",
+  "test_a_start_without_sign_in_lets_the_links_wait",
+  "test_the_command_line_holds_what_it_takes_and_nothing_else",
+  "test_what_takes_nothing_from_the_owner_leaves_the_links_open"
  ],
  "annzarro/tests/server/test_share_routes.py": [
   "test_a_guest_makes_and_sees_no_links",

@@ -5,6 +5,7 @@ import os
 import pytest
 
 from annzarro.server import share_links
+from annzarro.server.core import create_app
 from annzarro.tests.server import agent_keys
 from annzarro.tests.server.admin_helpers import unsafe_headers
 from annzarro.tests.server.share_browser import Browser
@@ -50,12 +51,11 @@ def test_off_stops_a_link_and_on_again_it_waits_for_its_owner(open_link, back):
 
 def test_the_links_wait_before_sharing_is_on_again_and_else_it_stays_off(open_link, monkeypatch):
     app, own, root, jane, lid = open_link
-    put(root, "off")
 
-    def broken(config, why):
+    def broken(config, mutate):
         raise OSError("no room")
-    monkeypatch.setattr(share_links, "hold_all", broken)
-    app.config["PROPAGATE_EXCEPTIONS"] = False
+    monkeypatch.setattr(share_links, "_update", broken)
+    put(root, "off")
     assert put(root, "admins").status_code >= 500
     with app.app_context():
         assert share_links.mode(app.config) == "off"
@@ -80,15 +80,16 @@ def test_a_start_with_sharing_off_lets_every_link_wait(open_link, monkeypatch):
     app, own, root, jane, lid = open_link
     share_routes.at_start(app)
     assert read(jane, own) == (200, None)
-    monkeypatch.setattr(share_links, "mode", lambda config: "off")
+    monkeypatch.setitem(app.config, "share_links", "off")
     share_routes.at_start(app)
     monkeypatch.undo()
     assert listed(root, lid)["state"] == "waits" and read(jane, own) == (401, "share_waits")
 
 
-@pytest.mark.parametrize("setting,held", [("admins", []), ("off", ["turned_off"])])
-def test_a_start_reads_the_setting_itself(tmp_path, monkeypatch, setting, held):
-    seen = []
-    monkeypatch.setattr(share_links, "hold_all", lambda config, why: seen.append(why))
-    agent_keys.world(tmp_path, monkeypatch, auth=True, agent={"connections": True}, share_links=setting)
-    assert seen == held
+@pytest.mark.parametrize("setting,held", [("admins", ("open", None)), ("off", ("waits", "turned_off"))])
+def test_a_start_reads_the_setting_itself(open_link, setting, held):
+    app, own, root, jane, lid = open_link
+    given = {k: app.config[k] for k in ("user_file", "data_dir", "state_dir", "auth_enabled")}
+    create_app({**given, "share_links": setting})
+    link = share_links.read(app.config)[lid]
+    assert (link["state"], link.get("why")) == held

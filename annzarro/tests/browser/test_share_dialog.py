@@ -1,4 +1,6 @@
 """Share link in a real browser: the dialog of who may make links that need no account, and the page of the guest who opens one."""
+import json
+import pathlib
 import time
 
 import pytest
@@ -94,16 +96,37 @@ def test_a_row_says_how_the_link_stands_and_what_can_be_done(world):
     now = time.time()
     row = lambda name, state, **more: {"id": name, "owner": "alice", "for": name, "dataset": "a.zarr", "made": now, "ends": now + 9e5, "state": state,    # noqa: E731
                                        "why": None, "first_only": True, "opened": 0, "last": None, "address": None, **more}
-    rows = [row("new", "open"), row("used", "open", last=now, address="192.0.2.1"), row("over", "ended"), row("moved", "waiting", why="replaced"),
-            row("out", "waiting", why="leads_out"), row("off", "waiting", why="turned_off")]
+    rows = [row("new", "open"), row("used", "open", last=now, address="192.0.2.1"), row("over", "ended"), row("moved", "waits", why="replaced"),
+            row("out", "waits", why="leads_out"), row("off", "waits", why="turned_off"), row("right", "waits", why="right_lost"),
+            row("password", "ended", why="new_password"), row("gone", "ended", why="account_gone")]
     page = _owner(world, prepare=lambda p: p.route("**/api/v1/share/links", lambda route: route.fulfill(json={"may_share": True, "links": rows})))
     _open(page)
-    said = {name: page.locator(".share-link-row", has=page.locator(f"strong:text-is('{name}')")) for name in ("new", "used", "over", "moved", "out", "off")}
+    said = {name: page.locator(".share-link-row", has=page.locator(f"strong:text-is('{name}')")) for name in ("new", "used", "over", "moved", "out", "off", "right", "password", "gone")}
     for name, words in (("new", "Not opened yet"), ("used", "from 192.0.2.1"), ("over", "Ended \u00b7 Never opened"), ("moved", "look before you resume"),
-                        ("out", "a link to a file outside of it"), ("off", "were turned off")):
+                        ("out", "a link to a file outside of it"), ("off", "were turned off"), ("right", "could not share it for a while"),
+                        ("password", "got a new password"), ("gone", "account was removed")):
         expect(said[name]).to_contain_text(words)
     buttons = {name: at.locator("button").all_inner_texts() for name, at in said.items()}
-    assert buttons == {"new": ["End now"], "used": ["End now"], "over": [], **{n: ["Resume", "End now"] for n in ("moved", "out", "off")}}
+    assert buttons == {"new": ["End now"], "used": ["End now"], **{n: [] for n in ("over", "password", "gone")},
+                       **{n: ["Resume", "End now"] for n in ("moved", "out", "off", "right")}}
+
+
+def test_a_link_that_waits_is_resumed_in_the_list_of_the_real_server(world):
+    page = _owner(world)
+    _open(page)
+    lid, _ = _make(page, "Rosa")
+    kept = pathlib.Path(world.state_dir) / "share-links.json"
+    data = json.loads(kept.read_text())
+    data["links"][lid].update(state="waits", why="right_lost")
+    kept.write_text(json.dumps(data))
+    page.reload()
+    page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
+    _open(page)
+    row = page.locator(".share-link-row", has_text="Rosa")
+    expect(row).to_contain_text("could not share it for a while")
+    row.get_by_text("Resume").click()
+    expect(row).to_contain_text("Until")
+    expect(row.locator("button")).to_have_text(["End now"])
 
 
 def test_a_guest_sees_the_view_that_came_with_the_link_and_nothing_else_until_it_ends(world):
