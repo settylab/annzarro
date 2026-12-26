@@ -690,7 +690,8 @@ An agent that has been allowed changes nothing on the user's screen by itself. I
   name, also where it holds one cell.
 - Without the Values tick, a set you write names no single cell. A focused or locked cell, a condition on the cell names, a plot colored or placed by them and a search in a Cell Table (it reads
   them) are refused with `cell_named`, the same whether the cell exists or not. `get_view` writes `<cell name>` in their place. Send it back as it is:
-  the page keeps the user's own cells there. `render` leaves out such a focus and refuses the rest (`cell_withheld`).
+  the page keeps the user's own cells there. `render` leaves out such a focus and refuses the rest (`cell_withheld`), and so a panel set
+  of the dataset that colors or places a plot by the cell names. A drawing you asked for before the user turned Values off ends as `failed` for the same reason.
 - To show a picture with the proposal, draw the set with `render` first (`purpose` `check`), then propose the same document and pass the request's id as `render`. The two may differ in `description` only.
 - A proposal waits {limit}`proposal_form.EXPIRES_S|/60` minutes, longer while the user is previewing it. Up to {limit}`proposals.MAX_WAITING` of yours can wait at the same time; each stays until the user decides, you withdraw it or it ends. With that many waiting a new one is refused (`proposals_waiting`), and the answer lists those that wait.
 - What the page reports of each panel is its state. Messages, coverage and notices are told only where the user lets the agent receive drawings of the dataset without asking, or lets it see their view.

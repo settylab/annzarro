@@ -1850,7 +1850,10 @@
   "test_what_stands_before_a_name_is_looked_for_once_in_a_text"
  ],
  "annzarro/tests/agent/plotspec/test_told_text.py": [
+  "test_a_drawing_of_the_cell_names_is_handed_to_the_page_with_values",
+  "test_a_drawing_of_the_cell_names_is_not_handed_to_the_page_once_values_are_off",
   "test_a_png_with_its_recipe_in_the_store_is_read_without_it_and_the_users_copy_keeps_it",
+  "test_a_stored_plot_that_prints_the_cell_names_is_drawn_for_an_agent_with_values_only",
   "test_get_proposal_with_detail_redacts_each_text_of_a_panel_record",
   "test_get_render_tells_the_pages_message_notices_and_coverage_with_the_shown_id_and_title",
   "test_the_teller_goes_through_the_texts_of_a_record_and_tries_the_longest_first",
@@ -1991,6 +1994,8 @@
   "test_a_gene_and_a_condition_on_a_column_stay_free",
   "test_a_plot_is_not_drawn_by_the_cell_names",
   "test_a_set_that_names_a_cell_is_refused_and_does_not_say_whether_the_cell_is_there",
+  "test_a_set_the_dataset_stores_may_be_proposed_with_its_names_and_the_answer_says_that_no_image_is_made",
+  "test_names_that_no_cell_has_any_more_do_not_free_a_column_of_names",
   "test_the_cell_id_on_hover_and_a_column_of_groups_stay_free",
   "test_the_stand_in_of_get_view_names_no_cell",
   "test_with_values_and_in_a_set_the_dataset_stores_a_cell_may_be_named"
@@ -2511,6 +2516,7 @@
  ],
  "annzarro/tests/browser/test_agent_drawing_alone.py": [
   "test_a_plot_of_the_cell_in_focus_names_no_cell_without_values",
+  "test_a_stored_plot_of_the_cell_names_is_drawn_for_no_agent_without_values",
   "test_the_cell_the_user_has_in_focus_is_in_no_picture_an_agent_gets"
  ],
  "annzarro/tests/browser/test_agent_flow_page.py": [

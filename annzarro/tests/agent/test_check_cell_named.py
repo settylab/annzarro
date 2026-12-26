@@ -64,6 +64,22 @@ def _facts_with_a_copy(categories=None):
     return facts
 
 
+@pytest.mark.parametrize("more", [1, 1000])
+def test_names_that_no_cell_has_any_more_do_not_free_a_column_of_names(more):
+    facts = _facts_with_a_copy(DatasetFacts.read(STORE).n_obs + more)
+    found = check_document(_panel("cell-plot", color={"type": "obs", "key": "barcode", "column": ""}), facts, values=False).as_dict()["findings"]
+    assert [f["code"] for f in refusing(found)] == ["cell_named"], found
+
+
+@pytest.mark.parametrize("key", ["_index", "barcode"])
+def test_a_set_the_dataset_stores_may_be_proposed_with_its_names_and_the_answer_says_that_no_image_is_made(key):
+    document = _panel("cell-plot", color={"type": "obs", "key": key, "column": ""})
+    found = check_document(document, _facts_with_a_copy(), values=False, stored=True).as_dict()["findings"]
+    assert [f["level"] for f in found if f["code"] == "cell_withheld"] == ["note"] and refusing(found) == [], found
+    found = check_document(document, _facts_with_a_copy(), values=True, stored=True).as_dict()["findings"]
+    assert "cell_withheld" not in [f["code"] for f in found]
+
+
 @pytest.mark.parametrize("key", ["_index", "barcode"])
 @pytest.mark.parametrize("place", ["x", "y", "color"])
 def test_a_plot_is_not_drawn_by_the_cell_names(key, place):

@@ -86,6 +86,8 @@ FILTER_MARKS = ("criteria_total", "withheld")
 CELL_STANDIN = "<cell name>"
 CELL_NAMED = ("error", "cell_named", "This names a single cell, or reads the cell names. That needs Values, whether the cell is there or not.")
 CELL_KEPT = ("note", "cell_withheld", "`get_view` withheld a cell's name here: a proposal keeps what the user has, and a drawing cannot be made of it.")
+CELLS_PRINTED = ("note", "cell_withheld", "This set of the dataset prints the names of the cells. It can be proposed; a drawing of it for an agent needs Values.")
+CELLS_PRINTED_HINT = "For a drawing, write a set without this input, or ask the user to turn Values on."
 CELL_NAMED_HINT = "Leave it out: the user's own focused and locked cells stay. Choose cells by a column, or ask the user to turn Values on."
 FILTER_WITHHELD = ("This table has a filter, and its conditions are withheld: it may show fewer rows than the dataset has. A view sent back without them "
                    "would delete the filter.")
@@ -166,7 +168,8 @@ FINDING_ROWS: Tuple[Row, ...] = (
     Row(("filter_left_out",), ("error",), "the set holds a table whose filter `get_view` left out (`criteria_total`, `withheld`): opened like this it would lose the filter",
         "write the whole filter and delete the two marks, propose new panels with `add`, or ask the user"),
     Row(("cell_withheld",), ("note",), "the set holds `<cell name>`, which `get_view` writes for a cell while Values are off: in a proposal the page keeps the "
-        "user's own cell there; `render` refuses the set", "for a drawing, leave out the locked cell, the condition or the search"),
+        "user's own cell there; or the dataset stores the set and a plot of it prints the names of the cells. `render` refuses the set",
+        "for a drawing, leave out the locked cell, the condition, the search or the input that prints the names"),
     Row(("cell_named",), ("error",), "without Values, a set you write names no single cell: no focused or locked cell, no condition on the cell names, no plot "
         "colored or placed by them (or by a column with a group for each cell), no search in a Cell Table (it reads them)", "leave it out (the user's own focus stays), choose cells by a column, or ask the user to turn Values on"),
     Row(("typed_text_withheld",), ("note",), "without Values, the text typed into the filter or search of a table is not repeated", "the table may show fewer rows than the dataset has: "
@@ -1074,8 +1077,8 @@ def _check_cells_named(walker: _Walker, cfg: Dict[str, Any]) -> None:
 
 
 def _is_cell_ids(col: Optional[Dict[str, Any]], facts: DatasetFacts) -> bool:
-    """Whether a column has a group for each cell, so that it names them."""
-    return bool(col) and col.get("kind") == "categorical" and col.get("categories") == facts.n_obs > 1
+    """Whether a column has a group for each cell, so that it names them; more groups than cells where the dataset was cut down."""
+    return bool(col) and col.get("kind") == "categorical" and (col.get("categories") or 0) >= facts.n_obs > 1
 
 
 def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cfg: Dict[str, Any], add: Callable[[Dict[str, Any]], None],
@@ -1095,9 +1098,11 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
             cols, full = tables[slot]
             # a figure prints them: a tick, a legend entry or a group for each cell. A plot's hover and a table's column are in no figure
             drawn = item["factor"] or ref.get("hiddenLevels") or (walker.entry.get("plot") and parts[0] != "hoverInfo")
-            if drawn and entry["axis"] == "cells" and not (values or stored) and (entry["indexKey"] and key == "_index" or _is_cell_ids(cols.get(key), facts)):
-                say(*CELL_NAMED, "key", hint=CELL_NAMED_HINT)
-                continue
+            if drawn and entry["axis"] == "cells" and not values and (entry["indexKey"] and key == "_index" or _is_cell_ids(cols.get(key), facts)):
+                if not stored:
+                    say(*CELL_NAMED, "key", hint=CELL_NAMED_HINT)
+                    continue
+                say(*CELLS_PRINTED, "key", hint=CELLS_PRINTED_HINT)
             if (entry["indexKey"] and key == "_index") or key in cols:
                 col = cols.get(key)
                 if col and item["factor"] and col.get("kind") == "categorical":

@@ -95,7 +95,7 @@ def render(config, user, user_name, grant, args) -> dict:
     except Exception:     # InputError: its message quotes names of the dataset's maker, so it is not passed on
         raise ToolRefusal("bad_set", sentence("bad_set")) from None
     answer = checked.as_dict()                                   # once: it is redacted each time it is made
-    refused = refusing(answer["findings"]) + [{**f, "level": "error"} for f in answer["findings"] if f["code"] == "cell_withheld"]      # no user's view to take it from
+    refused = refusing(answer["findings"]) + [{**f, "level": "error"} for f in answer["findings"] if f["code"] == "cell_withheld"]      # no user's view to take it from; no names in an image
     if refused or not answer["ok"]:
         return {"status": "invalid", "findings": refused[:25]}
     try:

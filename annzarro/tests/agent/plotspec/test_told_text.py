@@ -61,6 +61,50 @@ def test_without_recipe_takes_the_svg_metadata_out():
     assert render_images.without_recipe("jpeg", b"\xff\xd8\xff-bytes") is None, "no picture in it"
 
 
+@pytest.mark.parametrize("place", ["color", "x"])
+def test_a_stored_plot_that_prints_the_cell_names_is_drawn_for_an_agent_with_values_only(world, place):
+    from annzarro.server.agent import renders
+    doc = _doc()
+    doc["view"]["layout"]["panelConfigs"][PID_A][place] = {"type": "obs", "key": "_index", "column": ""}
+    name, gid = _stored(world, doc), world.agent()
+    answer = _render(world, gid, name)
+    assert answer["status"] == "invalid" and [f["code"] for f in answer["findings"]] == ["cell_withheld"], answer
+    assert not renders.read(world.app.config)["requests"] and CELL_A not in json.dumps(answer)
+    assert _render(world, world.agent(values=True), name)["status"] != "invalid"
+    assert _render(world, gid, _stored(world, _doc()))["status"] != "invalid", "control: the same set without the names"
+
+
+def _named_doc():
+    doc = _doc()
+    doc["view"]["layout"]["panelConfigs"][PID_A]["color"] = {"type": "obs", "key": "_index", "column": ""}
+    return doc
+
+
+@pytest.mark.parametrize("own", [False, True], ids=["a set the dataset stores", "the agent's own set"])
+def test_a_drawing_of_the_cell_names_is_not_handed_to_the_page_once_values_are_off(world, own):
+    """Asked for with Values, claimed after they were taken away: it ends, the agent is told why, and the next drawing goes on."""
+    from annzarro.server.agent import render_tools
+    gid = world.agent(values=True)
+    made = _render(world, gid, _named_doc() if own else _stored(world, _named_doc()))
+    assert made["status"] == "waiting_for_user", made
+    assert world.page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "values": False}).status_code == 200
+    world.page.post(f"renders/{made['id']}/consent")
+    reply, token = world.claim(made["id"])
+    assert (reply.status_code, reply.get_json().get("error"), token) == (409, "cell_named", None), reply.get_json()
+    told = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])
+    assert told["status"] == "failed" and "needs Values" in told["status_why"] and "cell-plot" in told["status_why"], told
+    assert CELL_A not in json.dumps(told) and CELL_B not in json.dumps(told)
+    after = _render(world, gid, _stored(world, _doc()))
+    world.page.post(f"renders/{after['id']}/consent")
+    assert world.claim(after["id"])[1], "control: a stored set without the names is handed out as before"
+
+
+def test_a_drawing_of_the_cell_names_is_handed_to_the_page_with_values(world):
+    made = _render(world, world.agent(values=True), _stored(world, _named_doc()))
+    world.page.post(f"renders/{made['id']}/consent")
+    assert world.claim(made["id"])[1]
+
+
 def test_a_png_with_its_recipe_in_the_store_is_read_without_it_and_the_users_copy_keeps_it(world):
     from annzarro.headless.recipe import png_text
     from annzarro.server.agent import render_tools, renders

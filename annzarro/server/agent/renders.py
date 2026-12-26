@@ -619,19 +619,38 @@ def _claimable(config, req) -> bool:
     return verdict.answer == "on" or (verdict.answer == "ask" and bool(req.get("clicked")))
 
 
+def _ends_at_claim(config, req, code, why):
+    """The request ends here, with ``why``: no page gets its document."""
+    def stop(data):
+        now = find(data, req["user"], req["id"])
+        if now["status"] == "claimed":
+            _end(now, "failed", why, clock())
+    update(config, stop)
+    raise RenderError(code, 409) from None
+
+
+def _no_cell_names(config, req):
+    """Without Values no page draws the names of cells for an agent. The check asks it when the agent does; asked again here, for Values may have been taken
+    away since. The words are the check's, and it names the plots as an agent without Values is told them."""
+    from annzarro.agent.check import check_panel_set
+    try:
+        found = check_panel_set(req["real"], document_of(config, req["id"]), values=False, stored=req["stored"]).as_dict()["findings"]
+    except Exception:       # a dataset or set that cannot be read: nothing can be said of its names
+        _ends_at_claim(config, req, "bad_set", "The set could not be checked against the dataset.")
+    found = [f for f in found if f["code"] in ("cell_named", "cell_withheld")]
+    if found:
+        plots = list(dict.fromkeys(f["panel"] for f in found if f["panel"]))
+        named = f" Plots: {', '.join(plots[:5])}{f' and {len(plots) - 5} more' if len(plots) > 5 else ''}." if plots else ""
+        _ends_at_claim(config, req, "cell_named", found[0]["message"] + named)
+
+
 def _claimed_document(config, req, choice):
     """The document as the user's page receives it now: the titles are chosen first (:func:`_drawn_document`) and the paths are cut last,
     since one queued before its user was restricted may still name a path. Where that cannot be left out, the request ends here."""
-    user, rid = req["user"], req["id"]
     try:
-        return page_text.as_shown(_name(user), _drawn_document(config, req, choice), lambda document, _: drop_user_keys(document)).document
+        return page_text.as_shown(_name(req["user"]), _drawn_document(config, req, choice), lambda document, _: drop_user_keys(document)).document
     except (page_text.PathLeft, ValueError):          # ValueError: a number that is not JSON, which no page could read
-        def stop(data):
-            req = find(data, user, rid)
-            if req["status"] == "claimed":
-                _end(req, "failed", page_text.SET_LEFT, clock())
-        update(config, stop)
-        raise RenderError("path_left", 409) from None
+        _ends_at_claim(config, req, "path_left", page_text.SET_LEFT)
 
 
 def claim(config, user, rid, kind):
@@ -672,6 +691,8 @@ def claim(config, user, rid, kind):
     if now != held:          # the form that belongs to the document this page is given, whoever its user is when it uploads
         _write(root_dir(config) / rid / "withheld.json", json.dumps(now, separators=(",", ":")).encode("utf-8"))
     may = told.choose(config, req)          # asked once: the titles in the document and the names of cells go by one answer
+    if not may.values:
+        _no_cell_names(config, req)
     document = _claimed_document(config, req, may.choice)
     lim = limits(config)
     return {"claim": token, "request": shown(config, req), "dataset": req["dataset"], "document": document,

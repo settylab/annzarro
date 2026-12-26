@@ -15,6 +15,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") != "1":
 
 from annzarro.agent import wire  # noqa: E402
 from annzarro.headless.recipe import png_text  # noqa: E402
+from annzarro.tests.agent.plotspec.store import store_set  # noqa: E402
 from annzarro.tests.browser import test_agents_levels as levels  # noqa: E402
 from annzarro.tests.browser.test_agents_levels import P1, World, _agent_name, _http, plot, view_of  # noqa: E402
 from annzarro.tests.browser.test_dark_theme import browser  # noqa: E402,F401  (fixture)
@@ -28,6 +29,8 @@ PANELS = {P1: plot(P1, highlightFocusedCell=True),
 
 def _store_with_neighbors(path):
     _store(path)
+    for name, color in (("by-name", {"type": "obs", "key": "_index", "column": ""}), ("plain", {"type": "obs", "key": "A", "column": ""})):
+        store_set(path, {"name": name, "view": view_of({"cell-plot-S": plot("cell-plot-S", color=color)})}, name)
     _array(open_group(str(path), "r+").create_group("obsp"), "near", np.random.default_rng(2).random((N, N), dtype=np.float32))
 
 
@@ -109,3 +112,38 @@ def test_a_plot_of_the_cell_in_focus_names_no_cell_without_values(world, values)
     _drawn(world, page, colored, answers)
     if not values:
         assert not [text for text in answers if re.search(r"\bc0\b", text)], answers
+
+
+def _asked(world, page, name, before_the_page_takes_it=lambda: None):
+    """What ``get_render`` says at the end of a drawing of the stored set ``name``, or the answer that refused it."""
+    made = world.tool("render", dataset=world.a, set=name, purpose="figure")
+    if made["status"] == "invalid":
+        return made
+    before_the_page_takes_it()
+    world.user("POST", f"/api/v1/agent/renders/{made['id']}/consent", {})
+    seen = {}
+
+    def ended():
+        page.evaluate("() => new Promise((r) => setTimeout(r, 1000))")
+        seen.update(world.tool("get_render", id=made["id"]))
+        return seen["status"] in ("done", "partial", "failed")
+    _wait(page, ended, "the drawing ends", 90)
+    return seen
+
+
+def _values(world, on):
+    world.user("POST", f"/api/v1/agent/grants/{world.gid}/scope", {"dataset": world.a, "images": "ask", "values": on, "version": world.grant()["version"]})
+
+
+@pytest.mark.parametrize("when", ["at the asking", "before the page takes it"])
+def test_a_stored_plot_of_the_cell_names_is_drawn_for_no_agent_without_values(world, when):
+    page = world.page()
+    if when == "at the asking":
+        said = _asked(world, page, "by-name")
+        assert said["status"] == "invalid", said
+    else:
+        _values(world, True)
+        said = _asked(world, page, "by-name", lambda: _values(world, False))
+        assert said["status"] == "failed" and not said.get("results") and "needs Values" in said["status_why"], said
+    plain = _asked(world, page, "plain")
+    assert plain["status"] == "done" and plain["results"][0]["images"], "control: a stored set without the names is drawn as before"
