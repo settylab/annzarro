@@ -7,7 +7,7 @@
 .share-warning p { margin: 0.25rem 0; }
 .share-links { list-style: none; padding: 0; margin: 0; }
 .share-link-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.5rem 0; border-top: 1px solid var(--az-border); }
-.share-link-about { flex: 1 1 11rem; min-width: 0; display: flex; flex-direction: column; }
+.share-link-about { flex: 1 1 13rem; min-width: 0; display: flex; flex-direction: column; }
 .share-link-dataset { overflow-wrap: anywhere; }
 .share-dialog h3 { margin: 1rem 0 0.5rem; }
 @media (max-width: 480px) { .share-fields { grid-template-columns: auto 1fr; } }

@@ -14,6 +14,7 @@
 import { hw } from './host-words.js';
 import { appUrl } from './app-url.js';
 import { csrfFetch } from './csrf.js';
+import { isGuest } from './guest.js';
 import { panelSetToView } from './deeplink.js';
 import { storeName } from './view-store.js';
 import { isAbort, newController, readJson } from './load-scope.js';
@@ -69,7 +70,7 @@ export function createDatasetSetsClient({ fetchImpl = globalThis.fetch, writeFet
         } catch (error) { return failure(error); }
     };
     return {
-        list: (path, { withDefault = false, signal } = {}) =>
+        list: async (path, { withDefault = false, signal } = {}) => isGuest() ? { ok: true, status: 200, body: { sets: [] } } :
             read(withPath(URLS.list(), path, withDefault ? { with_default: 1 } : {}), signal),
         load: (path, key, { signal } = {}) => read(withPath(URLS.load(), path, { key }), signal),
         writeCheck: (path, { signal } = {}) => read(withPath(URLS.writeCheck(), path), signal),
