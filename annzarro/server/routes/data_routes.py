@@ -17,6 +17,7 @@ import re
 
 from werkzeug.exceptions import RequestEntityTooLarge
 
+from ...core.dataset_panel_sets import shared_set
 from ...core import store_confine, zarr_reader
 from ...core.user_error import client_text, is_own, public_message
 from annzarro.utils.host_words import hw
@@ -2839,21 +2840,16 @@ def register_data_routes(app, api_version):
                 session_data = json.load(f)
                 download_name = session_data.get("name", os.path.basename(file_path))
             
+            # a file is handed on: no absolute path, no field names (core/dataset_panel_sets.py shared_set)
+            shown = shared_set(session_data)
             if access.is_restricted_requester():
-                # the stored file names the server that saved it; a restricted user is given the set without that
-                from flask import Response
-                reply = Response(json.dumps(path_display.set_shown(session_data, indent=2), indent=2), mimetype='application/json')
-                reply.headers.set("Content-Disposition", "attachment", filename=f"{download_name}.json")
-                return reply
-
-            # Send file as attachment
-            from flask import send_file
-            return send_file(
-                file_path,
-                mimetype='application/json',
-                as_attachment=True,
-                download_name=f"{download_name}.json"
-            )
+                # and the stored file names the server that saved it; a restricted user is given the set without that
+                shown = path_display.set_shown(shown, indent=2)
+            from flask import Response
+            reply = Response(json.dumps(shown, indent=2), mimetype='application/json')
+            reply.headers.set("Content-Disposition", "attachment", filename=f"{download_name}.json")
+            return reply
+                
         except Exception as e:
             logger.error(f"Error exporting session: {e}")
             return jsonify({"error": "Failed to export session"}), 500

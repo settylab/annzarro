@@ -6,13 +6,20 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { recipeView, figureCarries } from '../../../static/js/utils/recipe-view.js';
 import { sharedStore, sharedSetFile } from '../../../static/js/utils/shared-store.js';
-import { PLOT_KEYS, LEFT_OUT } from '../../../static/js/utils/figure-fields.js';
+import { PLOT_KEYS, PANEL_KEYS, LEFT_OUT } from '../../../static/js/utils/figure-fields.js';
+import { registerPanelSourceType } from '../../../static/js/utils/panel-references.js';
 import { portableLink } from '../../../static/js/utils/portable-link.js';
 
 const K = await import('../../../static/js/panels/plot-utilities/aesthetics-kinds.js');
 const S = await import('../../../static/js/panels/plot-utilities/options-schema.js');
+
+registerPanelSourceType('cell-group');           // as utils/cell-group-source.js does in the page
+
+// a table's page size and its own layout say nothing of the rows that pass
+const LEFT_OF = { 'gene-set': ['controlsVisible'], 'gene-signature': ['controlsVisible'], 'cell-grouping': ['controlsVisible'], 'cell-table': ['pageLength', 'filterFolded', 'responsive', 'fixedHeader'], 'gene-table': ['pageLength', 'filterFolded', 'responsive', 'fixedHeader'] };
 
 const axis = (column) => ({ type: 'obsm', key: 'X_umap', column });
 const fp = () => ({ v: 1, n_obs: 200, n_var: 21, cells: 'c0', genes: 'g0', data: 'd0', meta: 'm0', groups: { obs: 'o0' },
@@ -120,4 +127,26 @@ test('a downloaded panel set holds no absolute path and no field names', () => {
     assert.ok(doc.datasetAbs && doc.view.store.abs, 'the set it was made from is not changed');
     const away = sharedSetFile({ name: 's', dataset: '/MARK_home/x.zarr', view: { v: 2, store: { path: '/MARK_home/x.zarr', name: 'x.zarr' } } });
     assert.deepEqual([away.dataset, away.view.store], ['x.zarr', { path: 'x.zarr', name: 'x.zarr', outside: true }]);
+});
+
+test('the names a grouping keeps of other datasets are in no figure', () => {
+    const v = view();
+    v.layout.panelConfigs['cell-plot-a'].color = { type: 'cell-group', key: 'cell-grouping-g', column: '' };
+    v.layout.panelConfigs['cell-grouping-g'] = { id: 'cell-grouping-g', partitionings: [{ source: { type: 'obs', key: 'leiden' } }],
+        groupOverrides: [{ name: '0', label: 'KEEP_name' }], namesOf: { here: 'x.zarr#1', kept: { 'MARK_other.zarr#2': { groups: [{ name: '0', label: 'MARK_kept' }] } } } };
+    const out = JSON.stringify(recipeView(v, 'cell-plot-a', null));
+    assert.ok(!out.includes('namesOf') && !out.includes('MARK'), out);
+});
+
+test('every setting the panel schema keeps is let into a figure or named as left out', async () => {
+    const schema = JSON.parse(readFileSync(new URL('../../../static/js/panels/panel-schema.json', import.meta.url)));
+    const unnamed = [];
+    for (const [type, panel] of Object.entries(schema.panelTypes)) {
+        const names = [...Object.entries(panel.keys).filter(([, k]) => !k.transient).map(([key]) => key),
+            ...((panel.look && panel.look.options) || []).map((o) => o.key.split('.')[0])];
+        for (const key of new Set(names)) {
+            if (!(PANEL_KEYS[type] || []).includes(key) && !LEFT_OUT.includes(key) && !LEFT_OF[type]?.includes(key)) unnamed.push(`${type}.${key}`);
+        }
+    }
+    assert.deepEqual(unnamed, []);
 });

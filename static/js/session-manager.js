@@ -8,6 +8,7 @@
  * Loading one hands the view to the applier main.js registers, which runs it
  * through the deep-link path; sets saved before views existed still load.
  */
+import { sharedSetFile } from './utils/shared-store.js';
 import { Config } from './config.js';
 import { DataManager } from './data-manager.js';
 import { PanelManager } from './panel-manager.js';
@@ -431,13 +432,10 @@ const SessionManager = (function() {
         }
     }
 
-    /**
-     * Write a panel set document as the file the Save dialog's Download makes: what both downloads share.
-     * @private
-     */
+    /** The file Download makes of a document: what both downloads share; no absolute path (utils/shared-store.js). @private */
     function _writePanelSetFile(name, sessionData) {
         const fileName = `${name}.json`;
-        _saveBlob(new Blob([JSON.stringify(sessionData, null, 2)], { type: 'application/json' }), fileName);
+        _saveBlob(new Blob([JSON.stringify(sharedSetFile(sessionData), null, 2)], { type: 'application/json' }), fileName);
         return { status: 'success', message: `Downloaded "${name}"`, fileName };
     }
 

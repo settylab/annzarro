@@ -73,7 +73,7 @@ test("a panel set's JSON is a panel set; free text, nothing and too much are inv
 test("the copied link carries no local path: no abs, a store outside the data directory by its file name, a remote URL kept", async () => {
   const inside = { ...VIEW, store: { path: "proj/x.zarr", abs: "/Users/alice/annzarro-data/proj/x.zarr", name: "x.zarr", fp: { v: 1, n_obs: 3 } } };
   const a = portableLink(inside, "proj/x.zarr");
-  assert.deepEqual(a.view.store, { path: "proj/x.zarr", name: "x.zarr", fp: { v: 1, n_obs: 3 } });
+  assert.deepEqual(a.view.store, { path: "proj/x.zarr", name: "x.zarr", fp: { v: 1, n_obs: 3 }, outside: false });
   assert.equal(a.datasetPath, "proj/x.zarr");
   assert.equal(inside.store.abs, "/Users/alice/annzarro-data/proj/x.zarr", "the captured view is not changed");
   const outside = { ...VIEW, store: { path: "/home/bob/scratch/y.zarr", name: "y.zarr" } };

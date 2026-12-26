@@ -6,7 +6,7 @@ import { namesFor, namesMoved, withoutKeptNames, isStoreOf } from './utils/names
 import { namesArrival, namesReady } from './utils/names-notice.js';
 import { notifySettle, beginWork } from './utils/settle-bus.js';
 import { createHeadless, figureBrowser } from './app/headless.js';
-import { recipeView } from './utils/recipe-view.js';
+import { recipeView, figureCarries } from './utils/recipe-view.js';
 import { copyText } from './utils/clipboard.js';
 import { askPolicy } from './utils/ask-policy.js';
 import { PanelManager } from './panel-manager.js';
@@ -2143,18 +2143,11 @@ const App = (function() {
      */
     function _figureRecipe(gd, info) {
         const tile = gd && gd.closest ? gd.closest('.tile') : null;
-        const view = withoutKeptNames(SessionManager.captureView());
-        // A figure is published: it names its store by name in the data
-        // directory and by fingerprint, never by this server's absolute path
-        // (unless the store is outside the data directory, where that path
-        // is all there is)
-        if (view.store && view.store.abs) {
-            view.store = { ...view.store };
-            delete view.store.abs;
-        }
-        recipeView(view, tile ? tile.dataset.tileId : null, gd && gd.__azExportStyle);       // the saved view, the same from every window (utils/recipe-view.js)
-        const store = view.store || null;
-        const panelSet = { name: 'figure', dataset: store ? store.path : DataManager.getCurrentDataset(), view };
+        // A figure is published: it carries what draws its plot and no more (utils/recipe-view.js)
+        const view = recipeView(SessionManager.captureView(), tile ? tile.dataset.tileId : null, gd && gd.__azExportStyle);
+        const panelSet = { name: 'figure', dataset: view.store ? view.store.path : storeName(DataManager.getCurrentDataset()), view };
+        const carries = figureBrowser() ? null : figureCarries(view);       // a headless run has nobody to tell
+        if (carries) _showNotification('The figure file holds more than the picture', `So that it can be made again, it holds ${carries}.`, 'info');
         return {
             annzarro_recipe: 1,
             annzarro_version: appVersion(),
