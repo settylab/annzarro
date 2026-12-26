@@ -53,6 +53,25 @@ def test_a_tables_filter_and_its_search_and_a_zoom_are_said():
                           "A plot is zoomed to x 1 to 2.5, y 0 to 1."]
 
 
+@pytest.mark.parametrize("factor, said", [
+    ({"ticked": ["c:d1", "c:d2"], "fixed": True}, ["Only the groups “d1”, “d2”."]),
+    ({"levels": ["c:d1", "@na"]}, ["Only the groups “d1”, “@na”."]),
+    ({"unticked": list("abcde")}, ["Without the groups “a”, “b”, “c” or 2 more."]),
+    ({"ticked": ["c:d1"]}, []),            # every other group is on as well
+])
+def test_the_groups_a_factor_keeps_or_leaves_out_are_said(factor, said):
+    source = {"type": "obs", "column": "donor"}
+    assert words(with_view(cell_grouping_g={"partitionings": [{"source": source, **factor}]})) == said
+    assert words(with_view(cell_count_c={"split": {"source": source, **factor}})) == said
+
+
+def test_cells_left_out_by_the_color_range_are_said():
+    assert words(with_view(cell_plot_a={"hideOutliers": True, "colorMin": 1, "colorMax": 2})) == ["A plot leaves out points whose color is outside 1 to 2."]
+    assert words(with_view(cell_plot_a={"hideOutliers": True, "colorMin": 41.5})) == ["A plot leaves out points whose color is outside its range (from 41.5)."]
+    assert words(with_view(cell_plot_a={"hideOutliers": True})) == ["A plot leaves out points whose color is outside its range."]
+    assert words(with_view(cell_plot_a={"colorMin": 1, "colorMax": 2})) == [], "every point is drawn"
+
+
 @pytest.mark.parametrize("doc", [document(PLOT), with_view(), {}, {"view": {"subset": "all", "layout": {"panelConfigs": {"cell-table-t": {"searchBuilderConfig": {"criteria": "x"}}, PLOT: None}}}}])
 def test_a_set_without_a_condition_says_nothing(doc):
     assert words(doc) == []
