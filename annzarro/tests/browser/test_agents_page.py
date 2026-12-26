@@ -1184,6 +1184,7 @@ def test_a_question_in_a_row_stays_when_the_same_row_comes_with_its_fields_in_an
     mock.grants = [grant("g1", last_used=now)]       # used just now: the page asks every 2 s
     ctx, page = _open(browser, root, mock)
     _panel(page)
+    show_part(page, "Agents")
     page.click(".agents-row button:has-text('Revoke')")
     question = page.wait_for_selector(".agents-row .session-card-ask")
     mock.grants = [dict(reversed(mock.grants[0].items()))]
