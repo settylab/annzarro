@@ -6,6 +6,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import json
 import os
+import shutil
 import urllib.request
 
 import pytest
@@ -16,9 +17,11 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.agent_standin import connected, takes_page  # noqa: E402
-from annzarro.tests.browser.test_agent_stage import _owner, agents  # noqa: E402,F401  (fixtures and helper)
+from annzarro.tests.browser.agents_parts import show_part  # noqa: E402
+from annzarro.tests.browser.test_agent_stage import CONFIG, _owner, agents  # noqa: E402,F401  (fixtures and helper)
 from annzarro.tests.browser.test_agents_page import DATA_DIR, _crafted_link  # noqa: E402
 from annzarro.tests.browser.test_dark_theme import browser  # noqa: E402,F401  (fixture)
+from annzarro.tests.browser.test_memory_guard import _serve  # noqa: E402
 from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 
 PAGE = "a" * 16
@@ -80,3 +83,44 @@ def test_the_agents_get_view_never_holds_a_cancelled_link_and_holds_the_applied_
             assert _no_link_text(shown), "the applied view, not the link's own text"
             assert "cell-plot-K" in json.dumps(shown["view"]), "the plot the user opened"
         ctx.close()
+
+
+def test_activity_names_a_dataset_as_the_button_does_and_shows_no_path(browser, tmp_path_factory, tmp_path):
+    """AnnZarro keeps the whole path of a dataset the user gives by its short name. The sentences hold it, cut at 100 characters, and the page
+    puts the name in its place: for a path that fits and for one that does not, for what the user did and for what the agent did."""
+    data = tmp_path_factory.mktemp("data")
+    deep = f"{'project_' * 6}/{'sample_' * 8}/y.zarr"
+    for name in ("lab/x.zarr", deep):
+        shutil.copytree(os.path.join(DATA_DIR, "fixture_small.zarr"), data / name)
+    assert len(str(data / deep)) > 100
+    root, proc = _serve(tmp_path_factory, CONFIG, data_dir=str(data))
+    try:
+        home = max(tmp_path_factory.getbasetemp().glob("home*/instance-id"), key=lambda p: p.stat().st_mtime).parent
+        headers, instance = _owner({"state_dir": str(home)}), (home / "instance-id").read_text().strip()
+        user = lambda method, path, body: _http(root, method, path, body, headers)      # noqa: E731
+        agent = connected(root, user, tmp_path, "Reader", PAGE, ["lab/x.zarr"])
+        api = "/api/v1/agent"
+        row = next(g for g in user("GET", f"{api}/state?page={PAGE}&load={PAGE}", None)["grants"] if g["id"] == agent.grant)
+        user("POST", f"{api}/grants/{agent.grant}/scope", {"dataset": deep, "add": True, "version": row["version"]})
+        for name in ("lab/x.zarr", deep):
+            assert not agent.tool("describe_dataset", dataset=name).get("isError"), name
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        key = json.dumps(f"annzarro-agent-owner:{instance}")
+        ctx.add_init_script(f"if (!localStorage.getItem({key})) localStorage.setItem({key}, {json.dumps(next(iter(headers.values())))});")
+        takes_page(ctx, instance, PAGE)
+        page = ctx.new_page()
+        page.goto(root + "/")
+        page.wait_for_selector("#btn-agents", timeout=60000)
+        page.click("#btn-agents")
+        page.wait_for_selector("#agents-panel .agents-row", state="attached", timeout=30000)
+        show_part(page, "Activity")
+        page.wait_for_function("() => document.querySelectorAll('.agents-activity-list li').length >= 4", timeout=30000)
+        lines = page.eval_on_selector_all(".agents-activity-list li", "l => l.map(x => x.textContent)")
+        names = page.eval_on_selector_all(".agents-activity-list .agents-dataset", "l => l.map(x => x.textContent)")
+        ctx.close()
+    finally:
+        proc.terminate()
+        proc.wait(10)
+    text = "\n".join(lines)
+    assert str(data) not in text and str(data)[:60] not in text, text
+    assert names.count("lab/x.zarr") == 1 and len([n for n in names if n.startswith("project_") and n.endswith("/y.zarr")]) == 2, names

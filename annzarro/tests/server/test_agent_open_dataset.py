@@ -7,6 +7,7 @@ import pytest
 from annzarro.server import access
 from annzarro.server.agent import datasets, store
 from annzarro.tests.server import agent_keys
+from annzarro.tests.server.agent_helpers import Page, make_world
 from annzarro.tests.server.agent_keys import connected
 from annzarro.tests.server.rich_store import make_rich_store
 from annzarro.tests.server.test_agent_proposals import RECORD, TILE, doc
@@ -149,3 +150,15 @@ def test_a_short_text_an_earlier_version_kept_is_not_the_name_a_restricted_user_
         assert datasets.resolve(app.config, "bob", name) == str(other), "what the page has open under this name"
         assert not datasets.is_open(app.config, "bob", name, name) and datasets.is_open(app.config, "bob", str(other), name)
     assert held_against(tab, name)["grants"] == [False]
+
+
+def test_the_line_of_an_added_dataset_says_which_it_is_so_that_the_page_can_name_it(tmp_path):
+    """The sentence holds the whole path; the page shows the name in its place, which it can only where the record says the dataset."""
+    app = make_world(tmp_path, agent={"connections": True})
+    page = Page(app, "alice")
+    _, gid = page.pair()
+    assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": False}).status_code == 200
+    assert page.post(f"grants/{gid}/scope", {"dataset": "b.zarr", "add": True}).status_code == 200
+    state = page.get("state").get_json()
+    line = next(r for r in state["activity_tail"] if "work with" in r["text"])
+    assert line["dataset_text"] in line["text"] and state["dataset_names"][line["dataset"]] == "b.zarr"
