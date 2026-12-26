@@ -656,19 +656,25 @@ def test_a_fast_recompute_does_not_flash_the_loading_line(page, served):
             break
         recompute()
     del asked[:]
-    # is the line ever visible? as it enters the page, and on every frame (the CSS holds it back for a quarter second)
-    page.evaluate("""(s) => { window.__line = false; window.__flash = false;
-        const look = () => { const w = document.querySelector(s + ' .az-wait');
-            if (!w) return;
-            window.__line = true;
-            if (getComputedStyle(w).visibility === 'visible') window.__flash = true; };
+    # how long did each line stand before it was visible? The CSS holds it back for a quarter second, counted from the beginning of a
+    # frame, so both times are the frames' own (document.timeline); a reply that takes longer on a busy machine shows its line rightly
+    page.evaluate("""(s) => { const lines = window.__lines = [], known = new Map(), now = () => document.timeline.currentTime;
+        const look = () => {
+            const here = new Set(document.querySelectorAll(s + ' .az-wait'));
+            for (const w of known.keys()) if (!here.has(w)) known.delete(w);       // put in again, it is held back again
+            for (const w of here) {
+                if (!known.has(w)) { const line = { came: now(), seen: null }; known.set(w, line); lines.push(line); }
+                const line = known.get(w);
+                if (line.seen === null && getComputedStyle(w).visibility === 'visible') line.seen = now();
+            } };
         new MutationObserver(look).observe(document.querySelector(s), { childList: true, subtree: true });
         const tick = () => { look(); requestAnimationFrame(tick); };
         tick(); }""", A)
     recompute()
     assert asked and all(asked), "every reply of the watched recompute was at hand"
-    assert page.evaluate("() => window.__line"), "a loading line was there to be shown"
-    assert page.evaluate("() => window.__flash") is False
+    lines = page.evaluate("() => window.__lines")
+    assert lines, "a loading line was there to be shown"
+    assert [line for line in lines if line["seen"] is not None and line["seen"] - line["came"] < 250] == []
 
 
 # ------------------------------------------------------------------ 8. states from rewritten replies
