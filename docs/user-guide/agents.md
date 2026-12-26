@@ -118,8 +118,9 @@ An agent stays connected for {limit}`grants.TOKEN_DAYS` days, or {limit}`grants.
 
 An allowed agent can:
 
-- read what the datasets you selected contain: the names of columns, genes and embeddings, how
-  many groups each column has and its range, never the values of single cells;
+- read what the datasets you selected contain: the names of columns, genes and embeddings, the
+  names of the groups of a column, how many cells each has, and the lowest and highest value of a
+  column of numbers. Group names can be sample or patient ids;
 - read the panel sets you can see, and check them;
 - read how the plots of a set are made: what each plot shows and by which rules;
 - see your current view, only with the box above selected;

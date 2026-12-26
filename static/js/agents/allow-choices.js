@@ -22,7 +22,7 @@ export function allowChoices({ datasets, policy, seeView: seen = false, every = 
     const nodes = [
         h('p', { class: 'mb-1', text: 'If you allow it, it can:' }),
         h('ul', { class: 'small' },
-            h('li', { text: 'read what the datasets you select contain: the names of columns, genes and embeddings, how many groups each column has and its range, and never the values of single cells.' }),
+            h('li', { text: 'read what the datasets you select contain: the names of columns, genes and embeddings, the names of the groups of a column, how many cells each has, and the lowest and highest value of a column of numbers. Group names can be sample or patient ids.' }),
             h('li', { text: 'read the panel sets you can see and check them' }),
             h('li', { text: policy && policy.images === 'off' ? 'not receive drawings: images are switched off here' : 'ask to draw plots; each drawing asks you first, and its picture leaves this AnnZarro for wherever the agent runs' })),
         h('p', { class: 'small mb-1', text: 'It cannot change your view, accept anything for you or widen its own access.' }),
