@@ -21892,6 +21892,14 @@
   "test_the_own_dataset_is_read_and_no_other_word_opens_one",
   "test_the_page_of_a_guest_is_told_nothing_of_the_server_or_its_users"
  ],
+ "annzarro/tests/server/test_share_in_place.py": [
+  "test_a_look_that_was_judged_is_noted_once_it_stands_still_and_asked_no_more",
+  "test_a_panel_set_in_the_dataset_leaves_the_link_open",
+  "test_names_written_over_the_same_file_are_seen_though_the_folder_has_its_old_time",
+  "test_other_cells_genes_or_columns_in_place_make_the_link_wait",
+  "test_other_values_in_place_leave_the_link_open",
+  "test_the_names_are_not_judged_while_they_are_being_written"
+ ],
  "annzarro/tests/server/test_share_limits.py": [
   "test_one_calculation_of_a_link_at_a_time_and_reading_goes_on",
   "test_requests_are_counted_for_each_link",
