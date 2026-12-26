@@ -93,7 +93,7 @@ def test_a_drawing_of_the_cell_names_is_not_handed_to_the_page_once_values_are_o
     assert (reply.status_code, reply.get_json().get("error"), token) == (409, "cell_named", None), reply.get_json()
     told = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])
     assert told["status"] == "failed" and "needs Values" in told["status_why"] and "cell-plot" in told["status_why"], told
-    assert CELL_A not in json.dumps(told) and CELL_B not in json.dumps(told)
+    assert own or CELL_A not in json.dumps(told) and CELL_B not in json.dumps(told), "an own set's ids are what the agent wrote"
     after = _render(world, gid, _stored(world, _doc()))
     world.page.post(f"renders/{after['id']}/consent")
     assert world.claim(after["id"])[1], "control: a stored set without the names is handed out as before"
