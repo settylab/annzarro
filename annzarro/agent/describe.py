@@ -172,9 +172,10 @@ def _free(text: Any, limit: int) -> str:
 
 # ---- settings --------------------------------------------------------------------------------
 
-def _limits(config_path: Optional[str], n_obs: Optional[int]) -> Dict[str, Any]:
-    from annzarro.cli import load_config
-    config = load_config(config_path=config_path, env="production", exit_on_invalid=False)
+def _limits(config: Optional[Dict[str, Any]], config_path: Optional[str], n_obs: Optional[int]) -> Dict[str, Any]:
+    if config is None:
+        from annzarro.cli import load_config
+        config = load_config(config_path=config_path, env="production", exit_on_invalid=False)
     defaults = (config.get("ui") or {}).get("defaults") or {}
     limits = config.get("limits") or {}
     threshold = defaults.get("subset_threshold")
@@ -429,7 +430,7 @@ def _raw_column_names(path: str, is_remote: bool) -> Dict[str, List[str]]:
 
 
 def describe_dataset(dataset, *, stats: bool = False, gene: Optional[str] = None, layer: Optional[str] = None,
-                     about: bool = False, config_path: Optional[str] = None,
+                     about: bool = False, config_path: Optional[str] = None, config: Optional[Dict[str, Any]] = None,
                      stats_budget_s: float = STATS_BUDGET_S, name_single: bool = True) -> Dict[str, Any]:
     """What an author needs to know about ``dataset`` (a zarr store, an .h5ad file or a remote zarr URL), as plain dicts.
 
@@ -440,7 +441,9 @@ def describe_dataset(dataset, *, stats: bool = False, gene: Optional[str] = None
         gene: Add whether this gene exists and min, max and the fraction above zero of its column.
         layer: With ``gene``, read this layer instead of X.
         about: Add the dataset's own free text (attribution fields and README); otherwise none is returned.
-        config_path: A configuration file, whose limits are reported (default: the built-in defaults).
+        config_path: A configuration file, whose limits are reported (default: the built-in defaults). It is loaded as a command loads it, which
+            sets the folders of the whole process: a running server gives ``config``.
+        config: The configuration itself (``ui`` and ``limits``), where the caller has it; nothing is loaded then.
         stats_budget_s: Seconds ``stats`` may spend before it stops starting columns.
         name_single: False for an agent without Values: a group of one cell is counted (``single_cell_levels``) and not named, the value of a column
             that only one cell has is not told, and ``first_labels`` of the cells' columns, which nobody counted, are left out.
@@ -478,7 +481,7 @@ def describe_dataset(dataset, *, stats: bool = False, gene: Optional[str] = None
         "raw": ({"X": _matrix(structure["raw"].get("X"), "X", False, False),
                  "shown_in_plots": False} if structure.get("raw") else None),
         "panel_sets": panel_sets,
-        "limits": _limits(config_path, structure["n_obs"]),
+        "limits": _limits(config, config_path, structure["n_obs"]),
         "capped": structure.get("capped"),
         "caps": {"label_chars": LABEL_CHARS, "columns": structure["caps"]["columns"], "items": structure["caps"]["items"],
                  "category_labels": structure["caps"]["category_labels"]},

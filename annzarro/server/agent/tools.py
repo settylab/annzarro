@@ -356,6 +356,14 @@ def _told(ctx, stored) -> str:
     return datasets.told_as(ctx.config, ctx.user_name, ctx.grant, stored)
 
 
+def _configuration(config):
+    """What this server runs with, as :func:`annzarro.agent.describe_dataset` reads it: the lines the page gets and the limits in force."""
+    from annzarro.agent.plotspec.answer import site_lines
+    from annzarro.core import cost_limits
+    ui = (config.get("config_tree") or {}).get("ui") or {}
+    return {"ui": {**ui, "defaults": {**(ui.get("defaults") or {}), **site_lines(config)}}, "limits": cost_limits.snapshot()}
+
+
 def describe_dataset(ctx, args):
     _need_allowed(ctx)
     stats = bool(args.get("stats"))
@@ -363,7 +371,7 @@ def describe_dataset(ctx, args):
     from annzarro.agent import describe_dataset as describe
     from annzarro.agent.describe import DescribeError
     try:
-        result = describe(real, stats=stats, name_single=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset))
+        result = describe(real, stats=stats, config=_configuration(ctx.config), name_single=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset))
     except DescribeError:
         raise ToolError("cannot_read") from None
     _log(ctx, "described", ctx.dataset)
