@@ -77,6 +77,8 @@ export function createProposalHost(page) {
         /** Call `fn` when the history entry on screen changes; returns what stops it. */
         onStep(fn) { landed.add(fn); return () => landed.delete(fn); },
         notify: page.notify,
+        /** Write a state on the entry on screen, its address as it is. */
+        putState: page.history.putState,
         ask: page.ask,
 
         /** Open a proposal's checked document on the open dataset; `before` is the view it replaces, `brought` takes the ids of the panels it adds; `into`: see `openDataset`. Nothing is written to the intent. */
@@ -119,15 +121,15 @@ export function createProposalHost(page) {
         /** Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load or never came. */
         back(at, before) {
             const by = at ? at - 1 - position() : stepsOutOfPreview();      // what was done on a proposal that could not be left has entries of its own
-            // steps add up: with one still to come, a second would leave the view before as well, so that view is put on screen here
-            if (unlanded || (!at && !by)) {
+            // steps add up: with one still to come, a second would leave the view before as well. And where the page stands on that view's entry
+            // already, no step shows it. So it is put on screen here
+            if (unlanded || !by) {
                 return page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false }).then((applied) => {
                     if (applied && applied.failed) return false;
                     host.closeAsBefore(before, new Set());
                     return true;
                 });
             }
-            if (!by) return Promise.resolve();
             return new Promise((resolve) => {
                 const stop = host.onStep((detail) => { if (detail && 'said' in detail) finish(!detail.failed); });
                 const late = () => { if (stepUnderWay()) timer = setTimeout(late, STEP_WAIT_MS); else finish(false); };      // only a landing says that the view is back

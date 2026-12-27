@@ -2430,6 +2430,10 @@
  "annzarro/tests/browser/test_3d_opacity_order.py": [
   "test_nearer_point_dominates"
  ],
+ "annzarro/tests/browser/test_a_step_writes_nothing.py": [
+  "test_a_second_press_while_the_first_step_is_drawn_writes_no_step",
+  "test_a_step_during_which_nothing_was_changed_writes_nothing"
+ ],
  "annzarro/tests/browser/test_about_dialog.py": [
   "test_about_by_keyboard_escape_and_focus_return",
   "test_about_fits_a_phone",
@@ -2708,10 +2712,22 @@
   "test_two_quick_choices_work_once_the_first_reply_is_there"
  ],
  "annzarro/tests/browser/test_agents_late_step_out.py": [
+  "test_a_change_during_the_preview_is_saved_with_keep",
   "test_a_discard_whose_step_does_not_land_leaves_the_proposal_with_its_bar",
+  "test_a_kept_view_is_the_users_whatever_the_tab_remembers",
   "test_a_late_step_out_never_makes_the_proposal_the_users_view",
+  "test_a_press_while_discard_draws_the_view_before_writes_nothing",
+  "test_a_proposal_that_only_changes_a_panel_is_not_the_users_view_either",
+  "test_a_size_that_is_kept_is_in_each_place",
   "test_a_switch_of_dataset_whose_step_back_does_not_land_leaves_the_proposal_behind",
+  "test_back_while_a_change_to_the_preview_is_written_leaves_the_users_entry",
   "test_discard_pressed_twice_on_a_slow_step_goes_back_one_view_only",
+  "test_during_a_preview_no_set_file_or_link_is_made",
+  "test_the_bar_says_what_is_not_saved_and_stays_within_the_window",
+  "test_the_users_change_just_before_preview_is_theirs",
+  "test_the_users_next_change_is_saved_without_another_press",
+  "test_undo_before_discards_step_has_landed_goes_no_step_further",
+  "test_undo_is_there_again_where_discards_step_never_lands",
   "test_what_leaves_the_page_holds_a_proposal_once_it_is_kept",
   "test_without_an_autosave_the_page_opens_nothing_until_the_step_lands"
  ],
@@ -10703,6 +10719,7 @@
   "a Keep whose answer was lost is kept once the server says that the proposal is accepted",
   "a page locked while a preview ${name} does not stay on it",
   "a preview that fails to open says so, and the view before it comes back",
+  "a preview that is stopped is taken back, and is the proposal\\u2019s until the view before is there",
   "a proposal counts as previewed until its Discard is over: its card takes no decision that would be passed over",
   "a refusal is said in the words the server gives for what to do next, of Accept and of Decline",
   "an accepted proposal (${mode}) that the page fails to open is said to the user and to the agent",

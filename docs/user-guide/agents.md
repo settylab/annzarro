@@ -147,6 +147,7 @@ company that runs the model. Names, labels and pictures can identify a person, s
 A proposal appears as a card under **For you**. It shows who proposed it, why, and what will change.
 
 - **Preview** opens the view with a bar at hand: **Keep** it or **Discard** it. A reload discards it too.
+  Until you press **Keep**, nothing is saved, and no panel set, file or share link can be made of the view.
 - **Accept** opens it at once. **Undo** brings your view back.
 - **Add**, in place of these two, puts new panels, closed, into **Current panels**.
 - **Decline** removes the card.

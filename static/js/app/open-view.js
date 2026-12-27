@@ -17,7 +17,7 @@ import { subsetRecord } from '../utils/subset-record.js';
 import { withKeptNamesOf } from '../utils/names-of-dataset.js';
 import { SessionManager } from '../session-manager.js';
 import { BACK_SENTENCE, withBackHint } from '../utils/back-hint.js';
-import { leaveForView } from './preview-entry.js';
+import { leaveForView, proposalShown } from './preview-entry.js';
 import { once } from './view-arrival.js';
 
 /** A pasted link opens this many panels as they were; above it they come closed, as a panel set's do. */
@@ -122,7 +122,7 @@ export function createViewOpener(host) {
         const requested = plan.view && 'subset' in plan.view ? plan.view.subset : undefined;
         const carried = await carry(datasetPath, plan.view);
         const done = await replace({ datasetPath, view: withKeptNamesOf(carried.view, SessionManager.captureView()), closedPanels: plan.closedPanels, label: 'agent proposal', keepFilter: false, preview, brought, into,
-            what: 'proposal', retry: false });      // it opens again by its own buttons only
+            what: 'proposal', retry: false, ready: preview ? () => proposalShown() : null });      // it opens again by its own buttons only
         if (done.status === 'cancelled') return { ...done, losses: [], pruned: undefined, subset: null };
         host.history.soon();
         const record = requested === undefined ? null : subsetRecord(requested, DataManager.getSubset() || DataManager.getSubsetReply());

@@ -14,6 +14,7 @@ globalThis.window ??= { addEventListener() {}, removeEventListener() {}, history
 globalThis.fetch = () => new Promise(() => {}); // config.js asks the server at load; nothing answers
 globalThis.location ??= { origin: 'http://127.0.0.1:1', hostname: '127.0.0.1', pathname: '/', protocol: 'http:', search: '', hash: '' };
 const { createProposals } = await import('../../../static/js/agents/proposal-apply.js');
+const { onUndecidedPreview } = await import('../../../static/js/app/preview-entry.js');
 const { SessionManager } = await import('../../../static/js/session-manager.js');
 const { DataManager } = await import('../../../static/js/data-manager.js');
 
@@ -66,6 +67,18 @@ test('without a press nothing is told as accepted that is not on screen: the pro
     }
 });
 
+test('a preview that is stopped is taken back, and is the proposal\u2019s until the view before is there', async (t) => {
+    let there;
+    const { proposals, seen, bar } = decisions(t, { host: { back: () => { seen.back += 1; return new Promise((done) => { there = done; }); } } });
+    await proposals.preview(PROPOSAL);
+    assert.deepEqual([bar(), onUndecidedPreview()], [true, true]);
+    const stopped = proposals.stop();
+    assert.deepEqual([seen.back, onUndecidedPreview()], [1, true], 'on its way back: not the user\u2019s yet');
+    there(true);
+    await stopped;
+    assert.equal(onUndecidedPreview(), false);
+});
+
 test('without a press a change the page cannot compare is not asked of the server: the proposal waits as a card', async (t) => {
     const asked = [];
     const { proposals, seen } = decisions(t, { api: { acceptProposal: async () => { asked.push(1); return { status: 'pending' }; } } });
@@ -92,6 +105,9 @@ test('a proposal counts as previewed until its Discard is over: its card takes n
     assert.equal(proposals.previewing(), null);
     await proposals.preview(PROPOSAL);
     assert.deepEqual([proposals.previewing(), bar()], [PROPOSAL.id, true]);
+    const last = proposals.discard();
+    shown(true);
+    await last;
 });
 
 test('the panels a proposal brought go once the view before is back, not while it is awaited or has failed, and never at Keep', async (t) => {

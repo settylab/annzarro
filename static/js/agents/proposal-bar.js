@@ -13,6 +13,7 @@ export function createPreviewBar({ keep, discard }) {
             document.getElementById('agents-preview-bar')?.remove();      // one still leaving included
             bar = h('div', { class: 'agents-preview-bar', attrs: { role: 'region', 'aria-label': 'Preview of a proposal', id: 'agents-preview-bar' } },
                 h('div', { class: 'agents-preview-words' }, h('strong', { text: `Previewing a proposal from ${from}` }),
+                    canKeep ? h('div', { class: 'small', text: 'Nothing is saved until you press Keep.' }) : null,
                     ...notes.map((note) => h('div', { class: 'small', text: note }))),
                 canKeep ? button('Keep', keep, { kind: 'primary', focusKey: 'preview-keep' }) : null,
                 button('Discard', discard, { focusKey: 'preview-discard' }));

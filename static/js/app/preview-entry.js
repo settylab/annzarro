@@ -28,12 +28,17 @@ const STEP_WAIT_MS = 3000;
 /** A step's view is said to be applied by the history; one that never is (chosen: far above an apply) does not stop uploads for good. */
 const STEP_GIVE_UP_MS = 30000;
 
-let active = null;      // the preview this page shows or is opening
-let ending = null;      // the preview being taken back: its bar is gone, the view before it is not yet on screen
-let previewPath = null; // the dataset, as the address names it, of the preview whose entry was written last
+/**
+ * Whose view the page last put on screen: null for the user's, else the undecided proposal `{id, leaving, path, home}`. It is the user's again
+ * by Keep, or once a view of theirs has been applied in its place; no entry, no time and no missing answer makes it so. The write of an entry, the
+ * autosave, panel sets, links and uploads ask it. `leaving`: the bar has gone, or Discard was pressed. `path`, `home`: the dataset as the
+ * address names it, and the address of the user's view, from when the user's last change was written (`proposalShown`).
+ */
+let shown = null;
 let stepping = null;    // a Back or Forward not yet applied (the timer that gives it up)
 let listening = false;  // the view history applies the steps; not yet while the page boots
-let missed = false;     // a step landed before it did: its view is not on screen
+let started = false;    // the start has dealt with a preview the tab was left on (`leaveUndecidedPreview`)
+let unapplied = false;  // a step landed and its view is not on screen yet
 let serial = 0;         // counts transitions begun: what was read before one is not the user's view after it
 const keptNow = new Set();
 let applying = () => false;      // the page's part: a view being applied, a dataset being opened
@@ -42,26 +47,44 @@ const store = () => { try { return window.sessionStorage; } catch { return null;
 const kept = () => { try { return JSON.parse(store().getItem(KEPT)) || []; } catch { return []; } };
 const datasetIn = (url) => new URL(url, window.location.href).searchParams.get('dataset_path');
 const markOf = (state) => (state && state.azPreview) || null;
+const unmarked = (state) => {
+    const rest = { ...state };
+    delete rest.azPreview;
+    return rest;
+};
 
-/** A preview starts; returns its id. */
+/** What is refused, and said, where the view on screen would be saved or shared as the user's. */
+export const KEEP_FIRST = 'Keep or discard the proposal first.';
+
+/** The id of the preview that runs; null once it is being taken back. */
+const running = () => (shown && !shown.leaving ? shown.id : null);
+
+/** A preview starts; returns its id. The change the user made last is still to be written, as theirs. */
 export function beginPreview() {
     serial += 1;
-    active = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-    return active;
+    shown = { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, leaving: false, path: undefined, home: null };
+    return shown.id;
 }
+
+/** The user's last change is written, and the proposal's view is about to be applied: what is written from here is the proposal. */
+export function proposalShown(url = window.location.href) {
+    if (shown && !shown.home) Object.assign(shown, { path: datasetIn(url), home: window.location.href });
+}
+
+/** The address of the user's view: not the proposal's, while one is on screen. */
+export const usersAddress = () => (shown && shown.home) || window.location.href;
 
 /** The preview's bar goes: from here a step onto its entries is stepped out of. The view is not yet the user's (`previewSettled`). */
 export function closePreview() {
     serial += 1;
-    ending = active || ending;
-    active = null;
+    if (shown) shown.leaving = true;
 }
 
-/** The view from before the preview is on screen. */
-export function previewSettled() { ending = null; }
+/** A view of the user's has been applied in place of the proposal that was being left. */
+export function previewSettled() { if (shown && shown.leaving) shown = null; }
 
 /** Discard's step is on its way: a change not yet written belongs to the preview, and goes with it. */
-export const previewEnding = () => !!ending;
+export const previewEnding = () => !!(shown && shown.leaving);
 
 /** How the page takes a preview back before the user's switch to the dataset at `path` (agents/proposal-apply.js). */
 let takeBack = null;
@@ -75,35 +98,37 @@ export const leaveForSwitch = (path) => (takeBack ? takeBack(path) : null);
 /** The same before a link or a panel set of the user's makes its history entry, on whatever dataset. */
 export const leaveForView = () => leaveForSwitch(null);
 
-/** The preview never got on screen, or is over with nothing to take back. */
-export function endPreview() { closePreview(); previewSettled(); }
-
-/** Whether a Back or Forward is not applied yet. */
+/** Whether a Back or Forward is not applied yet, as far as it is waited for. */
 export const stepUnderWay = () => !!stepping;
+/** Whether one has not been applied, however long ago it was. */
+export const stepUnapplied = () => unapplied;
 
 /** The step under way has been applied (app/view-history.js says so to its subscribers). */
 export function stepLanded() {
     clearTimeout(stepping);
     stepping = null;
-    missed = false;
+    unapplied = false;
 }
 
 /** The view history listens from now on. Returns whether a step landed before, which it then has to apply. */
 export function stepMissed() {
-    const was = missed;
     listening = true;
-    missed = false;
-    return was;
+    return unapplied;
 }
 
-/** Keep: the preview's entries are the user's now. */
-export function keepPreview() {
-    if (!active) return;
-    keptNow.add(active);
+/**
+ * Keep: the preview's entries are the user's now. The one on screen loses its mark by `write` (as `leaveUndecidedPreview`'s); the list of kept ids is for
+ * the others, and holds the last 20 of the tab, none where its storage is blocked.
+ */
+export function keepPreview(write) {
+    const id = running();
+    if (!id) return;
+    keptNow.add(id);
     setWall(null);
     setOpen(null);
-    try { store().setItem(KEPT, JSON.stringify([...kept(), active].slice(-20))); } catch { /* storage blocked: this page remembers */ }
-    active = null;
+    try { store().setItem(KEPT, JSON.stringify([...kept(), id].slice(-20))); } catch { /* storage blocked: this page remembers */ }
+    shown = null;
+    try { if (markOf(window.history.state)) write(unmarked(window.history.state)); } catch { /* a frame that may not write: the list has it */ }
 }
 
 const write = (key, value) => {
@@ -120,19 +145,19 @@ const setOpen = (open) => write(OPEN, open);
  */
 export function redoWall(position) {
     const wall = readWall();
-    return wall && wall.id !== active && position < wall.at ? wall.at : null;
+    return wall && wall.id !== running() && position < wall.at ? wall.at : null;
 }
 
 /** An entry was pushed at `position`: what stood there and above is gone. */
 export function forgetWall(position) {
     const wall = readWall();
-    if (wall && !active && !ending && position <= wall.at) setWall(null);
+    if (wall && !shown && position <= wall.at) setWall(null);
 }
 
 /** How far to step from the entry with `state` to leave a preview nobody decided; 0 when the entry may be shown. */
 export function stepsOutOfPreview(state = window.history.state, url = window.location.href) {
     const mark = markOf(state);
-    if (!mark || mark.id === active || mark.path !== datasetIn(url) || keptNow.has(mark.id) || kept().includes(mark.id)) return 0;
+    if (!mark || mark.id === running() || mark.path !== datasetIn(url) || keptNow.has(mark.id) || kept().includes(mark.id)) return 0;
     return mark.back - (state.azIdx || 0);
 }
 
@@ -143,21 +168,19 @@ export function stepsOutOfPreview(state = window.history.state, url = window.loc
  * not the entry of a view the user opens from there (`own`).
  */
 export function stateFor(old, url, preview = null, own = false) {
-    const id = preview || (!own && needsOwnEntry(old, url) ? ending : null);
+    const id = preview || (!own && needsOwnEntry(old, url) ? shown.id : null);
     if (id) {
-        previewPath = datasetIn(url);
+        if (preview) proposalShown(url);
         setWall({ at: (old.azIdx || 0) + 1, id });
-        return { ...old, azPreview: { id, back: old.azIdx || 0, path: previewPath } };
+        return { ...old, azPreview: { id, back: old.azIdx || 0, path: datasetIn(url) } };
     }
     const mark = markOf(old);
-    if (!mark || (mark.id === (active || ending) && mark.path === datasetIn(url))) return old;
-    const rest = { ...old };
-    delete rest.azPreview;
-    return rest;
+    if (!mark || (shown && mark.id === shown.id && mark.path === datasetIn(url))) return old;
+    return unmarked(old);
 }
 
-/** Whether a write from `old` to `url` would put a proposal that could not be taken back on the user's own entry: it has to be a new one. */
-export const needsOwnEntry = (old, url) => !!ending && !markOf(old) && datasetIn(url) === previewPath;
+/** Whether a write from `old` to `url` would put a proposal nobody decided on the user's own entry: it has to be a new one. */
+export const needsOwnEntry = (old, url) => !!shown && !markOf(old) && datasetIn(url) === shown.path;
 
 /** The state an entry is about to be written with, as it is; that of an undecided preview is remembered with its address (see the top). */
 export function noted(state, url) {
@@ -175,9 +198,12 @@ export function noted(state, url) {
     return state;
 }
 
-/** Whether what is on screen is a preview nobody decided, being opened, shown or taken back: a reload leaves it, and it is no session of the user's. */
+/**
+ * Whether what is on screen is a preview nobody decided, being opened, shown or taken back: a reload leaves it, and it is no session of the user's.
+ * Of a page that starts the entry's mark says so, until the preview is left or its address given up: no such view is opened after that.
+ */
 export const onUndecidedPreview = () => {
-    if (active || ending) return true;
+    if (shown || started) return !!shown;
     const mark = markOf(window.history.state);
     return !!mark && !keptNow.has(mark.id) && !kept().includes(mark.id);
 };
@@ -202,7 +228,7 @@ if (typeof window !== 'undefined' && window.addEventListener) {
         if (event.state && event.state.azPage) {      // the view history applies these; until it has, the screen is between two views
             serial += 1;
             stepLanded();
-            missed = !listening;
+            unapplied = true;
             stepping = setTimeout(() => { stepping = null; }, STEP_GIVE_UP_MS);
         }
         const out = stepsOutOfPreview(event.state);
@@ -221,7 +247,7 @@ export function viewBusyWhen(test) { applying = test; }
 /** The one test of whether the view on screen may be read as the user's (see the top of this file). `busy`: another test of whether a view is being applied. */
 export function viewSettled(busy = applying) {
     if (typeof window === 'undefined') return true;
-    if (active || ending || stepping || missed || stepsOutOfPreview() !== 0) return false;
+    if (shown || stepping || (unapplied && !listening) || (!started && stepsOutOfPreview() !== 0)) return false;
     return !busy();
 }
 export const viewEpoch = () => serial;
@@ -237,7 +263,7 @@ export const viewEpoch = () => serial;
 export function leaveUndecidedPreview(write) {
     recoverState(write);
     const steps = stepsOutOfPreview();
-    if (!steps) return Promise.resolve(true);
+    if (!steps) { started = true; return Promise.resolve(true); }
     try { store().setItem(NO_INTENT, '1'); } catch { /* storage blocked */ }
     return new Promise((resolve) => {
         const done = () => {
@@ -247,6 +273,7 @@ export function leaveUndecidedPreview(write) {
             const { state } = window.history;
             const left = stepsOutOfPreview() === 0;
             if (!left) write({ ...state, azPreview: { ...state.azPreview, path: null } }, bareUrl(window.location));
+            started = true;
             resolve(left);
         };
         const timer = setTimeout(done, STEP_WAIT_MS);

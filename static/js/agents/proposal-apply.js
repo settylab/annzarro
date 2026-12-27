@@ -12,7 +12,7 @@ import { checkedDocument, outlineIds, filtersOnScreen, changeTold, addedTold } f
 import { isOfOpen } from './open-dataset.js';
 import { datasetWords } from './dataset-name.js';
 import { forAnother, anotherWords } from './other-dataset.js';
-import { beginPreview, endPreview, keepPreview, closePreview, previewSettled, beforeSwitch, stepUnderWay, viewSettled } from '../app/preview-entry.js';
+import { beginPreview, keepPreview, closePreview, previewSettled, previewEnding, beforeSwitch, stepUnderWay, stepUnapplied, viewSettled } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { panelSetToView } from '../utils/deeplink.js';
 import { asksForNames, diffOnScreen } from '../app/kept-filter.js';
@@ -24,7 +24,7 @@ const PHASE = named(enums.proposalPhases);
 const ENDED = named(enums.proposalEnded);
 const MODE = named(enums.proposalModes);
 
-const STUCK_WORDS = 'Your own view could not be shown again, so the proposal is still on screen. Discard tries once more.';
+const STUCK_WORDS = 'Your own view could not be shown again, so the proposal is still on screen. What you change now is not saved. Discard tries once more.';
 
 /** How long the page is given to draw before its result is sent as it stands (chosen). */
 const SETTLE_MS = 60000;
@@ -44,6 +44,8 @@ const CLOSED_WORDS = 'AnnZarro did not take this proposal, so the preview was cl
 const LEFT_WORDS = 'AnnZarro had not answered yet, so the dataset was switched without waiting. The proposal is not opened here.';
 /** How long a dataset switch waits for an answer of the agents' server (chosen: the other waits of the interface). */
 const SWITCH_WAIT_MS = 5000;
+/** A step that says nothing for this long brings the bar back, with Discard (chosen). */
+const LANDING_WAIT_MS = 5000;
 
 /** `inspect()` of every open tile once the page has drawn, in the body's form; null when the page cannot say. */
 async function pageRecords() {
@@ -208,10 +210,13 @@ export function createProposals(env) {
         previewSettled();
     }
 
-    /** Call `fn` when the Back or Forward under way is on screen, now where there is none. */
-    function onceLanded(fn) {
-        if (!stepUnderWay()) { fn(); return; }
-        const stop = host().onStep((detail) => { if (!stepUnderWay()) { stop(); fn(detail); } });
+    /** Call `fn` when the view of the Back or Forward under way is on screen, now where there is none; where none comes, `late` instead. */
+    function onceLanded(fn, late) {
+        if (!stepUnapplied()) { fn(); return; }
+        const over = () => { clearTimeout(timer); stop(); };
+        const wait = () => { if (stepUnderWay()) timer = setTimeout(wait, LANDING_WAIT_MS); else { over(); late(); } };
+        const stop = host().onStep((detail) => { if (detail && 'said' in detail) { over(); fn(detail); } });
+        let timer = setTimeout(wait, LANDING_WAIT_MS);
     }
 
     /**
@@ -230,6 +235,7 @@ export function createProposals(env) {
 
     async function startPreview(proposal) {
         if (busy || preview) return;
+        if (previewEnding()) { say('Your view is changing. Try again in a moment.', 'warning'); return; }      // the one before is still on screen
         busy = true;
         const mine = gaveUp;
         if (onItsDataset(proposal)) openingOn = host().dataset();      // from here a switch has a preview to wait for
@@ -255,7 +261,7 @@ export function createProposals(env) {
             }
             if (done.status !== 'ok') {      // overtaken: by a Back, or by another view of the user's, whose panels these may be
                 closePreview();
-                onceLanded(() => gone(host().position() <= at ? brought : []));
+                onceLanded(() => gone(host().position() <= at ? brought : []), () => stuck({ proposal, dataset: host().dataset(), before, brought }));
                 return;
             }
             preview = { proposal, dataset: host().dataset(), position: done.position, before: done.before, brought, pruned: done.pruned, subset: done.subset };
@@ -284,7 +290,7 @@ export function createProposals(env) {
             ended.removeBar();
             if (detail && detail.failed && !preview) stuck(ended); else gone(ended.brought);
         };
-        onceLanded(landed);
+        onceLanded(landed, () => landed({ failed: true }));
         send(ended.proposal, PHASE.discarded, null, null, null);
     }
 
@@ -338,7 +344,7 @@ export function createProposals(env) {
             env.changed();
             return;
         }
-        keepPreview();
+        keepPreview(host().putState);
         clear();
         await host().keep(position, pruned);
         acceptedNotice(proposal);
@@ -528,7 +534,8 @@ export function createProposals(env) {
         previewing: () => (preview ? preview.proposal.id : leaving),
         /** Whether a step is under way: the view on screen may be neither the old one nor the new one. */
         opening: () => busy,
-        stop: () => { if (stopDataset) stopDataset(); clear(); endPreview(); active = null; },
+        /** A preview on screen is discarded: without its view before, what it shows would stand there as the user's. */
+        stop: async () => { if (stopDataset) stopDataset(); await discard({ tell: false }); active = null; },
     };
     return active;
 }

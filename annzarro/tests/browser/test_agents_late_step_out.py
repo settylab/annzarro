@@ -12,6 +12,7 @@ import pytest
 from annzarro.tests.browser.agents_mock import grant
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (`server` and `browser` are fixtures)
     CHANGED, IDX, ONE, OPENED, P1, P2, P3, SETTLED, STUCK, _card, _discard, _doc, _open, _open_in_uploads, _reloaded, _sharing, _tiles, _wait, browser, server)
+from annzarro.tests.browser.test_a_step_writes_nothing import CAN, HOLD, _harmless
 from annzarro.tests.browser.test_what_will_change import plot
 from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.ui_helpers import start_open_dataset, wait_for_open
@@ -42,6 +43,11 @@ LEAVES = """async () => {
         plots: window.annzarroPlots(),
     };
 }"""
+
+#: what the page has written by itself: the address, and its autosave as stored
+LEAVES_ALONE = """async () => { const deep = await import('/static/js/utils/deeplink.js'); const parts = deep.parseDeepLinkLocation(location);
+    return { address: parts && parts.payload ? await deep.decodeViewPayload(parts.payload) : null,
+        autosave: Object.keys(localStorage).filter((k) => k.startsWith('annzarro_autosave')).map((k) => localStorage.getItem(k)) }; }"""
 
 
 def _holding(page):
@@ -75,6 +81,43 @@ def _previewed(server, browser, autosaved=True, earlier=False):  # noqa: F811
     page.wait_for_selector("#agents-preview-bar")
     page.wait_for_selector(f".tile[data-tile-id='{P3}']")
     return ctx, page, mock
+
+
+OFF = "() => ['view-undo', 'view-redo'].every((id) => document.getElementById(id).getAttribute('aria-disabled') === 'true')"
+RESIZED = {P1: plot(P1, pointSize=9.37, autoPointSize=False)}      # a proposal that brings no panel: only its size tells it from the user's
+SIZE = f"() => window.sessionManager.captureView().layout.panelConfigs['{P1}'].pointSize"
+
+
+def _resizing(server, browser):  # noqa: F811
+    """A preview of `RESIZED`, of a user whose P1 has size 3."""
+    _, a, b = server
+    mock = _sharing(a)
+    mock.grants = [grant(datasets=[a, b], see_view=True)]
+    ctx, page = _open(browser, server, mock)
+    _wait(page, lambda: len(mock.views) > 0, "the user's own view is uploaded first")
+    page.evaluate("async () => { await window.sessionManager.saveToLocalStorage(); }")
+    page.click(f"{_card(page, mock.propose(_doc(RESIZED), dataset=a))} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    page.wait_for_function(f"() => ({SIZE})() === 9.37")
+    return ctx, page, mock
+
+
+def _size_left(page, mock, since):
+    """Where the proposal's size left the page as the user's."""
+    return [n for n, v in page.evaluate(LEAVES).items() if "9.37" in json.dumps(v)] + ["upload" for v in mock.views[since:] if "9.37" in json.dumps(v)]
+
+
+def _resize(page, size):
+    """A change of the user's: the point size of P1."""
+    page.evaluate("(size) => { window.PanelManager.getPanel('" + P1 + "').updateConfig({ pointSize: size, autoPointSize: false });"
+                  " document.dispatchEvent(new Event('change', { bubbles: true })); }", size)
+
+
+def _saved_by_itself(page, mock, since):
+    """The size 4.21 reaches the address, the autosave and an upload, with nothing pressed."""
+    for place in ("address", "autosave"):
+        _wait(page, lambda: "4.21" in json.dumps(page.evaluate(LEAVES_ALONE)[place]), f"the change is in the {place}", timeout=40)
+    _wait(page, lambda: any("4.21" in json.dumps(v) for v in mock.views[since:]), "it is uploaded", timeout=40)
 
 
 def _land(page):
@@ -196,6 +239,99 @@ def test_discard_pressed_twice_on_a_slow_step_goes_back_one_view_only(server, br
     ctx.close()
 
 
+def test_undo_before_discards_step_has_landed_goes_no_step_further(server, browser):  # noqa: F811
+    """Undo is there only once the user's view is back: with both steps the tab would leave AnnZarro."""
+    ctx, page, _ = _previewed(server, browser)
+    page.evaluate("() => { " + HELD_STEP + " }")
+    _discard(page)
+    page.wait_for_function("() => window.landTheStep")
+    at = page.evaluate(IDX)
+    page.wait_for_function(OFF)
+    page.click("#view-undo", force=True)
+    page.keyboard.press("Control+z")
+    page.evaluate("async () => { const { proposalHost } = await import('/static/js/app/proposal-host.js'); await proposalHost().written(); }")
+    expect_stays(lambda: page.evaluate(IDX) == at, "Undo takes no step of its own", page=page, seconds=1.0)
+    page.evaluate("() => window.landTheStep()")
+    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SETTLED), "the view before the preview")
+    assert page.evaluate(IDX) == at - 1 and _own_address(page)
+    ctx.close()
+
+
+def test_undo_is_there_again_where_discards_step_never_lands(server, browser):  # noqa: F811
+    """Held while the proposal is still on screen, its button off; the second Discard puts the user's view there and ends that."""
+    ctx, page, _ = _previewed(server, browser, earlier=True)
+    page.evaluate("() => { " + HELD_STEP + " }")
+    _discard(page)
+    page.wait_for_function(OFF)
+    page.wait_for_selector(STUCK, timeout=20000)
+    assert page.evaluate(OFF), "Undo and Redo look off, and take no step"
+    _discard(page)
+    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SETTLED), "the user's view is on screen")
+    page.wait_for_function(CAN, arg="view-undo", timeout=20000)
+    page.click(f".tile[data-tile-id='{P1}'] .tile-close")
+    _wait(page, lambda: _tiles(page) == [] and not _own_address(page), "the user's change is a step")
+    page.click("#view-undo")
+    _wait(page, lambda: _tiles(page) == [P1], "Undo returns the panel")
+    page.wait_for_function(CAN, arg="view-redo", timeout=20000)
+    page.click("#view-redo")
+    _wait(page, lambda: _tiles(page) == [], "Redo closes it again")
+    ctx.close()
+
+
+@pytest.mark.parametrize("shown", ["a panel more", "another size"])
+def test_a_press_while_discard_draws_the_view_before_writes_nothing(server, browser, shown):  # noqa: F811
+    """What is still there of the proposal is no change of the user's."""
+    ctx, page, mock = (_previewed if shown == "a panel more" else _resizing)(server, browser)
+    since, at, entries = len(mock.views), page.evaluate(IDX), page.evaluate("() => navigation.entries().length")
+    page.evaluate(HOLD)
+    _discard(page)
+    page.wait_for_function("() => window.__drawn > 0", timeout=20000)
+    _harmless(page)
+    page.evaluate("() => window.__let()")
+    _harmless(page)
+    _wait(page, lambda: page.evaluate(SETTLED) and page.evaluate(SIZE) == 3 and _tiles(page) == [P1], "the view before the preview")
+    _wait(page, lambda: _own_address(page), "the address is the user's")
+    expect_stays(lambda: [page.evaluate(IDX), page.evaluate("() => navigation.entries().length")] == [at - 1, entries], "no step is written for a press", page=page, seconds=5.0)
+    assert _own_address(page)
+    assert _holding(page) == [] and _size_left(page, mock, since) == [] and not _open_in_uploads(mock, P3, since)
+    ctx.close()
+
+
+#: the page's next step forward comes after `ms` (null: never); what the page writes into the address waits for __open
+SLOW_FORWARD = """(ms) => { const real = history.forward.bind(history);
+    history.forward = () => { window.__forward = 'asked'; history.forward = real; if (ms !== null) setTimeout(() => { real(); window.__forward = 'taken'; }, ms); };
+    const Own = window.CompressionStream, gate = new Promise((r) => { window.__open = r; });
+    window.CompressionStream = function (f) { window.__writing = true; const c = new Own(f);
+        return { writable: c.writable, readable: c.readable.pipeThrough(new TransformStream({ async transform(chunk, to) { await gate; to.enqueue(chunk); } })) }; }; }"""
+#: for each entry of the tab whether its address holds the panel
+ENTRIES_WITH = """async (id) => { const deep = await import('/static/js/utils/deeplink.js');
+    return Promise.all(navigation.entries().filter((e) => e.url.includes('#view=')).map(async (e) =>
+        JSON.stringify(await deep.decodeViewPayload(deep.parseDeepLinkLocation(new URL(e.url)).payload)).includes(id))); }"""
+
+
+@pytest.mark.parametrize("ms", [3000, None], ids=["late", "never"])
+def test_back_while_a_change_to_the_preview_is_written_leaves_the_users_entry(server, browser, ms):  # noqa: F811
+    """Back on a change not yet written steps forward again. Where that step is slow the write goes on, and what it writes is still the proposal."""
+    ctx, page, mock = _previewed(server, browser)
+    page.wait_for_function("() => (history.state || {}).azPreview")
+    since, at = len(mock.views), page.evaluate(IDX)
+    page.evaluate(SLOW_FORWARD, ms)
+    page.click(f".tile[data-tile-id='{P1}'] .tile-close")
+    page.wait_for_function("() => window.__writing", timeout=20000)
+    page.evaluate("() => { history.back(); setTimeout(window.__open, 200); }")
+    page.wait_for_function("() => window.__forward === 'asked'", timeout=20000)
+    if ms is not None:
+        page.wait_for_function("() => window.__forward === 'taken'", timeout=20000)
+    expect_stays(lambda: page.evaluate(ENTRIES_WITH, P3)[:at] == [False] * at and not _open_in_uploads(mock, P3, since),
+                 "the user's entry holds the user's view", page=page, seconds=6.0)
+    assert P3 not in _tiles(page) or (page.query_selector("#agents-preview-bar") and page.evaluate("() => !!history.state.azPreview"))
+    assert "sessions" not in _holding(page)
+    _reloaded(page)
+    _wait(page, lambda: _tiles(page) == [P1], "a reload opens the user's own view")
+    assert _holding(page) == [] and _own_address(page) and not _open_in_uploads(mock, P3, since)
+    ctx.close()
+
+
 def test_a_switch_of_dataset_whose_step_back_does_not_land_leaves_the_proposal_behind(server, browser):  # noqa: F811
     _, _, b = server
     ctx, page, mock = _previewed(server, browser)
@@ -207,6 +343,165 @@ def test_a_switch_of_dataset_whose_step_back_does_not_land_leaves_the_proposal_b
     _wait(page, lambda: P3 not in _tiles(page) and page.evaluate(SETTLED), "the user's panels on the other dataset")
     expect_stays(lambda: P3 not in _tiles(page) and not _open_in_uploads(mock, P3, since), "the proposal is not the user's view", page=page, seconds=6.0)
     assert _holding(page) == []
+    ctx.close()
+
+
+@pytest.mark.parametrize("way", ["reload", "reload, step held", "Discard", "Discard, step held", "Back"])
+def test_a_proposal_that_only_changes_a_panel_is_not_the_users_view_either(server, browser, way):  # noqa: F811
+    ctx, page, mock = _resizing(server, browser)
+    since = len(mock.views)
+    if way == "reload":
+        _reloaded(page)
+    elif way == "reload, step held":
+        _reload_with_the_step_held(page)
+    elif way == "Back":
+        page.go_back()
+    else:
+        if way != "Discard":
+            page.evaluate("() => { " + HELD_STEP + " }")
+        _discard(page)
+        if way != "Discard":
+            page.wait_for_selector(STUCK, timeout=20000)
+            assert page.evaluate(SETTLED) is False and "sessions" not in _size_left(page, mock, since)
+            _discard(page)
+    _wait(page, lambda: page.evaluate(SETTLED) and page.evaluate(SIZE) == 3 and _own_address(page), "the user's size is back")
+    expect_stays(lambda: page.evaluate(SIZE) == 3, "no late step brings the proposal's size back", page=page, seconds=4.0)
+    assert _size_left(page, mock, since) == []
+    ctx.close()
+
+
+def test_a_size_that_is_kept_is_in_each_place(server, browser):  # noqa: F811
+    ctx, page, mock = _resizing(server, browser)
+    since = len(mock.views)
+    page.click("#agents-preview-bar button:has-text('Keep')")
+    want = {"stored", "sessions", "set", "file", "address", "link", "upload"}
+    _wait(page, lambda: want <= set(_size_left(page, mock, since)), "each place holds the kept size", timeout=40)
+    ctx.close()
+
+
+@pytest.mark.parametrize("way", ["Discard", "Back", "reload"])
+def test_the_users_change_just_before_preview_is_theirs(server, browser, way):  # noqa: F811
+    """It is not written yet when Preview is pressed, and an earlier preview on the dataset has been left: it is written as the user's own step."""
+    ctx, page, mock = _previewed(server, browser, earlier=True)
+    _discard(page)
+    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SETTLED), "the first preview is over")
+    row = mock.propose(_doc(CHANGED), dataset=server[1])
+    card = _card(page, row)
+    page.evaluate("""([tile, card]) => { document.querySelector(tile).click();
+        [...document.querySelectorAll(card + ' button')].find((b) => b.textContent.includes('Preview')).click(); }""", [f".tile[data-tile-id='{P1}'] .tile-close", card])
+    page.wait_for_selector("#agents-preview-bar")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']")
+    if way == "Discard":
+        _discard(page)
+    elif way == "Back":
+        page.go_back()
+    else:
+        _reloaded(page)
+    _wait(page, lambda: _tiles(page) == [] and page.evaluate(SETTLED), "the user's change stands")
+    assert _holding(page) == []
+    page.click("#view-undo")
+    _wait(page, lambda: _tiles(page) == [P1], "Undo takes that change back, and no more")
+    ctx.close()
+
+
+@pytest.mark.parametrize("way", ["Keep", "Discard", "Discard, step held", "Back", "reload", "reload, step held"])
+def test_the_users_next_change_is_saved_without_another_press(server, browser, way):  # noqa: F811
+    """The view is the user's again: what they do then is in the address, the autosave and the upload by itself."""
+    ctx, page, mock = _previewed(server, browser, earlier=True)
+    if way == "Keep":
+        page.click("#agents-preview-bar button:has-text('Keep')")
+    elif way == "Back":
+        page.go_back()
+    elif way == "reload":
+        _reloaded(page)
+    elif way == "reload, step held":
+        _reload_with_the_step_held(page)
+    else:
+        if way != "Discard":
+            page.evaluate("() => { " + HELD_STEP + " }")
+        _discard(page)
+        if way != "Discard":
+            page.wait_for_selector(STUCK, timeout=20000)
+            _discard(page)
+    if not way.startswith("reload"):
+        page.wait_for_selector("#agents-preview-bar", state="detached")
+    if way != "Keep":
+        # not before their own plot is there: until then it is the proposal's, and goes with it
+        _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SIZE) == 3, "the user's view")
+    since = len(mock.views)
+    _resize(page, 4.21)
+    _saved_by_itself(page, mock, since)
+    ctx.close()
+
+
+PUSH_OUT = "() => sessionStorage.setItem('annzarro.previewsKept', JSON.stringify(Array.from({ length: 20 }, (_, i) => 'other-' + i)))"
+BLOCKED = "() => { Storage.prototype.setItem = new Proxy(Storage.prototype.setItem, { apply(real, area, args) { if (area === sessionStorage) throw new Error('blocked'); return Reflect.apply(real, area, args); } }); }"
+
+
+@pytest.mark.parametrize("then", ["reload", "change, reload, Undo", "storage blocked, reload"])
+def test_a_kept_view_is_the_users_whatever_the_tab_remembers(server, browser, then):  # noqa: F811
+    """The entry itself says so: the tab's list of kept proposals is short, and a browser may block it."""
+    ctx, page, _ = _previewed(server, browser)
+    if then.startswith("storage"):
+        page.evaluate(BLOCKED)
+    page.click("#agents-preview-bar button:has-text('Keep')")
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    page.wait_for_function("() => !history.state.azPreview")
+    if not then.startswith("storage"):
+        page.evaluate(PUSH_OUT)
+    at = page.evaluate(IDX)
+    if then.startswith("change"):
+        page.click(f".tile[data-tile-id='{P1}'] .tile-close")
+        page.wait_for_function(f"(at) => ({IDX})() === at + 1", arg=at)
+    _reloaded(page)
+    if then.startswith("change"):
+        _wait(page, lambda: _tiles(page) == [P3], "the view after the change")
+        page.click("#view-undo")
+    _wait(page, lambda: _tiles(page) == [P1, P3] and page.evaluate(IDX) == at, "the kept view")
+    ctx.close()
+
+
+def test_a_change_during_the_preview_is_saved_with_keep(server, browser):  # noqa: F811
+    ctx, page, mock = _previewed(server, browser)
+    assert "Nothing is saved until you press Keep." in page.inner_text("#agents-preview-bar")
+    since = len(mock.views)
+    _resize(page, 4.21)
+    page.click("#agents-preview-bar button:has-text('Keep')")
+    _saved_by_itself(page, mock, since)
+    ctx.close()
+
+
+@pytest.mark.parametrize("width", [1440, 390])
+def test_the_bar_says_what_is_not_saved_and_stays_within_the_window(server, browser, width):  # noqa: F811
+    ctx, page, _ = _previewed(server, browser)
+    page.set_viewport_size({"width": width, "height": 844})
+    page.evaluate("() => { " + HELD_STEP + " }")
+    for words in ("Nothing is saved until you press Keep.", "What you change now is not saved."):
+        page.wait_for_selector(f"#agents-preview-bar:has-text('{words}')", timeout=20000)
+        box = page.locator("#agents-preview-bar").bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= width and box["height"] < 200, box
+        for button in page.query_selector_all("#agents-preview-bar button"):
+            inner = button.bounding_box()
+            assert inner["x"] >= box["x"] and inner["x"] + inner["width"] <= box["x"] + box["width"], inner
+        if words.startswith("Nothing"):
+            _discard(page)
+    ctx.close()
+
+
+def test_during_a_preview_no_set_file_or_link_is_made(server, browser):  # noqa: F811
+    ctx, page, _ = _previewed(server, browser)
+    words = "Keep or discard the proposal first."
+    for made in ("saveSession('mine')", "downloadCurrentPanelSet('mine')", "buildPanelSet('mine')"):
+        assert page.evaluate("() => window.sessionManager." + made)["message"] == words
+    assert page.evaluate("() => window.annzarro.viewUrl()") is None
+    for title in ("No link", "Share link failed"):      # the desktop app's way, then the button: the later notice takes the place of the one before
+        if title != "No link":
+            page.click("#btn-share-link")
+        page.wait_for_selector(f"#notification-container .notification:has-text('{title}'):has-text('{words}')")
+    assert page.evaluate("async () => await window.annzarro.leave() === location.href") is False, "a window that leaves names the user's view, not the proposal's"
+    page.click("#agents-preview-bar button:has-text('Keep')")
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    _wait(page, lambda: page.evaluate("async () => (await window.annzarro.viewUrl() || '').includes('#view=')"), "kept, it can be shared")
     ctx.close()
 
 

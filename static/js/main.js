@@ -84,7 +84,7 @@ import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
 import { createViewOpener } from './app/open-view.js';
 import { createProposalHost, noteViewFilterWrite } from './app/proposal-host.js';
-import { leaveUndecidedPreview, takeNoIntent, leaveForSwitch, leaveForView } from './app/preview-entry.js';
+import { leaveUndecidedPreview, takeNoIntent, leaveForSwitch, leaveForView, onUndecidedPreview, usersAddress, KEEP_FIRST } from './app/preview-entry.js';
 import { pageEntries } from './app/page-bridge.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
 import { loadPins, togglePin } from './utils/dataset-pins.js';
@@ -177,8 +177,8 @@ const App = (function() {
             // the server is updated under this tab, say so (utils/session-expiry.js, utils/build-watch.js)
             installPageGuards({
                 root: appRoot(),
-                currentViewUrl: () => ((_lastLoadedDatasetPath || DataManager.getCurrentDataset())
-                    ? _buildShareView() : window.location.href)
+                currentViewUrl: () => (!onUndecidedPreview() && (_lastLoadedDatasetPath || DataManager.getCurrentDataset())
+                    ? _buildShareView() : usersAddress())
             });
 
             // Make SessionManager and PanelManager accessible globally
@@ -461,7 +461,8 @@ const App = (function() {
         DatasetState.subscribe(_followDatasetState);
         window.annzarro = Object.assign(window.annzarro || {}, {
             ready: _booted,
-            ...pageEntries({ shortcuts: _showKeyboardShortcutsHelp, panels: PanelManager, policy: Policy, sessions: SessionManager, autosave: Config.AUTOSAVE, history: () => _history, shareUrl: () => _buildShareView() }),   // run, leave, viewUrl (app/page-bridge.js)
+            ...pageEntries({ shortcuts: _showKeyboardShortcutsHelp, panels: PanelManager, policy: Policy, sessions: SessionManager, autosave: Config.AUTOSAVE, history: () => _history, address: usersAddress,
+                shareUrl: () => { if (!onUndecidedPreview()) return _buildShareView(); _showNotification('No link', KEEP_FIRST, 'warning'); return null; } }),   // run, leave, viewUrl (app/page-bridge.js)
             getDataset: () => DatasetState.get(),
             // the dataset browser, for the desktop app's menu and the welcome screen
             openBrowser: (options = {}) => _opener.request(options),
@@ -601,6 +602,7 @@ const App = (function() {
      * @returns {Promise<string>} absolute URL, ?dataset_path= plus #view=
      */
     async function _buildShareView(datasetPath) {
+        if (onUndecidedPreview()) throw new Error(KEEP_FIRST);
         // The same capture a saved panel set stores (SessionManager.captureView)
         const view = SessionManager.captureView();
         // The store as the view records it: relative to the data directory

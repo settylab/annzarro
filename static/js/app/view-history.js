@@ -348,8 +348,7 @@ export function createViewHistory(host) {
         const epoch = _historyEpoch;
         // An entry of the history being applied (Back, Forward) is not a change to record
         if (_historyBusy) return;
-        // A load in flight, a restore drawing its panels, or a layout shown
-        // without data is not a view to keep (`force`: Close all, whose empty view is settled)
+        // A load in flight, a restore drawing its panels, or a layout shown without data is not a view to keep (`force`: Close all, whose empty view is settled)
         if (host.noDataView()) return;
         const marker = SessionManager.restoreMarker();
         if (!force && (host.isLoadingDataset() || (marker && marker.hold > 0))) return _syncUrlSoon();
@@ -481,8 +480,7 @@ export function createViewHistory(host) {
         const joined = into !== null && into === ((history.state && history.state.azIdx) || 0) && _entryBase !== undefined;
         // the user stepped (Back, Undo) while the pending change was written: the change they asked for is over, the caller stops
         if (epoch !== _historyEpoch || _historyBusy) return null;
-        // the first view of a tab stays one entry (Back from it leaves the app)
-        if (!path) return false;
+        if (!path) return false;      // the first view of a tab stays one entry (Back from it leaves the app)
         if (!joined && _historyPolicy.decide({ now: _actionAt, path, key: _actionKey, acted: true }) !== 'push') return false;
         const next = syncedLocation(window.location.href, path, payload);
         if (!next) return false;
@@ -542,6 +540,7 @@ export function createViewHistory(host) {
     }
     /** The steps each way and their names; a change not written yet counts as one more Undo (it is written as its own entry before the step). */
     function status() {
+        if (previewEnding() && !_historyBusy) return { undo: { n: 0, label: null }, redo: { n: 0, label: null } };      // `step` takes none
         // not while a step is being applied: the panels are half way to the entry's view, which looks like a change nobody wrote
         const pending = !_begun && !_historyBusy && _urlSyncView !== null && !host.noDataView() && !host.isLoadingDataset() && _changedSinceWrite();
         return ledger.status((history.state && history.state.azIdx) || 0, pending);
@@ -554,6 +553,7 @@ export function createViewHistory(host) {
      */
     async function step(direction) {
         if (_stepPending) { _queued += direction; return true; }
+        if (previewEnding() && !_historyBusy) return false;      // Discard's step has not landed: with this one it would go too far
         _stepPending = true;
         clearTimeout(_stepTimer);
         _stepTimer = null;      // no clock while the pending change is written: that can take as long as a busy page takes

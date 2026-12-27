@@ -32,7 +32,7 @@ import { PAGE_ID } from './utils/page-id.js';
 import { windowId, rememberWindowId, createAutosaveSlot, lockedWindowId, windowIsGone, windowIsLive } from './utils/window-slots.js';
 import { autosaveDocument } from './utils/autosave-document.js';
 import { writeHistory as _writeHistory, dropMarkerWhenQuiet, drawingNote, markerStore, viewOnItsWay } from './utils/session-marker.js';
-import { onUndecidedPreview } from './app/preview-entry.js';
+import { onUndecidedPreview, KEEP_FIRST } from './app/preview-entry.js';
 import { isGuest } from './utils/guest.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import { ledger, drawsInFlight, outOfMemoryPanels, crashedLastTime } from './utils/memory-guard-ui.js';
@@ -326,6 +326,7 @@ const SessionManager = (function() {
      * @private
      */
     async function _buildPanelSet(name) {
+        if (onUndecidedPreview()) return { status: 'error', message: KEEP_FIRST };
         // Create the panel set data structure
         const sessionData = {};
         sessionData.name = name;
