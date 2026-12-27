@@ -305,20 +305,20 @@ data has changed a little, it draws what it can and warns: another number of cel
 gene that is gone, other groups than before.
 
 The script holds the path of your dataset (its name alone where the path is not shown) in its first setting, `DATASET`, and
-the number of cells or genes. It names the columns it reads and the groups of the plot, also where the legend or the titles are switched off, and the
-line beside the buttons says so; hidden groups are only counted. It names the genes and
-cells whose values it reads, and, where it draws the ring, the focused one. Somebody who came by a share link does not get
+the number of cells or genes. It names the columns it reads and the genes and groups of the plot, also where a
+legend, the labels or the titles are switched off, and the line beside the buttons says so; hidden groups are only
+counted. It names the cell whose values it reads and, where it draws the ring, the focused cell or gene. Somebody who came by a share link does not get
 it.
 
 It is not written, and the page says why, for a 3D plot, a plot a table filters, a sample that is filtered or balanced,
 values from a gene signature, a grouping, a table, group statistics or a cell-by-cell matrix, an axis that holds groups, more
-than 64 groups, a scale bar, cells outside the colour range left out, a shortened legend, a dataset read from a web address,
+than 64 groups, a scale bar, cells outside the colour range left out, a shortened legend, a zoomed Cell-Gene Plot, a dataset read from a web address,
 and plots with very many points. Other plot types do not have it yet.
 
 For a **Cell-Gene Plot** the script computes each group's statistic from your data, with the genes and groups in the
 order shown (a clustered order too, without its trees). It is written for single genes as rows and one cell column as the
-groups. It is not written for boxes, violins or swarms, gene sets or gene panels as rows, a Cell Grouping panel's groups,
-z-score means, totals, dendrograms, marked small groups, extra colour strips, a row with a colour bar of its own, or a
+groups. A group of few cells is marked “small” as in the plot. It is not written for boxes, violins or swarms, gene sets or gene panels as rows, a Cell Grouping panel's groups,
+z-score means, totals, dendrograms, extra colour strips, a row with a colour bar of its own, or a
 column of true/false or decimal numbers.
 
 Two things look different from the plot. The columns and rows fill the width and height set, so a few genes stand far

@@ -47,16 +47,16 @@ def gene_values(x, columns):
     "csr_matrix": '''
 def gene_values(x, columns):
     """These genes of a sparse matrix stored by cells, as cells x genes: all of it is read, 20,000 cells at a time."""
-    ends, order = x["indptr"][:], np.argsort(columns)
-    wanted = np.asarray(columns)[order]
-    values = np.zeros((len(ends) - 1, len(columns)))
+    wanted, back = np.unique(columns, return_inverse=True)            # a gene listed twice is read once
+    ends = x["indptr"][:]
+    values = np.zeros((len(ends) - 1, len(wanted)))
     for first in range(0, len(ends) - 1, 20000):
         last = min(first + 20000, len(ends) - 1)
         part = slice(ends[first], ends[last])
         gene, cell = x["indices"][part], np.repeat(np.arange(first, last), np.diff(ends[first:last + 1]))
         keep = np.isin(gene, wanted)
-        values[cell[keep], order[np.searchsorted(wanted, gene[keep])]] = x["data"][part][keep]
-    return values
+        values[cell[keep], np.searchsorted(wanted, gene[keep])] = x["data"][part][keep]
+    return values[:, back]
 ''',
 }
 
@@ -209,6 +209,8 @@ def matrix_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
         raise InputError("the drawn matrix is not one")
 
     require_said(drawn)
+    if settings.get("viewport2D"):
+        raise NoPlainScript("it is zoomed (double-click the plot to show all of it)")
     axis = settings.get("cellAxis") if isinstance(settings.get("cellAxis"), dict) else {}
     if axis.get("type") != "obs":
         raise NoPlainScript("its groups are those of a Cell Grouping")
@@ -315,7 +317,12 @@ def matrix_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
     lines += SCALINGS.get(scaling, [])
     if mode == "dots":
         lines.append(table("size", size) if size else "size = None")
-    lines.append("across, down = genes, [name for name, _, _ in drawn]")
+    under = int(_number(drawn.get("smallUnder") or 0, 0, 1e12))
+    if under:                                                          # the page's word for a group of few cells
+        lines += [f"SMALL_UNDER = {under}                                                    # a group of fewer cells is marked",
+                  'across, down = genes, [name + (" small" if cells.sum() < SMALL_UNDER else "") for name, _, cells in drawn]']
+    else:
+        lines.append("across, down = genes, [name for name, _, _ in drawn]")
     if swap:
         lines.append("color, across, down = color.T, down, across                          # the axes are swapped")
         if mode == "dots" and size:

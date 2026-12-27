@@ -38,13 +38,14 @@ test('the ring is known by its mark: a group may carry its name', () => {
 
 test('the line beside the buttons knows every name the file will hold', () => {
     const layer = { type: 'layer', key: 'X' }, column = { type: 'obs', key: 'a' };
-    assert.deepEqual(namesHeld('cell-plot-1', { x: column, y: column, color: layer }, false), []);     // a gene: the guide says so
-    assert.deepEqual(namesHeld('cell-plot-1', { x: column, y: column, color: layer }, true), ['focused']);
-    assert.deepEqual(namesHeld('gene-plot-1', { x: layer, y: column, color: column }, false), ['values']);
-    assert.deepEqual(namesHeld('gene-plot-1', { x: column, y: column, color: layer }, true), ['focused', 'values']);
-    assert.equal(heldWords('cell-plot-1', []), '');
-    assert.equal(heldWords('cell-plot-1', ['focused']), ' and the name of the focused cell');
-    assert.equal(heldWords('gene-plot-1', ['focused']), ' and the name of the focused gene');
-    assert.equal(heldWords('gene-plot-1', ['values']), ' and the name of the cell whose values it shows');
-    assert.equal(heldWords('gene-plot-1', ['focused', 'values']), ' and the names of the focused gene and of the cell whose values it shows');
+    assert.deepEqual(namesHeld('cell-plot-1', { x: column, y: column, color: layer }, false), ['shown']);
+    assert.deepEqual(namesHeld('cell-plot-1', { x: column, y: column, color: layer }, true), ['shown', 'focused']);
+    assert.deepEqual(namesHeld('gene-plot-1', { x: layer, y: column, color: column }, false), ['shown', 'values']);
+    assert.deepEqual(namesHeld('gene-plot-1', { x: column, y: column, color: layer }, true), ['shown', 'focused', 'values']);
+    const always = ', the columns it reads and the names of the genes and groups shown';
+    assert.equal(heldWords('cell-plot-1', ['shown']), always);
+    assert.equal(heldWords('cell-plot-1', ['shown', 'focused']), `${always}, and the name of the focused cell`);
+    assert.equal(heldWords('gene-plot-1', ['shown', 'focused']), `${always}, and the name of the focused gene`);
+    assert.equal(heldWords('gene-plot-1', ['shown', 'values']), `${always}, and the name of the cell whose values it shows`);
+    assert.equal(heldWords('gene-plot-1', ['shown', 'focused', 'values']), `${always}, and the names of the focused gene and of the cell whose values it shows`);
 });

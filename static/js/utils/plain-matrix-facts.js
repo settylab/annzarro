@@ -5,10 +5,35 @@
  */
 import { GAP_COLOUR } from './plot-theme.js';
 
-/** The plot's element: a function that returns its drawing as it is now, `{model, focused, colorTitle, sizeTitle}` (the panel's words). */
+/** The plot's element: a function that returns its drawing as it is now, `{model, focused, colorTitle, sizeTitle, legendMax}`. */
 export const plainModels = new WeakMap();
 
 const refuse = (why) => { throw new Error(`No plain Python for this plot: ${why}.`); };
+
+/** What the file does with each setting a Cell-Gene Plot can hold; a test holds this to the schema, so none is forgotten. */
+// export-unused-ok: the Node tests pin it
+export const MATRIX_SETTINGS = Object.freeze({
+    drawn: [
+        'mode', 'cellAxis', 'sections', 'color', 'size', 'scale', 'swap', 'colorScale', 'reverse', 'limits', 'center', 'printValues', 'dotMin',
+        'dotMax', 'dotSizes', 'sortGroups', 'cluster', 'plotTitle', 'tickLabels', 'outlineColor', 'outlineWidth', 'dotOpacity', 'dotScale',
+        'dotSmallest', 'colorTitle', 'sizeTitle', 'colorBar', 'sizeLegend', 'strips', 'colorStrips', 'geneLabels', 'groupLabels',
+        'exportWidth', 'exportHeight', 'export2x',
+    ],
+    refused: ['view', 'totals', 'legendMax', 'viewport2D'],
+    style: [
+        'fontFamily', 'fontSize', 'textColor', 'titleSize', 'bgColor', 'grid', 'gridColor', 'gridWidth', 'axisLines', 'axisColor', 'axisWidth',
+        'tickMarks', 'zeroLines', 'tickCount', 'legendSpace', 'legendColumns', 'legendDotMin', 'sizeCount', 'sizeSpacing', 'sizeOrientation',
+        'gap', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'exportTransparent', 'styleDefault', 'fontModel',
+    ],
+    // of boxes, violins, swarms and 3D, which are refused, or of nothing in the figure
+    none: [
+        'version', 'title', 'id', 'controlsVisible', 'axisTitles', 'sectionTitles', 'boxes', 'cells', 'cellScore', 'printMedians', 'valueScale',
+        'valueRef', 'valueRefOff', 'valueTitle', 'groupLegend', 'geneLegend', 'swarmLayout', 'swarmPointSize', 'swarmPointOpacity',
+        'swarmMedian', 'boxWhiskers', 'boxPoints', 'violinPoints', 'boxWidth', 'boxOpacity', 'boxColor', 'boxMean', 'boxInner', 'height',
+        'heightLimits', 'camera', 'labels3dSide', 'labels3dJustify', 'labels3dRotation', 'labels3dAngle', 'labels3dPadding', 'footprint3d',
+        'lighting3d', 'axisBox3d', 'zTitle3d',
+    ],
+});
 
 /** A group's value in its column from its key; null for the cells without one. */
 function valueOf(key) {
@@ -31,7 +56,6 @@ export function matrixFacts(gd, drawn, size) {
     if (model.rows.some((r) => r.pending)) refuse('it is still reading genes');
     if (model.rows.some((r) => r.section && r.section.title)) refuse('its genes come from a gene panel, drawn under its name');
     if (model.rows.some((r) => r.own)) refuse('a row has a color bar of its own');
-    if (model.groups.some((g) => g.small)) refuse('it marks small groups');
     const marks = model.annotations || {};
     if (marks.totals) refuse('it shows the counts of the groups');
     if ((gd.data || []).some((t) => /^dendrogram/.test(t.name || ''))) refuse('it shows a dendrogram (switch the dendrograms off to keep the order without them)');
@@ -39,6 +63,9 @@ export function matrixFacts(gd, drawn, size) {
     const labels = model.groups.map((g) => g.label);
     const strip = strips.length === 1 && JSON.stringify(strips[0].levels) === JSON.stringify(labels) ? strips[0] : null;
     if (strips.length && !strip) refuse('it has color strips of its own columns');
+    if (strip && strip.legend && strip.legend.length > drawn.legendMax) refuse('the legend is shortened');
+    const axis = (gd._fullLayout || {}).xaxis;
+    const bare = !!axis && axis.showticklabels === false;               // Tick labels off takes the names of both axes
     const trace = (gd._fullData || []).find((t) => (t.type === 'heatmap' ? t.colorscale : t.marker && t.marker.colorscale));
     if (!trace) refuse('its colors are not drawn');
     const heat = trace.type === 'heatmap', scale = heat ? trace : trace.marker;
@@ -62,6 +89,7 @@ export function matrixFacts(gd, drawn, size) {
         strip: !!strip, stripLegend: legend.strips !== false, stripTitle: strip ? strip.title : '',
         // positions among the groups, not names: two groups may read alike
         legendOrder: strip && strip.legend ? strip.legend.map((e) => labels.findIndex((label, k) => label === e.label && strip.colours[k] === e.colour)) : labels.map((_, k) => k),
-        geneLabels: !marks.labels || marks.labels.genes !== false, groupLabels: !marks.labels || marks.labels.groups !== false,
+        geneLabels: !bare && (!marks.labels || marks.labels.genes !== false), groupLabels: !bare && (!marks.labels || marks.labels.groups !== false),
+        smallUnder: model.smallUnder || 0,
     };
 }
