@@ -72,6 +72,8 @@ export function createProposalHost(page) {
         /** The view on screen as one text, without what the page fills in itself, its history entry, and whether nothing is on its way: a view is, until its panels stand, and what they draw then is no other view (agents/view-watch.js). */
         seen: () => (!page.panels.isReady() ? { view: '', position: position(), still: false } : { view: withoutFilledIn(`${DataManager.getCurrentDataset() || ''}\n${viewJson(SessionManager.captureView())}`), position: position(),
             still: viewSettled(() => applying(viewsDrawing())) && !viewOpening() && !page.history.underWay() }),       // before the panels have their place: not known
+        /** How many steps of the user's this page took. */
+        steps: () => page.history.steps(),
         /** The dataset on screen, or null. */
         dataset: () => DataManager.getCurrentDataset() || null,
         keptWhere: () => page.keptIntent().where,
@@ -82,10 +84,10 @@ export function createProposalHost(page) {
         putState: page.history.putState,
         ask: page.ask,
 
-        /** Open a proposal's checked document on the open dataset; `before` is the view it replaces, `brought` takes the ids of the panels it adds; `into`: see `openDataset`. Nothing is written to the intent. */
-        async open(document, { preview = null, brought, into = null } = {}) {
+        /** Open a proposal's checked document on the open dataset; `before` is the view it replaces, `brought` takes the ids of the panels it adds; `into`: see `openDataset`; `since`: `steps()` when it was asked for: a later one ends the opening. Nothing is written to the intent. */
+        async open(document, { preview = null, brought, into = null, since = null } = {}) {
             const before = SessionManager.captureView();
-            const done = await page.open({ datasetPath: DataManager.getCurrentDataset(), document, preview, brought, into });
+            const done = await page.open({ datasetPath: DataManager.getCurrentDataset(), document, preview, brought, into, since });
             if (done.status === 'ok' && done.position) entries.record(done.position, page.keptIntent());
             return { ...done, before };
         },

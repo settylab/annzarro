@@ -2905,6 +2905,14 @@
   "test_the_room_for_the_panel_is_no_step_of_the_view",
   "test_what_waits_is_counted_in_every_part_and_changes_neither_the_part_nor_the_focus"
  ],
+ "annzarro/tests/browser/test_agents_preview_meets_a_step.py": [
+  "test_a_back_right_after_preview_ends_it",
+  "test_a_back_right_after_the_opening_ends_it",
+  "test_a_change_made_while_a_preview_opens_is_the_users",
+  "test_a_preview_pressed_while_a_back_is_read_does_not_open",
+  "test_undo_between_the_users_changes_in_a_proposal_that_is_the_view_on_screen",
+  "test_undo_inside_a_preview_still_shows_the_proposal_and_keep_is_a_yes"
+ ],
  "annzarro/tests/browser/test_agents_prompt_helper.py": [
   "test_the_copied_prompt_connects_the_real_helper",
   "test_the_same_prompt_needs_no_code_under_the_users_own_account"
@@ -10833,9 +10841,11 @@
   "a page locked while a preview ${name} does not stay on it",
   "a preview that fails to open says so, and the view before it comes back",
   "a preview that is stopped is taken back, and is the proposal\\u2019s until the view before is there",
+  "a preview without an entry of its own is left by a step to the user\\u2019s entry, not by one between the entries of what they changed in it",
   "a proposal (${mode}) is not accepted while another is still being left, and is once that is over",
   "a proposal counts as previewed until its Discard is over: its card takes no decision that would be passed over",
   "a refusal is said in the words the server gives for what to do next, of Accept and of Decline",
+  "a step of the user\\u2019s that lands while a preview opens has won: no bar stands, and a preview that was told of is told as left",
   "a view of the user\\u2019s own that is still drawn keeps no proposal from being accepted",
   "an accepted proposal (${mode}) that the page fails to open is said to the user and to the agent",
   "panels of a proposal that cannot be taken away do not keep the page from saving: the view before is on screen",

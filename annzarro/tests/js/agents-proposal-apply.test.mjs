@@ -32,7 +32,7 @@ function decisions(t, { api = {}, host = {} } = {}) {
     t.mock.method(DataManager, 'getCurrentDataset', () => 'a.zarr');
     t.mock.method(DataManager, 'getDatasetStructure', async () => ({}));
     const seen = { said: [], sent: [], removed: [], back: 0, kept: 0 };
-    const page = { dataset: () => 'a.zarr', position: () => 1, turning: () => false, keptWhere: () => undefined, onStep: () => () => {}, notify: (_, words) => seen.said.push(words),
+    const page = { dataset: () => 'a.zarr', position: () => 1, steps: () => 0, turning: () => false, keptWhere: () => undefined, onStep: () => () => {}, notify: (_, words) => seen.said.push(words),
         open: async () => ({ status: 'ok', position: 1, losses: [], before: {} }), addPanels: async () => {}, keep: async () => { seen.kept += 1; }, back: async () => { seen.back += 1; }, closeAsBefore() {}, busy: () => false, removeClosed: (ids) => seen.removed.push(ids), ...host };
     // whose view is on screen, as the real page notes it: a proposal that opens, and the user's where the way back did not fail
     const { open, back } = page;
@@ -169,6 +169,44 @@ test('Keep over a view of the user\u2019s own accepts nothing: the bar goes, the
     assert.deepEqual([bar(), proposals.previewing(), onUndecidedPreview()], [false, null, false]);
     assert.match(seen.said.join('|'), /Not kept: your own view was on screen/);
     assert.doesNotMatch(seen.said.join('|'), /accepted/);
+});
+
+test('a step of the user\u2019s that lands while a preview opens has won: no bar stands, and a preview that was told of is told as left', async (t) => {
+    for (const [name, position, landed, there] of [
+        ['without an entry of its own', null, 0, false], ['back past its entry', 2, 1, false], ['no step at all', 2, 2, true]]) {
+        let steps = 0, at = 2;
+        const { proposals, seen, bar } = decisions(t, { host: { steps: () => steps, position: () => at,
+            open: async () => { if (!there) { steps += 1; at = landed; usersViewStands(); } return { status: 'ok', position, losses: [], before: {} }; } } });
+        await proposals.preview(PROPOSAL);
+        assert.deepEqual([bar(), !!proposals.previewing(), onUndecidedPreview()], [there, there, there], name);
+        assert.deepEqual(seen.sent.filter((b) => b.phase === 'discarded').length, there ? 0 : 1, name);
+        if (there) await proposals.discard();
+    }
+    let steps = 0;
+    const opened = [];
+    const { proposals, bar } = decisions(t, { host: { steps: () => steps, open: async () => { opened.push(1); return { status: 'ok', position: 2, losses: [], before: {} }; } },
+        api: { proposal: async () => { steps += 1; return { document: TEXT, status: 'pending' }; } } });
+    await proposals.preview(PROPOSAL);
+    assert.deepEqual([opened, bar(), onUndecidedPreview()], [[], false, false], 'a step while the document is read: nothing opens');
+});
+
+test('a preview without an entry of its own is left by a step to the user\u2019s entry, not by one between the entries of what they changed in it', async (t) => {
+    let steps = 0, stepped, id;
+    const { proposals, seen, bar } = decisions(t, { host: { steps: () => steps, onStep: (fn) => { stepped = fn; return () => {}; },
+        open: async (_, given) => { id = given.preview; return { status: 'ok', position: null, losses: [], before: {} }; } } });
+    await proposals.preview(PROPOSAL);
+    const { history } = globalThis.window;
+    t.after(() => { globalThis.window.history = history; });
+    globalThis.window.history = { state: { azPreview: { id } } };
+    steps += 1;
+    stepped();
+    const left = () => seen.sent.filter((b) => b.phase === 'discarded').length;
+    assert.deepEqual([bar(), !!proposals.previewing(), left()], [true, true, 0], 'an Undo inside it');
+    globalThis.window.history = { state: {} };
+    steps += 1;
+    usersViewStands();
+    stepped();
+    assert.deepEqual([bar(), !!proposals.previewing(), left()], [false, false, 1], 'the Undo that leaves it');
 });
 
 test('a Keep whose answer was lost is kept once the server says that the proposal is accepted', async (t) => {

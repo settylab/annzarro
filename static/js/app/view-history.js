@@ -463,13 +463,13 @@ export function createViewHistory(host) {
      * entry; the target is then pushed, and the write after the load replaces it (policy `capped`). Call it BEFORE the caller
      * touches the screen. Best effort: false means the ordinary write after the load makes the entry.
      * @param {{path: string, view: Object, label?: string}} target - path: the dataset's label ('' writes nothing); label: the name of the step, when the caller knows it better than the difference of the views does;
-     *   own: the user's view, opened from a proposal that could not be left: what is on screen is not theirs and is not written first
+     *   `since`: `steps()` when the user asked for this: a step taken since, or still being applied, has won; own: the user's view, opened from a proposal that could not be left: what is on screen is not theirs and is not written first
      *   `into`: the position of an entry this same act of the user's made already (a switch of dataset): while it is on screen, the view takes its place, and both are one step; `from`: the proposal `view` was taken from, if any (`proposalOnScreen`): once it has gone the caller stops
      * @returns {Promise<boolean|string|null>} whether an entry was pushed ('joined': `into` took it); null when the user stepped meanwhile (the caller stops: the step won)
      */
-    async function begin({ path, view, label = null, preview = null, own = false, into = null, from = null }) {
-        if (!_urlSyncOn || _historyBusy || host.noDataView()) return false;
-        const epoch = _historyEpoch;
+    async function begin({ path, view, label = null, preview = null, own = false, into = null, from = null, since = null }) {
+        if (!_urlSyncOn || (_historyBusy && since === null) || host.noDataView()) return false;
+        const epoch = since === null ? _historyEpoch : since;
         clearTimeout(_urlSyncTimer);
         _urlSyncTimer = null;
         const hasPanels = !!(view && view.layout && Object.keys(view.layout.panelConfigs || {}).length);

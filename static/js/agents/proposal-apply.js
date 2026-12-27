@@ -12,7 +12,7 @@ import { checkedDocument, outlineIds, filtersOnScreen, changeTold, addedTold } f
 import { isOfOpen } from './open-dataset.js';
 import { datasetWords } from './dataset-name.js';
 import { forAnother, anotherWords } from './other-dataset.js';
-import { beginPreview, keepPreview, closePreview, previewSettled, previewEnding, onceUsersView, isUsersPanel, BY, beforeSwitch, proposalCame, stepOutAwaited, stepUnapplied, stepUnderWay, usersViewOn, viewSettled } from '../app/preview-entry.js';
+import { beginPreview, keepPreview, closePreview, previewSettled, previewEnding, onceUsersView, isUsersPanel, BY, beforeSwitch, proposalCame, stepOutAwaited, stepUnapplied, stepUnderWay, onPreviewsEntry, usersViewOn, viewSettled } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { panelSetToView } from '../utils/deeplink.js';
 import { asksForNames, diffOnScreen } from '../app/kept-filter.js';
@@ -43,6 +43,7 @@ const NOT_READ = 'This proposal could not be read, so nothing was added.';
 const CLOSED_WORDS = 'AnnZarro did not take this proposal, so the preview was closed.';
 const NOT_ON_SCREEN = 'Not kept: your own view was on screen, not the proposal. It stays listed as long as it waits.';
 const LEFT_WORDS = 'AnnZarro had not answered yet, so the dataset was switched without waiting. The proposal is not opened here.';
+const CHANGING = 'Your view is changing. Try again in a moment.';
 /** How long a dataset switch waits for an answer of the agents' server (chosen: the other waits of the interface). */
 const SWITCH_WAIT_MS = 5000;
 /** The view before a proposal is waited for this long from the press on, where no switch waits: then the bar's Discard is there again (chosen: a slow store may end by itself). */
@@ -99,7 +100,7 @@ export function acceptProposal(proposal, { auto = false, still } = {}) {
 export function createProposals(env) {
     const { api, page } = env;
     const documents = new Map();        // id:sha256 -> the checked document
-    let preview = null;                 // {proposal, dataset, position, before, brought, pruned, subset}
+    let preview = null;                 // {proposal, dataset, position, since, before, brought, pruned, subset}
     let busy = false;
     let leaving = null;                 // the proposal a Discard is taking off the screen: it counts as previewed until that is over
     let stopStep = null;
@@ -270,8 +271,10 @@ export function createProposals(env) {
 
     async function startPreview(proposal) {
         if (busy || preview) return;
-        if (previewEnding()) { say('Your view is changing. Try again in a moment.', 'warning'); return; }      // the one before is still on screen
+        // the one before is still on screen, or a step of the user's: its view would take the proposal's place
+        if (previewEnding() || stepUnderWay()) { say(CHANGING, 'warning'); return; }
         busy = true;
+        const since = host().steps();
         const mine = gaveUp;
         if (onItsDataset(proposal)) openingOn = host().dataset();      // from here a switch has a preview to wait for
         try {
@@ -280,6 +283,7 @@ export function createProposals(env) {
             // what will change is read from the view BEFORE the open: afterwards every tile reads Unchanged
             const diff = await diffOnScreen(host().dataset(), panelSetToView(got.document).view, undefined, host().keptWhere(), SessionManager, 'proposal');
             if (!onItsDataset(proposal) || mine !== gaveUp) return;
+            if (since !== host().steps()) { say(CHANGING, 'warning'); return; }
             if (Config.AUTOSAVE.ENABLED) SessionManager.saveToLocalStorage();      // none is made until the preview is over
             const at = host().position();
             const before = SessionManager.captureView();
@@ -287,7 +291,7 @@ export function createProposals(env) {
             const id = beginPreview();      // from here what is on screen is not the user's view
             let done = null;
             openingOn = host().dataset();
-            try { done = await host().open(got.document, { preview: id, brought }); } catch (error) {
+            try { done = await host().open(got.document, { preview: id, brought, since }); } catch (error) {
                 console.error('A preview did not open:', error);
                 preview = { proposal, dataset: host().dataset(), position: host().position() > at ? host().position() : null, before, brought };
                 busy = false;
@@ -298,9 +302,10 @@ export function createProposals(env) {
             if (done.status !== 'ok') {      // overtaken: by a Back, or by another view of the user's, whose panels these may be; or `failed`: nothing of it came on screen
                 closePreview();
                 end({ proposal, dataset: host().dataset(), before, brought });
+                if (done.status === 'cancelled' && !done.failed && mine === gaveUp) say(CHANGING, 'warning');
                 return;
             }
-            preview = { proposal, dataset: host().dataset(), position: done.position, before: done.before, brought, pruned: done.pruned, subset: done.subset };
+            preview = { proposal, dataset: host().dataset(), position: done.position, since, before: done.before, brought, pruned: done.pruned, subset: done.subset };
             if (mine !== gaveUp) { busy = false; await discard({ tell: false }); return; }      // a lock did not wait for it
             outline(outlineIds(diff));
             bar.show(from(proposal), [...done.losses, done.tooMany ? `It has ${done.tiles} panels, so they are listed closed; reopen the ones you want.` : ''].filter(Boolean));
@@ -311,6 +316,7 @@ export function createProposals(env) {
         } finally {
             openingOn = null;
             busy = false;
+            left();      // a step that landed meanwhile was not heard
         }
     }
 
@@ -318,7 +324,9 @@ export function createProposals(env) {
     function left() {
         if (!preview || (busy && !preview.stuck)) return;      // stuck and busy: a Keep the switch did not wait for
         const elsewhere = DatasetState.get().status !== 'opening' && host().dataset() !== preview.dataset;      // one that is opening may still fail
-        const over = (preview.position && host().position() < preview.position && !host().turning()) || elsewhere;
+        // without an entry of its own any step puts another view in its place, but for one between the entries of what the user changed in it
+        const back = preview.position ? host().position() < preview.position : !preview.stuck && host().steps() !== preview.since && !onPreviewsEntry();
+        const over = (back && !host().turning()) || elsewhere;
         if (!over) return;
         const ended = clear();
         closePreview();
@@ -453,7 +461,7 @@ export function createProposals(env) {
         if (busy || preview) return { status: 'busy' };
         // one that is being left is still on screen: its end would take this one for it, and the view that comes back would put it away
         if (previewEnding() && auto) return { status: 'busy' };
-        if (previewEnding() || (way && !viewSettled())) { say('Your view is changing. Try again in a moment.', 'warning'); return { status: 'busy' }; }
+        if (previewEnding() || (way && !viewSettled())) { say(CHANGING, 'warning'); return { status: 'busy' }; }
         if (way && !auto) {
             busy = true;
             let first = null;
