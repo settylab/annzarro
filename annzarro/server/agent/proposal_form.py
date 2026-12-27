@@ -305,7 +305,8 @@ def reviewing(record, now) -> bool:
 
 
 NEXT = {
-    "pending": "Call wait_for_decision. Nothing changes on the user's screen until they accept.",
+    "pending": "Call wait_for_decision. Nothing changes on the user's screen until they accept. It waits for the user in AnnZarro: Agents at the top, "
+               "For you.",
     "reviewing": "The user is looking at it. Call wait_for_decision.",
     "accepted": "The user's page shows it now.",
     "declined": "The user declined. Do not propose the same again unless they ask.",

@@ -20,6 +20,8 @@ NEXT_AFTER_PROPOSE = "The user has been told. Call wait_for_decision. Nothing ch
 NEXT_UNWAITED = "AnnZarro is busy, so this answer did not wait. Call get_proposal in 10 seconds."
 
 NEXT_BESIDE = "{n} proposals of yours wait for the user now, this one included. wait_for_decision waits for one of them: pass its id."
+NEXT_CANNOT_WAIT = ("If you cannot wait, tell the user that it is in AnnZarro under Agents at the top, For you, and ask them to write to you when "
+                    "they have decided: get_proposal then says what they chose.")
 FULL_NEXT = ("Nothing was replaced. Wait for the user's decision on one of `waiting` with wait_for_decision, or take one back with "
              "withdraw_proposal, then propose again.")
 #: ``failed`` of ``render_mismatch``: which check did not hold
@@ -138,7 +140,7 @@ def propose_view(ctx, args):
             mode=row["mode"], description=label(row["description"], 100), panels=len(row["panels"]))
     return {"proposal": row["id"], "status": row["status"], "sha256": row["sha256"], "expires": form.iso(row["expires_ts"]),
             "findings": findings, "waiting": waiting,
-            "next": " ".join([NEXT_AFTER_PROPOSE, *([NEXT_BESIDE.format(n=len(waiting) + 1)] if waiting else [])])}
+            "next": " ".join([NEXT_AFTER_PROPOSE, *([NEXT_BESIDE.format(n=len(waiting) + 1)] if waiting else []), NEXT_CANNOT_WAIT])}
 
 
 # ---- reading, waiting, withdrawing ----------------------------------------------------------------------------------------------
