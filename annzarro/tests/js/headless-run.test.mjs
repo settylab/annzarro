@@ -49,3 +49,12 @@ test("the record keeps the export's draw count under its own name and the plot's
   assert.equal(b.exportDraws, null);
   assert.deepEqual(b.drawn, FACTS.drawn, "a plot that ended as a question still carries what it stated");
 });
+
+test("a plot of a size the browser cannot draw is refused before it is opened, and the run goes on", async () => {
+  const staged = [], resized = [];
+  const run = createRun({ ...pageOf(), sizeOf: (id) => (id === "a" ? { width: 9000, height: 400, scale: 1, refused: "larger than 8192" } : { width: 500, height: 400, scale: 1 }),
+    stage: (id) => { staged.push(id); return { status: "success" }; } });
+  const result = await run({ doc: 1 }, { ids: ["a", "c"], formats: ["png"], timeoutMs: 5000 }, { resize: async (w) => { resized.push(w); } });
+  assert.deepEqual(result.panels.map((p) => [p.panel, p.ok, p.state, p.reason]), [["a", false, "refused", "larger than 8192"], ["c", true, "ready", ""]]);
+  assert.deepEqual([staged, resized], [["c"], [500]]);
+});

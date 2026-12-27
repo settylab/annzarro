@@ -327,22 +327,15 @@ def compare(saved: Optional[Dict[str, Any]], current: Optional[Dict[str, Any]]) 
     return "same"
 
 
-def _texture_problems(document: Dict[str, Any], selected, options, limit: int) -> List[str]:
-    """Panels whose export would be wider or taller than the drawing context allows, with the numbers.
-
-    Known sizes only: an override, or the panel's own ``exportWidth``/``exportHeight`` with its ``scaleExport``.
-    """
-    view = document.get("view") if isinstance(document.get("view"), dict) else {}
-    layout = view.get("layout") if isinstance(view.get("layout"), dict) else {}
-    configs = layout.get("panelConfigs") if isinstance(layout.get("panelConfigs"), dict) else {}
+def _texture_problems(driver, selected, options, limit: int) -> List[str]:
+    """Panels whose export would be wider or taller than the drawing context allows, with the numbers: the size the page draws them at."""
     out = []
     for panel in selected:
-        config = configs.get(panel.id) if isinstance(configs.get(panel.id), dict) else {}
-        scale = options.scale if options.scale is not None else (2 if config.get("scaleExport") is True else 1)
-        for name, override, own in (("width", options.width, config.get("exportWidth")),
-                                    ("height", options.height, config.get("exportHeight"))):
-            size = override if override is not None else own
-            if isinstance(size, (int, float)) and not isinstance(size, bool) and size * scale > limit:
+        drawn = driver.size_of(panel.id, options.as_page())
+        scale = drawn.get("scale") or 1
+        for name in ("width", "height"):
+            size = drawn.get(name) or 0
+            if size * scale > limit:
                 out.append(f"{panel.id}: {name} {size:g} x scale {scale:g} = {size * scale:g} pixels")
     return out
 
@@ -459,7 +452,7 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
                 raise NoBrowserError("this browser has no WebGL; try another with --browser PATH")
             limit = int(opened.webgl.get("maxTexture") or 0)
             if limit:
-                problems = _texture_problems(resolved.document, selected, options, limit)
+                problems = _texture_problems(driver, selected, options, limit)
                 if problems:
                     raise InputError(f"This browser cannot draw an image larger than {limit} pixels a side:\n  "
                                      + "\n  ".join(problems) + "\nLower the size or the scale (--width, --height, --scale).")

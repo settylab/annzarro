@@ -81,7 +81,8 @@ class FakeDriver:
         return out
 
     def size_of(self, panel_id, overrides=None):
-        return FakeDriver.script.get("size", {}).get(panel_id, {"width": 900, "height": 600, "scale": 1})
+        own = FakeDriver.script.get("size", {}).get(panel_id, {"width": 900, "height": 600, "scale": 1})
+        return {**own, **{k: v for k, v in (overrides or {}).items() if k in own}}
 
     def set_window(self, width, height):
         FakeDriver.calls.append(("window", width, height))
@@ -351,7 +352,7 @@ def test_an_image_larger_than_the_browsers_texture_limit_is_refused_with_the_num
     tmp, store = world
     FakeDriver.script["open"] = driver_module.OpenResult("success", webgl={"ok": True, "maxTexture": 8192})
     doc = panel_set(open_ids=("cell-plot-1",))
-    doc["view"]["layout"]["panelConfigs"]["cell-plot-1"].update(exportWidth=5000, scaleExport=True)
+    FakeDriver.script["size"] = {"cell-plot-1": {"width": 5000, "height": 600, "scale": 2}}
     with pytest.raises(InputError, match=r"(?s)8192 pixels a side.*cell-plot-1: width 5000 x scale 2 = 10000"):
         export.export_panels(store, doc, out=tmp)
     export.export_panels(store, doc, out=tmp, width=4000, scale=2)      # 8000: fits

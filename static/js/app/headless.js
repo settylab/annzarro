@@ -31,6 +31,8 @@ import { panelSetToView, collectTileIds } from '../utils/deeplink.js';
 import { savedStoreOf, compareStores, describeComparison } from '../utils/view-store.js';
 import { probeStore } from '../utils/store-identity.js';
 import { exportOptions } from '../panels/plot-utilities/plot-options.js';
+import { exportSettings } from '../panels/plot-utilities/plot-style.js';
+import { resolveStyle } from '../panels/plot-utilities/options-schema.js';
 import { exportImageData } from '../utils/plot-export.js';
 import { stagedImage, StageGuard } from '../utils/staged-image.js';
 import { pathFor, classOfPlot } from '../utils/export-path.js';
@@ -132,6 +134,16 @@ function askedBy(id, tile, { drawn, busy }) {
     const q = drawn || !busy ? openQuestions().find((one) => one.panelId === id) : null;
     if (!q) return null;
     return { state: 'question', noYes: true, message: q.detail || `It waits for '${q.scoreTitle || q.title}', which asks first: it will take ${durationText(q.estimate && q.estimate.seconds)}.` };
+}
+
+/**
+ * A plot's own Export settings, for its stage and for its image. The Count Plot and the Cell-Gene Plot keep them under `look`. There is no
+ * size on screen here: a side that is not set is the default's.
+ */
+function ownExport(panel) {
+    const settings = (panel && panel.getConfig && panel.getConfig()) || {};
+    const kind = panel && panel.getType && panel.getType();
+    return exportOptions(kind === 'cell-count' || kind === 'cell-gene' ? exportSettings(resolveStyle(settings, kind)) : settings);
 }
 
 /** WebGL2 as this browser has it: the figures of 3D and large plots need it. */
@@ -306,15 +318,20 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         return panel ? { status: 'success' } : { status: 'error', message: `Panel ${id} is not a closed panel.` };
     }
 
+    let maxSide = null;      // the longest side this browser draws, asked once
     /**
      * The size a staged plot is exported at: its own Export settings (as the Export button reads them) with the caller's overrides.
-     * Read from the closed panel's saved configuration, so the driver can size its window before the plot is opened.
+     * Read from the closed panel's saved configuration, so the driver can size its window before the plot is opened. `refused`: the browser
+     * cannot draw an image of that size.
      */
     function sizeOf(id, { width, height, scale, transparent } = {}) {
         const panel = PanelManager.getPanel(id);
         if (!panel) return { error: `Panel ${id} is not in this set` };
-        const o = imageOptions(exportOptions((panel.getConfig && panel.getConfig()) || {}), 'png', { width, height, scale, transparent });
-        return { width: o.width, height: o.height, scale: o.scale };
+        const o = imageOptions(ownExport(panel), 'png', { width, height, scale, transparent });
+        maxSide = maxSide ?? webglInfo().maxTexture;
+        const over = maxSide > 0 && Math.max(o.width, o.height) * o.scale > maxSide;
+        return { width: o.width, height: o.height, scale: o.scale,
+            ...(over ? { refused: `This browser cannot draw an image larger than ${maxSide} pixels a side: ${o.width} x ${o.height} at scale ${o.scale}. Lower the size or the scale.` } : {}) };
     }
 
     /**
@@ -400,10 +417,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         const panel = PanelManager.getPanel(id);
         const missing = panel && panel.missingInFigure ? panel.missingInFigure(true) : '';     // a part of the figure that is not there
         if (missing) return { refused: `A part of the plot is missing, so nothing was exported. ${missing}` };
-        const settings = (panel && panel.getConfig && panel.getConfig()) || {};
-        const own = typeof gd.__exportOptions === 'function' ? gd.__exportOptions() : null;
-        const options = exportOptions(settings);
-        if (own && own.transparent) options.transparent = true;
+        const options = ownExport(panel);
         const overrides = { width, height, scale, transparent };
         const way = pathFor(classOfPlot(panel && panel.getType && panel.getType(), gd), window.__azExportPath || '');
         const out = {};

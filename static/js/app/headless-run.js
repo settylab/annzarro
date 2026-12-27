@@ -43,10 +43,11 @@ export function createRun({ open, settled, sizeOf, stage, unstage, clearCache, e
             const record = { panel: id, ok: false, state: '', message: '', reason: '', coverage: null, notices: null, rect: null, drawn: null, inputs: null, problems: null, images: null, exportDraws: null, subset: (opened && opened.subset) || null, why: null, seconds: 0 };
             let timeout = null;
             const size = sizeOf(id, overrides);
-            if (size.width && resize) await resize(size.width, size.height);
-            const staged = stage(id, size.width ? { width: size.width, height: size.height, scale: size.scale || 1 } : {});
+            if (size.width && resize && !size.refused) await resize(size.width, size.height);
+            const staged = size.refused ? { status: 'refused', message: size.refused } : stage(id, size.width ? { width: size.width, height: size.height, scale: size.scale || 1 } : {});
             if (staged.status !== 'success') {
                 record.reason = String(staged.message || 'the panel could not be opened');
+                if (size.refused) record.state = 'refused';
             } else {
                 try {
                     let done = await settled([id], { timeoutMs });

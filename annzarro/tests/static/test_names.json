@@ -5712,7 +5712,9 @@
   "test_a_progress_that_answers_false_ends_the_run_after_that_plot",
   "test_run_after_open_makes_each_plots_record_and_hands_it_over_in_order",
   "test_run_with_a_document_applies_it_staged_and_runs_every_plot_of_it",
-  "test_run_without_progress_keeps_the_images_in_the_result"
+  "test_run_without_progress_keeps_the_images_in_the_result",
+  "test_the_export_size_of_a_count_and_a_cell_gene_plot",
+  "test_the_image_has_the_size_and_the_background_the_plot_sets"
  ],
  "annzarro/tests/browser/test_headless_work_under_way.py": [
   "test_a_count_plot_that_draws_nothing_ends_the_wait_with_what_it_says",
@@ -14675,6 +14677,7 @@
  ],
  "annzarro/tests/js/headless-run.test.mjs": [
   "a computation that waits for a go-ahead ends its plot as a question and the run goes on",
+  "a plot of a size the browser cannot draw is refused before it is opened, and the run goes on",
   "the record keeps the export's draw count under its own name and the plot's facts under theirs"
  ],
  "annzarro/tests/js/hidden-levels.test.mjs": [
