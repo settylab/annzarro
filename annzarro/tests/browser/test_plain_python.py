@@ -22,7 +22,9 @@ else:
 
 pytest.importorskip("matplotlib", reason="the file that is written draws with matplotlib (the test extra carries it)")
 
+import anndata  # noqa: E402
 import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
 
 from annzarro import export  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import _serve, until  # noqa: E402
