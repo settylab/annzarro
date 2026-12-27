@@ -350,6 +350,7 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
                         else "floor = c[c > 0].min() if (c > 0).any() else np.nan")
             body.append("c = np.where(np.isfinite(c), np.log10(np.fmax(c, floor)), np.nan)")
         if settings.get("hideNaN"):
+            body.append("every = np.c_[x, y]      # the page frames the cells it takes away, too".replace("cells", plot["one"] + "s"))
             body.append("x, y, c = x[~np.isnan(c)], y[~np.isnan(c)], c[~np.isnan(c)]")
         if numeric.get("order") in ("abs", "value"):     # the strongest colors on top, as on the page
             key = "np.abs(c)" if numeric["order"] == "abs" else "np.clip(c, COLOR_MIN, COLOR_MAX)"
@@ -361,6 +362,8 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
                  "                    alpha=OPACITY, linewidths=0, plotnonfinite=True)",
                  *(["bar = fig.colorbar(points, ax=ax, label=COLOR_TITLE)"] if drawn.get("colorbar", True) else []),
                  *(["bar.set_ticks(TICKS, labels=TICK_LABELS)"] if log and drawn.get("colorbar", True) and numeric.get("ticks") else [])]
+        if settings.get("hideNaN"):
+            body += ["ax.update_datalim(every[np.isfinite(every).all(1)])", "ax.autoscale_view()"]
         if log and numeric.get("ticks"):
             ticks = numeric["ticks"]
             if not isinstance(ticks, list) or not all(isinstance(t, list) and len(t) == 2 for t in ticks) or len(ticks) > 100:
@@ -390,7 +393,7 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
             ("LEGEND", bool(drawn.get("legend", True))),
         ]
         body += GROUPS.format(read=_read(color, plot), column="COLOR_TITLE").strip("\n").split("\n")
-        if drawn.get("someHidden"):      # the page's frame is that of all points, hidden ones too
+        if drawn.get("someHidden") or settings.get("hideNaN"):      # the page's frame is that of all points, hidden ones too
             body += ["ax.update_datalim(np.c_[x, y][np.isfinite(x) & np.isfinite(y)])", "ax.autoscale_view()"]
 
     ring, focus = drawn.get("ring"), constants.get(plot["focus"])
