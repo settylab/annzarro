@@ -45,7 +45,7 @@ ax = figures[0].axes[0]
 found = ax.get_legend()
 def plain(a):
     return None if a is None else np.asarray(a, dtype=float).tolist()
-json.dump({"count": plain(g["count"]), "value": plain(g["value"]), "edges": plain(g.get("edges")),
+json.dump({"range": plain([g.get("low", np.nan), g.get("high", np.nan)]), "count": plain(g["count"]), "value": plain(g["value"]), "edges": plain(g.get("edges")),
            "x": [t.label1.get_text() for t in ax.xaxis.get_major_ticks() if t.label1.get_visible()],
            "y": [t.label1.get_text() for t in ax.yaxis.get_major_ticks() if t.label1.get_visible()],
            "title": ax.get_title(), "titles": [ax.get_xlabel(), ax.get_ylabel()], "texts": [t.get_text() for t in ax.texts],

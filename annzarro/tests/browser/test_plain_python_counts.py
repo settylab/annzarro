@@ -19,7 +19,9 @@ else:
 
 pytest.importorskip("matplotlib", reason="the file that is written draws with matplotlib (the test extra carries it)")
 
+import anndata  # noqa: E402
 import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
 
 from annzarro import export  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import _serve, until  # noqa: E402
@@ -81,6 +83,68 @@ def _script(page, button):
             break
         page.evaluate("() => new Promise((r) => requestAnimationFrame(r))")
     return Path(got[0].path()).read_text(encoding="utf-8")
+
+
+# combinations that hold no cell, as a tile and as a share of nothing within a bin
+GAPS = {
+    "count": {"mode": "heatmap", "x": _obs("a"), "y": _obs("b")},
+    "of-column": {"mode": "heatmap", "x": _obs("a"), "y": _obs("b"), "value": {"kind": "share", "of": "column"}},
+    "of-row": {"mode": "heatmap", "x": _obs("a"), "y": _obs("b"), "value": {"kind": "share", "of": "row"}, "labels": "share"},
+    "stacked": {"mode": "bar", "x": _obs("a"), "split": _obs("b")},
+    "filled": {"mode": "histogram", "x": _obs("n", binning={"method": "equal_width", "bins": 8}), "split": _obs("b"), "arrangement": "fill"},
+}
+# each trace's numbers as the page holds them, the empty ones too, and a heatmap's color range
+WHOLE = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
+    const num = (x) => x === null || !Number.isFinite(Number(x)) ? null : Number(x);
+    const heat = g._fullData.find((t) => t.type === 'heatmap');
+    if (heat) return { z: heat.z.map((r) => Array.from(r, num)), range: [heat.zmin, heat.zmax] };
+    return { bars: g._fullData.filter((t) => t.type === 'bar').map((t) => Array.from(t.orientation === 'h' ? g.data[t.index].x : g.data[t.index].y, num)) }; }"""
+
+
+@pytest.fixture(scope="module")
+def gaps(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("countgaps")
+    pairs = [("p", "u")] * 5 + [("q", "u")] * 3 + [("q", "v")] * 9 + [("r", "v")] * 4        # no (p, v), no (r, u)
+    obs = pd.DataFrame({"a": pd.Categorical([a for a, _ in pairs]), "b": pd.Categorical([b for _, b in pairs]),
+                        "n": [0.0, 1.0] * 8 + [9.0, 10.0] * 2 + [10.0]}, index=[f"c{i}" for i in range(len(pairs))])     # empty bins between
+    path = folder / "g.zarr"
+    with anndata.settings.override(zarr_write_format=2):
+        anndata.AnnData(X=np.zeros((len(pairs), 1), dtype="float32"), obs=obs).write_zarr(path)
+    root, proc = _serve(tmp_path_factory, data_dir=str(folder))
+    out = {}
+    try:
+        with playwright.sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=export.find_browser().path, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+            try:
+                for case, more in GAPS.items():
+                    context = browser.new_context(viewport={"width": 1300, "height": 900}, accept_downloads=True)
+                    page = context.new_page()
+                    page.goto(_link(root, str(path), more))
+                    until(page, LOADED, PID, timeout=180)
+                    out[case] = {"page": page.evaluate(WHOLE, PID), "script": _script(page, _press(page))}
+                    context.close()
+            finally:
+                browser.close()
+    finally:
+        proc.terminate()
+        proc.wait(10)
+    return out
+
+
+@pytest.mark.parametrize("case", list(GAPS))
+def test_an_empty_tile_or_bar_is_what_the_page_has(gaps, tmp_path, case):
+    page, script = gaps[case]["page"], gaps[case]["script"]
+    figure, said = run(script, tmp_path)
+    assert "Warning" not in said, said
+    got = np.asarray(figure["value"], dtype=float)
+    if "z" in page:
+        want = np.asarray(page["z"], dtype=float)                    # None, a tile without a number, reads as NaN
+        assert any(np.allclose(got.T, z, equal_nan=True) for z in (want, want[::-1])), (got.T, want)
+        np.testing.assert_allclose(figure["range"], page["range"])
+    else:                                                            # one trace a group, in either order; an empty bar is 0 or nothing
+        want = np.nan_to_num(np.asarray(page["bars"], dtype=float))
+        got = np.nan_to_num(got.T)
+        assert got.shape == want.shape and (np.allclose(got, want) or np.allclose(got, want[::-1])), (got, want)
 
 
 @pytest.fixture(scope="module")
