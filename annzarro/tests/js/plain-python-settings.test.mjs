@@ -12,7 +12,7 @@ const { SETTINGS } = await quiet('utils/plain-python.js');
 const { fieldsOf } = await quiet('panels/plot-utilities/options-schema.js');
 const { descriptor } = { descriptor: (await descriptors())['cell-plot'] };
 
-const listed = Object.values(SETTINGS).flatMap((names) => names.split(/\s+/).filter(Boolean));
+const listed = Object.values(SETTINGS).flat();
 const held = () => new Set([...Object.keys(descriptor.keys), ...fieldsOf('cell-plot').map((f) => f.id)]);
 
 test('every setting of a Cell Plot is in exactly one of the four lists', () => {

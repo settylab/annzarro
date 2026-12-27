@@ -356,6 +356,14 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
     equal = ['ax.set_aspect("equal", adjustable="datalim")'] if drawn.get("equal") else []
     if drawn.get("grid") is False:
         equal.append("ax.grid(False)")
+    if drawn.get("zeroLines"):
+        equal += ['ax.axhline(0, color="#999999", linewidth=0.7, zorder=0)', 'ax.axvline(0, color="#999999", linewidth=0.7, zorder=0)']
+    if drawn.get("axisLines") is False:
+        equal.append('ax.spines[["left", "bottom"]].set_visible(False)')
+    if drawn.get("tickLabels") is False:
+        equal.append("ax.tick_params(labelbottom=False, labelleft=False)")
+    if drawn.get("tickMarks") is False:
+        equal.append("ax.tick_params(length=0)")
     lines += ["ax.set_xlabel(X_TITLE)", "ax.set_ylabel(Y_TITLE)", *equal, *_axes(drawn),
               "fig.savefig(OUTPUT, dpi=100 * SCALE" + (", transparent=True)" if drawn.get("transparent") else ")"), ""]
     return "\n".join(lines)

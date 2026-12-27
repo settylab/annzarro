@@ -6,28 +6,40 @@
 import { DIVERGING_SCALES } from './color-scales.js';
 import { colourTitleText } from './plot-titles.js';
 import { NO_FILL } from './focus-style.js';
+import { legendMaxOf, LEGEND_ALL } from './legend-length.js';
 
 /**
  * Every setting a Cell Plot can hold, by what the file does with it. tests/js/plain-python-settings.test.mjs fails when the schema
  * holds a setting that is in none of the four.
  *   drawn    the file shows its effect (from what was drawn, or from the setting);
  *   refused  no file is written while it is on, and the page says why;
- *   style    how the figure looks (fonts, frame, grid colors, legend placement): the file has matplotlib's own;
+ *   style    changes how the figure looks, never what it says (fonts, frame, colors of lines, where the legend stands): matplotlib's own;
  *   none     it changes nothing in an exported figure, or only under a setting that is refused.
  */
 // export-unused-ok: held by the Node test (plain-python-settings.test.mjs)
 export const SETTINGS = Object.freeze({
-    drawn: 'x y xaxisTitle yaxisTitle color pointSize pointOpacity autoPointSize autoPointOpacity colorScale categoryPalette colorMin colorMax '
-        + 'colorRangeUnits colorReversed lockColorRange colorLockedLimits centeringActive signedColourDefault hideNaN sortByColor '
-        + 'highlightFocusedCell equalAspect viewport2D showAxisTitles showGrid flipX flipY focusedScale focusedOpacity focusedEdgeWidth '
-        + 'focusedColor focusedNoFill focusedEdgeColor showLegend colorsPast exportWidth exportHeight scaleExport exportTransparent',
-    refused: 'z zaxisTitle viewport3D flipZ hideOutliers tableFilter showScaleBar scaleBarSize scaleBarUnit scaleBarCorner',
-    style: 'fontFamily fontSize textColor bgColor showBackdrop backdropColor gridColor gridLineWidth showAxisLines axisColor axisLineWidth '
-        + 'showZeroLines zeroLineColor zeroLineWidth showAxisLabels showTickMarks tickCount tickDensity showSpikes styleDefault bare colourModel '
-        + 'legendPosition showLegendTitle legendTitleSize legendTitleAlign legendTitleGap legendDotSize legendColumns legendColumnGap legendMax '
-        + 'colorbarPosition colorbarLength colorbarTicks margins',
-    none: 'title id hoverInfo hoverOff showHoverInfo enableZoom enablePan removeNonTableEntries subsettedCells hideNonSubset drawMode '
-        + 'notInTableScale notInTableOpacity notInTableColor',
+    drawn: [
+        'x', 'y', 'xaxisTitle', 'yaxisTitle', 'color', 'pointSize', 'pointOpacity', 'autoPointSize', 'autoPointOpacity', 'colorScale',
+        'categoryPalette', 'colorMin', 'colorMax', 'colorRangeUnits', 'colorReversed', 'lockColorRange', 'colorLockedLimits',
+        'centeringActive', 'signedColourDefault', 'hideNaN', 'sortByColor', 'highlightFocusedCell', 'equalAspect', 'viewport2D',
+        'showAxisTitles', 'showAxisLines', 'showAxisLabels', 'showTickMarks', 'showZeroLines', 'showGrid', 'flipX', 'flipY',
+        'focusedScale', 'focusedOpacity', 'focusedEdgeWidth', 'focusedColor', 'focusedNoFill', 'focusedEdgeColor', 'showLegend',
+        'showLegendTitle', 'colorsPast', 'exportWidth', 'exportHeight', 'scaleExport', 'exportTransparent',
+    ],
+    refused: [
+        'legendMax', 'z', 'zaxisTitle', 'viewport3D', 'flipZ', 'hideOutliers', 'tableFilter', 'showScaleBar', 'scaleBarSize',
+        'scaleBarUnit', 'scaleBarCorner',
+    ],
+    style: [
+        'fontFamily', 'fontSize', 'textColor', 'bgColor', 'showBackdrop', 'backdropColor', 'gridColor', 'gridLineWidth', 'axisColor',
+        'axisLineWidth', 'zeroLineColor', 'zeroLineWidth', 'tickCount', 'tickDensity', 'showSpikes', 'styleDefault', 'bare',
+        'colourModel', 'legendPosition', 'legendTitleSize', 'legendTitleAlign', 'legendTitleGap', 'legendDotSize', 'legendColumns',
+        'legendColumnGap', 'colorbarPosition', 'colorbarLength', 'colorbarTicks', 'margins',
+    ],
+    none: [
+        'title', 'id', 'hoverInfo', 'hoverOff', 'showHoverInfo', 'enableZoom', 'enablePan', 'removeNonTableEntries', 'subsettedCells',
+        'hideNonSubset', 'drawMode', 'notInTableScale', 'notInTableOpacity', 'notInTableColor',
+    ],
 });
 
 /** A title as the user reads it: the plot holds it escaped for Plotly (utils/escape-html.js plotlyText). */
@@ -61,7 +73,9 @@ export function drawnFacts(gd, settings, size) {
         xTitle: plain(layout.xaxis && layout.xaxis.title), yTitle: plain(layout.yaxis && layout.yaxis.title),
         equal: !!(layout.yaxis && layout.yaxis.scaleanchor), legend: layout.showlegend !== false,
         threeD: data.some((t) => t.type === 'scatter3d'), grid: settings.showGrid !== false, transparent: !!size.transparent,
-        flipX: settings.flipX === true, flipY: settings.flipY === true, ranges: zoomOf(settings) };
+        flipX: settings.flipX === true, flipY: settings.flipY === true, ranges: zoomOf(settings),
+        axisLines: !(layout.xaxis && layout.xaxis.showline === false), tickLabels: !(layout.xaxis && layout.xaxis.showticklabels === false),
+        tickMarks: !(layout.xaxis && layout.xaxis.ticks === ''), zeroLines: settings.showZeroLines === true };
     const ring = focusRing(gd);
     if (ring) {
         const m = ring.marker;
@@ -74,6 +88,10 @@ export function drawnFacts(gd, settings, size) {
     facts.size = data[points].marker.size;
     facts.opacity = data[points].marker.opacity;
     if (groups.length) {
+        const most = legendMaxOf(settings);      // the page then lists the first names and says how many more there are
+        if (facts.legend && most !== LEGEND_ALL && groups.filter(([, i]) => shown(i)).length > most) {
+            throw new Error('No plain Python for this plot: the legend is shortened.');
+        }
         // the drawn legend title is padded with markup (utils/legend-options.js): only whether there is one is read from it
         const titled = String((layout.legend && layout.legend.title && layout.legend.title.text) || '').replace(/<[^>]*>|\u00a0/g, '').trim() !== '';
         facts.colorTitle = titled ? colourTitleText(settings.color) : '';
