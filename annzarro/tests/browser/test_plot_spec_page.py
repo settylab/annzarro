@@ -323,7 +323,8 @@ def _rows_of(trace):
 
 
 def _points(figure):
-    return [t for t in figure["traces"] if t.get("customdata") and t.get("meta") in (None, "az-points")]
+    """The traces of cells: a group's, one colour scale's, and the grey one of the cells a table leaves out."""
+    return [t for t in figure["traces"] if t.get("customdata") and t.get("meta") in (None, "az-points", "az-grey")]
 
 
 def numeric_plot_differences(figure, panel, planned):
@@ -357,7 +358,7 @@ def categorical_plot_differences(figure, panel, planned, groups, rows):
     passing = np.asarray(planned["raw"]["cell-table-a#filter"]["table.filter"]["rows"])
     for trace, cells in zip(traces, at):
         held = set(codes[cells].tolist())
-        if trace["name"] == "Not in table":           # grey, whatever their group
+        if trace.get("meta") == "az-grey":            # not in the table, whatever their group
             out += _unlike("cells not in the table", np.sort(cells).tolist(), np.setdiff1d(rows, passing).tolist(), "exact")
             continue
         if trace["name"].startswith("other ("):
