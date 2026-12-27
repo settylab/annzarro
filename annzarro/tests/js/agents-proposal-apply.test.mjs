@@ -32,7 +32,7 @@ function decisions(t, { api = {}, host = {} } = {}) {
     t.mock.method(DataManager, 'getCurrentDataset', () => 'a.zarr');
     t.mock.method(DataManager, 'getDatasetStructure', async () => ({}));
     const seen = { said: [], sent: [], removed: [], back: 0, kept: 0 };
-    const page = { dataset: () => 'a.zarr', position: () => 1, keptWhere: () => undefined, onStep: () => () => {}, notify: (_, words) => seen.said.push(words),
+    const page = { dataset: () => 'a.zarr', position: () => 1, turning: () => false, keptWhere: () => undefined, onStep: () => () => {}, notify: (_, words) => seen.said.push(words),
         open: async () => ({ status: 'ok', position: 1, losses: [], before: {} }), addPanels: async () => {}, keep: async () => { seen.kept += 1; }, back: async () => { seen.back += 1; }, closeAsBefore() {}, busy: () => false, removeClosed: (ids) => seen.removed.push(ids), ...host };
     // whose view is on screen, as the real page notes it: a proposal that opens, and the user's where the way back did not fail
     const { open, back } = page;
@@ -233,4 +233,26 @@ test('a view of the user\u2019s own that is still drawn keeps no proposal from b
     t.after(() => { viewBusyWhen(() => false); globalThis.window.location = location; });
     assert.equal(viewSettled(), false);
     assert.equal((await proposals.accept(PROPOSAL)).status, 'accepted');
+});
+
+test('a Back that only took back a change not yet written does not leave the proposal: Discard brings the user\u2019s view', async (t) => {
+    let at = 1, turning = false, step = null;
+    const { proposals, seen, bar } = decisions(t, { host: { position: () => at, turning: () => turning, onStep: (fn) => { step = fn; return () => { step = null; }; } } });
+    await proposals.preview(PROPOSAL);
+    [at, turning] = [0, true];
+    step();
+    assert.deepEqual([proposals.previewing(), bar(), seen.sent.some((b) => b.phase === 'discarded')], [PROPOSAL.id, true, false], 'the page steps forward again');
+    await proposals.discard();
+    assert.deepEqual([proposals.previewing(), bar(), seen.back], [null, false, 1]);
+});
+
+test('a Back past the proposal\u2019s entry leaves it', async (t) => {
+    let at = 1, step = null;
+    const { proposals, seen } = decisions(t, { host: { position: () => at, onStep: (fn) => { step = fn; return () => {}; } } });
+    await proposals.preview(PROPOSAL);
+    at = 0;
+    step();
+    assert.deepEqual([seen.sent.filter((b) => b.phase === 'discarded').length, seen.back], [1, 0], 'by the step, not by Discard');
+    usersViewStands();
+    assert.equal(proposals.previewing(), null);
 });

@@ -121,7 +121,7 @@ async function world(over = {}) {
     w.open = () => w.asked.filter((n) => n.open);
     w.act = () => { w.user.dispatchEvent(new Event('keydown')); };
     const host = {
-        dataset: () => w.dataset, position: () => w.position, seen: () => ({ view: w.view ?? `entry ${w.position}`, position: w.position, still: w.still }), onStep: (fn) => { w.steps.push(fn); return () => {}; },
+        dataset: () => w.dataset, position: () => w.position, turning: () => false, seen: () => ({ view: w.view ?? `entry ${w.position}`, position: w.position, still: w.still }), onStep: (fn) => { w.steps.push(fn); return () => {}; },
         notify: (title, message) => w.notices.push(message),
         ask: (title, message, choices, options) => {
             if (w.afterFirst) { const then = w.afterFirst; w.afterFirst = null; then(w); }

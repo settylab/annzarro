@@ -19,7 +19,7 @@ import { createHistoryApplier } from './history-apply.js';
 import { createStepLedger, createStepReturn } from './step-ledger.js';
 import { watchLinkNavigation } from './link-navigation.js';
 import { createUndoControls } from './undo-controls.js';
-import { stateFor, noted, needsOwnEntry, previewEnding, stepMissed, stepOutAwaited } from './preview-entry.js';
+import { stateFor, noted, needsOwnEntry, previewEnding, proposalGone, proposalOnScreen, stepMissed, stepOutAwaited } from './preview-entry.js';
 
 /**
  * @param {Object} host - what the main.js closure holds
@@ -345,7 +345,7 @@ export function createViewHistory(host) {
     }
     async function _syncUrlWrite({ force = false, capped = false, key: action = null, valueEvent = false } = {}, before = Promise.resolve()) {
         if (!_urlSyncOn) return;
-        const epoch = _historyEpoch;
+        const epoch = _historyEpoch, from = proposalOnScreen();
         // An entry of the history being applied (Back, Forward) is not a change to record
         if (_historyBusy) return;
         // A load in flight, a restore drawing its panels, or a layout shown without data is not a view to keep (`force`: Close all, whose empty view is settled)
@@ -371,10 +371,11 @@ export function createViewHistory(host) {
             if (_revertGate) await _revertGate;
             if (_historyBusy || !_urlSyncOn) return;
             if (epoch !== _historyEpoch && !(epoch + 1 === _historyEpoch && _revertEpoch === _historyEpoch)) return;
+            // taken from a proposal that has gone since: the next tick takes what is on screen now (and a revert that waited for its step is over)
+            if (proposalGone(from)) { if (_revertLate) { _revertLate = false; _emit({ said: null, failed: true }); } return _syncUrlSoon(); }
             if (key === _urlSyncView) return;
             const next = syncedLocation(window.location.href, path, payload);
-            // Changed while encoding: the next tick takes it
-            if (host.isLoadingDataset()) return _syncUrlSoon();
+            if (host.isLoadingDataset()) return _syncUrlSoon();      // changed while encoding: the next tick takes it
             if (next && new URL(next, window.location.href).href === window.location.href) {
                 // the address holds this view already: an entry for it would be a Back that does nothing
                 _historyPolicy.baseline({ path });
@@ -403,8 +404,7 @@ export function createViewHistory(host) {
                 _historyPolicy.baseline({ path });
             }
             _urlSyncView = key;
-            _revertLate = _begun = false;
-            _labelFixed = false;
+            _revertLate = _begun = _labelFixed = false;
             if (_historyPolicy.seen()) _openingSnap = null;
         } catch (e) {
             // replaceState can throw in sandboxed iframes; never fatal
@@ -464,10 +464,10 @@ export function createViewHistory(host) {
      * touches the screen. Best effort: false means the ordinary write after the load makes the entry.
      * @param {{path: string, view: Object, label?: string}} target - path: the dataset's label ('' writes nothing); label: the name of the step, when the caller knows it better than the difference of the views does;
      *   own: the user's view, opened from a proposal that could not be left: what is on screen is not theirs and is not written first
-     *   `into`: the position of an entry this same act of the user's made already (a switch of dataset): while it is on screen, the view takes its place, and both are one step
+     *   `into`: the position of an entry this same act of the user's made already (a switch of dataset): while it is on screen, the view takes its place, and both are one step; `from`: the proposal `view` was taken from, if any (`proposalOnScreen`): once it has gone the caller stops
      * @returns {Promise<boolean|string|null>} whether an entry was pushed ('joined': `into` took it); null when the user stepped meanwhile (the caller stops: the step won)
      */
-    async function begin({ path, view, label = null, preview = null, own = false, into = null }) {
+    async function begin({ path, view, label = null, preview = null, own = false, into = null, from = null }) {
         if (!_urlSyncOn || _historyBusy || host.noDataView()) return false;
         const epoch = _historyEpoch;
         clearTimeout(_urlSyncTimer);
@@ -479,7 +479,7 @@ export function createViewHistory(host) {
         _actionAt = Date.now();
         const joined = into !== null && into === ((history.state && history.state.azIdx) || 0) && _entryBase !== undefined;
         // the user stepped (Back, Undo) while the pending change was written: the change they asked for is over, the caller stops
-        if (epoch !== _historyEpoch || _historyBusy) return null;
+        if (epoch !== _historyEpoch || _historyBusy || proposalGone(from)) return null;
         if (!path) return false;      // the first view of a tab stays one entry (Back from it leaves the app)
         if (!joined && _historyPolicy.decide({ now: _actionAt, path, key: _actionKey, acted: true }) !== 'push') return false;
         const next = syncedLocation(window.location.href, path, payload);
@@ -590,7 +590,7 @@ export function createViewHistory(host) {
         subscribe(fn) { _listeners.add(fn); return () => _listeners.delete(fn); },
         isSwitch, beginSwitch,
         /** Whether an entry begun or a step has not landed yet: the view on screen is not the one the history names. */
-        underWay: () => (_begun && !_shown) || _stepPending || !!_historyBusy,
+        underWay: () => (_begun && !_shown) || _stepPending || !!_historyBusy, turning: () => _revertedBack || _revertLate,      // `turning`: a Back took back a change not yet written, no more: the page steps forward again. Where that step stays out, too: the view on screen is not that entry's
         /** The view of the entry begun last is on screen. */
         shown: () => { _shown = true; },
         /** How many steps of the user's (Back, Forward) this page took: a caller that began compares it to know it was left. */

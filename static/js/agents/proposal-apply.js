@@ -317,7 +317,7 @@ export function createProposals(env) {
     function left() {
         if (!preview || (busy && !preview.stuck)) return;      // stuck and busy: a Keep the switch did not wait for
         const elsewhere = DatasetState.get().status !== 'opening' && host().dataset() !== preview.dataset;      // one that is opening may still fail
-        const over = (preview.position && host().position() < preview.position) || elsewhere;
+        const over = (preview.position && host().position() < preview.position && !host().turning()) || elsewhere;
         if (!over) return;
         const ended = clear();
         closePreview();

@@ -102,6 +102,11 @@ export function proposalShown(url = window.location.href) {
 /** The address of the user's view: not the proposal's, while one is on screen. */
 export const usersAddress = () => (shown && shown.home) || window.location.href;
 
+/** The proposal that what is on screen is taken from now: its id here, null for the user's view, and for their last change while a preview only begins. */
+export const proposalOnScreen = () => (shown && shown.home ? shown.id : null);
+/** Whether a view taken while `id` was on screen is no longer to be written: that proposal has gone, and nobody kept it. */
+export const proposalGone = (id) => !!id && !(shown && shown.id === id) && !keptNow.has(id);
+
 /** The preview's bar goes: from here a step onto its entries is stepped out of. The view is not yet the user's (`previewSettled`). */
 export function closePreview() {
     serial += 1;

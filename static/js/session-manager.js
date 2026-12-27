@@ -352,6 +352,7 @@ const SessionManager = (function() {
         //    when the store is inside it, so the set opens on another
         //    server; the absolute path stays as a hint
         const settled = await settleStoreOfView();
+        if (onUndecidedPreview()) return { status: 'error', message: KEEP_FIRST };      // one that came while the store was read
         const store = storeOfView();
         sessionData.dataset = store ? store.path : DataManager.getCurrentDataset();
         if (store && store.abs) sessionData.datasetAbs = store.abs;

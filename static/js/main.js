@@ -84,7 +84,7 @@ import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
 import { createViewOpener } from './app/open-view.js';
 import { createProposalHost, noteViewFilterWrite } from './app/proposal-host.js';
-import { leaveUndecidedPreview, takeNoIntent, leaveForSwitch, leaveForView, onUndecidedPreview, previewEnding, usersAddress, usersViewBrings, usersViewStands, viewStood, KEEP_FIRST } from './app/preview-entry.js';
+import { leaveUndecidedPreview, takeNoIntent, leaveForSwitch, leaveForView, onUndecidedPreview, previewEnding, proposalOnScreen, usersAddress, usersViewBrings, usersViewStands, viewStood, KEEP_FIRST } from './app/preview-entry.js';
 import { pageEntries } from './app/page-bridge.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
 import { loadPins, togglePin } from './utils/dataset-pins.js';
@@ -1487,8 +1487,7 @@ const App = (function() {
      * @private
      */
     async function _verifyCellsLater(savedFp, path) {
-        // Not while the first data requests of the open are in flight: the
-        // hash of a large store competes with them
+        // Not while the first data requests of the open are in flight: the hash of a large store competes with them
         await new Promise(resolve => setTimeout(resolve, 8000));
         for (let i = 0; i < 12; i++) {
             const probe = await probeStore(path, { wait: 10 }).catch(() => null);
@@ -1497,11 +1496,11 @@ const App = (function() {
             if (probe.status !== 'ready') continue;
             const said = describeComparison(compareStores(savedFp, probe.fingerprint), path);
             if (said && said.strong) {
-                const choice = await _askNotification(said.title, said.message,
-                    [{ key: 'change', label: 'Change dataset', primary: true }, { key: 'keep', label: 'Keep' }]);
+                let choice = null;      // a proposal on screen is not the user's view: asked again until that is decided
+                do choice = await _askNotification(said.title, choice ? `${KEEP_FIRST} ${said.message}` : said.message, [{ key: 'change', label: 'Change dataset', primary: true }, { key: 'keep', label: choice ? 'Keep this dataset' : 'Keep' }]);
+                while (choice === 'change' && onUndecidedPreview());
                 if (choice === 'change') {
-                    _noDataView = { view: SessionManager.captureView(), saved: { path, name: storeName(path) },
-                        missing: path, differs: true };
+                    _noDataView = { view: SessionManager.captureView(), saved: { path, name: storeName(path) }, missing: path, differs: true };
                     _showChangeDataset();
                 }
             }
@@ -1524,6 +1523,7 @@ const App = (function() {
     async function _showChangeDataset({ pending: given = null, onChoose = null, browse = false, query = '', unavailableName = null, startFolder = null } = {}) {
         const normal = browse && !given && !onChoose && !_noDataView;
         const mode = normal ? 'change' : onChoose ? 'set' : 'view';
+        if (mode === 'view' && !given && !_noDataView && onUndecidedPreview()) { _showNotification('Not now', KEEP_FIRST, 'warning'); return; }      // it would take the view on screen
         const pending = given || _noDataView || {
             view: SessionManager.captureView(),
             saved: SessionManager.storeOfView(),
@@ -1734,7 +1734,7 @@ const App = (function() {
         if (!datasetPath) return;
         const endWork = beginWork('other cells');       // from Apply on, nothing is saved while the plots still show the cells of before
         try {
-            if (!_isLoadingDataset && await _history.begin({ path: _labelOf(datasetPath), view: { ...SessionManager.captureView(), subset: spec } }) === null) return;
+            if (!_isLoadingDataset && await _history.begin({ path: _labelOf(datasetPath), view: { ...SessionManager.captureView(), subset: spec }, from: proposalOnScreen() }) === null) return;
             // every Cell Plot redraws: the restore marker stands until they are drawn
             SessionManager.beginRestore('subset');
             try {

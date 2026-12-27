@@ -67,6 +67,8 @@ export function createProposalHost(page) {
 
     host = {
         position,
+        /** Whether the page steps forward again after a Back that only took back an unwritten change: the entry on screen is not where the user went. */
+        turning: () => page.history.turning(),
         /** The view on screen as one text, without what the page fills in itself, its history entry, and whether nothing is on its way: a view is, until its panels stand, and what they draw then is no other view (agents/view-watch.js). */
         seen: () => (!page.panels.isReady() ? { view: '', position: position(), still: false } : { view: withoutFilledIn(`${DataManager.getCurrentDataset() || ''}\n${viewJson(SessionManager.captureView())}`), position: position(),
             still: viewSettled(() => applying(viewsDrawing())) && !viewOpening() && !page.history.underWay() }),       // before the panels have their place: not known
