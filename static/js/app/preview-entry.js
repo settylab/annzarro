@@ -21,7 +21,7 @@ import { bareUrl } from '../utils/site-storage.js';
 const KEPT = 'annzarro.previewsKept';
 const NO_INTENT = 'annzarro.noIntentOnce';
 const OPEN = 'annzarro.previewOpen';      // {id, back, idx, links}: the undecided preview's entry on screen, and the hashes of the addresses written to it
-const WALL = 'annzarro.previewWall';      // {at, id}: the lowest history position ahead that holds a preview nobody decided
+const WALL = 'annzarro.previewWall';      // [{at, id, past}]: for each preview nobody decided its first history position, and the first behind it that is the user's
 const MAX_LINKS = 50;      // addresses kept of one entry (chosen: far more than a preview is rewritten)
 /** A step the browser does not take is not waited for longer than this (chosen). */
 const STEP_WAIT_MS = 3000;
@@ -166,7 +166,7 @@ export function keepPreview(write) {
     const id = running();
     if (!id) return;
     keptNow.add(id);
-    setWall(null);
+    setWalls(readWalls().filter((wall) => wall.id !== id));
     setOpen(null);
     try { store().setItem(KEPT, JSON.stringify([...kept(), id].slice(-20))); } catch { /* storage blocked: this page remembers */ }
     shown = null;
@@ -178,23 +178,30 @@ const write = (key, value) => {
     try { if (value) store().setItem(key, JSON.stringify(value)); else store().removeItem(key); } catch { /* storage blocked: Redo stays enabled, and steps out */ }
 };
 const read = (key) => { try { return JSON.parse(store().getItem(key)); } catch { return null; } };
-const setWall = (wall) => write(WALL, wall);
-const readWall = () => read(WALL);
+const setWalls = (walls) => write(WALL, walls.length ? walls : null);
+const readWalls = () => { const walls = read(WALL); return Array.isArray(walls) ? walls : []; };
 const setOpen = (open) => write(OPEN, open);
 
 /**
- * The position Redo may not reach from `position` (the step ledger's question), or null: a preview that was discarded or left stands there,
- * and a step into it is stepped out of, so Redo would do nothing.
+ * How many of `n` steps of Redo there are from `position`, `top` the last entry, and how far they go (the step ledger's question). A preview that
+ * was discarded or left is none: a step into it is stepped out of. Redo passes over it to the user's own entry behind it (their view was put on
+ * screen without a step back, and they went on from there), and ends before it where there is none.
  */
-export function redoWall(position) {
-    const wall = readWall();
-    return wall && wall.id !== running() && position < wall.at ? wall.at : null;
+export function redoSteps(position, n, top = Infinity) {
+    const walls = readWalls();
+    let at = position, steps = 0;
+    for (; steps < n; steps += 1) {
+        const wall = walls.find((one) => one.at === at + 1 && one.id !== running());
+        const next = wall ? wall.past : at + 1;
+        if (!next || next > top) break;
+        at = next;
+    }
+    return { steps, by: at - position };
 }
 
 /** An entry was pushed at `position`: what stood there and above is gone. */
 export function forgetWall(position) {
-    const wall = readWall();
-    if (wall && !shown && position <= wall.at) setWall(null);
+    if (!shown) setWalls(readWalls().filter((wall) => wall.at < position));
 }
 
 /** How far to step from the entry with `state` to leave a preview nobody decided; 0 when the entry may be shown. */
@@ -214,7 +221,8 @@ export function stateFor(old, url, preview = null, own = false) {
     const id = preview || (!own && needsOwnEntry(old, url) ? shown.id : null);
     if (id) {
         if (preview) proposalShown(url);
-        setWall({ at: (old.azIdx || 0) + 1, id });
+        const at = (old.azIdx || 0) + 1;
+        setWalls([...readWalls().filter((wall) => wall.at < at), { at, id }]);
         return { ...old, azPreview: { id, back: old.azIdx || 0, path: datasetIn(url) } };
     }
     const mark = markOf(old);
@@ -228,8 +236,8 @@ export const needsOwnEntry = (old, url) => !!shown && !markOf(old) && datasetIn(
 /** The state an entry is about to be written with, as it is; that of an undecided preview is remembered with its address (see the top). */
 export function noted(state, url) {
     const mark = markOf(state);
-    const wall = mark ? null : readWall();
-    if (wall && wall.at === (state.azIdx || 0)) setWall(null);      // the entry that held the preview is the user's now
+    const at = state.azIdx || 0;      // the user's own: no preview's any more, or the first behind one: the lowest, for a push there ends those above
+    if (!mark) setWalls(readWalls().filter((wall) => wall.at !== at).map((wall) => (wall.at < at && !(wall.past < at) ? { ...wall, past: at } : wall)));
     if (mark) {
         const open = read(OPEN);
         const idx = state.azIdx || 0;

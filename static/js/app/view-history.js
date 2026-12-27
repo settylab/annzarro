@@ -226,7 +226,7 @@ export function createViewHistory(host) {
                 _begun = false;
                 _entryBase = undefined;
                 ledger.landed(index);
-                if (go !== 0) { history.go(go); return; }
+                if (go !== 0) { history.go(ledger.over(index, go)); return; }
             }
             // A change not written yet is no entry to go back to: Back shows the last recorded view,
             // which is the entry just ahead of this one
@@ -566,7 +566,7 @@ export function createViewHistory(host) {
         const way = direction < 0 ? now.undo : now.redo;
         if (!way.n) { _releaseStep(); return false; }
         _said = `${direction < 0 ? 'Undone' : 'Redone'}${way.label ? `: ${way.label}` : ''}`;
-        if (direction < 0) history.back(); else history.forward();
+        if (direction < 0) history.back(); else history.go(ledger.over((history.state && history.state.azIdx) || 0, 1));
         // The landing frees the next press (popstate). A step that never lands frees it after this long: the clock runs from the browser's own
         // step, never from the press, so a slow step (a busy computer) is not mistaken for one that was lost and a second press queues behind it.
         _stepTimer = setTimeout(_releaseStep, 5000);
