@@ -61,7 +61,7 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 2. In the bottom selector, add a gene plot. Open its controls (the chevron in the tile header).
 3. Set **X** to `var`, `kompot_de_Young_to_Old_mean_lfc` and **Y** to `var`,
    `kompot_de_Young_to_Old_mahalanobis`. You now have the Kompot volcano.
-4. Set **Color** to `varp`, `spearman_fold_change`. The third box reads "Focused gene …"; leave it
+4. Set **Color by** to `varp`, `spearman_fold_change`. The third box reads "Focused gene …"; leave it
    there, so the colour follows the focus. Leave the lock next to it open
    ({doc}`../user-guide/focus-and-lock`).
 5. Under the colour options, choose **Map** `RdBu`, type `-1` in **Min** and `1` in **Max**,
@@ -205,7 +205,7 @@ paper's result as `var/gene_module_k3` (87, 68 and 35 genes) together with each 
 genes only.
 
 1. Add a gene plot. Set **X** to `var`, `rho_rank_H2-Q7`, **Y** to `var`,
-   `rho_fc_H2-Q7` and **Color** to `var`, `gene_module_k3`. **Palette** stays at "Dataset
+   `rho_fc_H2-Q7` and **Color by** to `var`, `gene_module_k3`. **Palette** stays at "Dataset
    colors", which gives the paper's purple, green and amber.
 2. Only DE genes have a rank, and H2-Q7 has none either: it is the gene the others are ranked
    against. So the 16,095 non-DE genes and H2-Q7 itself, 16,096 genes, have no x value and are
@@ -265,7 +265,7 @@ are live `varp` rows: one click redraws the whole scatter.
 
 1. Add a gene plot. Set **X** to `varp`, `spearman_smoothed`, "Focused gene …", and
    **Y** to `varp`, `spearman_fold_change`, "Focused gene …". Leave both locks open.
-2. Set **Color** to `var`, `h2q7_correlation_class` (precomputed for H2-Q7), or to `var`,
+2. Set **Color by** to `var`, `h2q7_correlation_class` (precomputed for H2-Q7), or to `var`,
    `kompot_de_Young_to_Old_is_de` on `bm_aging_annzarro.zarr`.
 3. Focus `H2-Q7`. It sits at (1, 1), marked red.
 

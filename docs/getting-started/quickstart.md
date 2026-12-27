@@ -87,7 +87,7 @@ this server (here the five protocol views of the demonstration data); the **Load
 The first Cell Plot on `bm_aging_annzarro.zarr`, with its controls open and, under them, its toolbar row: **3D**, **Equal aspect**, **Highlight focused cell**, **Undo** and **Plot options**.
 ```
 
-3. Change the colour: in the **Color** row, set the first box to `layer` and the second to
+3. Change the colour: in the **Color by** row, set the first box to `layer` and the second to
    `kompot_de_Young_to_Old_fold_change`. The third box shows the focused gene. Each cell is now
    coloured by that gene's Young to Old fold change, with a colour bar titled
    `layer.kompot_de_Young_to_Old_fold_change.<gene>`.

@@ -107,7 +107,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
           <div class="ctl-group ctl-axes" role="group" aria-label="Axes and color">
             ${['x', 'y'].map(axis => axisRow(axis, axis.toUpperCase(), id, { plotType, consumer, roles: [axis] })).join('')}
             ${axisRow('z', 'Z', id, { plotType, consumer, roles: ['z'] }, `id="z-axis-container-${id}" style="display:none;"`)}
-            ${axisRow('color', 'Color', id, { plotType, consumer, roles: ['color'] }, 'class="color-selector-container ctl-row"')}
+            ${axisRow('color', 'Color by', id, { plotType, consumer, roles: ['color'] }, 'class="color-selector-container ctl-row"')}
           </div>
 
           <!-- How the colour is drawn; hidden for a constant colour -->

@@ -88,7 +88,7 @@ Table. The focused gene is in bold. A gene the dataset does not have cannot be f
 A score on `logged_counts` says where a list is expressed. It does not say how the list changes with age; that is sections 3
 and 4.
 
-7. Add a **Cell Plot**. In its **Color** row choose **layer**, then the layer `logged_counts`, then **Down with age in
+7. Add a **Cell Plot**. In its **Color by** row choose **layer**, then the layer `logged_counts`, then **Down with age in
    monocytes** in the item list (under **Gene signatures**). The button after the list shows `z̄`: the score is the z-score
    mean, the default.
 8. Press that button. It lists the six ways to score a signature, each with its symbol: **Z-score mean** (`z̄`), **Mean**
@@ -248,7 +248,7 @@ The rise is shared with the progenitors; the fall appears with the monocyte prog
 (tut-sig-volcano)=
 ## 5. The lists on the volcano
 
-Add a **Gene Plot** (it opens in 2D; set **Color** to **None (constant)**). **X** `var` `kompot_de_Young_to_Old_mean_lfc`,
+Add a **Gene Plot** (it opens in 2D; set **Color by** to **None (constant)**). **X** `var` `kompot_de_Young_to_Old_mean_lfc`,
 **Y** `var` `kompot_de_Young_to_Old_mahalanobis`, and in **Table** choose **Down with age in monocytes**: its genes are drawn
 in colour. Choose **Up with age in monocytes** to see the other list.
 

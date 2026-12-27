@@ -55,7 +55,7 @@ The fold change is a difference of log10 expression: 0.3 is a factor of two, 1 a
    groupings**, choose "Cell types"; a list of its groups follows; choose `Monocyte`. The button at the end of the row
    shows **x̄**: the statistic is the mean. Each gene's x is now its mean fold change over the 388 monocytes.
 4. Set **Y** the same way, with the group `Neutrophil`.
-5. Set **Color** to `var`, `kompot_de_Young_to_Old_is_de`: the 190 called genes of the stored run are one colour.
+5. Set **Color by** to `var`, `kompot_de_Young_to_Old_is_de`: the 190 called genes of the stored run are one colour.
 6. Focus the gene Chil3.
 
 ```{figure} ../_static/screens/tutorials/gstat-axis-row.png

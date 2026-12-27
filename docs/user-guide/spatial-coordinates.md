@@ -24,7 +24,7 @@ prepared by `docs/_tools/make_spatial_demo.py`. It holds
    expression UMAP.
 2. Open its controls. Set **X** to `obsm` → `spatial_upright` → `0` and **Y** to `obsm`
    → `spatial_upright` → `1`.
-3. Set **Color** to `obs` → `leiden`.
+3. Set **Color by** to `obs` → `leiden`.
 4. Leave **Equal aspect** on. It is in the toolbar row under the controls, after **3D**, and a new Cell
    Plot opens with it on, so the section already keeps its shape whatever the tile's proportions (one
    unit on x as long as one unit on y). Changing an axis does not switch it off; clicking it does, and then the

@@ -800,7 +800,7 @@ The controls a guide can point at, and no others:
 | `plot.3d` | 3D | Cell Plot, Gene Plot, Cell-Gene Plot, Cell Count Plot |
 | `points.x` | X | Cell Plot, Gene Plot |
 | `points.y` | Y | Cell Plot, Gene Plot |
-| `points.color` | Color | Cell Plot, Gene Plot |
+| `points.color` | Color by | Cell Plot, Gene Plot |
 | `points.color-map` | Map | Cell Plot, Gene Plot |
 | `points.size` | Size | Cell Plot, Gene Plot |
 | `points.opacity` | Opacity | Cell Plot, Gene Plot |

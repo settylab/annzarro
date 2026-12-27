@@ -54,7 +54,7 @@ const ALLOW = {
   "panels/plot-utilities/panel-ui-make.js :: noDatasetScreenHtml(id)": "the id is safe and is escaped inside",
   "panels/plot-utilities/panel-ui-make.js :: axisRow(axis, axis.toUpperCase(), id, { plotType, consumer, roles: [axis] })": "constant labels and the safe id",
   "panels/plot-utilities/panel-ui-make.js :: axisRow('z', 'Z', id, { plotType, consumer, roles: ['z'] }, `id=\"z-axis-container-${id}\" style=\"display:none;\"`)": "constant labels and the safe id",
-  "panels/plot-utilities/panel-ui-make.js :: axisRow('color', 'Color', id, { plotType, consumer, roles: ['color'] }, 'class=\"color-selector-container ctl-row\"')": "constant labels and the safe id",
+  "panels/plot-utilities/panel-ui-make.js :: axisRow('color', 'Color by', id, { plotType, consumer, roles: ['color'] }, 'class=\"color-selector-container ctl-row\"')": "constant labels and the safe id",
   "panels/plot-utilities/panel-ui-make.js :: SLIDER_STEPS": "a number constant",
   "panels/plot-utilities/panel-ui-make.js :: VOCABULARY.plotPanel.view3dHelp": "the app's own wording",
   "panels/plot-utilities/panel-ui-make.js :: VOCABULARY.plotPanel.view3d": "the app's own wording",

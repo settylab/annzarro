@@ -54,7 +54,7 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
    This is the monocyte you will lock in step 3.
 3. Add a cell plot. Open its controls. Set **X** and **Y** to `obsm`, `X_umap`, columns
    `0` and `1`.
-4. Set **Color** to `layer`, `kompot_de_Young_to_Old_fold_change`, "Focused gene …".
+4. Set **Color by** to `layer`, `kompot_de_Young_to_Old_fold_change`, "Focused gene …".
 5. Choose **Map** `RdBu` and press **Center at 0**, so blue is a loss and red a gain.
 6. Make sure **Highlight focused cell** is on. The focused monocyte gets a dark marker.
 7. Add a cell table with the columns `midres_celltype` and `kompot_da_Young_to_Old_lfc_direction` (from **obs**).
@@ -145,7 +145,7 @@ follows the focus.
    lock button to the right of the axis (title "Lock (keep current selection)"). It turns blue: the
    x axis now stays on this monocyte.
 3. Set **Y** to the same layer, "Focused cell …", and leave its lock open.
-4. Set **Color** to `var`, `kompot_de_Young_to_Old_is_de`: the genes Kompot calls are orange, the others blue.
+4. Set **Color by** to `var`, `kompot_de_Young_to_Old_is_de`: the genes Kompot calls are orange, the others blue.
 5. Set **Focused cell** to the LMPP `HSPC_Old_2#ACTCTCGCAAACCGGA-1` (type `ACTCTCGCAAACCGGA`, or click it in a UMAP).
    The y axis reloads with the LMPP's row; the x axis stays on the monocyte.
 

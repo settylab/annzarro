@@ -40,7 +40,7 @@ CONTROLS = {
     "plot.3d": Control(PANEL, PLOTS, "3D"),
     "points.x": Control(PANEL, POINTS, "X"),
     "points.y": Control(PANEL, POINTS, "Y"),
-    "points.color": Control(PANEL, POINTS, "Color"),
+    "points.color": Control(PANEL, POINTS, "Color by"),
     "points.color-map": Control(PANEL, POINTS, "Map"),
     "points.size": Control(PANEL, POINTS, "Size"),
     "points.opacity": Control(PANEL, POINTS, "Opacity"),
