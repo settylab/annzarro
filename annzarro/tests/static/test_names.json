@@ -2958,6 +2958,9 @@
  ],
  "annzarro/tests/browser/test_agents_redo_past_a_preview.py": [
   "test_a_new_step_below_the_preview_ends_what_is_known_of_it",
+  "test_back_before_a_change_is_written_does_not_reload_where_nothing_is_known_behind_the_preview",
+  "test_back_before_a_change_is_written_keeps_the_change_where_the_step_never_comes",
+  "test_back_before_a_change_is_written_stays_on_the_entry_behind_the_preview",
   "test_redo_counts_from_where_a_late_step_ended",
   "test_redo_ends_before_a_preview_that_was_discarded_as_usual",
   "test_redo_goes_to_the_nearest_of_the_users_entries_behind_the_preview",

@@ -239,7 +239,7 @@ export function createViewHistory(host) {
                 const gate = _revertGate = new Promise(resolve => { _revertOpen = resolve; });
                 // never left shut: if the forward step does not come, the write goes on, into an entry of its own
                 setTimeout(() => { if (_revertGate === gate) { _revertLate = true; _revertedBack = false; _revertGate = null; _revertOpen(); } }, 2000);
-                history.forward();
+                const past = ledger.over(index, 1); if (past > 1) history.go(past); else history.forward();      // the entry just left can stand behind a discarded preview
                 return;
             }
             _begun = false;     // a step ends the load's standing as the entry still to be written

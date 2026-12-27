@@ -5,7 +5,7 @@ and they went on from there. Both pass over the preview. After an ordinary Disca
 import pytest
 
 from annzarro.tests.browser.test_a_step_writes_nothing import CAN
-from annzarro.tests.browser.test_agents_late_step_out import HELD_STEP, OFF, _holding, _own_address, _previewed
+from annzarro.tests.browser.test_agents_late_step_out import HELD_STEP, OFF, SIZE, _holding, _own_address, _previewed
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (`server` and `browser` are fixtures)
     CHANGED, IDX, P1, P2, P3, SETTLED, STUCK, _card, _discard, _doc, _open_in_uploads, _reloaded, _tiles, _wait, browser, server)
 from annzarro.tests.browser.waits import expect_stays
@@ -213,4 +213,60 @@ def test_redo_goes_to_the_nearest_of_the_users_entries_behind_the_preview(server
     assert page.evaluate(IDX) == at and _tiles(page) == [P1]
     _press(page, "view-redo", 1)
     assert page.evaluate(IDX) == at + 2 and _tiles(page) == []
+    ctx.close()
+
+
+#: the user changes the size of P1 and goes Back before that is written; a step over more than one entry comes `ms` later (null: never)
+CHANGE_AND_BACK = """(ms) => { const go = history.go.bind(history); window.sameLoad = true;
+    history.go = (n) => { if (n < 2) return go(n); window.wentOver = n; if (ms !== null) setTimeout(() => go(n), ms); };
+    window.PanelManager.getPanel('%s').updateConfig({ pointSize: 7.77, autoPointSize: false });
+    document.dispatchEvent(new Event('change', { bubbles: true })); history.back(); }""" % P1
+
+
+def _behind_a_preview(server, browser):  # noqa: F811
+    """The user's view in entry 3: a change of theirs before the preview, the preview at 2."""
+    ctx, page, mock = _previewed(server, browser, earlier=True)
+    _discard_twice(page)
+    assert page.evaluate(IDX) == 3
+    return ctx, page, mock, len(mock.views)
+
+
+@pytest.mark.parametrize("ms", [0, 1200], ids=["at once", "slowly"])
+def test_back_before_a_change_is_written_stays_on_the_entry_behind_the_preview(server, browser, ms):  # noqa: F811
+    """As anywhere else it takes that change back alone. The way there again passes over the preview."""
+    ctx, page, mock, since = _behind_a_preview(server, browser)
+    n = page.evaluate("() => navigation.entries().length")
+    page.evaluate(CHANGE_AND_BACK, ms)
+    _wait(page, lambda: page.evaluate(IDX) == 3 and page.evaluate(SIZE) == 3 and page.evaluate(SETTLED), "the view of the entry they were on")
+    expect_stays(lambda: page.evaluate(IDX) == 3 and page.evaluate(SIZE) == 3 and page.evaluate("() => navigation.entries().length") == n,
+                 "nothing is written after it", page=page, seconds=3.0)
+    assert page.evaluate("() => window.wentOver") == 2 and _own_address(page)
+    _there_and_back(page)
+    assert _holding(page) == [] and not _open_in_uploads(mock, P3, since)
+    ctx.close()
+
+
+def test_back_before_a_change_is_written_keeps_the_change_where_the_step_never_comes(server, browser):  # noqa: F811
+    """It has an entry of its own then, after the one the page stands on, as any change made after a step back."""
+    ctx, page, mock, since = _behind_a_preview(server, browser)
+    page.evaluate(CHANGE_AND_BACK, None)
+    _wait(page, lambda: page.evaluate("() => window.wentOver") == 2, "the step is asked for")
+    page.evaluate("""() => { window.PanelManager.getPanel('%s').updateConfig({ pointSize: 6.5 });
+        document.dispatchEvent(new Event('change', { bubbles: true })); }""" % P1)
+    _wait(page, lambda: page.evaluate(IDX) == 2 and page.evaluate("() => !history.state.azPreview") and page.evaluate(SETTLED), "an entry of its own", timeout=45)
+    assert page.evaluate(SIZE) == 6.5
+    _there_and_back(page)
+    assert _holding(page) == [] and not _open_in_uploads(mock, P3, since)
+    ctx.close()
+
+
+def test_back_before_a_change_is_written_does_not_reload_where_nothing_is_known_behind_the_preview(server, browser):  # noqa: F811
+    ctx, page, mock, since = _behind_a_preview(server, browser)
+    page.evaluate("""() => { const key = 'annzarro.previewWall', walls = JSON.parse(sessionStorage.getItem(key));
+        for (const wall of [walls].flat()) delete wall.past; sessionStorage.setItem(key, JSON.stringify(walls)); }""")
+    page.evaluate(CHANGE_AND_BACK, 0)
+    _wait(page, lambda: page.evaluate(IDX) < 3 and page.evaluate("() => !history.state.azPreview") and page.evaluate(SETTLED), "a view of the user's")
+    expect_stays(lambda: page.evaluate("() => window.sameLoad === true && window.wentOver === undefined") and P3 not in _tiles(page),
+                 "no reload, no preview", page=page, seconds=3.0)
+    assert _holding(page) == [] and not _open_in_uploads(mock, P3, since)
     ctx.close()
