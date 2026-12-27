@@ -4,6 +4,7 @@
  * What the file cannot draw is refused here, with the reason, rather than drawn nearly right.
  */
 import { arrangementShown, axisOrder, baseOrder, heightValues } from './count-plot-model.js';
+import { readLegendMax } from './legend-length.js';
 
 /** The plot's element: a function that returns its drawing as it is now, `{config, table, labels, options}`. */
 export const plainCounts = new WeakMap();
@@ -11,6 +12,28 @@ export const plainCounts = new WeakMap();
 const refuse = (why) => { throw new Error(`No plain Python for this plot: ${why}.`); };
 const plain = (title) => String((title && title.text !== undefined ? title.text : title) || '')
     .replace(/%\u200b\{/g, '%{').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+
+/** What the file does with each setting a Cell Count Plot can hold; a test holds this to the schema, so none is forgotten. */
+// export-unused-ok: the Node tests pin it
+export const COUNT_SETTINGS = Object.freeze({
+    drawn: [
+        'mode', 'x', 'y', 'split', 'arrangement', 'value', 'labels', 'reverse', 'sort', 'horizontal', 'log', 'color', 'binSpacing', 'plotTitle',
+        'tickLabels', 'axisTitles', 'showLegend', 'legendTitle', 'exportWidth', 'exportHeight', 'export2x',
+    ],
+    refused: ['view', 'viewport2D', 'measure', 'legendMax'],
+    style: [
+        'fontFamily', 'fontSize', 'textColor', 'titleSize', 'bgColor', 'grid', 'gridColor', 'gridWidth', 'axisLines', 'axisColor', 'axisWidth',
+        'tickMarks', 'zeroLines', 'tickCount', 'legendPosition', 'legendSpace', 'legendColumnGap', 'legendColumns', 'marginTop', 'marginRight',
+        'marginBottom', 'marginLeft', 'exportTransparent',
+    ],
+    // of pies, densities, 2D histograms, Venn, UpSet and 3D, which are refused, or of nothing in the figure
+    none: [
+        'version', 'title', 'id', 'controlsVisible', 'sets', 'height', 'camera', 'sortReverse', 'setOrder', 'ring', 'rings', 'names', 'fade',
+        'adjust', 'scale', 'layers', 'style', 'vennLabels', 'vennNames', 'vennArea', 'top', 'minSize', 'pointSize', 'pointOpacity', 'pointFade',
+        'holeSize', 'ringRatio', 'ringGap', 'sliceMin', 'slicesMax', 'ringLegend', 'labels3dSide', 'labels3dJustify', 'labels3dRotation',
+        'labels3dAngle', 'labels3dPadding', 'footprint3d', 'lighting3d', 'axisBox3d', 'zTitle3d',
+    ],
+});
 
 /** A level's value in its column from its id; null for the cells without one. */
 function valueOf(id) {
@@ -38,7 +61,9 @@ export function countFacts(gd, drawn, size) {
     const levels = (a, order) => order.map((l) => ({ value: valueOf(table.axes[a].levels[l]), label: String((labels[a] && labels[a].get(table.axes[a].levels[l])) || table.axes[a].levels[l]) }));
     const facts = { kind: 'counts', mode, width: size.width, height: size.height, scale: size.scale, value: kind, base: (config.value && config.value.of) || 'all',
         labels: options.labels || 'none', xTitle: plain(full.xaxis && full.xaxis.title), yTitle: plain(full.yaxis && full.yaxis.title),
-        legend: full.showlegend === true, legendTitle: plain(full.legend && full.legend.title) };
+        legend: full.showlegend === true, legendTitle: plain(full.legend && full.legend.title),
+        title: plain(gd.layout && gd.layout.title),                                     // as given: the full layout holds a placeholder
+        bare: !!full.xaxis && full.xaxis.showticklabels === false };                  // Tick labels off takes both axes'
     const xa = axis('x');
     if (mode === 'heatmap') {
         const ya = axis('y');
@@ -54,7 +79,10 @@ export function countFacts(gd, drawn, size) {
     const splits = sa >= 0 ? baseOrder(table.axes[sa], table.dims[sa]) : [];
     const arrangement = arrangementShown(config);
     const upsideDown = sa >= 0 && (arrangement === 'stack' || arrangement === 'fill') && !options.horizontal;     // Plotly stacks 'fill' too
+    // a click on a legend entry only hides its trace: the file would still draw the group, and name it
+    if ((gd._fullData || []).some((t) => t.type === 'bar' && t.visible !== true)) refuse('a group is switched off in its legend (double-click the legend to show all)');
     const bars = traces.filter((t) => t.type === 'bar');
+    if (sa >= 0 && full.showlegend === true && bars.length > readLegendMax(config.look && config.look.legendMax, 25)) refuse('the legend is shortened');
     if (upsideDown) bars.reverse();
     const colors = bars.map((t) => t.marker && t.marker.color);
     Object.assign(facts, { arrangement, horizontal: !!options.horizontal, log: !!options.log && kind === 'count', reverse: !!options.reverse,

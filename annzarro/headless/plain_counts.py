@@ -89,6 +89,8 @@ def counts_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
     if mode not in ("bar", "histogram", "heatmap"):
         raise NoPlainScript("only bars, a histogram and a heatmap are written so far")
     require_said(drawn)
+    if settings.get("viewport2D"):
+        raise NoPlainScript("it is zoomed (double-click the plot to show all of it)")
     if kind not in ("count", "share") or base not in ("all", "x", "split", "row", "column", "total"):
         raise InputError("the drawn counts are not ones")
     labels = drawn.get("labels")
@@ -138,6 +140,9 @@ def counts_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
     elif not heat:
         values.append(("COLOR", _color(drawn.get("color"))))
     values += [("X_TITLE", _text(drawn.get("xTitle"))), ("Y_TITLE", _text(drawn.get("yTitle")))]
+    title = _text(drawn.get("title") or "")
+    if title:
+        values.append(("TITLE", title))
     legend = split and drawn.get("legend") is not False
     if legend:
         values.append(("LEGEND_TITLE", _text(drawn.get("legendTitle"))))
@@ -289,5 +294,9 @@ def counts_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
                 lines.append("entries = entries[::-1]                                              # listed from the top of a bar down")
             lines += ['add_legend(ax, [bars for bars, _ in entries], [name for _, name in entries], title=LEGEND_TITLE, loc="upper left",',
                       "           bbox_to_anchor=(1.01, 1), frameon=False)"]
+    if title:
+        lines.append("ax.set_title(TITLE)")
+    if drawn.get("bare"):
+        lines.append("ax.tick_params(labelbottom=False, labelleft=False)                    # tick labels are switched off")
     lines += ["", 'fig.savefig(OUTPUT, dpi=100 * SCALE, bbox_inches="tight")', ""]
     return "\n".join(lines)
