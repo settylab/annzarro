@@ -6624,6 +6624,10 @@
   "test_the_ring_around_the_focused_cell_is_the_pages",
   "test_what_is_written_holds_all_the_figure_holds"
  ],
+ "annzarro/tests/browser/test_plain_python_counts.py": [
+  "test_a_plot_the_file_cannot_draw_is_refused_on_the_page",
+  "test_the_bars_and_tiles_are_the_scripts"
+ ],
  "annzarro/tests/browser/test_plain_python_matrix.py": [
   "test_a_gap_is_a_gap_and_takes_no_part_in_scaling_or_range",
   "test_a_matrix_the_file_cannot_draw_is_refused_on_the_page",
