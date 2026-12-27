@@ -358,4 +358,7 @@ if LEGEND and entries:
                         ncols=1 + (len(entries) - 1) // 25)
     for text, (_, name) in zip(legend.get_texts(), entries):
         text.set_text(name)
+    over = legend.get_window_extent().width - 0.35 * fig.bbox.width
+    if over > 0:        # long names: the figure grows to the right, so that the plot keeps its room
+        fig.set_size_inches(fig.get_figwidth() + over / fig.dpi, fig.get_figheight())
 '''

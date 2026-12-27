@@ -47,7 +47,10 @@ def told(self, *args, **kwargs):
     json.dump({"x": ax.get_xlabel(), "y": ax.get_ylabel(), "bar": [a.get_ylabel() for a in self.axes[1:]],
                "legend": [t.get_text() for g in self.legends for t in g.get_texts()],
                "legend_title": [g.get_title().get_text() for g in self.legends],
-               "points": [plain(c.get_offsets()) for c in ax.collections], "values": [plain(c.get_array()) for c in ax.collections]},
+               "points": [plain(c.get_offsets()) for c in ax.collections], "values": [plain(c.get_array()) for c in ax.collections],
+               # a legend beside the plot: where the plot's right edge and the legend's left and right edges are, in figure widths
+               "edges": [[ax.get_position().x1, g.get_window_extent().x0 / self.bbox.width, g.get_window_extent().x1 / self.bbox.width]
+                         for g in self.legends]},
               open("figure.json", "w"))
 
 Figure.legend, Figure.savefig = old_legend, told
@@ -55,10 +58,10 @@ runpy.run_path(sys.argv[1], run_name="__main__")
 '''
 
 
-def made(folder, name, matrix="csr", zarr_format=2):
-    """A store whose names are hostile, and what is in it."""
+def made(folder, name, matrix="csr", zarr_format=2, groups=None):
+    """A store whose names are hostile (or ``groups``), and what is in it."""
     rng = np.random.default_rng(0)
-    names = [*HOSTILE, HIDDEN]
+    names = list(groups or [*HOSTILE, HIDDEN])
     group = [names[i % len(names)] for i in range(CELLS)]
     for i in range(0, CELLS, 17):
         group[i] = None
@@ -177,6 +180,18 @@ def test_the_gene_is_the_one_the_plot_shows(served, tmp_path, locked, title):
     scale = [[0, "#000000"], [1, "#ff0000"]]
     figure, _ = run(script_of(client, path, v, drawn(groups=None, numeric={"scale": scale, "min": 0, "max": 4, "order": None})), tmp_path / "run")
     assert figure["values"][0] == np.ravel(data[:, title].X.toarray()).astype(float).tolist()
+
+
+def test_a_long_group_name_stands_whole_beside_the_plot_not_over_it(served, tmp_path):
+    folder, client = served
+    names = ["B cells", "CD8-positive, alpha-beta effector memory T cell, CD45RO-positive (terminally differentiated)", "NK"]
+    path, _ = made(folder, "l.zarr", groups=names)
+    shown = [{"name": n, "color": "#0072b2", "missing": False} for n in names]
+    figure, said = run(script_of(client, path, view(GROUPS), drawn(groups=shown, others=0)), tmp_path / "run")
+    assert "collapsed" not in said, said
+    assert figure["legend"] == [*names]
+    [[plot_right, left, right]] = figure["edges"]
+    assert plot_right <= left and right <= 1.001, figure["edges"]
 
 
 def test_a_sample_is_the_same_cells_the_server_shows(served, tmp_path):

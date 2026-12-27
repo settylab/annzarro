@@ -297,7 +297,7 @@ needs no AnnZarro and no browser: `anndata`, `zarr` (`h5py` for an `.h5ad` file)
 short and meant to be edited: its colours, titles, size and point size are written at the top. It reads only what the plot uses.
 
 It gives the same cells, groups, numbers and colours. It is not the same picture: fonts, spacing and the legend are
-matplotlib's. Where the figure shows a sample of the cells, the script takes the same ones and says of how many. When the data
+matplotlib's, and long group names make the figure wider rather than the plot smaller. Where the figure shows a sample of the cells, the script takes the same ones and says of how many. When the data
 has changed a little, it draws what it can and warns: another number of cells, a group that is gone, other groups than before.
 
 The script holds the path of your dataset (its name alone where you may not see the path) in its first setting, `DATASET`, and
