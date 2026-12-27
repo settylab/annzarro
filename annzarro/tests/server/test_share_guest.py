@@ -7,6 +7,7 @@ from urllib.parse import quote
 import pytest
 
 from annzarro.server import access, share_links
+from annzarro.tests import zarr_compat
 from annzarro.tests.server import agent_keys
 
 #: Every address a guest is answered on. A new one is closed until it is marked with ``gate(kind, guest=True)`` and written here.
@@ -158,7 +159,7 @@ def test_panel_sets_kept_in_the_dataset_are_not_the_guests(site):
     import zarr
     app, data = site
     own = os.path.join(data, "a.zarr")
-    uns = zarr.open_group(own, mode="a", use_consolidated=False)["uns"]
+    uns = zarr.open_group(own, mode="a", **({"use_consolidated": False} if zarr_compat.ZARR_V3 else {}))["uns"]
     uns.require_group("annzarro").require_group("panel_sets").require_group("a-set-of-bobs")
     uns.require_group("palette").require_group("inner")
     zarr.consolidate_metadata(own)
