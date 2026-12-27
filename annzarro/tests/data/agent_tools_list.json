@@ -167,7 +167,7 @@
  },
  {
   "name": "panel_schema",
-  "description": "Every panel type, its configuration keys, allowed values, defaults and limits. Budget: read, 60 calls a minute.",
+  "description": "The panel types, one line each, and what they share: the grammar of a panel set, data references and limits. With panel_type: that type's configuration keys, allowed values, defaults and limits. Budget: read, 60 calls a minute.",
   "inputSchema": {
    "type": "object",
    "properties": {

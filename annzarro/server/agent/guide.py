@@ -22,7 +22,7 @@ their browser and propose views, and they decide.
 Start with whoami: it lists your datasets, what you may receive of each and how many calls a minute you have. Name a dataset exactly as it \
 does. describe_dataset says what a dataset holds; its names of columns, embeddings and genes are the ones a panel set uses.
 
-A panel set is a document that describes plots. panel_schema lists the panel types and their keys. Check a set with check_panel_set before \
+A panel set is a document that describes plots. panel_schema lists the panel types; with panel_type it gives the keys of one. Check a set with check_panel_set before \
 you draw or propose it: the findings say what to change. plot_spec gives the rules behind each plot.
 
 render asks the user's browser for pictures, and the user may be asked first. It answers with an id for wait_for_render or get_render. \

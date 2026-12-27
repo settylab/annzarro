@@ -63,6 +63,14 @@ def panel_schema(panel_type: Optional[str] = None) -> Dict[str, Any]:
     return copy.deepcopy(out)
 
 
+def panel_schema_index() -> Dict[str, Any]:
+    """What all panel types share (the document grammar, data references, limits) and one line for each type: the whole schema is some
+    178,000 characters, too much for an agent to be given unasked."""
+    schema = {k: v for k, v in _load().items() if k not in ("_comment", "panelTypes")}
+    return copy.deepcopy({**schema, "panelTypes": {name: {"label": entry["label"], "summary": entry["summary"]}
+                                                   for name, entry in _load()["panelTypes"].items()}})
+
+
 def slots() -> Dict[str, Dict[str, Any]]:
     """The data slots a reference's ``type`` may name (``SLOTS`` of ``schema/vocabulary.js``): per slot ``axis``, ``column`` (what a
     reference's ``column`` is: ``dimension``, ``name`` or ``none``), ``indexKey``, ``implicit`` and ``plottable``."""

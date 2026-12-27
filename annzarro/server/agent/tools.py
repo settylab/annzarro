@@ -378,12 +378,18 @@ def describe_dataset(ctx, args):
     return {**result, "dataset": _told(ctx, ctx.dataset)}
 
 
+NEXT_ONE_TYPE = "Call panel_schema with panel_type for the keys of one type. Such an answer is long: ask for the types you use."
+NEXT_SHARED = "What all types share (the document, data references, limits) is in the answer without panel_type."
+
+
 def panel_schema(ctx, args):
     _need_allowed(ctx)
-    from annzarro.agent import panel_schema as schema, SchemaError
+    from annzarro.agent.schema import SchemaError, panel_schema as schema, panel_schema_index as index
     wanted = args.get("panel_type")
     try:
-        return schema(wanted)
+        if wanted is None:
+            return {**index(), "next": NEXT_ONE_TYPE}
+        return {"panelTypes": schema(wanted)["panelTypes"], "next": NEXT_SHARED}
     except SchemaError:
         if wanted is None:
             raise ToolError("cannot_read", f"The panel schema cannot be read {hw('onHere')}.") from None
@@ -561,15 +567,16 @@ TOOLS = {
                               "capped": "Whether a cap cut the listing.", "limits": "The limits a panel set must respect for this dataset.",
                               "group_names": "Without Values: where the names of the cells' groups are.", "stats": "Per-column statistics, only when `stats` was true."},
                              _SCOPE + ("cannot_read",), "The document `annzarro store describe --json` prints, without any path.", stats_budget="work"),
-    "panel_schema": Tool(panel_schema, "Every panel type, its configuration keys, allowed values, defaults and limits.",
+    "panel_schema": Tool(panel_schema, "The panel types, one line each, and what they share: the grammar of a panel set, data references and limits. "
+                         "With panel_type: that type's configuration keys, allowed values, defaults and limits.",
                          {"panel_type": {"type": "string"}}, (), "read",
-                         {"panelTypes": "Each panel type, with its keys.", "commonKeys": "The keys every panel has.", "vocabulary": "The words and kinds the keys use.",
+                         {"panelTypes": "Each panel type with one line; with `panel_type` that one with its keys.", "commonKeys": "The keys every panel has.", "vocabulary": "The words and kinds the keys use.",
                           "dataRef": "How a key names data in the dataset.", "document": "The grammar of a panel set document.",
                           "tileIds": "How a tile's id names its type.", "limits": "The limits a panel set must respect.",
                           "slots": "The data slots a key may name (obs, obsm, layer, ...).", "sources": "The provider source types and the panel types they name.",
                           "reservedTypes": "The panel types the registry lists and nothing builds yet.",
-                          "schema": "The version of this description.", "_comment": "A note about the file."},
-                         ("unknown_panel_type", "cannot_read"), "The document `annzarro panel-sets schema [TYPE] --json` prints."),
+                          "schema": "The version of this description.", "next": "Where the rest is."},
+                         ("unknown_panel_type", "cannot_read"), "An index of the types with what they share; with `panel_type` the keys of that type. `annzarro panel-sets schema --json` prints all of it at once."),
     "list_panel_sets": Tool(list_panel_sets, "The panel sets stored in a dataset.", {"dataset": DATASET}, ("dataset",), "read",
                             {"sets": "One entry for each set stored in the dataset."}, _SCOPE + ("cannot_read",),
                             "One entry for each set stored in the dataset."),

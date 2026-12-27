@@ -651,8 +651,8 @@ SSH tunnel, and with the desktop app. The prompt works in all of these.
 
 A connected agent calls tools at `/mcp` (`annzarro mcp --connect URL` passes them through to an MCP client). The
 {doc}`reference/mcp-tools` lists each one with its arguments, answers, refusals and call limits. The names differ from
-the command line in places: `panel_schema` takes `panel_type` (the command's argument is `TYPE`), and `get_view` takes no
-`dataset`, since it answers with the view the user has open.
+the command line in places: `panel_schema` takes `panel_type` (the command's argument is `TYPE`) and lists the types with one line each
+without it, and `get_view` takes no `dataset`, since it answers with the view the user has open.
 
 A dataset the agent was given can stop being usable, because the user can no longer open it. Every tool then refuses it and says
 so, and `whoami` lists it with the reason. A dataset can also get a longer name, when the user is given another folder whose

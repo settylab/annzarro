@@ -377,10 +377,15 @@ def test_a_dataset_that_cannot_be_read_is_an_error_with_no_path(world, tmp_path)
 def test_panel_schema_and_its_unknown_type(world):
     app, page, client = world
     token, gid = allowed(page)
-    whole, is_error = call(client, token, "panel_schema")
-    assert not is_error and whole
+    from annzarro.agent.schema import panel_schema
+    whole = panel_schema()
+    index, is_error = call(client, token, "panel_schema")
+    assert not is_error and index["panelTypes"] == {name: {"label": entry["label"], "summary": entry["summary"]} for name, entry in whole["panelTypes"].items()}
+    shared = set(whole) - {"_comment", "panelTypes"}
+    assert {k: index[k] for k in shared} == {k: whole[k] for k in shared} and "panel_type" in index["next"]
+    assert len(json.dumps(index)) < 20_000 < 150_000 < len(json.dumps(whole)), "the whole of it is never sent unasked"
     one, is_error = call(client, token, "panel_schema", {"panel_type": "cell-plot"})
-    assert not is_error and one != whole
+    assert not is_error and one == {"panelTypes": {"cell-plot": whole["panelTypes"]["cell-plot"]}, "next": tools.NEXT_SHARED}, "what is shared is said once"
     payload, is_error = call(client, token, "panel_schema", {"panel_type": "no-such-panel"})
     assert is_error and payload["error"] == "unknown_panel_type"
     assert call(client, token, "panel_schema", {"panel_type": 5})[0]["error"] == "bad_arguments"
