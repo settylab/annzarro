@@ -54,7 +54,7 @@ STILL = """([w, h]) => { const g = document.querySelector('.js-plotly-plot');
 
 
 def _size(page, width, height):
-    page.evaluate("([w, h]) => { const g = document.querySelector('.js-plotly-plot'); g.style.width = w + 'px'; g.style.height = h + 'px'; }", [width, height])
+    page.evaluate("([w, h]) => { const g = document.querySelector('.js-plotly-plot'); g.style.width = w + 'px'; g.style.flex = '0 0 ' + h + 'px'; }", [width, height])
 
 
 def _fitted(page, width, height):
@@ -63,7 +63,7 @@ def _fitted(page, width, height):
     page.wait_for_function("() => { const s = JSON.parse(window.annzarroPlotState()); return s.pending === 0 && !s.loading; }", timeout=30000)
 
 
-# the tile is never lower than about 430 px, so every height here is above that
+# the plot is a flex child of its tile's column: its height is set by the flex basis
 BASE = (800, 560)
 CHANGES = {"wider": (1000, 560), "narrower": (560, 560), "higher": (800, 700), "lower": (800, 460), "both": (560, 470)}
 
