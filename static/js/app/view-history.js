@@ -19,7 +19,7 @@ import { createHistoryApplier } from './history-apply.js';
 import { createStepLedger, createStepReturn } from './step-ledger.js';
 import { watchLinkNavigation } from './link-navigation.js';
 import { createUndoControls } from './undo-controls.js';
-import { stateFor, noted, needsOwnEntry, previewEnding, proposalGone, proposalOnScreen, stepMissed, stepOutAwaited } from './preview-entry.js';
+import { stateFor, noted, needsOwnEntry, previewEnding, proposalGone, proposalOnScreen, stepMissed, stepOutAwaited, steppingOut } from './preview-entry.js';
 
 /**
  * @param {Object} host - what the main.js closure holds
@@ -425,6 +425,7 @@ export function createViewHistory(host) {
             if (host.isLoadingDataset() || (marker && marker.hold > 0)) host.supersedeLoads('History step');
             do {
                 _historyAgain = false;
+                if (steppingOut()) break;      // asked in the turn in which the address is read
                 left = await applier.apply();
             } while (_historyAgain);
         } catch (error) {
@@ -435,12 +436,13 @@ export function createViewHistory(host) {
             // the dataset of the entry did not open: the screen is the view before the step. The browser goes back to that view's entry, but not
             // onto a proposal that Discard or Back is leaving: a step onto it is stepped out of (app/preview-entry.js)
             if (left && left.failed) { failed = true; left = null; _said = null; _begun = false; }
-            if (!failed || previewEnding() || !stepReturn.back(() => { _historyBusy = false; })) _endStep(left, failed);
+            if (!failed || previewEnding() || steppingOut() || !stepReturn.back(() => { _historyBusy = false; })) _endStep(left, failed);
         }
     }
     /** The step's view stands: what is on screen is what the address holds, or one to record. @private */
     function _endStep(left, failed = false) {
-        stepReturn.shown();
+        const out = steppingOut();      // the browser is on an entry nobody is shown
+        if (!out) stepReturn.shown();
         try {
             // what is on screen is the entry's view now: later settling is no change to push
             _urlSyncView = left ? `${left.datasetPath}\n${left.view ? viewJson(left.view) : ''}` : _liveViewKey();
@@ -449,6 +451,7 @@ export function createViewHistory(host) {
         } catch { /* bookkeeping only: the next sync takes what is on screen */ }
         _historyBusy = false;
         if (left) _syncUrlSoon();      // what was opened instead is an entry of its own
+        if (out) { _emit(); return; }
         const said = _said;
         _said = null;
         _emit({ said, failed, overtaken: !!left });

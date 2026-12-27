@@ -142,6 +142,11 @@ export const stepUnderWay = () => !!stepping;
 let asked = false;
 export function stepOutAsked(on) { asked = on; }
 export const stepOutAwaited = () => asked;
+/**
+ * Whether the page stands on an entry it is stepping out of. No step shows that entry, whenever it runs (one put off reads the address of a later moment), and none that
+ * ends there says that its view is on screen: the step out does, when it lands. An entry of the preview that is still recorded, with no step out asked for, is none.
+ */
+export const steppingOut = () => stepsOutOfPreview() !== 0 && (asked || !onPreviewsEntry());
 /** Whether one has not been applied, however long ago it was. */
 export const stepUnapplied = () => unapplied;
 
