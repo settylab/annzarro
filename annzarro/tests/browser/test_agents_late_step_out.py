@@ -587,8 +587,9 @@ def test_what_leaves_the_page_holds_a_proposal_once_it_is_kept(server, browser):
 
 
 @pytest.mark.parametrize("way", ["Discard", "Undo", "Discard pressed before too"])
-def test_back_while_a_change_to_a_preview_is_written_leaves_a_bar_with_a_way_out(server, browser, way):  # noqa: F811
-    """The step forward again takes too long, and the change gets an entry of its own: nothing is ahead for that step to reach, so it is over."""
+def test_back_while_a_change_to_a_preview_is_written_leaves_a_way_out(server, browser, way):  # noqa: F811
+    """The step forward again takes too long, and the change gets an entry of its own, the preview's: the preview goes on, with the bar it had. Where Discard
+    was pressed before, the user's view is back at once, for the page stood on its entry."""
     ctx, page, mock = _resizing(server, browser)
     since = len(mock.views)
     page.evaluate(HELD, None)
@@ -599,9 +600,10 @@ def test_back_while_a_change_to_a_preview_is_written_leaves_a_bar_with_a_way_out
     discard = page.locator("#agents-preview-bar button:has-text('Discard')")
     if way == "Discard pressed before too":
         discard.click()
-    page.wait_for_selector(STUCK, timeout=12000)      # not after the half minute a step is waited for
-    assert page.locator("#agents-preview-bar").count() == 1 and _size_left(page, mock, since) == []
-    page.locator("#view-undo:not([aria-disabled='true'])").click(timeout=5000) if way == "Undo" else discard.click()
+    else:
+        page.wait_for_function("() => !!(history.state || {}).azPreview", timeout=12000)      # not after the half minute a step is waited for
+        assert "Nothing is saved until you press Keep." in page.inner_text("#agents-preview-bar") and discard.is_enabled() and _size_left(page, mock, since) == []
+        page.locator("#view-undo:not([aria-disabled='true'])").click(timeout=5000) if way == "Undo" else discard.click()
     page.wait_for_function(f"() => ({SIZE})() === 3", timeout=30000)
     page.wait_for_selector("#agents-preview-bar", state="detached")
     _resize(page, 4.21)
