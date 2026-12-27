@@ -664,6 +664,14 @@ def _claimable(config, req) -> bool:
     return verdict.answer == "on" or (verdict.answer == "ask" and bool(req.get("clicked")))
 
 
+def behind(config, data, req) -> bool:
+    """Whether ``req`` could be drawn now but for another drawing of the user, also one that this page is not shown: one page has it, or it was
+    asked for before."""
+    return _claimable(config, req) and any(
+        r is not req and r["user"] == req["user"] and (r["status"] == "claimed" or (
+            r["created_ts"] < req["created_ts"] and _claimable(config, r) and page_open(config, r))) for r in data["requests"].values())
+
+
 def _ends_at_claim(config, req, code, why):
     """The request ends here, with ``why``: no page gets its document."""
     def stop(data):

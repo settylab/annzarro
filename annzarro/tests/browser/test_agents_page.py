@@ -1030,6 +1030,22 @@ def test_decline_a_drawing(on_server, browser):
     ctx.close()
 
 
+def test_a_drawing_behind_another_has_its_row_and_its_own_cancel(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1", last_used="2026-12-11T14:00:00Z")]
+    mock.renders = [_render(status="drawing", done=1), _render(id="r2", status="queued", behind=True)]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    rows = page.locator(".agents-drawing > div")
+    assert rows.count() == 2 and "Drawing 2 plots for" in rows.nth(0).inner_text()
+    assert "waits for the drawing before it." in rows.nth(1).inner_text()
+    rows.nth(1).locator("button:text-is('Cancel')").click()
+    _until_count(page, mock, "POST", "renders/r2/cancel", 1)
+    assert mock.count("POST", "renders/r1/cancel") == []
+    ctx.close()
+
+
 def test_the_ring_and_the_drawing_status_with_cancel(on_server, browser):
     root, _ = on_server
     mock = AgentMock()

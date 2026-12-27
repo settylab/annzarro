@@ -39,6 +39,10 @@ def phrase(template: str, **values) -> str:
     return label(template.format(**{k: label(v, 100) for k, v in values.items()}), TEXT_CHARS)
 
 
+def plots(count) -> str:
+    return f"{count} plot{'' if count == 1 else 's'}"
+
+
 def about(config, user, template: str, dataset, **values) -> dict:
     """The ``text`` and ``dataset`` of a record that names a dataset: the name ``user`` is shown first (``datasets.said``), then
     shortened."""

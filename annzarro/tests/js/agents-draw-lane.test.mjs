@@ -8,6 +8,7 @@ import { layoutRects, planCheck, rowRects, CHECK_ROOM, MAX_SIDE, PLOT_TILE_MIN, 
 import { isHeavyDraw, panelCost, readLimits } from '../../../static/js/utils/memory-guard.js';
 import { createPageGuard } from '../../../static/js/agents/draw-guard.js';
 import { statusRows } from '../../../static/js/agents/draw-rows.js';
+import { theAgent } from '../../../static/js/agents/dom.js';
 import { kindLabel } from '../../../static/js/agents/panel-kinds.js';
 import { createDrawer, HEARTBEAT_MS } from '../../../static/js/agents/draw-run.js';
 import { subsetRecord } from '../../../static/js/utils/subset-record.js';
@@ -324,6 +325,13 @@ test('the status is one line in every tab, waiting or drawing, for a check too, 
         { id: 'f', status: 'drawing', agent: 'A', total: 1, current: { panel: 'p', type: 'cell-plot', title: 'UMAP', index: 1 } }]);
     assert.equal(typed[0].text, 'Drawing 2 plots for the agent \u201cA\u201d\u2026 Cell Count Plot \u201cCells\u201d (2 of 2)', 'the kind from the panel list when current has no type');
     assert.equal(typed[1].text, 'Drawing 1 plot for the agent \u201cA\u201d\u2026 Cell Plot \u201cUMAP\u201d (1 of 1)', 'current.type first (amendment 3)');
+});
+
+test('a drawing that waits behind another has a row that says so, with the agent framed as in the others', () => {
+    const [row, ...more] = statusRows([{ id: 'q', status: 'queued', behind: true, agent: 'Claude  Code', total: 3 }, { id: 'n', status: 'queued', behind: false, agent: 'A' }]);
+    assert.deepEqual([row.id, row.text, more.length], ['q', 'The drawing of 3 plots for the agent \u201cClaude Code\u201d waits for the drawing before it.', 0]);
+    assert.equal(row.lead + theAgent(row.agent) + row.tail, row.text);
+    assert.match(statusRows([{ id: 'q', status: 'queued', behind: true, agent: 'A', total: 1 }])[0].text, /^The drawing of 1 plot for /);
 });
 
 test('the press the server tells with the claim opens the gate before anything waits, whichever page draws; without a press it stays shut', async () => {

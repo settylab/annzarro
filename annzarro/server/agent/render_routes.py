@@ -85,11 +85,11 @@ def _sent(req) -> int:
     return sum(1 for p in req["panels"] if (req["results"].get(p["id"]) or {}).get("ok"))
 
 
-def _event(req, text, action, **detail):
-    activity.record(_config(), user=_user(), **activity.about(_config(), _user(), text, req["dataset"], agent=req["agent"], n=str(len(req["panels"]))),
+def _event(req, text, action, n=None, outcome="ok", **detail):
+    activity.record(_config(), user=_user(), **activity.about(_config(), _user(), text, req["dataset"], agent=req["agent"], n=n or activity.plots(len(req["panels"]))),
                     action=action, grant=req["grant"], agent=req["agent"], via="web", address=request.remote_addr,
                     render=req["id"] if _checked(req) and _sent(req) else None,
-                    detail={"request": req["id"], "sha256": req["sha256"], "panels": [p["id"] for p in req["panels"]], **detail})
+                    detail={"request": req["id"], "sha256": req["sha256"], "panels": [p["id"] for p in req["panels"]], **detail}, outcome=outcome)
 
 
 def _shown(req):
@@ -105,7 +105,7 @@ def consent(rid):
             raise renders.RenderError("bad_always")
         always = CONSENT_BODY.clean(body)["always"]
         req, applied = renders.consent(_config(), _user(), rid, always, settings.setting(_config(), "agent.images"), body.get("version"))
-        _event(req, 'You let "{agent}" draw {n} plots of {dataset} and receive the images.', "agent.render_consent", always=applied)
+        _event(req, 'You let "{agent}" draw {n} of {dataset} and receive the images.', "agent.render_consent", always=applied)
         return jsonify({"request": _shown(req), "always": applied})
     return _answer(run)
 
@@ -169,24 +169,22 @@ def put_panel(rid, panel):
     return _answer(run)
 
 
-def _checked_words(req) -> str:
-    sent, n = _sent(req), len(req["panels"])
-    plots = f"{f'{sent} of ' if 0 < sent < n else ''}{n} plot{'' if n == 1 else 's'}"
-    return f'"{{agent}}" checked {plots} of {{dataset}}{" (images sent)" if sent else ": none could be drawn"}.'
-
-
 def done(rid):
     def run():
         _stop_paused()
         req = renders.done(_config(), _user(), rid, request.headers.get(CLAIM_HEADER))
         sizes = {p: {f: i["bytes"] for f, i in (r.get("images") or {}).items()} for p, r in req["results"].items()}
-        good = sum(1 for r in req["results"].values() if r["ok"])
+        good, wanted = _sent(req), len(req["panels"])
         if req["status"] not in ("done", "partial", "failed"):      # stopped before the end: nothing was finished, so nothing is said to be drawn
             _event(req, 'Drawing for "{agent}" stopped: you paused it.' if "paused" in req["why"] else 'Drawing for "{agent}" stopped before it was finished.',
                    "agent.render_stopped", status=req["status"])
+        elif not good:                       # the plot's own reason is left out: it can hold words of the agent's set
+            none = None if _checked(req) else "the plot" if wanted == 1 else f"any of the {wanted} plots"
+            _event(req, '"{agent}" checked {n} of {dataset}: none could be drawn.' if _checked(req) else 'AnnZarro could not draw {n} of {dataset} for "{agent}".',
+                   "agent.render_failed", n=none, outcome="error", status=req["status"])
         else:
-            _event(req, _checked_words(req) if _checked(req) else 'AnnZarro drew {n} plots of {dataset} for "{agent}" (images sent).', "agent.render_done", bytes=req["bytes"], sizes=sizes,
-                   drawn=good, status=req["status"])
+            _event(req, '"{agent}" checked {n} of {dataset} (images sent).' if _checked(req) else 'AnnZarro drew {n} of {dataset} for "{agent}" (images sent).', "agent.render_done",
+                   bytes=req["bytes"], sizes=sizes, n=None if good == wanted else f"{good} of {activity.plots(wanted)}", drawn=good, status=req["status"])
         return jsonify({"request": _shown(req)})
     return _answer(run)
 
@@ -252,7 +250,7 @@ def _renders_for(config, user):
     def offered(row):       # one the agent has under the rule alone has no choice of its own
         return always and row["dataset"] in (held.get(row["grant"]) or {}).get("datasets", ())
     return [{**renders.shown(config, r), "consent_needed": r["status"] == "queued" and not r["consent"], "always_offered": offered(r),
-             "conditions": r.get("conditions", [])} for r in mine]
+             "conditions": r.get("conditions", []), "behind": renders.behind(config, data, r)} for r in mine]
 
 
 def _drawn_for(config, user):

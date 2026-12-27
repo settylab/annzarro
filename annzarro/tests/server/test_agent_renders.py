@@ -660,6 +660,11 @@ def test_the_line_of_a_check_says_how_many_pictures_went(env, good, said):
     rid, _ = _checked(env, good=good)
     line = _lines(env)[0]
     assert said in line["text"] and line["text"].endswith("(images sent)." if good else ": none could be drawn.") and line.get("render") == (rid if good else None)
+    from pathlib import Path
+    from annzarro.server.admin import state_dir as admin_dir
+    log = "".join(p.read_text(errors="ignore", encoding="utf-8") for p in Path(admin_dir(env.app.config)).rglob("*") if p.is_file())
+    ends = [json.loads(row[row.index("{"):]) for row in log.splitlines() if '"agent.render_done"' in row or '"agent.render_failed"' in row]
+    assert [(e["action"], e["outcome"]) for e in ends] == [("agent.render_done", "ok") if good else ("agent.render_failed", "error")], "none drawn is an error for a check too"
 
 
 def test_a_check_that_is_cancelled_keeps_the_way_to_what_was_sent_before(env):
@@ -810,6 +815,41 @@ def test_the_audit_log_and_activity_say_what_was_drawn_and_never_hold_an_image(e
     done = [json.loads(line[line.index("{"):]) for line in text.splitlines() if '"agent.render_done"' in line]
     assert done and done[-1]["detail"]["bytes"] == 2 * len(data) and done[-1]["detail"]["sha256"] == env.record(rid)["sha256"]
     assert done[-1]["detail"]["panels"] == ["cell-plot-a", "cell-plot-b"]
+
+
+@pytest.mark.parametrize("ids,drawn,asked,ended", [
+    (["cell-plot-a", "cell-plot-b"], 2, "draw 2 plots of", "AnnZarro drew 2 plots of"),
+    (["cell-plot-a"], 1, "draw 1 plot of", "AnnZarro drew 1 plot of"),
+    (["cell-plot-a", "cell-plot-b"], 1, "draw 2 plots of", "AnnZarro drew 1 of 2 plots of"),
+    (["cell-plot-a", "cell-plot-b"], 0, "draw 2 plots of", "AnnZarro could not draw any of the 2 plots of"),
+    (["cell-plot-a"], 0, "draw 1 plot of", "AnnZarro could not draw the plot of")])
+def test_activity_says_how_many_plots_were_drawn_and_none_where_none_was(env, ids, drawn, asked, ended):
+    rid = env.make(env.agent(), ids)["id"]
+    assert env.page.post(f"renders/{rid}/consent", {}).status_code == 200
+    _, token = env.claim(rid)
+    for n, panel in enumerate(ids):
+        body = env.ok(png()) if n < drawn else {"ok": False, "state": "failed", "reason": "Words of the set.", "images": {}}
+        assert env.put(rid, token, panel, body).status_code == 200
+    assert env.page.post(f"renders/{rid}/done", {}, headers={CLAIM: token}).status_code == 200
+    said = [r["text"] for r in env.page.get("activity").get_json()["records"]]
+    assert any(f'You let "Agent 1" {asked} ' in text or f'let "Agent 1" {asked} ' in text for text in said), said
+    last = next(text for text in said if text.startswith("AnnZarro "))
+    assert last.startswith(ended + " ") and last.endswith('for "Agent 1" (images sent).' if drawn else 'for "Agent 1".') and "Words" not in last, last
+
+
+def test_the_page_is_told_which_pressed_drawing_waits_behind_another_and_can_cancel_it(env):
+    behind = lambda: {r["id"]: r["behind"] for r in env.page.get(SEEN).get_json()["renders"] if r["status"] not in renders.FINAL}
+    first, asks = consented(env, env.agent()), env.make(env.agent())["id"]
+    env.now += 1
+    second = consented(env, env.agent())
+    assert behind() == {first: False, asks: False, second: True}, "one that waits for the user's Draw is not in the queue"
+    _, token = env.claim(first)
+    assert behind() == {first: False, asks: False, second: True}
+    assert env.page.post(f"renders/{second}/cancel", {}).get_json()["request"]["status"] == "cancelled"
+    third = consented(env, env.agent())
+    assert behind()[third] is True
+    assert env.page.post(f"renders/{first}/cancel", {}).status_code == 200
+    assert behind() == {asks: False, third: False}, "its turn has come"
 
 
 def test_an_oversized_image_is_refused_before_it_is_decoded(env, monkeypatch):

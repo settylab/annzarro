@@ -82,7 +82,7 @@ def test_a_valid_set_is_queued_with_the_check_s_cleaned_document_and_recorded(wo
     assert out["status"] == "waiting_for_user" and out["total"] == 1 and out["agent"] == "Agent 1"
     assert renders.document_of(world.app.config, out["id"]) == cleaned, "the cleaned document is what is stored and drawn"
     rows = activity.of(world.app.config, world.user)[0]
-    assert any(r.get("dataset") == kept(world.app, "a.zarr") and f'asked to draw 1 plots of {r["dataset_text"]}' in r["text"] for r in rows)
+    assert any(r.get("dataset") == kept(world.app, "a.zarr") and f'asked to draw 1 plot of {r["dataset_text"]}' in r["text"] for r in rows)
 
 
 def test_limits_reach_the_agent_as_a_refusal_with_the_seconds_to_wait(world, monkeypatch):

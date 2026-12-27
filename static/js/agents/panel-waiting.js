@@ -51,9 +51,9 @@ function pendingCard(grant, ctx) {
         h('div', { class: 'd-flex gap-2 mt-1' }, button('Review…', () => ctx.askAllowFor(grant), { kind: 'primary', focusKey: `review-${grant.id}` }), button('Deny', () => ctx.act(grant.id, (api) => api.deny(grant.id)), { focusKey: `deny-w-${grant.id}` })));
 }
 
-/** The status of a drawing in progress, with Cancel, at the top of the panel. */
+/** The status of a drawing in progress, and of one that waits behind it, with Cancel, at the top of the panel. */
 export function drawingSection(state, ctx) {
-    const drawing = (state.renders || []).filter((r) => enums.drawPhases.includes(r.status));
+    const drawing = (state.renders || []).filter((r) => r.behind === true || enums.drawPhases.includes(r.status));
     if (!drawing.length) return [];
     const mount = h('div', { class: 'agents-drawing', attrs: { role: 'status' } });
     // the desktop app draws in a window of its own, so what a tab would be told about itself does not apply (M3-CONTRACT 10.3)
