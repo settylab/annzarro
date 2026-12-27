@@ -63,7 +63,9 @@ def _fitted(page, width, height):
     page.wait_for_function("() => { const s = JSON.parse(window.annzarroPlotState()); return s.pending === 0 && !s.loading; }", timeout=30000)
 
 
-CHANGES = {"wider": (1000, 400), "narrower": (560, 400), "higher": (800, 600), "lower": (800, 300), "both": (560, 330)}
+# the tile is never lower than about 430 px, so every height here is above that
+BASE = (800, 560)
+CHANGES = {"wider": (1000, 560), "narrower": (560, 560), "higher": (800, 700), "lower": (800, 460), "both": (560, 470)}
 
 
 @pytest.mark.parametrize("color", [{"type": "none"}, {"type": "obs", "key": "batch"}], ids=["no legend", "legend at the right"])
@@ -73,7 +75,7 @@ def test_two_cells_stand_where_the_fit_will_draw_them(page, served, zoomed, colo
     page.goto(_link(root, store, color))
     page.wait_for_function("() => { const g = document.querySelector('.js-plotly-plot'); return g && g._fullLayout && (g.data || []).length; }", timeout=60000)
     page.context.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": 6})
-    _fitted(page, 800, 400)
+    _fitted(page, *BASE)
     if zoomed:
         page.evaluate("""() => { const g = document.querySelector('.js-plotly-plot'), L = g._fullLayout;
             const half = (a) => { const m = (a.range[0] + a.range[1]) / 2, d = (a.range[1] - a.range[0]) / 4; return [m - d, m + d]; };
@@ -81,7 +83,7 @@ def test_two_cells_stand_where_the_fit_will_draw_them(page, served, zoomed, colo
         page.wait_for_function("() => !!document.querySelector('.js-plotly-plot').__azZoom", timeout=10000)
     far = {}
     for name, (width, height) in CHANGES.items():
-        _fitted(page, 800, 400)
+        _fitted(page, *BASE)
         cells = page.evaluate(CELLS)
         _size(page, width, height)
         during = page.wait_for_function("(at) => document.querySelector('.js-plotly-plot > .plot-container').style.transform ? (" + PLACES + ")(at) : false",
