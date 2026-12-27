@@ -6473,6 +6473,7 @@
   "test_the_page_of_a_share_guest_has_no_plain_python_buttons",
   "test_the_point_size_and_opacity_are_those_of_the_export",
   "test_the_ring_around_the_focused_cell_is_the_pages",
+  "test_what_is_written_holds_all_the_figure_holds",
   "test_what_is_written_shows_each_group_and_each_setting_as_the_page_does"
  ],
  "annzarro/tests/browser/test_plot_behavior_parity.py": [

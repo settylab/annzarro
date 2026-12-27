@@ -55,6 +55,8 @@ def told(self, *args, **kwargs):
     json.dump({"x": ax.get_xlabel(), "y": ax.get_ylabel(), "bar": [a.get_ylabel() for a in self.axes[1:]],
                "legend": [t.get_text() for g in self.legends for t in g.get_texts()],
                "legend_title": [g.get_title().get_text() for g in self.legends],
+               "faces": [[round(float(q) * 255) for q in c.get_facecolors()[0][:3]] if len(c.get_offsets()) and c.get_array() is None
+                         else None for c in ax.collections],
                "xlim": list(ax.get_xlim()), "ylim": list(ax.get_ylim()), "colors": ends(ax),
                # shown: the left axis line, the x tick labels, the x tick marks; and the number of lines drawn (the zero lines)
                "axes": [ax.spines["left"].get_visible(), ax.xaxis.get_major_ticks()[0].label1.get_visible(),

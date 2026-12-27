@@ -170,34 +170,61 @@ def _obs(key, **more):
     return {"type": "obs", "key": key, "column": "", **more}
 
 
+def _gene(**more):
+    return {"type": "layer", "key": "X", "column": "g1", "locked": True, **more}
+
+
+ZOOM = {"xrange": [0, 1], "yrange": [0, 1]}
 SETTINGS = {
     "a gradient": ({"color": _obs("depth"), "colorScale": "Viridis"}, None),
     "a reversed scale": ({"color": _obs("depth"), "colorScale": "Viridis", "colorReversed": True}, None),
     "a centered scale": ({"color": _obs("depth"), "colorScale": "RdBu", "centeringActive": True}, None),
+    "a range set": ({"color": _obs("depth"), "colorMin": 0, "colorMax": 1, "colorRangeUnits": "data"}, None),
+    "a column of whole numbers": ({"color": _obs("count")}, None),
+    "a gene as color": ({"color": _gene()}, None),
+    "a gene as axis": ({"color": _obs("few"), "y": _gene()}, None),
+    "a column of whole numbers as axis": ({"color": _obs("few"), "x": _obs("count")}, None),
+    "no color": ({"color": {"type": "none", "key": "", "column": ""}}, None),
     "flipped axes": ({"color": _obs("few"), "flipX": True, "flipY": True}, None),
-    "zoomed": ({"color": _obs("few"), "viewport2D": {"xrange": [0, 1], "yrange": [0, 1]}}, None),
+    "zoomed": ({"color": _obs("few"), "viewport2D": ZOOM}, None),
+    "zoomed and flipped": ({"color": _obs("few"), "viewport2D": ZOOM, "flipX": True}, None),
+    "a zoom of other axes": ({"color": _obs("few"), "viewport2D": {"xrange": [100, 200], "yrange": [100, 200], "axes": "other"}}, None),
+    "equal aspect": ({"color": _obs("few"), "equalAspect": True}, None),
     "no ring and no legend": ({"color": _obs("few"), "highlightFocusedCell": False, "showLegend": False}, None),
+    "a gradient without its color bar": ({"color": _obs("depth"), "showLegend": False}, None),
+    "no legend title": ({"color": _obs("few"), "showLegendTitle": False}, None),
     "a column of words": ({"color": _obs("words")}, None),
+    "words, no value hidden": ({"color": _obs("words"), "hideNaN": True}, None),
     "a column of text": ({"color": _obs("strings")}, None),
-    "a column of numbers as groups": ({"color": _obs("floats")}, None),
+    "true and false": ({"color": _obs("flags")}, None),
+    "whole numbers as groups": ({"color": _obs("ints")}, None),
+    "numbers as groups": ({"color": _obs("floats")}, None),
+    "short numbers as groups": ({"color": _obs("floats32")}, None),
     "a group hidden": ({"color": _obs("few", hiddenLevels=["b"])}, None),
+    "axes taken away": ({"color": _obs("few"), "showAxisLines": False, "showAxisLabels": False, "showAxisTitles": False,
+                         "showTickMarks": False, "showZeroLines": True}, None),
+    "a title typed": ({"color": _obs("few"), "xaxisTitle": 'My <b>x</b> & $a$'}, None),
+    "numbers far from one": ({"color": _obs("tiny")}, "very large or very small"),
     "seventy groups": ({"color": _obs("many")}, "more than 64 groups"),
     "seventy groups, twenty hidden": ({"color": _obs("many", hiddenLevels=[f"m{i:02d}" for i in range(20)])}, "more than 64 groups"),
     "an axis of groups": ({"color": _obs("few"), "x": _obs("few")}, "the x axis is a column of groups"),
-    "a log scale": ({"color": {"type": "layer", "key": "X", "column": "g0", "locked": True, "log": True}}, "log scale"),
-    "axes taken away": ({"color": _obs("few"), "showAxisLines": False, "showAxisLabels": False, "showAxisTitles": False,
-                         "showTickMarks": False, "showZeroLines": True}, None),
-    "a title typed": ({"color": _obs("few"), "xaxisTitle": 'first "$" axis'}, None),
+    "a log scale": ({"color": _gene(log=True)}, "log scale"),
     "a shortened legend": ({"color": _obs("few"), "legendMax": 2}, "the legend is shortened"),
 }
+# all a figure holds, as the page's graph and drawing have it
 PAGE = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`), L = g._fullLayout;
     const s = g._fullData.find((t) => t.marker && t.marker.colorscale && t.x && t.x[0] !== null);
-    return { x: L.xaxis.range, y: L.yaxis.range, reversed: !!(s && s.marker.reversescale),
+    const ring = g.data.find((t) => t.name === 'Focused cell' && t.x && t.x.length);
+    const text = (sel) => Array.from(g.querySelectorAll(sel), (t) => t.textContent);
+    return { x: L.xaxis.range, y: L.yaxis.range, titles: [L.xaxis.title.text || '', L.yaxis.title.text || ''],
+        reversed: !!(s && s.marker.reversescale),
         stops: s ? [s.marker.colorscale[0][1], s.marker.colorscale[s.marker.colorscale.length - 1][1]] : null,
-        legend: Array.from(g.querySelectorAll('.legendtext'), (t) => t.textContent),
-        titles: [L.xaxis.title.text || '', L.yaxis.title.text || ''],
-        counts: g.data.filter((t, i) => g._fullData[i].visible === true && t._azName !== undefined && t.x.length && t.x[0] !== null)
-            .map((t) => [t._azMissing ? 'NA' : t._azName, t.x.length]) }; }"""
+        bar: s && s.marker.showscale !== false ? [s.marker.colorbar.title.text || ''] : [],
+        legend: L.showlegend ? text('.legendtext') : [],
+        legendTitle: L.showlegend ? text('.legendtitletext').join('').replace(/\\u00a0/g, '').trim() : '',
+        ring: ring ? [ring.x[0], ring.y[0]] : null,
+        groups: g.data.filter((t, i) => g._fullData[i].visible === true && t._azName !== undefined && t.x.length && t.x[0] !== null)
+            .map((t) => [t._azMissing ? 'NA' : t._azName, t.x.length, t.marker.color]) }; }"""
 
 
 @pytest.fixture(scope="module")
@@ -207,10 +234,11 @@ def tried(tmp_path_factory):
     n, rng = 700, np.random.default_rng(1)
     depth = rng.normal(0.5, 1, n)
     depth[::50] = np.nan
-    obs = pd.DataFrame({"depth": depth, "few": pd.Categorical(["abc"[i % 3] for i in range(n)]),
-                        "many": pd.Categorical([f"m{i % 70:02d}" for i in range(n)]),
-                        "words": pd.Categorical([["T", "nan", "B", "NaN", ""][i % 5] for i in range(n)]),
-                        "floats": pd.Categorical([[1.0, 2.0, 2.5][i % 3] for i in range(n)]),
+    cat = lambda values: pd.Categorical([values[i % len(values)] for i in range(n)])      # noqa: E731
+    obs = pd.DataFrame({"depth": depth, "count": rng.integers(0, 9, n), "few": cat("abc"), "many": cat([f"m{i:02d}" for i in range(70)]),
+                        "words": cat(["T", "nan", "B", "NaN", ""]), "floats": cat([1.0, 2.0, 2.5]), "ints": cat([1, 2, 10]),
+                        "floats32": pd.Categorical(np.array([[1, 2, 2.5, 0.1][i % 4] for i in range(n)], dtype="float32")),
+                        "tiny": cat([1e-7, 1e21, 1e16, 0.5]), "flags": cat([True, False]),
                         "strings": [f"u{i % 4}" for i in range(n)]}, index=[f"c{i}" for i in range(n)])
     data = anndata.AnnData(X=rng.poisson(1, (n, 3)).astype("float32"), obs=obs, var=pd.DataFrame(index=["g0", "g1", "g2"]))
     data.obsm["X_umap"] = rng.normal(size=(n, 2)).astype("float32")
@@ -222,7 +250,7 @@ def tried(tmp_path_factory):
     try:
         with playwright.sync_playwright() as p:
             browser = p.chromium.launch(executable_path=export.find_browser().path, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
-            for case, (more, _) in SETTINGS.items():
+            for case, (more, why) in SETTINGS.items():
                 context = browser.new_context(viewport={"width": 1300, "height": 900}, accept_downloads=True)
                 page = context.new_page()
                 config = {"id": "cell-plot-1", "x": {"type": "obsm", "key": "X_umap", "column": "0"},
@@ -236,7 +264,7 @@ def tried(tmp_path_factory):
                 page.locator(".tile[data-tile-id='cell-plot-1']").get_by_role("button", name="Plot options").first.click()
                 pop = page.locator(POPOVER)
                 noted = "(s) => document.querySelector(s + ' .az-pop-python-note').textContent"
-                if SETTINGS[case][1]:       # refused: a sentence under the buttons, no file
+                if why:       # refused: a sentence under the buttons, no file
                     pop.locator("[data-plain-python='save']").click()
                     until(page, noted, POPOVER, timeout=120)
                 else:
@@ -266,30 +294,47 @@ def test_a_plot_the_file_cannot_draw_is_refused_with_the_reason(tried, case):
 
 
 @pytest.mark.parametrize("case", [c for c, (_, why) in SETTINGS.items() if not why])
-def test_what_is_written_shows_each_group_and_each_setting_as_the_page_does(tried, tmp_path, case):
+def test_what_is_written_holds_all_the_figure_holds(tried, tmp_path, case):
     got = tried[case]
     assert "script" in got, got["said"]
     figure, said = run(got["script"], tmp_path / "run", name="cell-plot-1")
     assert "Warning" not in said, said
     page = got["page"]
-    if page["counts"]:
-        drawn_counts = [len(p) for p in figure["points"]]
-        if case == "no ring and no legend":
-            assert figure["legend"] == []
-            assert sorted(drawn_counts) == sorted(n for _, n in page["counts"])
+    # the ring, where the page has one: the last thing drawn
+    points, faces = figure["points"], figure["faces"]
+    if page["ring"]:
+        assert points[-1] == [pytest.approx(page["ring"], abs=1e-5)]
+        points, faces = points[:-1], faces[:-1]
+    # the color bar and its title
+    assert figure["bar"] == page["bar"]
+    # the legend, its title and its lines in the page's order
+    assert figure["legend"] == page["legend"]
+    assert "".join(figure["legend_title"]) == page["legendTitle"]
+    # the points, group by group, and their colors
+    if page["groups"]:
+        ours = [(len(p), face) for p, face in zip(points, faces) if len(p)]
+        theirs = {name: (count, _rgb(color)) for name, count, color in page["groups"]}
+        if figure["legend"]:
+            ours = dict(zip(figure["legend"], ours))
+            assert {k: n for k, (n, _) in ours.items()} == {k: n for k, (n, _) in theirs.items()}
+            for name, (_, face) in ours.items():
+                assert face == pytest.approx(theirs[name][1], abs=2), name
         else:
-            assert dict(zip(figure["legend"], drawn_counts)) == dict(page["counts"])
-            assert figure["legend"] == page["legend"], "the legend's order is the page's"
-    else:
+            assert sorted(n for n, _ in ours) == sorted(n for n, _ in theirs.values())
+            assert sorted(f for _, f in ours) == sorted(c for _, c in theirs.values())
+    elif page["stops"]:
         low, high = page["stops"][::-1] if page["reversed"] else page["stops"]
         assert figure["colors"] == [pytest.approx(_rgb(low), abs=3), pytest.approx(_rgb(high), abs=3)]
+        assert len(points[0]) > 600
+    # axis titles, frame and ranges
     assert [figure["x"], figure["y"]] == page["titles"]
     assert figure["axes"] == ([False, False, False, 2] if case == "axes taken away" else [True, True, True, 0]), figure["axes"]
-    if case in ("flipped axes", "zoomed"):
-        assert (figure["xlim"][0] > figure["xlim"][1]) == (page["x"][0] > page["x"][1])
-        assert (figure["ylim"][0] > figure["ylim"][1]) == (page["y"][0] > page["y"][1])
-    if case == "zoomed":
+    assert (figure["xlim"][0] > figure["xlim"][1]) == (page["x"][0] > page["x"][1])
+    assert (figure["ylim"][0] > figure["ylim"][1]) == (page["y"][0] > page["y"][1])
+    if case.startswith("zoomed"):
         assert figure["xlim"] == pytest.approx(page["x"], abs=0.02) and figure["ylim"] == pytest.approx(page["y"], abs=0.02)
+    if case == "a zoom of other axes":
+        assert figure["xlim"][1] < 50, "the page dropped that zoom, so does the file"
 
 
 # last in the file: its browser is the module's, and a second Playwright cannot start while it runs
