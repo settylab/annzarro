@@ -27,7 +27,14 @@ PID = "cell-gene-1"
 RUNNER = r'''
 import json, runpy, sys
 import numpy as np
+from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+def old(legend):                       # matplotlib before 3.10 leaves out a label that begins with "_"
+    def made(self, handles, labels, *a, **k):
+        kept = [(h, l) for h, l in zip(handles, labels) if not str(l).startswith("_")]
+        return legend(self, [h for h, _ in kept], [l for _, l in kept], *a, **k)
+    return made
+Axes.legend, Figure.legend = old(Axes.legend), old(Figure.legend)
 save, figures = Figure.savefig, []
 def keep(self, *a, **k):
     save(self, *a, **k)
@@ -40,7 +47,10 @@ def plain(a):
 json.dump({"color": plain(g["color"]), "size": plain(g.get("size")), "across": list(g["across"]), "down": list(g["down"]),
            "x": [t.get_text() for t in ax.get_xticklabels()], "y": [t.get_text() for t in ax.get_yticklabels()],
            "bold": [t.get_text() for t in ax.get_xticklabels() + ax.get_yticklabels() if t.get_fontweight() == "bold"],
-           "dots": [len(c.get_offsets()) for c in ax.collections], "title": ax.get_title()}, open("figure.json", "w"))
+           "dots": [len(c.get_offsets()) for c in ax.collections], "title": ax.get_title(),
+           "legend": [[t.get_text(), "#%02x%02x%02x" % tuple(round(255 * q) for q in h.get_facecolor()[:3])]
+                      for a in figures[0].axes[1:] if a.get_legend() and a.get_legend().get_title().get_text() == g.get("GROUP_TITLE")
+                      for t, h in zip(a.get_legend().get_texts(), a.get_legend().legend_handles)]}, open("figure.json", "w"))
 '''
 NAMES = [*HOSTILE, None]
 
@@ -79,8 +89,8 @@ def drawn(color="mean", size="fraction_of_cells", scaling="none", names=NAMES, m
             "color": {**stat(color, above), "scaling": scaling, "stops": [[0, "#000000"], [1, "#ff0000"]], "center": None, "printValues": False},
             "size": {**stat(size, above), "scale": 1, "largest": None, "smallest": 3} if size and mode == "dots" else None,
             "oneSize": not size, "outline": {"color": "#000000", "width": 1}, "opacity": 1, "colorBar": True, "sizeLegend": True,
-            "strip": True, "stripLegend": True, "stripTitle": COLUMN, "legendOrder": ["no value" if n is None else n for n in order],
-            "geneLabels": True, "groupLabels": True, "told": [], **more}
+            "strip": True, "stripLegend": True, "stripTitle": COLUMN, "legendOrder": list(range(len(order))),
+            "geneLabels": True, "groupLabels": True, "told": ["shown"], **more}
 
 
 def view(subset_spec=None, axis=None):
@@ -239,8 +249,25 @@ def test_no_name_of_what_the_plot_does_not_use_stands_in_the_file(served, tmp_pa
     folder, client = served
     path, group, values = made(folder, "q.zarr")
     d = drawn(focused="NotARowGene")
-    d["legendOrder"] = [*d["legendOrder"], "a group not drawn"]
+    d["legendOrder"] = [*d["legendOrder"], "a group not drawn", 99]
     script = script_of(client, path, view(), d)
     assert "NotARowGene" not in script and "a group not drawn" not in script
     figure, said = run(script, tmp_path / "run")
     assert figure["bold"] == [] and "Warning" not in said, said
+
+
+def test_the_legend_holds_every_group_with_its_own_color(served, tmp_path):
+    folder, client = served
+    names = ["_under", "no value", "plain", None]       # a label matplotlib would leave out, and two groups that read alike
+    path, _, _ = made(folder, "l.zarr", names=names)
+    d = drawn(names=names)
+    d["legendOrder"] = [2, 0, 1, 3]
+    figure, said = run(script_of(client, path, view(), d), tmp_path / "run")
+    assert figure["legend"] == [["plain", "#112202"], ["_under", "#112200"], ["no value", "#112201"], ["no value", "#112203"]]
+
+
+def test_no_file_holds_names_the_line_beside_the_buttons_did_not_say(served):
+    folder, client = served
+    path, _, _ = made(folder, "told.zarr")
+    reply = ask(client, path, view(), drawn(told=[]))
+    assert reply.status_code == 422 and "beside the buttons" in reply.get_json()["error"], reply.get_json()

@@ -123,7 +123,7 @@ def drawn(**more):
     groups = [{"name": n, "color": f"#1122{i:02x}"} for i, n in enumerate(HOSTILE)] + [{"name": "NA", "color": "rgba(200, 200, 200, 1.)",
                                                                                       "missing": True}]
     return {"xTitle": "x $\\frac{$", "yTitle": "y\n'''", "size": 4.5, "opacity": 0.8, "width": 700, "height": 500, "scale": 1,
-            "legend": True, "colorTitle": COLUMN, "groups": groups, "others": 1, "told": ["focused", "values"], **more}
+            "legend": True, "colorTitle": COLUMN, "groups": groups, "others": 1, "told": ["shown", "focused", "values"], **more}
 
 
 def ask(client, dataset, v, d):
@@ -271,7 +271,8 @@ def test_of_two_cells_of_one_name_the_first_is_ringed_as_on_the_page(served, tmp
     assert figure["points"][-1] == [at[next(i for i in shown if names[i] == "twin")].tolist()]
 
 
-@pytest.mark.parametrize("told,refused", [([], True), (["values"], True), (["focused"], False), (["focused", "values"], False)])
+@pytest.mark.parametrize("told,refused", [([], True), (["shown", "values"], True), (["focused"], True), (["shown", "focused"], False),
+                                          (["shown", "focused", "values"], False)])
 def test_no_file_names_a_cell_the_line_beside_the_buttons_does_not_say(served, told, refused):
     folder, client = served
     path, _ = made(folder, "told.zarr")
@@ -280,7 +281,7 @@ def test_no_file_names_a_cell_the_line_beside_the_buttons_does_not_say(served, t
     assert ("script" in reply.get_json()) != refused
 
 
-@pytest.mark.parametrize("told,refused", [([], True), (["focused"], True), (["values"], False)])
+@pytest.mark.parametrize("told,refused", [([], True), (["shown", "focused"], True), (["values"], True), (["shown", "values"], False)])
 def test_a_gene_plot_says_that_it_names_the_cell_whose_values_it_reads(served, told, refused):
     folder, client = served
     path, _ = made_genes(folder, "told-genes.zarr", 2)
