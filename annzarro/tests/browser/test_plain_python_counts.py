@@ -98,7 +98,7 @@ WHOLE = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}
     const num = (x) => x === null || !Number.isFinite(Number(x)) ? null : Number(x);
     const heat = g._fullData.find((t) => t.type === 'heatmap');
     if (heat) return { z: heat.z.map((r) => Array.from(r, num)), range: [heat.zmin, heat.zmax] };
-    return { bars: g._fullData.filter((t) => t.type === 'bar').map((t) => Array.from(t.orientation === 'h' ? g.data[t.index].x : g.data[t.index].y, num)) }; }"""
+    return { norm: g._fullLayout.barnorm || '', bars: g._fullData.filter((t) => t.type === 'bar').map((t) => Array.from(t.orientation === 'h' ? g.data[t.index].x : g.data[t.index].y, num)) }; }"""
 
 
 @pytest.fixture(scope="module")
@@ -143,6 +143,9 @@ def test_an_empty_tile_or_bar_is_what_the_page_has(gaps, tmp_path, case):
         np.testing.assert_allclose(figure["range"], page["range"])
     else:                                                            # one trace a group, in either order; an empty bar is 0 or nothing
         want = np.nan_to_num(np.asarray(page["bars"], dtype=float))
+        if page["norm"]:                                             # the page holds counts and Plotly makes them fractions of each bin
+            total = want.sum(axis=0)
+            want = np.divide(want, total, out=np.zeros_like(want), where=total > 0)
         got = np.nan_to_num(got.T)
         assert got.shape == want.shape and (np.allclose(got, want) or np.allclose(got, want[::-1])), (got, want)
 
