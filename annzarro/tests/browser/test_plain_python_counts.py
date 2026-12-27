@@ -72,9 +72,15 @@ def _said(page, button):
 
 
 def _script(page, button):
-    with page.expect_download() as download:
-        button.click()
-    return Path(download.value.path()).read_text(encoding="utf-8")
+    got = []
+    page.on("download", got.append)
+    said = _said(page, button)
+    assert said.startswith("Saved"), said
+    for _ in range(100):
+        if got:
+            break
+        page.evaluate("() => new Promise((r) => requestAnimationFrame(r))")
+    return Path(got[0].path()).read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="module")
@@ -100,7 +106,10 @@ def saved(tmp_path_factory):
                     if case in REFUSED:
                         out[case] = {"said": _said(page, _press(page))}
                     else:
-                        out[case] = {"page": page.evaluate(DRAWN, PID), "script": _script(page, _press(page))}
+                        try:
+                            out[case] = {"page": page.evaluate(DRAWN, PID), "script": _script(page, _press(page))}
+                        except AssertionError as exc:
+                            raise AssertionError(f"{case}: {exc}") from exc
                     context.close()
                 # a group hidden by a click on its legend entry
                 context, page = opened(CASES["stack"])
