@@ -287,7 +287,7 @@ export function mountPlotOptions(ctx) {
     const shownLabel = el('span', { class: 'az-pop-help' });
     const shownRow = el('div', { class: 'az-pop-buttons export-shown-row' }, shownLabel, shownBtns);
     // Copy (the button and Ctrl/Cmd+C) is the plot as a PNG at its size on screen, Copy at export size at Width x Height; "Use the size on screen" writes them (export-size.js)
-    const { copyBtn, copyAtExportBtn, screenRow, pythonBtns, pythonRows } = exportSizeActions({ el, ctx, panelId, config, register: registerPlotCopy, hint: copyKeyHint(), limits: (id) => (controls.get(id) || {}).field,
+    const { copyBtn, copyAtExportBtn, screenRow, pythonBtns, pythonRows, paintPython } = exportSizeActions({ el, ctx, panelId, config, register: registerPlotCopy, hint: copyKeyHint(), limits: (id) => (controls.get(id) || {}).field,
         style: () => exportSettings(resolveStyle(config(), kind), ctx.plotSize ? ctx.plotSize() : {}), write: (cfg, id, v) => fieldNext(controls.get(id).field, v, cfg) });
     const csvBtn = ctx.csv ? el('button', { type: 'button', class: `btn btn-sm btn-outline-secondary az-pop-csv-btn ${classes.csv || ''}`, on: { click: () => ctx.csv() } }, 'Download CSV') : null;
 
@@ -565,6 +565,7 @@ export function mountPlotOptions(ctx) {
             for (const b of shownBtns) b.hidden = !guard.shown.includes(b.dataset.format);
         }
         for (const b of [csvBtn, copyBtn, ...pythonBtns]) if (b) b.disabled = !can;
+        paintPython();
         if (ctx.presetTitle) for (const b of root.querySelectorAll('.az-pop-preset')) b.title = ctx.presetTitle(b.dataset.preset);
         const onDefault = ctx.session ? ctx.session.onDefault() : c.styleDefault === true;
         const hasSession = ctx.session ? ctx.session.has() : hasSessionStyle(kind);

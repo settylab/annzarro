@@ -65,7 +65,7 @@ export function atSize(style, size) {
  * @param {(field: string) => ?{min?: number, max?: number}} o.limits
  * @param {Function} o.register - registerPlotCopy
  * @param {{title: string, keys: string}} o.hint - the Copy key's words
- * @returns {{copyBtn: ?HTMLElement, copyAtExportBtn: ?HTMLElement, screenRow: HTMLElement, pythonBtns: HTMLElement[], pythonRows: HTMLElement[]}}
+ * @returns {{copyBtn: ?HTMLElement, copyAtExportBtn: ?HTMLElement, screenRow: HTMLElement, pythonBtns: HTMLElement[], pythonRows: HTMLElement[], paintPython: Function}}
  */
 export function exportSizeActions({ el, ctx, panelId, config, style, write, limits, register, hint }) {
     const graph = () => (ctx.plot ? ctx.plot() : null);
@@ -103,9 +103,12 @@ export function exportSizeActions({ el, ctx, panelId, config, style, write, limi
     const short = ctx.plot && panelId.startsWith('cell-plot') && !isGuest()
         ? pythonPair(true, { copy: ['Copy plain Python', 'Copy a short matplotlib script of this plot'], save: ['Save plain Python', 'Save that script as a .py file'] }) : [];
     const pythonBtns = [...same, ...short];
-    const ringed = !!(short.length && graph() && focusRing(graph()));       // then the file names the focused cell, which the picture does not
+    const shortWhat = 'Short script with matplotlib, without AnnZarro. It holds the path of your dataset (its name alone where the path is not shown)';
+    const shortWords = el('span', {}, `${shortWhat}:`);
+    // with a ring drawn the file names the focused cell, which the picture does not: asked at each paint, the plot being drawn by then
+    const paintPython = () => { shortWords.textContent = `${shortWhat}${graph() && focusRing(graph()) ? ' and the name of the focused cell' : ''}:`; };
     const row = (words, buttons) => [el('div', { class: 'az-pop-help az-pop-python-what' }, words), el('div', { class: 'az-pop-buttons az-pop-python' }, buttons)];
     const pythonRows = !same.length ? [] : !short.length ? [el('div', { class: 'az-pop-buttons az-pop-python' }, same), pythonNote]
-        : [...row('Same figure, needs AnnZarro:', same), ...row(`Short script with matplotlib, without AnnZarro. It holds the path of your dataset (its name alone where the path is not shown)${ringed ? ' and the name of the focused cell' : ''}:`, short), pythonNote];
-    return { copyBtn, copyAtExportBtn, screenRow: el('div', { class: 'az-pop-buttons az-pop-export-screen' }, use), pythonBtns, pythonRows };
+        : [...row('Same figure, needs AnnZarro:', same), ...row(shortWords, short), pythonNote];
+    return { copyBtn, copyAtExportBtn, screenRow: el('div', { class: 'az-pop-buttons az-pop-export-screen' }, use), pythonBtns, pythonRows, paintPython };
 }
