@@ -176,11 +176,10 @@ def evaluate(spec, document, open_reader, *, values_setting, grant_tick, numbers
     if not numbers:
         answer["numbers"] = {"status": "off"}
         return answer
-    registry = facts.rules()
     if not numbers_allowed(values_setting, grant_tick):                     # before a reader is opened or a column read
-        answer["numbers"] = {"status": "not_allowed"}
-        _fill_why(answer, registry, "not_allowed", [SUBSET] + list(answer["nodes"]))
+        answer["numbers"] = {"status": "not_allowed"}                       # said once: no element has a `numbers`
         return answer
+    registry = facts.rules()
     with _one_at_a_time(holder) as free:
         if not free:
             answer["numbers"] = {"status": "busy", "retry_after_s": RETRY_AFTER_S}

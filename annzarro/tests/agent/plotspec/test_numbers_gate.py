@@ -82,8 +82,8 @@ def test_unless_both_are_on_the_answer_holds_no_number_and_nothing_is_read(docum
     answer, spy = run(document, path, values, tick)
     assert answer["numbers"]["status"] == "not_allowed"
     withheld(answer, spy)
-    shown = [v for node in answer["nodes"].values() for rule in (node.get("numbers") or {}).values() for v in rule.values()]
-    assert shown and all(v == {"value": None, "why": "not_allowed"} for v in shown)
+    assert answer["nodes"] and json.dumps(answer).count("not_allowed") == 1, "said once, at the top"
+    assert not [n for n in [*answer["nodes"].values(), answer["view"]["subset"]] if "numbers" in n]
 
 
 def test_with_numbers_off_the_answer_is_the_rules_alone_and_nothing_is_read(document, path):

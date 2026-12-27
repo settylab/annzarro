@@ -7,7 +7,7 @@ from, and fits the answer to :data:`MAX_ANSWER_BYTES` (:func:`_finish`, the one 
 
 **The numbers** (what the data decides: a range, a count) come from one call into ``annzarro.agent.plotspec.evaluate``, made only when
 the caller asked for them. Without Values (``values``: ``agent.values`` and the grant's Values scope) the call is made with both gates shut: it
-opens no reader and says ``{"value": null, "why": "not_allowed"}`` on every output the rules declare. Where the evaluator is not part of this
+opens no reader and says ``not_allowed`` once, in ``numbers.status``; no element has a ``numbers``. Where the evaluator is not part of this
 build, ``numbers.status`` is ``unavailable`` and the answer is the specification without numbers (:func:`_evaluator`). The specification and the
 numbers are of one ``site`` (:func:`site_lines`): the subset and large-plot lines the page reads.
 
@@ -242,7 +242,7 @@ def _no_reader():
 def _numbers(spec: Dict[str, Any], document: Any, dataset: str, wanted: bool, allowed: bool, holder: str, room: int, site: Dict[str, Any]) -> Dict[str, Any]:
     """``spec`` with its ``numbers`` header, and its numbers where the evaluator gave any. The gate comes before anything is read: no
     ``numbers`` asked, no Values, no evaluator, and the evaluator checks Values again before it opens a reader. Without Values the evaluator is
-    still called, with the flags false: it returns before any reader, and says ``{"value": null, "why": "not_allowed"}`` on every declared output.
+    still called, with the flags false: it returns before any reader, and says ``not_allowed`` once, in the header.
 
     ``room`` is what the evaluator may spend of :data:`MAX_ANSWER_BYTES`: the rest of the answer (the check's findings, ``set``) and what
     cleaning will add are not in what it measures. It measures with :func:`_size`, the measure of this module (``test_the_two_sides_measure_one_size``).

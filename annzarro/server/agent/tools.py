@@ -607,7 +607,7 @@ TOOLS = {
                        "nodes": "The elements: one aspect of one panel each, with its `inputs`, `source`, `steps`, `look` and `not_captured`.",
                        "graph": "The edges `[from, to, what]` between elements.", "order": "The elements in the order they are computed.",
                        "cycles": "The elements that are computed from each other.", "rules": "Each rule the steps name: its math and where the code is.",
-                       "numbers": "`status` of the numbers: `ok`, `partial`, `not_allowed` (no Values permission: `message` says what to do), `off` (not asked for), "
+                       "numbers": "`status` of the numbers: `ok`, `partial`, `not_allowed` (no Values permission: `message` says what to do, and no element has `numbers`), `off` (not asked for), "
                                   "`busy` or `unavailable` (this build has no numbers).",
                        "findings": "The check's findings, then the specification's, errors first.",
                        "panels": "One line for each panel, only when the answer was cut to fit.",

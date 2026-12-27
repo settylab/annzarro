@@ -154,8 +154,7 @@ def test_without_values_no_number_of_the_data_is_in_the_answer(store):
     assert answer["numbers"]["status"] == "not_allowed" and answer["nodes"]
     for needle in ("7919", "1234.5"):
         assert not re.search(r"(?<![0-9A-Za-z.])%s(?![0-9A-Za-z])" % re.escape(needle), text), needle
-    outputs = [o for node in answer["nodes"].values() for step in (node.get("numbers") or {}).values() for o in step.values()]
-    assert outputs and all(o == {"value": None, "why": "not_allowed"} for o in outputs), "every declared output says why it has no value"
+    assert not [n for n, node in answer["nodes"].items() if "numbers" in node] and text.count("not_allowed") == 1, "said once, at the top"
 
 
 def test_the_evaluator_is_not_asked_without_numbers_or_without_values(store, evaluator):

@@ -1589,7 +1589,7 @@
  ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool23_b.py": [
   "test_probe_j3_a_criterion_matched_by_its_title_keeps_its_column_when_a_panel_is_asked",
-  "test_probe_j4_a_not_allowed_answer_says_why_on_every_declared_output",
+  "test_probe_j4_a_not_allowed_answer_says_so_once_and_no_element_has_numbers",
   "test_probe_j6_a_site_that_moves_the_subset_threshold_gets_that_subset_in_the_answer",
   "test_probe_the_spec_help_does_not_say_the_numbers_are_unavailable"
  ],

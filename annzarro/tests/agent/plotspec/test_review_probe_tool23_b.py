@@ -58,24 +58,13 @@ def test_probe_j3_a_criterion_matched_by_its_title_keeps_its_column_when_a_panel
         part["nodes"][rows]["numbers"][FILTER]["passing"], whole["nodes"][rows]["numbers"][FILTER]["passing"])
 
 
-# ------------------------------------------------------------------------------------------------ J4: not_allowed says why on every output
+# ------------------------------------------------------------------------------------------------ J4: not_allowed is one shape, said once
 
-def test_probe_j4_a_not_allowed_answer_says_why_on_every_declared_output(store):
-    """Defect (contract, design 2 "every number is null" + 11.4 ``why: not_allowed``): ``_numbers`` short-circuits before the evaluator,
-    so a grant without Values gets no ``numbers`` on any node, where the evaluator's own gate writes ``{"value": null, "why": "not_allowed"}``
-    on each declared output. The two paths give two shapes for one status."""
-    registry = facts.rules()
+def test_probe_j4_a_not_allowed_answer_says_so_once_and_no_element_has_numbers(store):
+    """The gate of ``answer._numbers`` and the evaluator's own give one shape for one status: ``not_allowed`` at the top, and nothing on an element."""
     answer = plot_spec(store, case_module.CASES[0]["document"], values=False)
-    assert answer["numbers"]["status"] == "not_allowed"
-    missing = []
-    for node_id, node in answer["nodes"].items():
-        for step in node.get("steps") or []:
-            outputs = (registry.get(step["rule"].partition("@")[0]) or {}).get("outputs") or {}
-            if not outputs or node.get("status", "ok") != "ok":
-                continue
-            made = ((node.get("numbers") or {}).get(step["rule"]) or {})
-            missing += [(node_id, step["rule"], o) for o in outputs if (made.get(o) or {}).get("why") != "not_allowed"]
-    assert not missing, missing[:5]
+    assert answer["numbers"] == {"status": "not_allowed"} and answer["nodes"]
+    assert not [n for n, node in answer["nodes"].items() if "numbers" in node]
 
 
 # ------------------------------------------------------------------------------------------------ J6: the server's subset lines

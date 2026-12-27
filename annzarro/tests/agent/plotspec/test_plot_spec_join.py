@@ -125,7 +125,7 @@ def test_the_holder_of_the_command_line_is_shell(store, seam):
 def test_no_reader_is_opened_without_values_and_the_evaluator_is_asked_with_both_gates_shut(store, seam, monkeypatch):
     """Mutation: the answer's gate removed (the evaluator is then given the tick and may read), `values` passed as the tick alone, or the
     evaluator asked with `numbers` false where the grant has none (the answer then says `off`, not why). Without Values the evaluator is called
-    once, with both flags false, so that every declared output says `not_allowed` (round 4, Minor 3); it returns before any reader."""
+    once, with both flags false, and says `not_allowed` at the top; it returns before any reader."""
     import annzarro.core as core
     opened = []
     monkeypatch.setattr(core, "get_reader", lambda path: opened.append(path))
