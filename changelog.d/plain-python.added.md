@@ -1,0 +1,1 @@
+**A Cell Plot can be saved as a short matplotlib script.** **Save plain Python** and **Copy plain Python** under Export give a file that needs no AnnZarro and no browser and draws the same cells, groups and colours with `anndata` and `matplotlib`. It is not the same picture as the export: fonts and legend are matplotlib's.
