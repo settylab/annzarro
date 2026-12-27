@@ -93,7 +93,8 @@ def test_no_route_that_writes_fails_on_such_a_body(hosted, body):  # noqa: F811
     for who in ("alice", "bob"):
         client = login(hosted, who)
         # the test client leaves the admin API's token to the test; without it every such route refuses before it reads the body
-        token = {"X-AnnZarro-CSRF": admin_helpers.csrf_of(client)}
+        # and it does not say where it comes from, as a browser does
+        token = {"X-AnnZarro-CSRF": admin_helpers.csrf_of(client), "Origin": "http://localhost"}
         if who == "alice":
             assert client.put("/api/v1/admin/policy", json={"dataset.panel_sets.write": "all"}, headers=token).status_code == 200
         for rule in sorted(hosted.url_map.iter_rules(), key=lambda rule: (str(rule).endswith("<username>"), str(rule))):      # carol goes last
