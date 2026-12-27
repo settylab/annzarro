@@ -19827,6 +19827,8 @@
  ],
  "annzarro/tests/server/test_agent_stop_process.py": [
   "test_a_second_sigterm_does_not_cut_the_shutdown_short",
+  "test_a_second_stop_before_the_exit_handlers_begin_still_lets_them_run_once",
+  "test_a_stop_that_python_drops_leaves_the_next_one_working",
   "test_annzarro_stop_removes_the_run_file_and_the_owner_tokens",
   "test_sigterm_removes_the_run_file_and_the_owner_tokens"
  ],

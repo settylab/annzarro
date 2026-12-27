@@ -5,6 +5,7 @@ again after its process ends, so a process that began after the record was writt
 """
 from __future__ import annotations
 
+import atexit
 import os
 import signal
 import sys
@@ -36,11 +37,11 @@ def alive(pid, since=None) -> bool:
 
 
 def exit_on_sigterm() -> None:
-    """Make SIGTERM an ordinary exit, so that exit handlers run: by default it ends Python without them. Only the first one does: a
-    second, sent while the handlers run, is ignored (SIGKILL still ends the process). Left alone where something else handles it
-    (gunicorn), off the main thread and on Windows."""
+    """Make SIGTERM an ordinary exit, so that exit handlers run: by default it ends Python without them. One that comes while
+    the handlers run is ignored (SIGKILL still ends the process). Not before: Python drops an exit raised in a ``__del__``, and then the next
+    SIGTERM has to work. Left alone where something else handles it (gunicorn), off the main thread and on Windows."""
     if os.name != "nt" and threading.current_thread() is threading.main_thread() and signal.getsignal(signal.SIGTERM) == signal.SIG_DFL:
         def leave(*_):
-            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            atexit.register(signal.signal, signal.SIGTERM, signal.SIG_IGN)      # the newest handler, so the first to run
             sys.exit(0)
         signal.signal(signal.SIGTERM, leave)

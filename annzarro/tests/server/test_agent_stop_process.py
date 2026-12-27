@@ -1,6 +1,7 @@
 """The run file and the owner tokens go when a real server process stops: by SIGTERM (a service manager, ``kill``) and by ``annzarro stop``
 (amendment 4: "removed at a clean stop"). A call of ``owner.stop_run`` proves neither."""
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -67,3 +68,51 @@ def test_a_second_sigterm_does_not_cut_the_shutdown_short():
             "atexit.register(cleanup); exit_on_sigterm(); os.kill(os.getpid(), signal.SIGTERM); time.sleep(30)")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert (out.returncode, out.stdout.split()) == (0, ["cleaned"]), out.stderr
+
+
+LOST = """
+import atexit, os, signal, time
+from annzarro.utils.process import exit_on_sigterm
+def cleanup():
+    print('cleaning', flush=True)
+    os.kill(os.getpid(), signal.SIGTERM)
+    time.sleep(0.2)
+    print('cleaned', flush=True)
+class Goes:
+    def __del__(self):
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(0.2)
+atexit.register(cleanup)
+exit_on_sigterm()
+gone = Goes()
+del gone
+print('still here', flush=True)
+for _ in range(100):
+    time.sleep(0.1)
+print('never stopped', flush=True)
+"""
+
+
+def test_a_stop_that_python_drops_leaves_the_next_one_working():
+    """Python drops an exception raised in a ``__del__``, so also the exit of a stop that comes there. The next stop ends the process, and
+    the exit handlers run once, to their end, whatever comes while they do."""
+    child = subprocess.Popen([sys.executable, "-c", LOST], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
+    try:
+        assert child.stdout.readline().strip() == "still here"
+        child.send_signal(signal.SIGTERM)
+        said, _ = child.communicate(timeout=30)
+    finally:
+        child.kill()
+    assert said.split("\n") == ["cleaning", "cleaned", ""] and child.returncode == 0, said
+
+
+def test_a_second_stop_before_the_exit_handlers_begin_still_lets_them_run_once():
+    code = ("import atexit, os, signal, time\n"
+            "from annzarro.utils.process import exit_on_sigterm\n"
+            "atexit.register(lambda: print('cleaned', flush=True)); exit_on_sigterm()\n"
+            "try:\n"
+            "    os.kill(os.getpid(), signal.SIGTERM); time.sleep(30)\n"
+            "finally:\n"
+            "    print('leaving', flush=True); os.kill(os.getpid(), signal.SIGTERM); time.sleep(0.2)")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert (out.returncode, out.stdout.split()) == (0, ["leaving", "cleaned"]), out.stderr
