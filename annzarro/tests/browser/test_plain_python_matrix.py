@@ -78,6 +78,32 @@ def saved(tmp_path_factory):
                             button.click()
                         out[case] = {"page": page.evaluate(DRAWN, PID), "script": Path(download.value.path()).read_text(encoding="utf-8")}
                     context.close()
+                # a zoom made by dragging over the matrix, then taken back
+                context = browser.new_context(viewport={"width": 1300, "height": 900}, accept_downloads=True)
+                page = context.new_page()
+                page.goto(_link(root, str(path), {"mode": "heatmap"}))
+                until(page, "(id) => !!document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot .nsewdrag`)"
+                      " && JSON.parse(window.annzarroPlotState()).pending === 0 && !JSON.parse(window.annzarroPlotState()).loading", PID, timeout=180)
+                area = page.locator(f".tile[data-tile-id='{PID}'] .js-plotly-plot .nsewdrag").first
+                box = area.bounding_box()
+                page.mouse.move(box["x"] + box["width"] * 0.1, box["y"] + box["height"] * 0.1)
+                page.mouse.down()
+                page.mouse.move(box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.6, steps=8)
+                page.mouse.up()
+                page.wait_for_timeout(1000)
+                page.locator(f".tile[data-tile-id='{PID}']").get_by_role("button", name="Plot options").first.click()
+                button, note = page.locator(POPOVER).locator("[data-plain-python='save']"), page.locator(POPOVER).locator(".az-pop-python-note")
+                button.click()
+                until(page, "(s) => document.querySelector(s + ' .az-pop-python-note').textContent", POPOVER)
+                out["zoomed"] = {"said": note.inner_text()}
+                page.keyboard.press("Escape")
+                area.dblclick()
+                page.wait_for_timeout(1000)
+                page.locator(f".tile[data-tile-id='{PID}']").get_by_role("button", name="Plot options").first.click()
+                with page.expect_download() as download:
+                    button.click()
+                out["unzoomed"] = {"script": Path(download.value.path()).read_text(encoding="utf-8")}
+                context.close()
             finally:
                 browser.close()
     finally:
@@ -112,6 +138,11 @@ def test_the_dots_are_as_wide_as_the_pages_relative_to_each_other(saved, tmp_pat
     # both go straight from the smallest to the largest value: the same share of the way for each dot, in order
     share = lambda a: (a - a.min()) / (a.max() - a.min())      # noqa: E731
     np.testing.assert_allclose(share(width), share(np.sort(size)), atol=1e-4)
+
+
+def test_a_zoomed_matrix_is_refused_until_the_zoom_is_taken_back(saved):
+    assert "it is zoomed" in saved["zoomed"]["said"], saved["zoomed"]
+    assert saved["unzoomed"]["script"].startswith('"""Cell-Gene Plot')
 
 
 @pytest.mark.parametrize("case", list(REFUSED))

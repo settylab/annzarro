@@ -310,6 +310,6 @@ def test_a_zoomed_matrix_is_refused(served):
     folder, client = served
     path, _, _ = made(folder, "z.zarr")
     v = view()
-    v["layout"]["panelConfigs"][PID]["viewport2D"] = {"x": [0, 1], "y": [0, 1]}
+    v["layout"]["panelConfigs"][PID]["viewport2D"] = {"axes": "k", "xrange": [0, 1], "yrange": [0, 1]}
     reply = ask(client, path, v, drawn())
     assert reply.status_code == 422 and "zoomed" in reply.get_json()["error"], reply.get_json()
