@@ -36,7 +36,8 @@ ASKS = {
     "panels/gene-set.js": 8,                                # also an image shown in the panel and the ids the person typed
     "panels/plot-utilities/plot-aesthetics-menu.js": 10,
     "panels/table-utilities/table-data.js": 2,              # the CSV button of DataTables, pressed by the page
-    "utils/python-script.js": 2,                            # Copy Python and Save Python of a plot
+    "utils/python-script.js": 4,                            # Copy/Save Python of a plot; the short file also draws the export's
+                                                            # copy off screen (fullImage) for its point size, and saves no image
 }
 OTHER = {
     "share-dialog.js": (2, "the address of a share link"),
