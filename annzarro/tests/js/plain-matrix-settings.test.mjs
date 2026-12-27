@@ -42,4 +42,6 @@ test('a shortened legend is refused', () => {
     assert.throws(() => facts({ legendMax: 2 }), /legend is shortened/);
     assert.equal(facts({ legendMax: 3 }).strip, true);
     assert.equal(facts({ legendMax: Infinity }).strip, true);
+    const off = matrixFacts(gd(), { model: { ...model, legend: { strips: false } }, legendMax: 2 }, size);       // no legend, so none is shortened
+    assert.equal(off.stripLegend, false);
 });
