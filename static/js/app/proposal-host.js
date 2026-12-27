@@ -10,7 +10,7 @@ import { closePlanPanels, panelSetToView } from '../utils/deeplink.js';
 import { intentAfterProposal } from '../utils/subset-carry.js';
 import { openDatasetFacts } from './kept-filter.js';
 import { createIntentEntries, intentAfterStep, filterPart } from './proposal-intent.js';
-import { stepLanded, stepOutAsked, stepOutAwaited, stepUnderWay, stepsOutOfPreview, viewBusyWhen, viewSettled } from './preview-entry.js';
+import { stepLanded, stillOnPreview, stepOutAsked, stepOutAwaited, stepUnderWay, stepsOutOfPreview, viewBusyWhen, viewSettled } from './preview-entry.js';
 import { viewOpening } from './open-view.js';
 import { viewsDrawing } from './view-arrival.js';
 import { DatasetState } from '../utils/dataset-state.js';
@@ -62,7 +62,9 @@ export function createProposalHost(page) {
             entries.pushed(position());
         }
         if (!step) last = position();
-        for (const fn of [...landed]) fn(detail);
+        // what was still to be written can have made the entry a step ends on one of the preview's own: the view before is not back
+        const told = detail && 'said' in detail && stillOnPreview() ? { ...detail, failed: true } : detail;
+        for (const fn of [...landed]) fn(told);
     });
 
     host = {

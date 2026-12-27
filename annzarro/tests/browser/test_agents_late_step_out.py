@@ -258,7 +258,10 @@ def test_undo_before_discards_step_has_landed_goes_no_step_further(server, brows
 
 
 def test_undo_is_there_again_where_discards_step_never_lands(server, browser):  # noqa: F811
-    """Held while the proposal is still on screen, its button off; the second Discard puts the user's view there and ends that."""
+    """Held while the proposal is still on screen, its button off; the second Discard puts the user's view there and ends that.
+
+    Known and not asked for here: no step has landed, so the preview's entry stays between the user's own. Once Undo has gone back past it, Redo is off
+    and the browser's Forward is stepped back out: what the user did after the second Discard is in the tab's history and not reached again."""
     ctx, page, _ = _previewed(server, browser, earlier=True)
     page.evaluate("() => { " + HELD_STEP + " }")
     _discard(page)

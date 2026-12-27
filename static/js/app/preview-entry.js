@@ -85,6 +85,8 @@ export function previewSettled() { if (shown && shown.leaving) shown = null; }
 
 /** Discard's step is on its way: a change not yet written belongs to the preview, and goes with it. */
 export const previewEnding = () => !!(shown && shown.leaving);
+/** Whether the page stands on an entry of the preview it is leaving: a step that ends there has shown the proposal, not the user's view. */
+export const stillOnPreview = () => previewEnding() && (markOf(window.history.state) || {}).id === shown.id;
 
 /** How the page takes a preview back before the user's switch to the dataset at `path` (agents/proposal-apply.js). */
 let takeBack = null;

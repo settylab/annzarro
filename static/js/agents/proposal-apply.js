@@ -12,7 +12,7 @@ import { checkedDocument, outlineIds, filtersOnScreen, changeTold, addedTold } f
 import { isOfOpen } from './open-dataset.js';
 import { datasetWords } from './dataset-name.js';
 import { forAnother, anotherWords } from './other-dataset.js';
-import { beginPreview, keepPreview, closePreview, previewSettled, previewEnding, beforeSwitch, stepUnderWay, stepUnapplied, viewSettled } from '../app/preview-entry.js';
+import { beginPreview, keepPreview, closePreview, previewSettled, previewEnding, stillOnPreview, beforeSwitch, stepUnderWay, stepUnapplied, viewSettled } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { panelSetToView } from '../utils/deeplink.js';
 import { asksForNames, diffOnScreen } from '../app/kept-filter.js';
@@ -211,7 +211,7 @@ export function createProposals(env) {
 
     /** Call `fn` when the view of the Back or Forward under way is on screen, now where there is none; where none comes, `late` instead. */
     function onceLanded(fn, late) {
-        if (!stepUnapplied()) { fn(); return; }
+        if (!stepUnapplied()) { fn({ failed: stillOnPreview() }); return; }
         const over = () => { clearTimeout(timer); stop(); };
         const wait = () => { if (stepUnderWay()) timer = setTimeout(wait, LANDING_WAIT_MS); else { over(); late(); } };
         const stop = host().onStep((detail) => { if (detail && 'said' in detail) { over(); fn(detail); } });
@@ -258,9 +258,10 @@ export function createProposals(env) {
                 await discard({ say: `The proposal from ${from(proposal)} could not be opened.`, tell: false });      // part of it may be on screen
                 return;
             }
-            if (done.status !== 'ok') {      // overtaken: by a Back, or by another view of the user's, whose panels these may be
+            if (done.status !== 'ok') {      // overtaken: by a Back, or by another view of the user's, whose panels these may be; or `failed`: nothing of it came on screen
                 closePreview();
-                onceLanded(() => gone(host().position() <= at ? brought : []), () => stuck({ proposal, dataset: host().dataset(), before, brought }));
+                const still = () => stuck({ proposal, dataset: host().dataset(), before, brought });
+                onceLanded(({ failed }) => { if (failed && !done.failed) still(); else gone(host().position() <= at ? brought : []); }, still);
                 return;
             }
             preview = { proposal, dataset: host().dataset(), position: done.position, before: done.before, brought, pruned: done.pruned, subset: done.subset };
