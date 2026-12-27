@@ -5718,6 +5718,7 @@
   "test_a_document_that_cannot_be_applied_ends_the_run_with_the_opens_answer",
   "test_a_plot_that_is_not_in_the_set_is_a_failed_record_not_an_exception",
   "test_a_progress_that_answers_false_ends_the_run_after_that_plot",
+  "test_a_record_says_where_the_legend_drawn_stands",
   "test_run_after_open_makes_each_plots_record_and_hands_it_over_in_order",
   "test_run_with_a_document_applies_it_staged_and_runs_every_plot_of_it",
   "test_run_without_progress_keeps_the_images_in_the_result",
@@ -5969,8 +5970,10 @@
  ],
  "annzarro/tests/browser/test_legend_export_title.py": [
   "test_a_legend_that_fits_exports_as_it_did",
+  "test_a_long_legend_lies_beside_the_plot_and_never_over_it",
   "test_the_exported_png_is_as_tall_as_the_legend",
   "test_the_exported_svg_holds_every_legend_entry",
+  "test_the_png_shows_what_the_svg_shows_row_by_row",
   "test_title_gap_is_pixels_and_linear",
   "test_title_size_and_gap"
  ],
@@ -10666,6 +10669,7 @@
   "a panel kind is read from its type label, never the raw id, and an unknown type is \"Panel\"",
   "a panel of the layout that is not drawn has a frame with its kind there, never its id",
   "a picture taller than its tile, as one with a long legend is, stands at full size, is cut at the tile\\'s edge and marked there",
+  "a picture with its legend above is cut at the upper edge, so that the plot stays",
   "a plot tile has a floor: a vertical split pane under it takes the floor and the others share the rest; the row grows to the sum of floors",
   "a pressed Draw waives the quiet seconds for that request only: input goes on, a load in flight still holds, the next request waits again",
   "a request of a paused agent is not claimed, nothing is claimed under Pause all, and a held request waits",
@@ -14975,6 +14979,7 @@
  "annzarro/tests/js/legend-export.test.mjs": [
   "a legend is clipped when it is taller than the box Plotly shows",
   "extraHeight is what the image lacks under the legend, 0 when it fits",
+  "only a legend anchored at its lower edge grows upwards, by what was hidden of it",
   "translateY reads the y of a translate"
  ],
  "annzarro/tests/js/legend-length.test.mjs": [

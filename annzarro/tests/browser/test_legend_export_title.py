@@ -84,6 +84,69 @@ def test_the_exported_png_is_as_tall_as_the_legend(page, server, position, how):
     assert abs(png["h"] - svg["height"] * (2 if how == "shown" else 1)) <= 2 and png["h"] >= svg["legendBottom"], (png, svg)
 
 
+# the boxes of the legends, the plot area and the white behind all, in the image's own coordinates
+PLACES = """async ([how, columns, scale]) => {
+  const { exportImageData } = await import('/static/js/utils/plot-export.js');
+  const svg = await exportImageData(document.querySelector('%s'), how, { format: 'svg', width: 700, height: 400, scale });
+  const host = document.createElement('div'); host.innerHTML = svg; document.body.append(host);
+  try {
+    const root = host.querySelector('svg'), at = root.getBoundingClientRect();
+    const box = (el) => { const b = el.getBoundingClientRect(); return [b.left - at.left, b.top - at.top, b.right - at.left, b.bottom - at.top].map(Math.round); };
+    const area = () => {          // the plot area is the clip of what is drawn in it
+      const clip = [...root.querySelectorAll('clipPath')].find((c) => /plot$/.test(c.id)), size = clip.querySelector('rect');
+      const m = [...root.querySelectorAll('[clip-path]')].find((e) => e.getAttribute('clip-path').includes(clip.id)).getCTM();
+      return [m.e, m.f, m.e + m.a * parseFloat(size.getAttribute('width')), m.f + m.d * parseFloat(size.getAttribute('height'))].map(Math.round);
+    };
+    const ids = Array.from({ length: columns }, (_, i) => 'legend' + (i ? i + 1 : ''));
+    return { image: [Math.round(at.width), Math.round(at.height)], back: box(root.querySelector(':scope > rect')), plot: area(),
+             legends: ids.map((id) => box(root.querySelector(`g.${id} rect.bg`))) };
+  } finally { host.remove(); }
+}""" % TILE
+
+
+@pytest.mark.parametrize("how, scale", [("full", 1), ("full", 2), ("shown", 1)])
+@pytest.mark.parametrize("position, columns", [("top", 1), ("top", 2), ("bottom", 1), ("right", 1), ("left", 1)])
+def test_a_long_legend_lies_beside_the_plot_and_never_over_it(page, server, position, columns, how, scale):
+    root, store = server
+    _go(page, root, store, legendPosition=position, **({"legendColumns": columns} if columns > 1 else {}))
+    r = page.evaluate(PLACES, [how, columns, scale])
+    left, top, right, bottom = r["plot"]
+    for box in r["legends"]:
+        assert box[2] <= left + 1 or box[0] >= right - 1 or box[3] <= top + 1 or box[1] >= bottom - 1, ("the legend covers the plot", box, r)
+        assert box[1] >= 0 and box[3] <= r["image"][1], ("all of the legend is in the image", box, r)
+    assert r["back"] == [0, 0, *r["image"]], ("the background is as large as the image", r)
+
+
+# how many pixels of each row are not white, of the PNG and of the SVG drawn at the same size
+INK = """async (how) => {
+  const { exportImageData } = await import('/static/js/utils/plot-export.js');
+  const rows = async (format, size) => {
+    const made = await exportImageData(document.querySelector('%s'), how, { format, width: 700, height: 400, scale: 1 });
+    const img = new Image(); img.src = format === 'svg' ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(made) : made; await img.decode();
+    const [w, h] = size || [img.naturalWidth, img.naturalHeight];
+    const c = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d');
+    c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); c.drawImage(img, 0, 0, w, h);
+    const d = c.getImageData(0, 0, w, h).data, ink = new Array(h).fill(0);
+    for (let i = 0; i < d.length; i += 4) if (Math.min(d[i], d[i + 1], d[i + 2]) < 200) ink[Math.floor(i / 4 / w)] += 1;
+    return { size: [w, h], ink };
+  };
+  const svg = await rows('svg'), png = await rows('png', svg.size);
+  return { svg: svg.ink, png: png.ink };
+}""" % TILE
+
+
+@pytest.mark.parametrize("how", ["full", "shown"])
+@pytest.mark.parametrize("position", ["top", "right"])
+def test_the_png_shows_what_the_svg_shows_row_by_row(page, server, position, how):
+    root, store = server
+    _go(page, root, store, legendPosition=position)
+    r = page.evaluate(INK, how)
+    total = sum(r["svg"])
+    assert total > 2000 and sum(r["svg"][:len(r["svg"]) // 4]) > 0.05 * total, "there is something to compare, in the upper quarter too"
+    bands = [[sum(ink[i:i + 20]) for i in range(0, len(ink), 20)] for ink in (r["svg"], r["png"])]
+    assert sum(abs(a - b) for a, b in zip(*bands)) < 0.1 * total, bands
+
+
 def test_a_legend_that_fits_exports_as_it_did(page, server):
     root, store = server
     _go(page, root, store)

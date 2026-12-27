@@ -97,6 +97,14 @@ test('a picture taller than its tile, as one with a long legend is, stands at fu
     assert.equal(out.cut, 1);
 });
 
+test('a picture with its legend above is cut at the upper edge, so that the plot stays', async () => {
+    const { calls, env } = noted({ A: [480, 1235], B: [480, 1235] });
+    const places = { a: { x: 0, y: 0, width: 480, height: 337 }, b: { x: 480, y: 0, width: 480, height: 337 } };
+    const out = await composeLayout({ a: 'A', b: 'B' }, places, { width: 1440, height: 790, above: ['a'] }, env);
+    assert.deepEqual(calls.filter((c) => c[0] === 'draw'), [['draw', 'A', 0, 898, 480, 337, 0, 0, 480, 337], ['draw', 'B', 0, 0, 480, 337, 480, 0, 480, 337]]);
+    assert.equal(out.cut, 2);
+});
+
 test('a panel of the layout that is not drawn has a frame with its kind there, never its id', async () => {
     const { calls, env } = noted({ A: [720, 790] });
     const plan = planCheck([split('horizontal', [50, 50], [tile('cell-plot-a'), split('vertical', [50, 50], [tile('cell-table-SECRET'), tile('nothing-SECRET')])])], ['cell-plot-a']);
@@ -111,18 +119,20 @@ test('a panel of the layout that is not drawn has a frame with its kind there, n
 test('a check is drawn on white, a figure as its export is set; the upload says how many plots were cut', async () => {
     const clear = [];
     const cut = [];
+    const above = [];
     for (const purpose of ['check', 'figure']) {
         const claimed = { claim: 't', dataset: 'a.zarr', purpose, formats: ['png'], limits: { plot_s: 5 }, panels: [{ id: 'p1' }], document: { view: {} } };
         const api = { claim: async () => claimed, heartbeat: async () => ({ stop: false }), upload: async (id, c, panel, body) => { if (panel === 'layout') cut.push(body.cut); }, done: async () => {} };
         const frame = { headless: () => ({ open: async () => ({ status: 'success' }) }),
-            run: async (doc, opts, hooks) => { clear.push(opts.transparent); await hooks.progress({ panel: 'p1', ok: true, images: { png: 'x' } }); return {}; } };
+            run: async (doc, opts, hooks) => { clear.push(opts.transparent); await hooks.progress({ panel: 'p1', ok: true, images: { png: 'x' }, legendAbove: true }); return {}; } };
         const draw = createDrawer({ api, host: { open: async () => frame, close() {} }, gate: { whenIdle: async () => true, release() {}, forget() {}, close() {} },
             guard: { admit: async () => ({ ok: true, release() {} }) }, visible: () => true, openDataset: () => 'a.zarr', openCells: () => 1, version: '', isStopped: () => false,
-            isRefusal: () => false, compose: async () => ({ png: 'x', scaled: false, cut: 1 }) });
+            isRefusal: () => false, compose: async (images, places, size) => { above.push(size.above); return { png: 'x', scaled: false, cut: 1 }; } });
         await draw({ id: 'q', status: 'queued' });
     }
     assert.deepEqual(clear, [false, undefined]);
     assert.deepEqual(cut, [1]);
+    assert.deepEqual(above, [['p1']], 'the plot says where its legend stands, whatever its settings name');
 });
 
 test('Add to view makes a closed entry of the same type with a fresh id and its own copy of the configuration', () => {

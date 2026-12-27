@@ -11,7 +11,7 @@
  *     resize    async (width, height): make the window or frame at least this large before the plot is opened; may be absent
  *     progress  async (record) => false to stop: called once for each plot when it is finished and closed again
  *
- *   record: {panel, ok, state, message, reason, coverage, notices, rect, drawn, inputs, problems, subset, images, exportDraws, why, seconds}, and `noYes` where the question is a computation that `--yes` does not start;
+ *   record: {panel, ok, state, message, reason, coverage, notices, rect, drawn, inputs, problems, subset, images, exportDraws, why, seconds}, `legendAbove` where the legend drawn stands above the plot, and `noYes` where the question is a computation that `--yes` does not start;
  *   `subset` is `{requested, applied, n, n_total}` (utils/subset-record.js): what the set asked of the cells shown and what the page applied; the
  *   facts from `coverage` to `problems` are `inspect([id])[id]`'s, read while the plot is open (app/headless-inspect.js; `drawn` is its facts object);
  *   `exportDraws` is how often the export drew the plot ('once'|'twice'); `reason` is why a plot that is not `ok` has no image, in the app's words. With `progress` the images are handed over there and not kept in the result.
@@ -86,6 +86,7 @@ export function createRun({ open, settled, sizeOf, stage, unstage, clearCache, e
                                 record.images = Object.fromEntries(formats.filter((f) => f in images).map((f) => [f, images[f]]));
                                 record.exportDraws = images.drawn || null;
                                 record.why = images.why || null;
+                                if (images.legendAbove) record.legendAbove = true;
                             }
                         }
                     }

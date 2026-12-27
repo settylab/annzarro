@@ -3,8 +3,8 @@
  * and `layout.png` is composed from them at their places. A page cannot take a screenshot of itself, so the layout is a canvas of the same
  * window size on which each plot's picture is placed at its tile's rectangle.
  *
- * An image holds its plot's whole legend, so it can be taller than the tile (utils/legend-export.js): it is placed at full size from the top and cut
- * at the tile's lower edge, never squeezed. A tile with no picture is a frame with its kind, never a title or an id of the set.
+ * An image holds its plot's whole legend, so it can be taller than the tile (utils/legend-export.js): it is placed at full size and cut at the tile's
+ * edge on the side the legend grew to, the lower one, or the upper one for a legend above the plot; never squeezed. A tile with no picture is a frame with its kind, never a title or an id of the set.
  */
 import { limits } from './contract.js';
 import { kindLabel } from './panel-kinds.js';
@@ -16,19 +16,20 @@ const MAX_LAYOUT_SIDE = limits.imageSide;      // the upload's limit
 const CUT_WORDS = ['legend goes on:', "see this plot's own picture"];
 const INK = '#444444';
 
-/** The line at the lower edge of a plot that was cut, and what it means, at the right, where a legend stands. */
-function markCut(context, { x, y, width, height }, factor) {
+/** The line at the edge where a plot was cut (`above`: the upper one), and what it means, at the right, where a legend stands. */
+function markCut(context, { x, y, width, height }, factor, above) {
     const size = Math.max(9, 11 * factor);
     context.font = `${size}px sans-serif`;
     context.textAlign = 'right';
     context.textBaseline = 'bottom';
     const wide = arrayMax(CUT_WORDS.map((words) => context.measureText(words).width)) + 8;
     const high = CUT_WORDS.length * size * 1.2 + 4;
+    const end = above ? y + high : y + height;
     context.fillStyle = '#ffffff';
-    context.fillRect(x + width - wide, y + height - high, wide, high);
+    context.fillRect(x + width - wide, end - high, wide, high);
     context.fillStyle = INK;
-    CUT_WORDS.forEach((words, i) => context.fillText(words, x + width - 4, y + height - 2 - (CUT_WORDS.length - 1 - i) * size * 1.2));
-    context.fillRect(x, y + height - 1, width, 1);
+    CUT_WORDS.forEach((words, i) => context.fillText(words, x + width - 4, end - 2 - (CUT_WORDS.length - 1 - i) * size * 1.2));
+    context.fillRect(x, above ? y : y + height - 1, width, 1);
 }
 
 /** The place of a panel that has no picture. */
@@ -47,9 +48,10 @@ function markEmpty(context, id, { x, y, width, height }, factor) {
  * most 8192 high. A taller picture is scaled down as a whole (the plot images themselves stay at scale 1).
  * @param {Object<string, string>} images - plot id to its PNG data URL
  * @param {Object<string, {x: number, y: number, width: number, height: number}>} places
- * @param {{width: number, height: number, others?: Object<string, object>}} size - the whole picture, and the places of the panels that are no plot of it
+ * @param {{width: number, height: number, others?: Object<string, object>, above?: string[]}} size - the whole picture, the places of the panels that are
+ *   no plot of it, and the plots with their legend above
  * @param {{makeCanvas?: Function, loadImage?: Function}} [env] - passed in for a test
- * @returns {Promise<{png: string, scaled: boolean, cut: number}>} `cut`: how many plots go on below their tile
+ * @returns {Promise<{png: string, scaled: boolean, cut: number}>} `cut`: how many plots go on past their tile
  */
 export async function composeLayout(images, places, size, {
     makeCanvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }),
@@ -68,8 +70,9 @@ export async function composeLayout(images, places, size, {
         const [wide, high] = [img.naturalWidth || place.width, img.naturalHeight || place.height];
         const ratio = at.width / wide;
         if (high * ratio <= at.height + 1) { context.drawImage(img, at.x, at.y, at.width, high * ratio); continue; }
-        context.drawImage(img, 0, 0, wide, at.height / ratio, at.x, at.y, at.width, at.height);
-        markCut(context, at, factor);
+        const above = (size.above || []).includes(id);
+        context.drawImage(img, 0, above ? high - at.height / ratio : 0, wide, at.height / ratio, at.x, at.y, at.width, at.height);
+        markCut(context, at, factor, above);
         cut += 1;
     }
     return { png: canvas.toDataURL('image/png'), scaled: factor < 1, cut };

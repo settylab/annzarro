@@ -56,6 +56,21 @@ def test_run_without_progress_keeps_the_images_in_the_result(page):
     assert record["coverage"] is None or isinstance(record["coverage"], dict)
 
 
+@pytest.mark.parametrize("said_by", ["the plot", "the default look"])
+def test_a_record_says_where_the_legend_drawn_stands(page, said_by):
+    doc = _doc()
+    config = doc["view"]["layout"]["panelConfigs"][A]
+    config.pop("legendPosition", None)
+    if said_by == "the plot":
+        config["legendPosition"] = "top"
+    else:          # the settings of the plot name no place: it follows the look the set brings for plots on Default
+        config["styleDefault"] = True
+        doc["view"]["sessionStyles"] = {"cell-plot": {"legendPosition": "top"}}
+    page.evaluate(OPEN, [doc, {"dataset": STORE, "staged": True}])
+    got = page.evaluate(RUN, [None, {"ids": [A, B], "formats": ["png"], "timeoutMs": 90000}, 99])
+    assert [(r["ok"], r.get("legendAbove")) for r in got["result"]["panels"]] == [(True, True), (True, None)]
+
+
 def test_run_with_a_document_applies_it_staged_and_runs_every_plot_of_it(page):
     got = page.evaluate(RUN, [_doc(), {"formats": ["png"], "timeoutMs": 90000, "open": {"dataset": STORE}}, 99])
     assert got["result"]["status"] == "success", got["result"]

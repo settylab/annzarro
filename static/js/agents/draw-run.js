@@ -91,6 +91,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
             const places = plan && plan.places;
             const cells = (opened.subset && opened.subset.n) || openCells();
             const images = {};
+            const above = [];      // the plots drawn with their legend above them
             let n = 0;
             for (const panel of ids) {
                 if (stop || isStopped()) break;
@@ -105,13 +106,13 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
                     const size = check ? { width: at.width, height: at.height, scale: 1, transparent: false } : { width: claimed.width || undefined, height: claimed.height || undefined, scale: claimed.scale || undefined };
                     await frame.run(null, { ids: [panel], formats: claimed.formats, timeoutMs, ...size },
                         { before: hooks.before, progress: async (record) => {
-                            if (check && record.ok && record.images && record.images.png) images[panel] = record.images.png;
+                            if (check && record.ok && record.images && record.images.png) { images[panel] = record.images.png; if (record.legendAbove) above.push(panel); }
                             return hooks.progress({ ...record, subset: record.subset || opened.subset });
                         } });
                 } finally { turn.release(); }
             }
             if (check && !stop && Object.keys(images).length) {
-                const laid = await compose(images, places, plan);
+                const laid = await compose(images, places, { ...plan, above });
                 await upload('layout', uploadBody({ ok: true, state: 'ready', images: { png: laid.png }, unplaced: plan.fallback ? ids.length : 0, scaled: laid.scaled, cut: laid.cut }));
             }
             if (!stop) await api.done(id, claim);

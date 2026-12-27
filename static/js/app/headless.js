@@ -450,7 +450,8 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
             if (made.refused) return { refused: made.refused.text };
             out[format] = made.value;
         }
-        return { ...out, drawn, ...(why ? { why } : {}) };
+        const legend = gd._fullLayout && gd._fullLayout.legend;
+        return { ...out, drawn, ...(why ? { why } : {}), ...(legend && legend.yanchor === 'bottom' ? { legendAbove: true } : {}) };
     }
 
     function plots() {

@@ -4,10 +4,10 @@
  * On screen Plotly keeps a legend no taller than the plot (half the graph for a legend above or below
  * it): the rest sits in a clipped box that scrolls. An image has no scrolling, so a long legend lost
  * its end. The export takes the clip and the scroll bar off the legend and, where the legend now runs
- * past the bottom of the image, makes the image taller (the plot keeps its size). A legend that fit is
- * left alone.
+ * past the image, makes the image taller (the plot keeps its size). A legend above the plot (anchored at its
+ * lower edge) grows upwards, any other downwards: neither comes over the plot. A legend that fit is left alone.
  *
- * `extraHeight` and `translateY` are pure; annzarro/tests/js/legend-export.test.mjs runs them in Node.
+ * `extraHeight`, `growsUp` and `translateY` are pure; annzarro/tests/js/legend-export.test.mjs runs them in Node.
  */
 
 /** Px of room left under a legend that was taller than the plot. */
@@ -23,6 +23,11 @@ export function translateY(transform) {
 export function extraHeight(imageHeight, top, height, pad = LEGEND_PAD) {
     const need = Math.ceil(top + height + pad - imageHeight);
     return Number.isFinite(need) && need > 0 ? need : 0;
+}
+
+/** Px a legend grows upwards when all of it is shown: 0 for one that is not anchored at its lower edge. */
+export function growsUp(lg) {
+    return lg.yanchor === 'bottom' ? Math.max(0, lg._height - (lg._effHeight ?? lg._height)) : 0;
 }
 
 /** The drawn legends of a layout: `legend`, `legend2`, ... (a legend in columns is one legend per column). */
@@ -42,12 +47,16 @@ export function legendIsClipped(fullLayout) {
 
 /**
  * Show the whole legend in an SVG of `fullLayout`'s graph (an element, edited in place).
- * @returns {number} px the image grew by (the SVG's height and viewBox are already updated), 0 if nothing changed
+ * All is reckoned in the drawing's own px, those of the viewBox: Plotly writes one for an SVG file alone, whose width and height it multiplies by the scale.
+ * @returns {number} px of the drawing the image grew by (the SVG's height and viewBox are already updated), 0 if nothing changed
  */
 export function unclipLegend(svg, fullLayout) {
     if (!svg || !legendIsClipped(fullLayout)) return 0;
     let extra = 0;
-    const height = parseFloat(svg.getAttribute('height')) || fullLayout.height;
+    let above = 0;
+    const outer = parseFloat(svg.getAttribute('height')) || fullLayout.height;
+    const own = (svg.getAttribute('viewBox') || '').split(/[ ,]+/).map(Number);
+    const [left, first, width, height] = own.length === 4 && own.every(Number.isFinite) ? own : [0, 0, parseFloat(svg.getAttribute('width')) || fullLayout.width, outer];
     for (const [id, lg] of legendsOf(fullLayout)) {
         const box = svg.querySelector(`g.${id}`);
         if (!box) continue;
@@ -56,16 +65,21 @@ export function unclipLegend(svg, fullLayout) {
         box.querySelectorAll('.scrollbar').forEach(n => n.remove());
         const bg = box.querySelector('rect.bg');
         if (bg) bg.setAttribute('height', String(lg._height));
-        extra = Math.max(extra, extraHeight(height, translateY(box.getAttribute('transform')), lg._height));
+        const up = growsUp(lg);
+        const top = translateY(box.getAttribute('transform')) - up;
+        if (up) {
+            box.setAttribute('transform', box.getAttribute('transform').replace(/(translate\([^, ]+[ ,]+)[^)]+/, `$1${top}`));
+            above = Math.max(above, extraHeight(0, -top, 0));
+        }
+        extra = Math.max(extra, extraHeight(height, top, lg._height));
     }
-    if (extra) {
-        const grown = height + extra;
-        svg.setAttribute('height', String(grown));
-        const vb = (svg.getAttribute('viewBox') || '').split(/[ ,]+/).map(Number);
-        if (vb.length === 4 && vb.every(Number.isFinite)) svg.setAttribute('viewBox', `${vb[0]} ${vb[1]} ${vb[2]} ${vb[3] + extra}`);
-        // the white behind the plot (the snapshot's own rect) grows with it
-        const back = svg.querySelector(':scope > rect[fill][width][height]');
-        if (back && parseFloat(back.getAttribute('height')) === height) back.setAttribute('height', String(grown));
+    if (above + extra) {
+        const grown = height + above + extra;
+        svg.setAttribute('height', String(grown * outer / height));
+        svg.setAttribute('viewBox', `${left} ${first - above} ${width} ${grown}`);
+        // the white behind the plot grows with it: the snapshot's own rect, or Plotly's, whose fill is in its style
+        const back = svg.querySelector(':scope > rect[width][height]');
+        if (back && parseFloat(back.getAttribute('height')) === height) { back.setAttribute('height', String(grown)); back.setAttribute('y', String((parseFloat(back.getAttribute('y')) || 0) - above)); }
     }
-    return extra;
+    return above + extra;
 }
