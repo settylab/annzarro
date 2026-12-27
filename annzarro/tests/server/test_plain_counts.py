@@ -40,12 +40,15 @@ def keep(self, *a, **k):
     save(self, *a, **k)
     figures.append(self)
 Figure.savefig = keep
-g = runpy.run_path(sys.argv[1], run_name="__main__")
+import contextlib, io
+printed = io.StringIO()
+with contextlib.redirect_stdout(printed):
+    g = runpy.run_path(sys.argv[1], run_name="__main__")
 ax = figures[0].axes[0]
 found = ax.get_legend()
 def plain(a):
     return None if a is None else np.asarray(a, dtype=float).tolist()
-json.dump({"range": plain([g.get("low", np.nan), g.get("high", np.nan)]), "count": plain(g["count"]), "value": plain(g["value"]), "edges": plain(g.get("edges")),
+json.dump({"printed": printed.getvalue(), "range": plain([g.get("low", np.nan), g.get("high", np.nan)]), "count": plain(g["count"]), "value": plain(g["value"]), "edges": plain(g.get("edges")),
            "x": [t.label1.get_text() for t in ax.xaxis.get_major_ticks() if t.label1.get_visible()],
            "y": [t.label1.get_text() for t in ax.yaxis.get_major_ticks() if t.label1.get_visible()],
            "title": ax.get_title(), "titles": [ax.get_xlabel(), ax.get_ylabel()], "texts": [t.get_text() for t in ax.texts],
@@ -241,3 +244,45 @@ def test_a_zoomed_plot_is_refused(served):
     path, _ = made(folder, "z.zarr")
     reply = ask(client, path, view(viewport2D={"axes": "k", "xrange": [0, 1], "yrange": [0, 1]}), drawn())
     assert reply.status_code == 422 and "zoomed" in reply.get_json()["error"], reply.get_json()
+
+
+GATHERED = {"value": None, "rest": True, "label": "a other", "color": "#777777"}
+
+
+@pytest.mark.parametrize("mode", ["bar", "split", "heatmap"])
+def test_other_is_every_value_but_the_named_ones_and_names_none_of_them(served, tmp_path, mode):
+    folder, client = served
+    names = ["kept", "hidden-one", "hidden-two", None]
+    x = [names[i % 4] for i in range(80)]
+    obs = pd.DataFrame({COLUMN: pd.Categorical(x, categories=names[:3]), SPLIT: pd.Categorical(["u", "v"] * 40)}, index=[f"c{i}" for i in range(80)])
+    path = folder / "o.zarr"
+    with anndata.settings.override(zarr_write_format=2):
+        anndata.AnnData(X=np.zeros((80, 1), dtype="float32"), obs=obs).write_zarr(path)
+    drawn_x = [{"value": "kept", "label": "kept"}, GATHERED, {"value": None, "label": "no value"}]
+    two = [{"value": "u", "label": "u", "color": "#111111"}, {"value": "v", "label": "v", "color": "#222222"}]
+    d = {"bar": drawn(x=drawn_x), "split": drawn(split=True, x=drawn_x, **{"split": two}), "heatmap": drawn("heatmap", x=drawn_x, y=two)}[mode]
+    script = script_of(client, path, view(), d)
+    assert "hidden" not in script
+    figure, said = run(script, tmp_path / "run")
+    want = np.array([[10, 10], [20, 20], [10, 10]]) if mode != "bar" else np.array([[20], [40], [20]])
+    is_u = np.array([i % 2 == 0 for i in range(80)])
+    if mode != "bar":
+        want = np.array([[sum(1 for i in range(80) if (x[i] in group) and is_u[i] == u) for u in (True, False)]
+                         for group in ({"kept"}, {"hidden-one", "hidden-two"}, {None})])
+    np.testing.assert_allclose(figure["count"], want)
+    assert figure["x"] == ["kept", "a other", "no value"] and "Warning" not in said, said
+    assert "gathers 2 values" in figure["printed"], figure["printed"]
+
+
+def test_a_value_new_to_the_data_is_counted_in_other_and_said(served, tmp_path):
+    folder, client = served
+    path, obs = made(folder, "o2.zarr")
+    d = drawn(x=[{"value": NAMES[0], "label": "first"}, GATHERED])
+    script = script_of(client, path, view(), d)
+    data = anndata.read_zarr(path)
+    data.obs[COLUMN] = data.obs[COLUMN].cat.add_categories(["brand new"])
+    data.obs.loc[data.obs.index[:3], COLUMN] = "brand new"
+    with anndata.settings.override(zarr_write_format=2):
+        data.write_zarr(folder / "o3.zarr")
+    figure, said = run(script.replace(str(path), str(folder / "o3.zarr")), tmp_path / "run")
+    assert "counted in 'a other'" in said, said
