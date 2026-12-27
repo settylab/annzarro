@@ -88,6 +88,8 @@ def saved(tmp_path_factory):
                             until(page, "(s) => document.querySelector(s + ' .az-pop-python-note').textContent", POPOVER)
                             said = pop.locator(".az-pop-python-note").inner_text()
                             assert said.startswith("Saved "), said
+                            # the file holds no view: the notice about what a figure holds would be untrue
+                            assert page.get_by_text("The figure file holds more than the picture").count() == 0
                         assert download.value.suggested_filename == f"{pid}_plain.py"
                         out[pid] = {"page": page.evaluate(TRACES, pid), "script": Path(download.value.path()).read_text(encoding="utf-8")}
                         page.keyboard.press("Escape")
