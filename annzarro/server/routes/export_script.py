@@ -12,9 +12,10 @@ import os
 
 from flask import current_app, has_request_context, jsonify, request
 
-from annzarro.core import get_reader
+from annzarro import __version__
+from annzarro.core import dataset_info, get_reader
 from annzarro.core.remote import is_remote_path
-from annzarro.headless import script
+from annzarro.headless import plain, script
 from annzarro.headless.errors import InputError
 from annzarro.server import access, forwarded, one_person, path_display, request_body, site
 from annzarro.server.agent import owner
@@ -67,3 +68,32 @@ def register_export_script_routes(app, api_version):
             return jsonify({"error": "This plot's settings cannot be written as Python.", "reason": "bad_request"}), 400
         # the file is made of what this request sent (the path only where paths are shown): nothing in it is cut
         return jsonify({"script": path_display.own(text), "name": f"{panel}.py"})
+
+    @app.route(f"/api/{api_version}/export/plain-python", methods=["POST"])
+    @access.gate("dataset")     # not for who came by a share link: the file holds names and counts the picture may not show
+    def export_plain_python():
+        dataset = request.args.get("dataset_path")
+        if dataset:
+            try:
+                get_reader(dataset)
+            except Exception as exc:
+                return data_routes._reader_error_response(exc, dataset)
+        body = request_body.json_object()
+        view, panel, drawn = body.get("view"), body.get("panel"), body.get("drawn")
+        if not dataset or not isinstance(view, dict) or not isinstance(panel, str) or not isinstance(drawn, dict):
+            return jsonify({"error": "dataset_path, view, panel and drawn are required", "reason": "bad_request"}), 400
+        path, _ = path_shown(dataset)
+        try:
+            structure = dataset_info.read_info(dataset, parts=("structure",), remote=is_remote_path(dataset))["structure"]
+        except dataset_info.InfoError as exc:
+            return data_routes._reader_error_response(exc, dataset)
+        try:
+            text = plain.plain_script(view, panel, drawn, structure=structure,
+                                      dataset=path or os.path.basename(dataset.rstrip("/\\")),
+                                      hdf5=dataset.endswith(".h5ad"), version=__version__)
+            note = plain.sample_note(view, structure["n_obs"])
+        except plain.NoPlainScript as exc:
+            return jsonify({"error": f"No plain Python for this plot: {exc}.", "reason": "no_plain_python"}), 422
+        except (InputError, KeyError, TypeError, ValueError, AttributeError, StopIteration, OverflowError, RecursionError):
+            return jsonify({"error": "This plot's settings cannot be written as Python.", "reason": "bad_request"}), 400
+        return jsonify({"script": path_display.own(text), "name": f"{panel}_plain.py", "note": note})

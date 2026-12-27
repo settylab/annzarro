@@ -1,0 +1,232 @@
+"""The short matplotlib file of a Cell Plot: it runs, it holds the data's own numbers, and no name from the data does anything in it.
+
+Each file is run in a process of its own with the backend ``Agg``. What it drew is read back from the figure at ``savefig``. The legend
+of that process behaves as matplotlib's before 3.10 did, which left a label that begins with "_" out: the file must not depend on the
+new behaviour.
+"""
+import json
+import os
+import subprocess
+import sys
+
+import numpy as np
+import pytest
+
+pytest.importorskip("matplotlib", reason="the file that is written draws with matplotlib (the test extra carries it)")
+anndata = pytest.importorskip("anndata")
+
+import pandas as pd  # noqa: E402
+from scipy import sparse  # noqa: E402
+
+from annzarro.core import subset  # noqa: E402
+from annzarro.tests.server.test_share_guest import guest, site  # noqa: E402,F401  (a site with accounts and share links)
+
+CELLS = 120
+#: group names that a file, or matplotlib, would read as something else
+HOSTILE = ['quote " and \' and \\ back', "two\nlines # not a comment", "'''\"\"\"; import os", "sep\u2028arator \u202e", "_hidden",
+           "$\\frac{$", "cost $a$ and $b$", "plain"]
+HIDDEN = "a group the user hid"
+GENE = 'g"); raise SystemExit(7)  # $x$'
+COLUMN = 'col "x"\n$\\frac{$'
+EMBEDDING = "X_\" + str(1) + \""
+RUNNER = r'''
+import json, runpy, sys
+import numpy as np
+from matplotlib.figure import Figure
+legend, savefig = Figure.legend, Figure.savefig
+
+def old_legend(self, handles, labels, *args, **kwargs):
+    kept = [(h, l) for h, l in zip(handles, labels) if not l.startswith("_")]
+    return legend(self, [h for h, _ in kept], [l for _, l in kept], *args, **kwargs)
+
+def told(self, *args, **kwargs):
+    savefig(self, *args, **kwargs)
+    ax = self.axes[0]
+    def plain(a):
+        return None if a is None else np.ma.filled(np.ma.asarray(a, dtype=float), np.nan).tolist()
+    json.dump({"x": ax.get_xlabel(), "y": ax.get_ylabel(), "bar": [a.get_ylabel() for a in self.axes[1:]],
+               "legend": [t.get_text() for g in self.legends for t in g.get_texts()],
+               "legend_title": [g.get_title().get_text() for g in self.legends],
+               "points": [plain(c.get_offsets()) for c in ax.collections], "values": [plain(c.get_array()) for c in ax.collections]},
+              open("figure.json", "w"))
+
+Figure.legend, Figure.savefig = old_legend, told
+runpy.run_path(sys.argv[1], run_name="__main__")
+'''
+
+
+def made(folder, name, matrix="csr", zarr_format=2):
+    """A store whose names are hostile, and what is in it."""
+    rng = np.random.default_rng(0)
+    names = [*HOSTILE, HIDDEN]
+    group = [names[i % len(names)] for i in range(CELLS)]
+    for i in range(0, CELLS, 17):
+        group[i] = None
+    counts = rng.poisson(1.0, size=(CELLS, 5)).astype("float32")
+    data = anndata.AnnData(X={"csr": sparse.csr_matrix, "csc": sparse.csc_matrix, "dense": np.asarray}[matrix](counts),
+                           obs=pd.DataFrame({COLUMN: pd.Categorical(group, categories=names), "depth": rng.normal(size=CELLS)},
+                                            index=[f"c{i}" for i in range(CELLS)]),
+                           var=pd.DataFrame(index=["g0", "g1", GENE, "g3", "g4"]))
+    data.obsm[EMBEDDING] = rng.normal(size=(CELLS, 2)).astype("float32")
+    path = folder / name
+    if name.endswith(".h5ad"):
+        data.write_h5ad(path)
+    else:
+        with anndata.settings.override(zarr_write_format=zarr_format):
+            data.write_zarr(path)
+    return path, data
+
+
+def settings(color, **more):
+    return {"x": {"type": "obsm", "key": EMBEDDING, "column": "0"}, "y": {"type": "obsm", "key": EMBEDDING, "column": "1"},
+            "z": None, "color": color, **more}
+
+
+def view(color, subset_spec=None, **more):
+    return {"v": 1, "constants": {}, "subset": subset_spec, "layout": {"panelConfigs": {"cell-plot-1": settings(color, **more)}}}
+
+
+GROUPS = {"type": "obs", "key": COLUMN, "column": ""}
+
+
+def drawn(**more):
+    """As the page sends it: every group shown but the hidden one, which is counted."""
+    groups = [{"name": n, "color": f"#1122{i:02x}"} for i, n in enumerate(HOSTILE)] + [{"name": "NA", "color": "rgba(200, 200, 200, 1.)",
+                                                                                      "missing": True}]
+    return {"xTitle": "x $\\frac{$", "yTitle": "y\n'''", "size": 4.5, "opacity": 0.8, "width": 700, "height": 500, "scale": 1,
+            "legend": True, "colorTitle": COLUMN, "groups": groups, "others": 1, **more}
+
+
+def ask(client, dataset, v, d):
+    return client.post("/api/v1/export/plain-python", query_string={"dataset_path": dataset}, json={"view": v, "panel": "cell-plot-1", "drawn": d})
+
+
+@pytest.fixture
+def served(tmp_path, monkeypatch):
+    from annzarro.server.core import create_app
+    monkeypatch.setenv("ANNZARRO_HOME", str(tmp_path / "home"))
+    (tmp_path / "data").mkdir()
+    app = create_app({"data_dir": str(tmp_path / "data"), "auth_enabled": False})
+    return tmp_path / "data", app.test_client()
+
+
+def script_of(client, path, v, d):
+    reply = ask(client, path.name, v, d)
+    assert reply.status_code == 200, reply.get_json()
+    return reply.get_json()["script"]
+
+
+def run(script, folder, code=0):
+    folder.mkdir(exist_ok=True)
+    (folder / "plot.py").write_text(script, encoding="ascii")
+    (folder / "runner.py").write_text(RUNNER, encoding="ascii")
+    env = dict(os.environ, MPLBACKEND="Agg", MPLCONFIGDIR=str(folder / "mpl"))
+    done = subprocess.run([sys.executable, "runner.py", "plot.py"], cwd=folder, env=env, capture_output=True, text=True, timeout=300)
+    assert done.returncode == code, done.stdout + done.stderr
+    if code:
+        return done.stderr
+    assert (folder / "cell-plot-1.png").stat().st_size > 1000
+    return json.loads((folder / "figure.json").read_text()), done.stderr
+
+
+def sorted_points(a):
+    return sorted(map(tuple, np.round(np.asarray(a, dtype=float).reshape(-1, 2), 5).tolist()))
+
+
+@pytest.mark.parametrize("name,matrix,zarr_format", [("a.zarr", "csr", 2), ("b.zarr", "csc", 3), ("c.h5ad", "dense", 0)])
+def test_every_group_shown_stands_in_the_legend_under_its_own_name_with_its_own_cells(served, tmp_path, name, matrix, zarr_format):
+    folder, client = served
+    path, data = made(folder, name, matrix, zarr_format)
+    script = script_of(client, path, view(GROUPS), drawn())
+    assert script.isascii() and HIDDEN not in script
+    figure, said = run(script, tmp_path / "run")
+    assert figure["legend"] == [*HOSTILE, "NA"] and figure["legend_title"] == [COLUMN]
+    assert (figure["x"], figure["y"]) == ("x $\\frac{$", "y\n'''")
+    xy, group = data.obsm[EMBEDDING], data.obs[COLUMN]
+    for name_, points in zip([*HOSTILE, None], figure["points"]):
+        here = group.isna().to_numpy() if name_ is None else (group == name_).to_numpy()
+        assert sorted_points(points) == sorted_points(xy[here]), name_
+    assert "UserWarning" not in said, said
+
+
+@pytest.mark.parametrize("matrix,zarr_format", [("csr", 2), ("csc", 3), ("dense", 2), ("csr", 0)])
+def test_a_gene_colour_and_a_gene_axis_hold_that_gene(served, tmp_path, matrix, zarr_format):
+    folder, client = served
+    path, data = made(folder, "g.zarr" if zarr_format else "g.h5ad", matrix, zarr_format)
+    gene = {"type": "layer", "key": "X", "column": GENE}
+    v = view(gene)
+    v["layout"]["panelConfigs"]["cell-plot-1"]["x"] = {"type": "obs", "key": "depth", "column": ""}
+    scale = [[0, "rgb(0,0,0)"], [1, "#ff0000"]]
+    figure, _ = run(script_of(client, path, v, drawn(groups=None, colorTitle=GENE, numeric={"scale": scale, "min": 0, "max": 4, "order": "value"})),
+                    tmp_path / "run")
+    values = data[:, GENE].X
+    values = np.ravel(values.toarray() if sparse.issparse(values) else values)
+    got = sorted(zip(np.round(np.asarray(figure["points"][0])[:, 0], 5).tolist(), figure["values"][0]))
+    assert got == sorted(zip(np.round(data.obs["depth"].to_numpy(), 5).tolist(), values.astype(float).tolist()))
+    assert figure["bar"] == [GENE]
+    drawn_order = figure["values"][0]
+    assert drawn_order == sorted(drawn_order), "the strongest on top"
+
+
+def test_a_sample_is_the_same_cells_the_server_shows(served, tmp_path):
+    folder, client = served
+    path, data = made(folder, "s.zarr")
+    spec = {"n": 40, "seed": 3}
+    reply = ask(client, path.name, view(GROUPS, spec), drawn())
+    assert reply.get_json()["note"] == "The figure shows a sample of 40 of 120 cells; the script takes the same ones."
+    assert "# The figure shows a sample: 40 of 120 cells." in reply.get_json()["script"]
+    figure, _ = run(reply.get_json()["script"], tmp_path / "run")
+    rows, _info = subset.select_indices(CELLS, subset.parse_spec(json.dumps(spec)), lambda name: None)
+    assert sorted_points(np.concatenate([np.asarray(p).reshape(-1, 2) for p in figure["points"]])) == sorted_points(
+        data.obsm[EMBEDDING][rows][data.obs[COLUMN].iloc[rows].ne(HIDDEN).to_numpy()])
+
+
+def test_data_that_changed_draws_and_says_what_changed(served, tmp_path):
+    folder, client = served
+    path, data = made(folder, "d.zarr")
+    script = script_of(client, path, view(GROUPS), drawn())
+    import shutil
+    shutil.rmtree(path)
+    fewer = data[:100].copy()
+    fewer.obs[COLUMN] = fewer.obs[COLUMN].cat.rename_categories({"plain": "renamed"})
+    fewer.write_zarr(path)
+    figure, said = run(script, tmp_path / "run")
+    assert "100 cells, 120 when this was written" in said
+    assert "These groups are not in the data any more: ['plain']" in said and "1 other groups then, 2 now" in said
+    assert "renamed" not in figure["legend"], "a group the figure did not name is counted, not drawn"
+
+
+def test_a_missing_dataset_stops_with_a_sentence_that_names_the_line(served, tmp_path):
+    folder, client = served
+    path, _ = made(folder, "m.zarr")
+    script = script_of(client, path, view(GROUPS), drawn())
+    assert f"DATASET = {ascii(str(path))}" in script and script.count(str(path)) == 1
+    said = run(script.replace(ascii(str(path)), ascii(str(path) + ".gone")), tmp_path / "run", code=1)
+    assert "Put its path in the line DATASET" in said
+
+
+@pytest.mark.parametrize("change,reason", [
+    ({"tableFilter": "cell-table-1"}, "a table filters the cells"),
+    ({"hideOutliers": True}, "cells outside the color range are left out"),
+    ({"x": {"type": "obsp", "key": "near", "column": ""}}, "the x axis comes from a cell-by-cell matrix"),
+    ({"color": {"type": "gene-score", "key": "s", "column": ""}}, "the color comes from a gene signature"),
+])
+def test_what_the_file_cannot_draw_is_said_and_nothing_is_written(served, change, reason):
+    folder, client = served
+    path, _ = made(folder, "n.zarr")
+    v = view(GROUPS)
+    v["layout"]["panelConfigs"]["cell-plot-1"].update(change)
+    reply = ask(client, path.name, v, drawn())
+    assert reply.status_code == 422 and reply.get_json()["error"] == f"No plain Python for this plot: {reason}."
+    assert "script" not in reply.get_json()
+
+
+def test_who_came_by_a_share_link_gets_no_file(site):  # noqa: F811
+    app, data = site
+    path = os.path.join(data, "a.zarr")
+    _, client = guest(app, path)
+    assert client.get("/api/v1/data/obs", query_string={"dataset_path": path}).status_code == 200, "control: the link reads the dataset"
+    reply = client.post("/api/v1/export/plain-python", query_string={"dataset_path": path},
+                        json={"view": view(GROUPS), "panel": "cell-plot-1", "drawn": drawn()})
+    assert reply.status_code in (401, 403, 404), reply.status_code
+    assert "script" not in (reply.get_json(silent=True) or {})

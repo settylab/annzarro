@@ -1,0 +1,360 @@
+"""The short Python file that draws one Cell Plot with matplotlib, without AnnZarro ("Save plain Python").
+
+The page sends what it drew (colors, names, sizes, titles); the settings of the panel say where the values are; the store's
+metadata says how they are stored. The file reads only what the plot uses.
+
+Somebody runs this file, and its names come from a dataset or were typed by a person. Every one of them goes in through
+:func:`literal` and nowhere else: not into a comment, not into a file name. matplotlib gets every text with math off, and
+the legend gets numbers as labels, the names set after (it leaves out a label that begins with "_").
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from typing import Any, Dict, List, Mapping, Optional
+
+from annzarro.headless import panels as P
+from annzarro.headless.errors import InputError
+
+__all__ = ["NoPlainScript", "literal", "plain_script", "sample_note"]
+
+#: The versions the script was run with (annzarro/tests and by hand).
+TRIED = "Python 3.11; matplotlib 3.7 and 3.11; anndata 0.12; zarr 2.18 and 3.1; h5py 3.15; numpy 1.26 and 2.4; pandas 2.3"
+#: More groups than this and the page draws them in color groups (static/js/utils/categories.js GROUP_COLOURS).
+MAX_GROUPS = 64
+MISSING_FILE = "The dataset was not found. Put its path in the line DATASET = ... at the top of this file."
+
+_PANEL = re.compile(r"[\w-]+")
+_COLOR = re.compile(r"#([0-9a-fA-F]{3}){1,2}|rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(,\s*[\d.]+\s*)?\)")
+
+
+class NoPlainScript(InputError):
+    """This plot cannot be written; the message is the reason, a sentence for the page."""
+
+
+def literal(value: Any) -> str:
+    """``value`` as Python source: plain values only, the file stays ASCII, and no text ends its string or its line."""
+    if value is None or isinstance(value, bool):
+        return repr(value)
+    if isinstance(value, str):
+        return ascii(str(value))
+    if isinstance(value, int):
+        return repr(int(value))
+    if isinstance(value, float):
+        number = float(value)
+        return repr(number) if math.isfinite(number) else f'float("{number}")'
+    if isinstance(value, (list, tuple)):
+        inner = ", ".join(literal(v) for v in value)
+        return f"[{inner}]" if isinstance(value, list) else f"({inner}{',' if len(value) == 1 else ''})"
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{literal(k)}: {literal(v)}" for k, v in value.items()) + "}"
+    raise TypeError(f"not a plain value: {type(value).__name__}")
+
+
+def _color(value: Any) -> str:
+    found = _COLOR.fullmatch(value) if isinstance(value, str) else None
+    if not found:
+        raise NoPlainScript("a color of this plot is not one the file can hold")
+    if found.group(2) is None:
+        return value
+    return "#" + "".join(f"{min(255, round(float(found.group(i)))):02x}" for i in (2, 3, 4))
+
+
+def _number(value: Any, low: float, high: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+        raise InputError("the drawn plot's numbers are out of range")
+    return float(value)
+
+
+def _text(value: Any) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str) or len(value) > 2000:
+        raise InputError("a text of the drawn plot is not a text")
+    return value
+
+
+def _source(ref: Any, what: str, structure: Mapping, focused_gene: Optional[str]) -> Dict[str, Any]:
+    """Where the values of ``ref`` (the panel's x, y or color) are: ``{"kind": "obs"|"obsm"|"gene", ...}``."""
+    kind, key, column = ((ref.get(name) for name in ("type", "key", "column")) if isinstance(ref, dict) else (None, None, None))
+    if kind == "obs":
+        found = next((c for c in structure["obs"]["columns"] if c.get("name") == key), None)
+        if found is None:
+            raise NoPlainScript(f"the {what} is a cell column the file cannot read")
+        if found.get("kind") == "bool":
+            raise NoPlainScript(f"the {what} is a true/false column")
+        return {"kind": "obs", "key": key}
+    if kind == "obsm":
+        slot = next((s for s in structure["obsm"]["items"] if s.get("name") == key), None)
+        index = str(column)
+        if slot is None or slot.get("encoding") != "array" or not index.isdigit():
+            raise NoPlainScript(f"the {what} is an embedding that is not stored as a plain array")
+        return {"kind": "obsm", "key": key, "column": int(index)}
+    if kind == "layer":
+        entry = structure["X"] if key == "X" else next((s for s in structure["layers"]["items"] if s.get("name") == key), None)
+        stored = (entry or {}).get("encoding")
+        gene = column if isinstance(column, str) and column else focused_gene
+        if stored not in ("array", "csr_matrix", "csc_matrix") or not gene:
+            raise NoPlainScript(f"the {what} is a matrix the file cannot read")
+        return {"kind": "gene", "layer": key, "stored": stored, "gene": str(gene)}
+    words = {"obsp": "a cell-by-cell matrix", "gene-score": "a gene signature", "cell-group": "a cell grouping", "table": "a table"}
+    raise NoPlainScript(f"the {what} comes from {words.get(kind, 'a source the file does not know')}")
+
+
+def _read(source: Dict[str, Any]) -> str:
+    """The expression that reads the values of ``source`` for every cell."""
+    if source["kind"] == "obs":
+        return f'read_elem(data["obs"][{literal(source["key"])}])'
+    if source["kind"] == "obsm":
+        return f'data["obsm"][{literal(source["key"])}][:, {literal(source["column"])}]'
+    where = 'data["X"]' if source["layer"] == "X" else f'data["layers"][{literal(source["layer"])}]'
+    return f"gene_values({where}, {literal(source['gene'])})"
+
+
+GENE_READERS = {
+    "array": '''
+def gene_values(x, gene):
+    """One gene of a matrix that is stored whole."""
+    return np.asarray(x[:, gene_number(gene)], dtype=float)
+''',
+    "csc_matrix": '''
+def gene_values(x, gene):
+    """One gene of a sparse matrix stored by genes: only that gene is read."""
+    j = gene_number(gene)
+    values = np.zeros(x.attrs["shape"][0])
+    part = slice(x["indptr"][j], x["indptr"][j + 1])
+    values[x["indices"][part]] = x["data"][part]
+    return values
+''',
+    "csr_matrix": '''
+def gene_values(x, gene):
+    """One gene of a sparse matrix stored by cells, read 20,000 cells at a time."""
+    j, ends = gene_number(gene), x["indptr"][:]
+    values = np.zeros(len(ends) - 1)
+    for first in range(0, len(values), 20000):
+        low, high = ends[first], ends[min(first + 20000, len(values))]
+        here = np.flatnonzero(x["indices"][low:high] == j)
+        values[np.searchsorted(ends, low + here, side="right") - 1] = x["data"][low:high][here]
+    return values
+''',
+}
+GENE_NUMBER = '''
+def gene_number(gene):
+    genes = read_elem(data["var"][data["var"].attrs["_index"]])
+    found = np.flatnonzero(np.asarray(genes, dtype=str) == gene)
+    if not len(found):
+        raise SystemExit(f"The data has no gene {gene!r}.")
+    return found[0]
+'''
+SAMPLE = '''
+def sample(cells, size, seed, part):
+    """The cells AnnZarro's sample holds: a fixed rule of the row number, the same on every computer."""
+    def mix(z):
+        z = z + np.uint64(0x9E3779B97F4A7C15)
+        z = (z ^ (z >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+        z = (z ^ (z >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+        return z ^ (z >> np.uint64(31))
+    keys = mix(np.arange(cells, dtype=np.uint64) ^ mix(np.array([seed], dtype=np.uint64)))
+    return np.sort(np.argsort(keys)[part * size:(part + 1) * size])
+'''
+
+
+def _subset(view: Mapping, cells: int) -> Optional[Dict[str, int]]:
+    """The sample the view draws, or None where it draws every cell."""
+    spec = view.get("subset")
+    if spec is None:
+        return None
+    if not isinstance(spec, dict) or spec.get("where") or spec.get("balance"):
+        raise NoPlainScript("the cells shown are filtered or balanced")
+    size, seed, part = spec.get("n"), spec.get("seed", 0), spec.get("part", 0)
+    if not all(isinstance(v, int) and v >= 0 for v in (seed, part)) or not (size is None or isinstance(size, int) and size > 0):
+        raise InputError("the sample of the view is not one")
+    return None if size is None or size >= cells else {"size": size, "seed": seed, "part": part}
+
+
+def sample_note(view: Mapping, cells: int) -> str:
+    """The sentence for the page where the figure shows a sample, else nothing."""
+    shown = _subset(view, cells)
+    return f"The figure shows a sample of {shown['size']:,} of {cells:,} cells; the script takes the same ones." if shown else ""
+
+
+def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, structure: Mapping, dataset: str, hdf5: bool,
+                 version: str) -> str:
+    """The file for the Cell Plot ``panel``.
+
+    Args:
+        view: The view the plot's figure records.
+        panel: The plot's tile id.
+        drawn: What the page drew: titles, size, groups or color scale (static/js/utils/plain-python.js).
+        structure: ``dataset_info.read_info(...)["structure"]`` of the dataset.
+        dataset: What stands in ``DATASET``: its path where the reader may be shown it, else its name alone.
+        hdf5: The dataset is an .h5ad file.
+        version: AnnZarro's.
+
+    Raises:
+        NoPlainScript: This plot cannot be written; the message says why.
+        InputError: The request is not one the page sends.
+    """
+    layout = view.get("layout") if isinstance(view, dict) else None
+    configs = layout.get("panelConfigs") if isinstance(layout, dict) else None
+    settings = configs.get(panel) if isinstance(configs, dict) else None
+    if not isinstance(settings, dict) or not _PANEL.fullmatch(panel):
+        raise InputError("the view has no such panel")
+    if P.panel_type(panel) != "cell-plot":
+        raise NoPlainScript("only a Cell Plot can be written so far")
+    if drawn.get("threeD"):
+        raise NoPlainScript("this is a 3D plot")
+    if settings.get("tableFilter") not in (None, "", "none"):
+        raise NoPlainScript("a table filters the cells")
+    if settings.get("hideOutliers"):
+        raise NoPlainScript("cells outside the color range are left out")
+
+    constants = view.get("constants") if isinstance(view.get("constants"), dict) else {}
+    color_ref = settings.get("color") if isinstance(settings.get("color"), dict) else {}
+    if color_ref.get("log"):
+        raise NoPlainScript("the colors are on a log scale")
+    cells = structure["n_obs"]
+    gene = constants.get("focusedGene")
+    x = _source(settings.get("x"), "x axis", structure, gene)
+    y = _source(settings.get("y"), "y axis", structure, gene)
+    color = None if color_ref.get("type") in (None, "", "none") else _source(color_ref, "color", structure, gene)
+    shown = _subset(view, cells)
+
+    groups, numeric = drawn.get("groups"), drawn.get("numeric")
+    size = _number(drawn.get("size"), 0, 1000)
+    width, height = int(_number(drawn.get("width"), 50, 20000)), int(_number(drawn.get("height"), 50, 20000))
+    top: List = [("DATASET", dataset), ("OUTPUT", f"{panel}.png")]
+    settings_lines: List = [
+        ("X_TITLE", _text(drawn.get("xTitle"))), ("Y_TITLE", _text(drawn.get("yTitle"))),
+        ("POINT_SIZE", round(size, 3)),
+        ("OPACITY", round(_number(drawn.get("opacity"), 0, 1), 3)),
+        ("WIDTH", width), ("HEIGHT", height),
+        ("SCALE", _number(drawn.get("scale"), 0.1, 20)),
+        ("N_CELLS", cells),
+    ]
+    body: List[str] = []
+    if shown:
+        body.append(f"shown = sample(n_cells, {literal(shown['size'])}, {literal(shown['seed'])}, {literal(shown['part'])})")
+    else:
+        body.append("shown = np.arange(n_cells)")
+    for name, source in (("x", x), ("y", y)):
+        body.append(f"{name} = np.asarray(pd.Series({_read(source)}), dtype=float)[shown]")
+
+    if color is None:
+        settings_lines.append(("COLOR", _color(drawn.get("color"))))
+        body += ["", "fig, ax = figure()",
+                 "ax.scatter(x, y, s=(POINT_SIZE * 0.72) ** 2, color=COLOR, alpha=OPACITY, linewidths=0)"]
+    elif numeric is not None:
+        if not isinstance(numeric, dict) or not isinstance(numeric.get("scale"), list) or not 2 <= len(numeric["scale"]) <= 1024:
+            raise InputError("the color scale of the drawn plot is not one")
+        stops = [(round(_number(t, 0, 1), 6), _color(c)) for t, c in numeric["scale"]]
+        settings_lines += [("COLOR_TITLE", _text(drawn.get("colorTitle"))), ("COLOR_SCALE", stops),
+                           ("COLOR_MIN", _number(numeric.get("min"), -1e308, 1e308)),
+                           ("COLOR_MAX", _number(numeric.get("max"), -1e308, 1e308))]
+        body.append(f"c = np.asarray(pd.Series({_read(color)}), dtype=float)[shown]")
+        if settings.get("hideNaN"):
+            body.append("x, y, c = x[~np.isnan(c)], y[~np.isnan(c)], c[~np.isnan(c)]")
+        if numeric.get("order") in ("abs", "value"):     # the strongest colors on top, as on the page
+            key = "np.abs(c)" if numeric["order"] == "abs" else "np.clip(c, COLOR_MIN, COLOR_MAX)"
+            body.append(f"order = np.argsort(np.nan_to_num({key}, nan=-np.inf), kind=\"stable\")")
+            body.append("x, y, c = x[order], y[order], c[order]")
+        body += ["", "fig, ax = figure()",
+                 'scale = LinearSegmentedColormap.from_list("page", COLOR_SCALE).with_extremes(bad="#c8c8c8")',
+                 "points = ax.scatter(x, y, s=(POINT_SIZE * 0.72) ** 2, c=c, cmap=scale, vmin=COLOR_MIN, vmax=COLOR_MAX,",
+                 "                    alpha=OPACITY, linewidths=0, plotnonfinite=True)",
+                 "fig.colorbar(points, ax=ax, label=COLOR_TITLE)"]
+    else:
+        if color["kind"] != "obs" or not isinstance(groups, list):
+            raise NoPlainScript("its colors are not ones the file can draw")
+        if len(groups) > MAX_GROUPS:
+            raise NoPlainScript(f"it has more than {MAX_GROUPS} groups")
+        if not all(isinstance(g, dict) for g in groups):
+            raise InputError("the groups of the drawn plot are not groups")
+        column = next(c for c in structure["obs"]["columns"] if c.get("name") == color["key"])
+        total = column.get("categories") if column.get("kind") == "categorical" else None
+        named = {_text(g.get("name")): _color(g.get("color")) for g in groups if not g.get("hidden") and not g.get("missing")}
+        missing = next((g for g in groups if g.get("missing")), None)
+        others = int(_number(drawn.get("others"), 0, 1e12))
+        if total is not None:
+            others = max(others, 0)
+        settings_lines += [
+            ("COLOR_TITLE", _text(drawn.get("colorTitle"))),
+            ("COLORS", named),
+            ("N_OTHER_GROUPS", others),
+            ("NO_VALUE", None if missing is None or missing.get("hidden") else (_text(missing.get("name")), _color(missing.get("color")))),
+            ("LEGEND", bool(drawn.get("legend", True))),
+        ]
+        body += GROUPS.format(read=_read(color), column="COLOR_TITLE").strip("\n").split("\n")
+
+    lines = [f'"""Cell Plot, made by AnnZarro {version}. Needs no AnnZarro; edit freely."""',
+             f"# Tried with {TRIED}."]
+    if shown:
+        lines.append(f"# The figure shows a sample: {shown['size']:,} of {cells:,} cells. The same cells are taken only while the count is the same.")
+    lines += ["import os", "import warnings", "",
+              *(["import h5py"] if hdf5 else []), "import matplotlib.pyplot as plt", "import numpy as np", "import pandas as pd",
+              *([] if hdf5 else ["import zarr"]), "from anndata.io import read_elem"]
+    if numeric is not None and color is not None:
+        lines.append("from matplotlib.colors import LinearSegmentedColormap")
+    lines.append("")
+    lines += [f"{name} = {literal(value)}" for name, value in top + settings_lines]
+    lines += ["", "if not os.path.exists(DATASET):", f"    raise SystemExit({literal(MISSING_FILE)})",
+              'data = h5py.File(DATASET, "r")' if hdf5 else 'data = zarr.open(DATASET, mode="r")']
+    genes = [s for s in (x, y, color) if s and s["kind"] == "gene"]
+    if genes:
+        lines += ["", GENE_NUMBER.rstrip("\n")]
+        for stored in sorted({s["stored"] for s in genes}):
+            if len({s["stored"] for s in genes}) > 1:
+                raise NoPlainScript("its genes come from matrices that are stored in different ways")
+            lines += ["", GENE_READERS[stored].rstrip("\n")]
+    if shown:
+        lines += ["", SAMPLE.rstrip("\n")]
+    lines += ["", FIGURE.rstrip("\n"), "",
+              'n_cells = len(read_elem(data["obs"][data["obs"].attrs["_index"]]))',
+              "if n_cells != N_CELLS:",
+              '    warnings.warn(f"The data has {n_cells:,} cells, {N_CELLS:,} when this was written."'
+              + (' " The sample is not the cells the figure showed."' if shown else "") + ")"]
+    lines += body
+    equal = ['ax.set_aspect("equal", adjustable="datalim")'] if drawn.get("equal") else []
+    lines += ["ax.set_xlabel(X_TITLE)", "ax.set_ylabel(Y_TITLE)", *equal, "fig.savefig(OUTPUT, dpi=100 * SCALE)", ""]
+    return "\n".join(lines)
+
+
+FIGURE = '''
+def figure():
+    plt.rcParams.update({"text.parse_math": False, "font.size": 9})     # a name with $ in it is not a formula
+    fig, ax = plt.subplots(figsize=(WIDTH / 100, HEIGHT / 100), layout="constrained")
+    ax.grid(color="#eeeeee")
+    ax.set_axisbelow(True)
+    ax.spines[["top", "right"]].set_visible(False)
+    return fig, ax
+'''
+
+GROUPS = '''
+values = pd.Categorical({read})[shown]
+names = [str(category) for category in values.categories]
+present = [name for code, name in enumerate(names) if (values.codes == code).any()]
+gone = [name for name in COLORS if name not in names]
+others = [name for name in present if name not in COLORS]
+if gone:
+    warnings.warn(f"These groups are not in the data any more: {{gone}}")
+if len(others) != N_OTHER_GROUPS:
+    warnings.warn(f"{{N_OTHER_GROUPS}} other groups then, {{len(others)}} now. They are not drawn.")
+
+fig, ax = figure()
+entries = []                                                          # (points, name) in the legend's order
+for name, color in COLORS.items():
+    here = values.codes == (names.index(name) if name in names else -2)
+    entries.append((ax.scatter(x[here], y[here], s=(POINT_SIZE * 0.72) ** 2, color=color, alpha=OPACITY, linewidths=0), name))
+if NO_VALUE:
+    here = values.codes < 0
+    points = ax.scatter(x[here], y[here], s=(POINT_SIZE * 0.72) ** 2, color=NO_VALUE[1], alpha=OPACITY, linewidths=0, zorder=0.9)
+    entries.append((points, NO_VALUE[0]))
+if LEGEND and entries:
+    # numbers first and the names set after: matplotlib leaves a label that begins with "_" out of a legend
+    legend = fig.legend([points for points, _ in entries], [str(i) for i in range(len(entries))], title=COLOR_TITLE,
+                        loc="outside right center", frameon=False, markerscale=10 / max(POINT_SIZE, 1),
+                        ncols=1 + (len(entries) - 1) // 25)
+    for text, (_, name) in zip(legend.get_texts(), entries):
+        text.set_text(name)
+'''

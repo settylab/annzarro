@@ -11,6 +11,7 @@ import { figureRecipe } from './plot-export.js';
 import { copyMade } from './clipboard.js';
 import { saveTextFile } from './download-file.js';
 import { notFinal } from './load-scope.js';
+import { drawnFacts } from './plain-python.js';
 
 let ownerProof = () => ({});
 
@@ -20,16 +21,19 @@ export function setOwnerProof(headers) {
 }
 
 /** The request for the file of the plot `gd`, made at once (nothing awaited); throws with a sentence for the user. */
-function requestOf(gd) {
+function requestOf(gd, plain) {
     const why = notFinal(gd);
     if (why) throw new Error(`${why} Try again when it is drawn.`);
     const size = gd.__exportOptions();
     const recipe = figureRecipe(gd, { how: 'full', format: 'png', ...size });
     const dataset = recipe && recipe.panel_set && recipe.panel_set.dataset;
     if (!dataset) throw new Error('No dataset is open.');
-    return { proof: ownerProof(), url: `${appUrl('/api/v1/export/python')}?dataset_path=${encodeURIComponent(dataset)}`,
-        body: JSON.stringify({ view: recipe.panel_set.view, panel: recipe.panel, width: size.width, height: size.height, scale: size.scale,
-            background: size.transparent ? 'transparent' : 'opaque' }) };
+    const view = recipe.panel_set.view;
+    const asked = plain
+        ? { drawn: drawnFacts(gd, (view.layout.panelConfigs || {})[recipe.panel] || {}, size) }
+        : { width: size.width, height: size.height, scale: size.scale, background: size.transparent ? 'transparent' : 'opaque' };
+    return { proof: ownerProof(), url: `${appUrl(`/api/v1/export/${plain ? 'plain-python' : 'python'}`)}?dataset_path=${encodeURIComponent(dataset)}`,
+        body: JSON.stringify({ view, panel: recipe.panel, ...asked }) };
 }
 
 /** `{script, name}` as the server writes it for `request`. */
@@ -61,16 +65,23 @@ async function copyPython(key, make, refused) {
 /**
  * @param {HTMLElement} gd - the plot
  * @param {'copy'|'save'} how
+ * @param {boolean} [plain] - the short matplotlib file, without AnnZarro
  * @returns {Promise<string>} what happened, for the line under the buttons
  */
-export async function pythonFile(gd, how) {
+export async function pythonFile(gd, how, plain = false) {
     try {
-        const request = requestOf(gd);
-        if (how === 'copy') return await copyPython(`${request.url} ${JSON.stringify(request.proof)} ${request.body}`, async () => (await fileOf(request)).script, 'Could not copy: try Save Python.');
-        const { script, name } = await fileOf(request);
+        const request = requestOf(gd, plain);
+        let note = '';          // what the server says about the file, as that the figure shows a sample
+        const made = async () => { const file = await fileOf(request); note = file.note ? ` ${file.note}` : ''; return file; };
+        if (how === 'copy') {
+            const said = await copyPython(`${request.url} ${JSON.stringify(request.proof)} ${request.body}`, async () => (await made()).script,
+                `Could not copy: try Save ${plain ? 'plain ' : ''}Python.`);
+            return said + note;
+        }
+        const { script, name } = await made();
         saveTextFile(script, name, 'text/x-python');
-        return `Saved ${name}.`;
+        return `Saved ${name}.${note}`;
     } catch (error) {
-        return `No Python file: ${error.message}`;
+        return /^No plain Python/.test(error.message) ? error.message : `No Python file: ${error.message}`;
     }
 }

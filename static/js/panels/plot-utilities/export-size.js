@@ -12,6 +12,7 @@
 import { isStretched } from './resize-stretch.js';
 import { moving } from '../../utils/layout-motion.js';
 import { pythonFile } from '../../utils/python-script.js';
+import { isGuest } from '../../utils/guest.js';
 
 /** Copy at size on screen draws the WebGL layers at Scale x the screen's pixel ratio (utils/gl-export.js); the other copies at Scale. */
 const ON_SCREEN = Object.freeze({ onScreen: true });
@@ -92,9 +93,17 @@ export function exportSizeActions({ el, ctx, panelId, config, style, write, limi
             if (JSON.stringify(next) !== JSON.stringify(now)) ctx.commit(next, 'export size to the size on screen');
         } } }, 'Use the size on screen');
     const pythonNote = el('div', { class: 'az-pop-help az-pop-python-note', role: 'status' });
-    const pythonBtns = ctx.plot ? [['copy', 'Copy Python', 'Copy Python code that draws this plot again'], ['save', 'Save Python', 'Save that code as a .py file']]
+    const pythonPair = (plain, labels) => [['copy', ...labels.copy], ['save', ...labels.save]]
         .map(([how, text, title]) => el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-python-btn', title,
-            data: { python: how }, on: { click: async () => { pythonNote.textContent = ''; pythonNote.textContent = await pythonFile(ctx.plot(), how); } } }, text)) : [];
-    const pythonRows = pythonBtns.length ? [el('div', { class: 'az-pop-buttons az-pop-python' }, pythonBtns), pythonNote] : [];
+            data: plain ? { plainPython: how } : { python: how },
+            on: { click: async () => { pythonNote.textContent = ''; pythonNote.textContent = await pythonFile(ctx.plot(), how, plain); } } }, text));
+    const same = ctx.plot ? pythonPair(false, { copy: ['Copy Python', 'Copy Python code that draws this plot again'], save: ['Save Python', 'Save that code as a .py file'] }) : [];
+    // the short file is written for a Cell Plot so far, and not for who came by a share link (the server refuses them too)
+    const short = ctx.plot && panelId.startsWith('cell-plot') && !isGuest()
+        ? pythonPair(true, { copy: ['Copy plain Python', 'Copy a short matplotlib script of this plot'], save: ['Save plain Python', 'Save that script as a .py file'] }) : [];
+    const pythonBtns = [...same, ...short];
+    const row = (words, buttons) => [el('div', { class: 'az-pop-help az-pop-python-what' }, words), el('div', { class: 'az-pop-buttons az-pop-python' }, buttons)];
+    const pythonRows = !same.length ? [] : !short.length ? [el('div', { class: 'az-pop-buttons az-pop-python' }, same), pythonNote]
+        : [...row('Same figure, needs AnnZarro:', same), ...row('Short script, matplotlib only. It holds the path of your dataset:', short), pythonNote];
     return { copyBtn, copyAtExportBtn, screenRow: el('div', { class: 'az-pop-buttons az-pop-export-screen' }, use), pythonBtns, pythonRows };
 }

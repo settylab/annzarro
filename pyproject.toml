@@ -64,6 +64,7 @@ test = [
     "Pillow>=9.0.0",  # browser tests compare screenshot pixels
     "anndata>=0.12",  # the real round-trip tests (constraints/test-toolchain.txt pins it); a test dependency only, never imported by the package
     "PySocks>=1.7.1",  # the agent bridge's SOCKS tests (the extra annzarro[socks])
+    "matplotlib>=3.7",  # runs the file "Save plain Python" writes; never imported by the package
 ]
 # `annzarro export` uses the Chrome, Chromium or Edge already on the computer and needs nothing. This extra is the
 # consented way to get a private Chromium on a machine with none: then `python -m playwright install chromium`.

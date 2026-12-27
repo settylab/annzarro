@@ -1065,6 +1065,7 @@ export function keptViewRanges(settings) {
         type: settings.z ? 'scatter3d' : 'scattergl',
         mode: 'markers',
         name: plotlyText(name),
+        _azName: name,     // the group's own name, for the plain Python file (utils/plain-python.js)
         text: DataManager.cellLabels(indices.map(idx => data[entityKey][idx])),
         customdata: indices.map(idx => data[entityKey][idx]), // Store entity names for click handling
         hovertemplate: `%{text}<br>x: %{x}<br>y: %{y}` + (settings.z ? `<br>z: %{z}` : '')
@@ -1100,6 +1101,7 @@ export function keptViewRanges(settings) {
       const missing = data.colorMissingLabel || null;
       const naTrace = makeTrace(blankIndices, missing || NO_VALUE_CATEGORY, 'rgba(200, 200, 200, 1.)', missing || 'no value');
       naTrace.legendrank = 1001;
+      naTrace._azMissing = true;
       traces.push(naTrace);
     }
 
