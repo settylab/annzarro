@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import stat
+import threading
 import time
 
 from annzarro.core import h5ad_gate, store_confine
@@ -16,6 +17,7 @@ SETTLE_S, FILES, FILES_S = 2, 64, 60
 _MARKS = (".zmetadata", "zarr.json", ".zattrs", ".zgroup")
 _GROUPS = ("X", "obs", "var", "layers", "obsm", "varm", "obsp", "varp", "uns", "raw", os.path.join("raw", "var"))
 _seen, _many, _indexes = {}, {}, {}         # of each dataset the last look and since when; the files of a folder; the name of an index
+_reading = {}                               # of each dataset the lock of the one request that reads all its metadata
 
 monotonic = time.monotonic
 
@@ -104,16 +106,26 @@ def settled(path, look) -> bool:
 
 def full(path):
     """What it is judged by when the cheap look differs: the counts, the names of cells and genes and the metadata, without panel sets saved in
-    it (``core/fingerprint.py``). ``{}``: it cannot be read; None: its names are still being read, ask again."""
+    it (``core/fingerprint.py``). ``{}``: it cannot be read; None: ask again, its names are still being read, it changed meanwhile, or another
+    request of this worker is reading it (each reads every metadata file of the dataset)."""
     from annzarro.core import fingerprint
     from .routes.data_routes import get_reader
+    reading = _reading.setdefault(path, threading.Lock())
+    if not reading.acquire(blocking=False):
+        return None
     try:
+        before = cheap(path)
         found = fingerprint.get(get_reader(path), path, wait=NAMES_S)
         if found["status"] == "pending":
             return None
-        known = {**found["fingerprint"], **fingerprint.metadata_part(path)}         # as it is now: what is kept goes by times that a quick write can share
+        known = {**found["fingerprint"], **fingerprint.metadata_part(path, on_disk=True)}         # as it is now: what is kept goes by times that a quick write
+        # can share, and consolidated metadata may be older than a column that a guest would be told of
+        if cheap(path) != before:
+            return None
     except Exception:
         return {}
+    finally:
+        reading.release()
     return {key: known.get(key) for key in ("v", "n_obs", "n_var", "cells", "genes", "meta")} if found["status"] == "ready" else {}
 
 

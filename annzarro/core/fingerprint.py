@@ -79,6 +79,8 @@ FINGERPRINT_VERSION = 1
 
 #: Groups whose members are listed in ``fields``.
 FIELD_GROUPS = ("obs", "var", "obsm", "varm", "obsp", "varp", "layers", "uns")
+#: chosen: folders read side by side where a store is walked for a share link (most of the time is waiting for the disk)
+WALKERS = 16
 #: A store with more field names than this records none (links stay short).
 MAX_FIELD_NAMES = 600
 
@@ -106,50 +108,74 @@ def _digest(data: bytes, n: int = 32) -> str:
 
 # --- metadata --------------------------------------------------------------
 
-def _zarr_local_metadata(root: str) -> Dict[str, Any]:
+def _zarr_local_metadata(root: str, strict: bool = False) -> Dict[str, Any]:
     """Every metadata document of a local zarr store, by its store key.
 
     Walks groups only: a directory holding ``.zarray`` (or a zarr.json of
     an array) is an array and is not listed, so the chunk files of X are
     never touched. Keys are those of consolidated metadata, so a
     consolidated and an unconsolidated copy give the same documents.
+    ``strict``: a document or folder that cannot be read raises, and a
+    folder without a document (of a member that is being written) counts;
+    the folders of a level are read side by side.
     """
     out: Dict[str, Any] = {}
-    stack = [""]
-    while stack:
-        rel = stack.pop()
-        here = os.path.join(root, rel) if rel else root
-        is_array = False
-        for name in _METADATA_FILES:
-            path = os.path.join(here, name)
-            if not os.path.isfile(path):
-                continue
-            try:
-                with store_confine.open_checked(path, "rb") as fh:
-                    doc = json.loads(fh.read().decode("utf-8"))
-            except (OSError, ValueError):
-                continue
-            if name == ".zgroup":
-                doc = _strip_consolidated(doc)
-            if name == "zarr.json" and isinstance(doc, dict):
-                doc = _strip_consolidated(doc)
-                is_array = is_array or doc.get("node_type") == "array"
-            is_array = is_array or name == ".zarray"
-            out[f"{rel}/{name}" if rel else name] = doc
-        if is_array:
+    if not strict:
+        stack = [""]
+        while stack:
+            docs, below = _documents_of(root, stack.pop(), strict)
+            out.update(docs)
+            stack += below
+        return out
+    level = [""]
+    with ThreadPoolExecutor(WALKERS) as pool:
+        while level:
+            found = list(pool.map(lambda rel: _documents_of(root, rel, strict), level))
+            for docs, _ in found:
+                out.update(docs)
+            level = [rel for _, below in found for rel in below]
+    return out
+
+
+def _documents_of(root: str, rel: str, strict: bool) -> tuple:
+    """The metadata documents of the folder ``rel`` of a store, and the folders below it (none of an array)."""
+    out: Dict[str, Any] = {}
+    here = os.path.join(root, rel) if rel else root
+    is_array = False
+    for name in _METADATA_FILES:
+        path = os.path.join(here, name)
+        if not os.path.isfile(path):
             continue
         try:
-            if not store_confine.permitted(here):
-                continue
-            entries = sorted(os.listdir(here))
-        except OSError:
+            with store_confine.open_checked(path, "rb") as fh:
+                doc = json.loads(fh.read().decode("utf-8"))
+        except (OSError, ValueError):
+            if strict:
+                raise
             continue
-        for entry in entries:
-            if entry.startswith(".") or entry == "zarr.json":
-                continue
-            if os.path.isdir(os.path.join(here, entry)):
-                stack.append(f"{rel}/{entry}" if rel else entry)
-    return out
+        if name == ".zgroup":
+            doc = _strip_consolidated(doc)
+        if name == "zarr.json" and isinstance(doc, dict):
+            doc = _strip_consolidated(doc)
+            is_array = is_array or doc.get("node_type") == "array"
+        is_array = is_array or name == ".zarray"
+        out[f"{rel}/{name}" if rel else name] = doc
+    if is_array:
+        return out, []
+    if strict and not out:
+        out[f"{rel}/"] = None
+    try:
+        if strict:
+            store_confine.check_real(here)
+        elif not store_confine.permitted(here):
+            return out, []
+        entries = sorted(os.listdir(here))
+    except OSError:
+        if strict:
+            raise
+        return out, []
+    return out, [f"{rel}/{entry}" if rel else entry for entry in entries
+                 if not entry.startswith(".") and entry != "zarr.json" and os.path.isdir(os.path.join(here, entry))]
 
 
 def _strip_consolidated(doc):
@@ -355,17 +381,18 @@ def _fields(metadata: Dict[str, Any], h5ad: bool) -> Dict[str, list]:
     return {g: sorted(names) for g, names in fields.items() if names}
 
 
-def metadata_part(dataset_path: str) -> Dict[str, Any]:
-    """The cheap tier: ``meta``, ``groups`` and ``fields`` (milliseconds)."""
+def metadata_part(dataset_path: str, on_disk: bool = False) -> Dict[str, Any]:
+    """The cheap tier: ``meta``, ``groups`` and ``fields`` (milliseconds). ``on_disk``: a local store is walked, whatever its consolidated
+    metadata says of it, and what cannot be read raises."""
     h5ad = not is_remote_path(dataset_path) and os.path.isfile(dataset_path)
     if is_remote_path(dataset_path):
         metadata = _zarr_remote_metadata(dataset_path)
     elif h5ad:
         metadata = _h5ad_metadata(dataset_path)
     else:
-        metadata = _zarr_local_consolidated(dataset_path)
+        metadata = None if on_disk else _zarr_local_consolidated(dataset_path)
         if metadata is None:
-            metadata = _zarr_local_metadata(dataset_path)
+            metadata = _zarr_local_metadata(dataset_path, strict=on_disk)
     if metadata is None:
         return {"meta": None, "groups": {}, "fields": {}}
     metadata = _prune_panel_sets(metadata, h5ad)

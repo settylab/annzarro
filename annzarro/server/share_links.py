@@ -317,11 +317,13 @@ def look(config, user):
     now = share_stamp.cheap(path)
     if now is not None and now == stamp["cheap"]:
         return None
+    if now is not None and now["number"] == stamp["cheap"]["number"] and not share_stamp.settled(path, now):
+        return "busy"               # somebody may still be writing: judged once, when it stands still
     names, asked = now and [now["number"], now["names"]], link.get("anew") or [None, 0]
     if now is not None and names != [stamp["cheap"]["number"], stamp["cheap"]["names"]] and names != asked[0]:
         # another folder or file stands there, maybe with the old one's times, or the names were written anew, which no other time tells:
-        # nothing remembered counts. Names that are still being written are not judged
-        if (now["number"] == stamp["cheap"]["number"] and not share_stamp.settled(path, now)) or clock() - asked[1] < ANEW_S:
+        # nothing remembered counts
+        if clock() - asked[1] < ANEW_S:
             return "busy"
         freshness.bump(path)
 
@@ -341,7 +343,8 @@ def look(config, user):
     def keep(links):
         if lid in links:
             links[lid]["stamp"]["cheap"] = now
-    _update(config, keep)
+    with contextlib.suppress(OSError):          # not noted: the next request judges again
+        _update(config, keep)
     return None
 
 

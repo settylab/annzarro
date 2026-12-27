@@ -20,7 +20,9 @@ OBS = "/api/v1/data/obs"
 
 
 @pytest.fixture
-def shared(site):     # noqa: F811
+def shared(site, monkeypatch):     # noqa: F811
+    """A change is judged at the next request: that one is waited for until it stands still is asked in ``test_share_in_place.py``."""
+    monkeypatch.setattr(share_stamp, "SETTLE_S", 0)
     app, data = site
     own, alice, jane = os.path.join(data, "a.zarr"), Browser(app, "alice"), Browser(app)
     link = made(alice, own)

@@ -3,6 +3,8 @@ import contextlib
 import json
 import os
 import shutil
+import threading
+from urllib.parse import urlencode
 
 import anndata
 import h5py
@@ -10,7 +12,7 @@ import numpy as np
 import pytest
 import zarr
 
-from annzarro.core import dataset_panel_sets, freshness, h5ad_reader
+from annzarro.core import dataset_panel_sets, fingerprint, freshness, h5ad_reader, store_confine
 from annzarro.server import share_links, share_stamp
 from annzarro.tests import zarr_compat
 from annzarro.tests.server.share_browser import Browser
@@ -137,6 +139,20 @@ def test_other_values_in_place_leave_the_link_open(shared):
     assert how(app, own, jane, lid) == OPEN
 
 
+@pytest.mark.parametrize("shared", FORMS, indirect=True)
+@pytest.mark.parametrize("array", ["X/data", "obsm/X_umap"])
+def test_a_matrix_with_other_values_is_at_most_asked_again(shared, monkeypatch, array):
+    app, own, jane, lid = shared
+    monkeypatch.setattr(share_stamp, "SETTLE_S", 2)
+    now = [100.0]
+    monkeypatch.setattr(share_stamp, "monotonic", lambda: now[0])
+    with inside(own, array) as values:
+        values[:1] = values[:1] * 0 + 7
+    assert how(app, own, jane, lid) in (OPEN, (503, "busy", "open"))         # zarr 2 puts a new file in place of a chunk, zarr 3 does not
+    now[0] += 3
+    assert how(app, own, jane, lid) == OPEN
+
+
 @pytest.mark.parametrize("shared", ["h5ad"], indirect=True)
 def test_an_h5ad_file_with_other_values_keeps_its_link_while_others_read_it(shared):
     app, own, jane, lid = shared
@@ -180,6 +196,180 @@ def test_a_column_of_the_genes_in_raw_makes_the_link_wait(shared):
         json.dump({**attrs, "column-order": [*attrs["column-order"], "NEWCOLUMN"]}, handle)
     assert [os.stat(folder).st_mtime_ns for folder in (own, raw)] == before
     assert how(app, own, jane, link["id"]) == HELD
+
+
+#: Tables one step below the members that an old consolidated listing is compared with, and what each is a copy of.
+TABLES = {"raw/var": "var", "obsm/tab": "obs", "varm/tab": "var"}
+TELLS = ("dataset_structure", "obsm/tab", "obsm_dataframe_columns?key=tab", "info", "fingerprint",
+         *(f"by_path?path={table}{more}" for table in TABLES for more in ("", "/NEWCOLUMN")))
+
+
+@pytest.fixture
+def tables(shared, monkeypatch):
+    """As ``shared``, the dataset with a table in each of :data:`TABLES`, all of it consolidated; a Refresh may follow another at once."""
+    app, own, _, _ = shared
+    monkeypatch.setitem(app.config, "refresh_min_interval_s", 0)
+    shutil.rmtree(os.path.join(own, "raw"), ignore_errors=True)
+    zarr_compat.drop_consolidated(own)
+    zarr_compat.require_group(own, "raw")
+    shutil.copytree(os.path.join(own, "X"), os.path.join(own, "raw", "X"))
+    for table, like in TABLES.items():
+        shutil.copytree(os.path.join(own, like), os.path.join(own, table))
+        if zarr_compat.store_format(own) == 2:           # the fixture's "var" holds an empty listing of its own
+            with open(os.path.join(own, table, ".zgroup"), "w", encoding="utf-8") as handle:
+                json.dump({"zarr_format": 2}, handle)
+    zarr_compat.consolidate(own)
+    return (app, own, *_linked(app, own))
+
+
+def _linked(app, own):
+    link, jane = made(Browser(app, "alice"), own), Browser(app)
+    assert jane.post(f"{API}/open", {"token": link["token"]}).status_code == 200
+    return jane, link["id"]
+
+
+def _new_column(own, table):
+    n = many(own, TABLES[table])
+    with inside(own, table) as group:
+        _add(group, "NEWCOLUMN", np.arange(n) + 0.25)
+        group.attrs["column-order"] = [*group.attrs["column-order"], "NEWCOLUMN"]
+
+
+def _refresh(app, own):
+    said = Browser(app, "alice").post(f"/api/v1/data/refresh?{urlencode({'dataset_path': own})}", {})
+    assert said.status_code == 200, said.get_json()
+    return said.get_json()["consolidated_metadata"]
+
+
+def _told(jane, own):
+    where = urlencode({"dataset_path": own})
+    asked = {url: jane.get(f"/api/v1/data/{url}{'&' if '?' in url else '?'}{where}") for url in TELLS}
+    return [url for url, reply in asked.items() if reply.status_code == 200 and "NEWCOLUMN" in reply.get_data(as_text=True)]
+
+
+CONSOLIDATED = [form for form in FORMS if form in ("zarr2", "zarr3")]
+
+
+@pytest.mark.parametrize("shared", CONSOLIDATED, indirect=True)
+@pytest.mark.parametrize("table", TABLES)
+def test_a_new_column_the_consolidated_metadata_does_not_name_is_told_to_no_guest(tables, table):
+    app, own, jane, lid = tables
+    assert how(app, own, jane, lid) == OPEN
+    _new_column(own, table)
+    before = _told(jane, own), how(app, own, jane, lid)
+    assert _refresh(app, own)["stale"]
+    assert (before, (_told(jane, own), how(app, own, jane, lid))) == (([], HELD), ([], HELD))
+
+
+@pytest.mark.parametrize("shared", CONSOLIDATED, indirect=True)
+@pytest.mark.parametrize("held", [None, "{"], ids=["no document yet", "half a document"])
+def test_a_column_that_is_half_written_is_never_the_same_dataset(tables, monkeypatch, held):
+    app, own, jane, lid = tables
+    monkeypatch.setattr(share_stamp, "SETTLE_S", 2)
+    now = [100.0]
+    monkeypatch.setattr(share_stamp, "monotonic", lambda: now[0])
+    column = os.path.join(own, "obsm", "tab", "NEWCOLUMN")
+    os.mkdir(column)
+    if held:
+        with open(os.path.join(column, ".zarray" if zarr_compat.store_format(own) == 2 else "zarr.json"), "w", encoding="utf-8") as handle:
+            handle.write(held)
+    assert how(app, own, jane, lid) == (503, "busy", "open")
+    now[0] += 3
+    assert how(app, own, jane, lid) == HELD
+
+
+@pytest.mark.parametrize("shared", CONSOLIDATED, indirect=True)
+def test_a_document_that_cannot_be_read_is_asked_again_and_gets_no_link(tables, monkeypatch):
+    app, own, jane, lid = tables
+    path = os.path.join(own, "raw", "var", ".zattrs" if zarr_compat.store_format(own) == 2 else "zarr.json")
+    with open(path, "rb") as handle:
+        whole = handle.read()
+    monkeypatch.setattr(share_stamp, "SETTLE_S", 2)
+    now = [100.0]
+    monkeypatch.setattr(share_stamp, "monotonic", lambda: now[0])
+    with open(path, "wb") as handle:
+        handle.write(whole[:len(whole) // 2])
+    assert how(app, own, jane, lid) == (503, "busy", "open")
+    refused = Browser(app, "alice").post(f"{API}/links", {}, query_string={"dataset_path": own})
+    assert (refused.status_code, refused.get_json()["reason"]) == (409, "unreadable")
+    with open(path, "wb") as handle:
+        handle.write(whole)
+    assert how(app, own, jane, lid) == (503, "busy", "open")
+    now[0] += 3
+    assert how(app, own, jane, lid) == OPEN
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="whoever may read everything meets no such file")
+@pytest.mark.parametrize("shared", CONSOLIDATED, indirect=True)
+def test_a_document_nobody_may_read_gets_no_link(tables):
+    app, own, _, _ = tables
+    path = os.path.join(own, "raw", "var", ".zattrs" if zarr_compat.store_format(own) == 2 else "zarr.json")
+    os.chmod(path, 0)
+    refused = Browser(app, "alice").post(f"{API}/links", {}, query_string={"dataset_path": own})
+    os.chmod(path, 0o600)
+    assert (refused.status_code, refused.get_json()["reason"]) == (409, "unreadable")
+
+
+@pytest.mark.parametrize("walkers", [1, 16])
+@pytest.mark.parametrize("what", ["a folder", "a document"])
+@pytest.mark.parametrize("shared", ["zarr2"], indirect=True)
+def test_the_walk_meets_no_file_outside_of_the_data_folders(tables, tmp_path, monkeypatch, what, walkers):
+    _, own, _, _ = tables
+    monkeypatch.setattr(fingerprint, "WALKERS", walkers)
+    saved, away, column = store_confine.state(), tmp_path / "away", os.path.join(own, "obsm", "tab", "NEWCOLUMN")
+    away.mkdir()
+    (away / ".zgroup").write_text('{"zarr_format": 2}')
+    store_confine.configure(False, lambda: [os.path.dirname(own)], follow_h5ad_external_files=True)
+    try:
+        assert fingerprint.metadata_part(own, on_disk=True)["meta"]
+        if what == "a folder":
+            os.symlink(away, column)
+        else:
+            os.mkdir(column)
+            os.symlink(away / ".zgroup", os.path.join(column, ".zgroup"))
+        with pytest.raises(store_confine.StoreEscapeError):
+            fingerprint.metadata_part(own, on_disk=True)
+    finally:
+        store_confine.restore(saved)
+
+
+@pytest.mark.parametrize("shared", ["zarr2"], indirect=True)
+def test_one_request_at_a_time_reads_the_dataset_and_a_change_meanwhile_is_judged_anew(tables, monkeypatch):
+    app, own, jane, lid = tables
+    walk, walks, begun, on = fingerprint.metadata_part, [], threading.Event(), threading.Event()
+
+    def slow(path, on_disk=False):
+        if on_disk:
+            walks.append(path)
+            begun.set()
+            assert on.wait(20)
+        return walk(path, on_disk)
+    monkeypatch.setattr(fingerprint, "metadata_part", slow)
+    os.utime(os.path.join(own, "uns"), times=(1e9, 1e9))
+    first = []
+    asking = threading.Thread(target=lambda: first.append(share_stamp.full(own)))
+    asking.start()
+    assert begun.wait(20)
+    assert how(app, own, jane, lid) == (503, "busy", "open") and len(walks) == 1
+    os.utime(os.path.join(own, "uns"), times=(1.1e9, 1.1e9))
+    on.set()
+    asking.join()
+    assert first == [None]
+    assert how(app, own, jane, lid) == OPEN and len(walks) == 2
+
+
+@pytest.mark.parametrize("shared", CONSOLIDATED, indirect=True)
+def test_consolidated_metadata_that_is_old_or_renewed_makes_no_link_wait(tables):
+    app, own, jane, lid = tables
+    with inside(own, "obs") as group:
+        group["total_counts"][:3] = 7
+    assert _refresh(app, own) is None and how(app, own, jane, lid) == OPEN              # other values
+    _new_column(own, "obsm/tab")
+    assert _refresh(app, own)["stale"]
+    jane, lid = _linked(app, own)                                                       # a link made while the metadata is known to be old
+    assert how(app, own, jane, lid) == OPEN
+    zarr_compat.consolidate(own)
+    assert how(app, own, jane, lid) == OPEN and _refresh(app, own) is None and how(app, own, jane, lid) == OPEN
 
 
 @pytest.mark.parametrize("name", ["../../../elsewhere", "whole", "..", ".", "", "a\0b"])
@@ -254,8 +444,7 @@ def test_a_look_that_was_judged_is_noted_once_it_stands_still_and_asked_no_more(
     monkeypatch.setattr(share_stamp, "full", lambda path: (asked.append(path), full(path))[1])
     monkeypatch.setattr(freshness, "bump", lambda path, **k: (bumps.append(path), bump(path, **k)))
     os.utime(os.path.join(own, "uns"))
-    assert how(app, own, jane, lid) == OPEN and asked                  # judged, but it may still be written to: asked again
-    asked.clear()
+    assert how(app, own, jane, lid) == (503, "busy", "open") and asked == []          # it may still be written to: not judged
     now[0] += 3
     assert how(app, own, jane, lid) == OPEN and asked
     asked.clear()

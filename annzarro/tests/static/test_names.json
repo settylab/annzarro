@@ -6998,6 +6998,7 @@
   "test_a_link_made_from_a_page_that_a_copied_link_opened_brings_that_view",
   "test_a_link_that_waits_is_resumed_in_the_list_of_the_real_server",
   "test_a_link_without_sign_in_pasted_into_the_page_goes_to_a_browser",
+  "test_a_long_name_without_a_space_stays_beside_the_button",
   "test_a_row_says_how_the_link_stands_and_what_can_be_done",
   "test_admin_has_everybodys_links_on_hold_open_and_ended_apart",
   "test_admin_leads_to_the_setting_of_who_may_make_links",
@@ -21911,14 +21912,22 @@
  ],
  "annzarro/tests/server/test_share_in_place.py": [
   "test_a_column_of_the_genes_in_raw_makes_the_link_wait",
+  "test_a_column_that_is_half_written_is_never_the_same_dataset",
+  "test_a_document_nobody_may_read_gets_no_link",
+  "test_a_document_that_cannot_be_read_is_asked_again_and_gets_no_link",
   "test_a_look_that_was_judged_is_noted_once_it_stands_still_and_asked_no_more",
+  "test_a_matrix_with_other_values_is_at_most_asked_again",
+  "test_a_new_column_the_consolidated_metadata_does_not_name_is_told_to_no_guest",
   "test_a_panel_set_in_the_dataset_leaves_the_link_open",
   "test_an_h5ad_file_with_other_values_keeps_its_link_while_others_read_it",
+  "test_consolidated_metadata_that_is_old_or_renewed_makes_no_link_wait",
   "test_names_written_over_the_same_file_are_seen_though_the_folder_has_its_old_time",
   "test_nothing_outside_of_the_dataset_is_looked_at_whatever_its_index_is_called",
+  "test_one_request_at_a_time_reads_the_dataset_and_a_change_meanwhile_is_judged_anew",
   "test_other_cells_genes_or_columns_in_place_make_the_link_wait",
   "test_other_values_in_place_leave_the_link_open",
-  "test_the_names_are_not_judged_while_they_are_being_written"
+  "test_the_names_are_not_judged_while_they_are_being_written",
+  "test_the_walk_meets_no_file_outside_of_the_data_folders"
  ],
  "annzarro/tests/server/test_share_limits.py": [
   "test_one_calculation_of_a_link_at_a_time_and_reading_goes_on",
