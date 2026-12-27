@@ -131,6 +131,7 @@ async function attempt(errorEl, work) {
 
 const askUsers = newestOnly();
 const askSummary = newestOnly();
+const askAgents = newestOnly();
 
 async function loadSummary() {
     try {
@@ -145,7 +146,8 @@ async function loadAgents() {
     // the page says whether the server has agents (templates/admin.html): where it does not, nothing is asked and nothing is shown
     if (!globalThis.document || !globalThis.document.querySelector('meta[name="annzarro-agents"]')) { agentRows = null; return; }
     try {
-        agentRows = (await apiRef.agents.list()).agents;
+        const got = await askAgents(() => apiRef.agents.list());
+        if (got) agentRows = got.answer.agents;
     } catch {
         agentRows = null;      // agents off (404) or not readable: nothing is shown, no column and no empty state
     }

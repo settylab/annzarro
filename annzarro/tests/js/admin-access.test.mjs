@@ -307,6 +307,62 @@ for (const how of ["comes", "fails"]) {
   });
 }
 
+const verdict = (el) => byId(el, "access-check-result")?.textContent;
+const CHANGES = {
+  "the path is edited": (el) => byId(el, "access-check-path").dispatch("input", { target: { value: "/elsewhere" } }),
+  "a grant is revoked": (el) => action(byId(el, "access-grants"), "revoke")[0].dispatch("click"),
+  "a path is granted": async (el) => {
+    await byId(el, "access-grant-path").dispatch("input", { target: { value: "/srv/new" } });
+    await byId(el, "access-grant-button").dispatch("click");
+  },
+  "the restriction is lifted": async (el) => {
+    const box = byId(el, "access-restricted");
+    box.checked = false;
+    await box.dispatch("change");
+    await action(el, "confirm-access")[0].dispatch("click");
+  },
+};
+for (const [what, change] of Object.entries(CHANGES)) {
+  test(`the check tool: no verdict of before stays or comes once ${what}`, async () => {
+    const { el, state } = await mount();
+    const field = byId(el, "access-check-path");
+    await field.dispatch("input", { target: { value: "/srv/pbmc/a.zarr" } });
+    await byId(el, "access-check-button").dispatch("click");
+    assert.match(byId(el, "access-check-result").textContent, /Allowed/);
+    const before = byId(el, "access-check-path");
+    await change(el);
+    assert.equal(verdict(el), undefined, "the verdict that was there");
+    if (what.includes("edited")) assert.ok(byId(el, "access-check-path") === before, "the field typed in is not drawn anew");
+    const asked = [];
+    state.api.access.check = () => new Promise((resolve) => { asked.push(resolve); });
+    state.view = view();
+    const press = byId(el, "access-check-button").dispatch("click");
+    await change(el);
+    asked[0]({ allowed: true, reason: "Covered." });
+    await press;
+    assert.equal(verdict(el), undefined, "the verdict on its way");
+  });
+}
+
+for (const how of ["comes", "fails"]) {
+  test(`a page of stores asked for before a change of the grants that ${how} after it is not added`, async () => {
+    const { el, state } = await mount();
+    await action(el, "toggle-stores")[0].dispatch("click");
+    const get = state.api.access.get;
+    let page;
+    state.api.access.get = (name, query) => (query ? new Promise((resolve, reject) => { page = { resolve, reject }; }) : get(name));
+    const press = action(el, "more-stores")[0].dispatch("click");
+    state.view = view({ stores: { items: [{ name: "b.zarr", path: "/srv/pbmc/b.zarr" }], total: 1, offset: 0, capped: false } });
+    await action(byId(el, "access-grants"), "revoke")[0].dispatch("click");
+    const shown = el.textContent;
+    if (how === "comes") page.resolve({ stores: { items: [{ name: "c.zarr", path: "/srv/pbmc/c.zarr" }], total: 3, capped: false } });
+    else page.reject(new AdminError("no answer", { status: 500 }));
+    await press;
+    assert.equal(el.textContent, shown);
+    assert.deepEqual(findAll(el, (n) => n.getAttribute("data-store") !== null).map((n) => n.getAttribute("data-store")), ["b.zarr"]);
+  });
+}
+
 test("the check tool shows the verdict and the reason, and a failure", async () => {
   const { el, state } = await mount();
   await byId(el, "access-check-path").dispatch("input", { target: { value: "/srv/pbmc/a.zarr" } });

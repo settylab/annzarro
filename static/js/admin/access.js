@@ -144,9 +144,18 @@ export async function mountAccessPanel(target, api, username, ctx = {}) {
     let error = '';
     let confirming = null;    // 'restrict' | 'unrestrict': the change awaiting its second click
     const policyHost = h('div', { id: 'access-policy' });
+    const verdict = h('div');
     const say = (message, level = 'success') => { if (ctx.toast) ctx.toast(message, level); };
 
     const ask = newestOnly();
+    const askCheck = newestOnly();
+
+    /** The verdict of a check holds for its path and the rights of that moment: it goes, and so does one on its way. Only its line, the path may be being typed. */
+    function dropVerdict() {
+        checked = null;
+        askCheck(() => null);
+        setChildren(verdict);
+    }
 
     async function load() {
         try {
@@ -157,12 +166,14 @@ export async function mountAccessPanel(target, api, username, ctx = {}) {
             storeItems = info.stores ? info.stores.items.slice() : [];
         } catch (e) {
             info = null;
+            storeItems = [];
             loadError = (e && e.message) || 'Could not load the access of this user.';
         }
         draw();
     }
 
     async function changed() {
+        dropVerdict();
         await load();
         if (ctx.onChange) await ctx.onChange();
     }
@@ -226,18 +237,19 @@ export async function mountAccessPanel(target, api, username, ctx = {}) {
     });
 
     async function moreStores() {
+        const before = storeItems;
         try {
-            const page = await api.access.get(username, { offset: storeItems.length });
+            const page = await api.access.get(username, { offset: before.length });
+            if (storeItems !== before) return;       // the list was read anew
             storeItems = storeItems.concat(page.stores.items);
             info.stores.total = page.stores.total;
             info.stores.capped = page.stores.capped;
         } catch (e) {
+            if (storeItems !== before) return;
             error = (e && e.message) || 'Could not load more stores.';
         }
         draw();
     }
-
-    const askCheck = newestOnly();
 
     async function runCheck() {
         const path = checkPath.trim();
@@ -352,18 +364,18 @@ export async function mountAccessPanel(target, api, username, ctx = {}) {
         const input = h('input', {
             type: 'text', class: 'form-control form-control-sm font-monospace', id: 'access-check-path', value: checkPath,
             placeholder: '/path/to/dataset.zarr', 'aria-label': 'Path to check', autocomplete: 'off',
-            oninput: (ev) => { checkPath = ev.target.value; },
+            oninput: (ev) => { checkPath = ev.target.value; dropVerdict(); },
         });
         input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); runCheck(); } });
-        const result = checked && checked.result
+        setChildren(verdict, checked && checked.result
             ? h('div', { class: `small mt-1 ${checked.result.allowed ? 'text-success' : 'text-danger'}`, id: 'access-check-result',
                 data: { allowed: checked.result.allowed }, text: checkText(checked.result) })
-            : checked && checked.error ? h('div', { class: 'small mt-1 text-danger', id: 'access-check-result', text: checked.error }) : null;
+            : checked && checked.error ? h('div', { class: 'small mt-1 text-danger', id: 'access-check-result', text: checked.error }) : null);
         return h('div', { class: 'mb-3', data: { setting: 'access.check' } },
             h('div', { class: 'small fw-semibold mb-1' }, 'Check a path', controlHelp('access.check', { describes: [input] })),
             h('div', { class: 'input-group input-group-sm' }, input,
                 h('button', { type: 'button', class: 'btn btn-outline-secondary', id: 'access-check-button', text: 'Check', onclick: runCheck })),
-            result);
+            verdict);
     }
 
     function draw() {

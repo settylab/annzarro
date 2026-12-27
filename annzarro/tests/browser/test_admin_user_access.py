@@ -15,6 +15,7 @@ import socket
 import threading
 
 import pytest
+from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.ui_helpers import open_browser
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -283,8 +284,7 @@ def test_an_answer_overtaken_by_a_newer_one_is_not_shown(served, where, path):
                 second()
                 expect(shown).to_contain_text(newer)
                 admin.evaluate("() => window.letGo()")
-                admin.wait_for_timeout(500)          # an answer that is drawn is drawn at once
-                expect(shown).to_contain_text(newer)
+                expect_stays(lambda: newer in shown.inner_text(), "an overtaken answer is dropped without a sign", page=admin)
             overtaken(lambda: revoke("in.zarr"), lambda: revoke("out.zarr"), "reads nothing")
             assert admin.evaluate(SEND, ["POST", "grants", {"kind": "store", "path": os.path.join(data, "in.zarr")}]) in (200, 201)
             admin.reload()
