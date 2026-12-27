@@ -564,8 +564,7 @@ export function mountPlotOptions(ctx) {
             shownLabel.textContent = `As shown (${guard.size}):`;
             for (const b of shownBtns) b.hidden = !guard.shown.includes(b.dataset.format);
         }
-        for (const b of [csvBtn, copyBtn, ...pythonBtns]) if (b) b.disabled = !can;
-        paintPython();
+        for (const b of [csvBtn, copyBtn, ...pythonBtns]) if (b) b.disabled = !can;  paintPython();
         if (ctx.presetTitle) for (const b of root.querySelectorAll('.az-pop-preset')) b.title = ctx.presetTitle(b.dataset.preset);
         const onDefault = ctx.session ? ctx.session.onDefault() : c.styleDefault === true;
         const hasSession = ctx.session ? ctx.session.has() : hasSessionStyle(kind);
