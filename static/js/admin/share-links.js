@@ -3,6 +3,7 @@
  */
 import { h } from '../agents/dom.js';
 import { LINKS, button, linkList } from '../share-list.js';
+import { newestOnly } from './dom.js';
 
 /** Whose links end with "End all links": "alice (2), bob (1)". */
 // export-unused-ok: held by annzarro/tests/js/share-list.test.mjs
@@ -32,8 +33,11 @@ export default {
             back.focus();
         };
         const offer = () => all.replaceChildren(...(running.length ? [button('End all links\u2026', 'btn-outline-danger', ask)] : []));
+        const newest = newestOnly();
         load = async () => {
-            const { links } = await api.adminFetch(LINKS);
+            const got = await newest(() => api.adminFetch(LINKS));
+            if (!got) return;
+            const { links } = got.answer;
             running = links.filter((link) => link.state !== 'ended');
             none.hidden = links.length > 0;
             list.show(links);

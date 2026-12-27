@@ -1,0 +1,1 @@
+**Admin shows the state after your last change.** After two changes made quickly one after the other, the tables of **Users**, **Data sources** and **Shared links** and the **Access** panel could go back to the state after the first until the next change or a reload. What a user could read was right all the time.

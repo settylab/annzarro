@@ -98,3 +98,22 @@ export function table(columns, rows, emptyText = 'Nothing to show.') {
             h('thead', null, h('tr', null, columns.map((c) => h('th', { scope: 'col', text: c })))),
             h('tbody', null, body)));
 }
+
+/**
+ * For what is asked again after each change, since answers may overtake each other: `const ask = newestOnly()`, then
+ * `const got = await ask(() => api.list())`. An answer, or a failure, that a newer question has overtaken gives null.
+ * @returns {function(function(): Promise<*>): Promise<{answer: *}|null>}
+ */
+export function newestOnly() {
+    let newest = 0;
+    return async (question) => {
+        const mine = ++newest;
+        try {
+            const answer = await question();
+            return mine === newest ? { answer } : null;
+        } catch (e) {
+            if (mine === newest) throw e;
+            return null;
+        }
+    };
+}

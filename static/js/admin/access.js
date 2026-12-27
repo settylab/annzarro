@@ -10,7 +10,7 @@
  * grants reads nothing, and the panel says so.
  */
 
-import { h, setChildren, badge, table } from './dom.js';
+import { h, setChildren, badge, table, newestOnly } from './dom.js';
 import { formatTimestamp, formatCount } from './admin-format.js';
 import { mountUserPolicy } from './settings.js';
 import { controlHelp } from './help-catalog.js';
@@ -146,9 +146,13 @@ export async function mountAccessPanel(target, api, username, ctx = {}) {
     const policyHost = h('div', { id: 'access-policy' });
     const say = (message, level = 'success') => { if (ctx.toast) ctx.toast(message, level); };
 
+    const ask = newestOnly();
+
     async function load() {
         try {
-            info = await api.access.get(username);
+            const got = await ask(() => api.access.get(username));
+            if (!got) return;
+            info = got.answer;
             loadError = '';
             storeItems = info.stores ? info.stores.items.slice() : [];
         } catch (e) {

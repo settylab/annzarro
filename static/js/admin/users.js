@@ -11,7 +11,7 @@
  */
 
 import { copyText as copyClipboard } from '../utils/clipboard.js';
-import { h, setChildren, badge, table } from './dom.js';
+import { h, setChildren, badge, table, newestOnly } from './dom.js';
 import { formatTimestamp, formatCount, isValidUsername } from './admin-format.js';
 import { accessCell, mountAccessPanel } from './access.js';
 import { agentsByUser, agentsCell, mountAgentsPanel } from './agents.js';
@@ -129,9 +129,13 @@ async function attempt(errorEl, work) {
     }
 }
 
+const askUsers = newestOnly();
+const askSummary = newestOnly();
+
 async function loadSummary() {
     try {
-        summary = (await apiRef.access.overview()).users;
+        const got = await askSummary(() => apiRef.access.overview());
+        if (got) summary = got.answer.users;
     } catch {
         summary = null;      // the table stays useful without the column
     }
@@ -148,7 +152,8 @@ async function loadAgents() {
 }
 
 async function reload() {
-    users = await apiRef.users.list();
+    const got = await askUsers(() => apiRef.users.list());
+    if (got) users = got.answer;
     await loadSummary();
     await loadAgents();
     draw();

@@ -6,7 +6,7 @@
  * sets whether the server may read s3://, gs:// and http(s):// stores.
  */
 
-import { h, setChildren, badge, table } from './dom.js';
+import { h, setChildren, badge, table, newestOnly } from './dom.js';
 import { formatTimestamp, formatCount } from './admin-format.js';
 import { grantedToText } from './access.js';
 import { controlHelp } from './help-catalog.js';
@@ -273,20 +273,27 @@ function remoteCard() {
     return h('div', { class: 'card mb-3', id: 'remote-datasets', data: { source: remoteKey && remoteKey.source || '', setting: REMOTE_KEY } }, body);
 }
 
+async function readAll() {
+    const all = { listing: await apiRef.dataRoots.list(), granted: null };
+    try {
+        all.granted = (await apiRef.access.overview()).roots;
+    } catch { /* the table stays useful without the column */ }
+    try {
+        const policy = await apiRef.policy.get();
+        all.remoteKey = (policy.keys || []).find((k) => k.name === REMOTE_KEY) || { error: 'This server does not offer the remote datasets setting.' };
+    } catch (e) {
+        all.remoteKey = { error: (e && e.message) || 'The remote datasets setting could not be read.' };
+    }
+    return all;
+}
+
+const ask = newestOnly();
+
 async function load(fetchRoots = true) {
     if (fetchRoots || !listing || !remoteKey) {
-        listing = await apiRef.dataRoots.list();
-        try {
-            granted = (await apiRef.access.overview()).roots;
-        } catch {
-            granted = null;     // the table stays useful without the column
-        }
-        try {
-            const policy = await apiRef.policy.get();
-            remoteKey = (policy.keys || []).find((k) => k.name === REMOTE_KEY) || { error: 'This server does not offer the remote datasets setting.' };
-        } catch (e) {
-            remoteKey = { error: (e && e.message) || 'The remote datasets setting could not be read.' };
-        }
+        const got = await ask(readAll);
+        if (!got) return;
+        ({ listing, granted, remoteKey } = got.answer);
     }
     const data = listing;
     const parents = data.parents || [];
