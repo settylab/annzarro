@@ -3,6 +3,7 @@ import { limits } from './contract.js';
 import { h, button, clock, repaint, framed, quoted } from './dom.js';
 import { oneLine } from './connect-prompt.js';
 import { datasetElement } from './dataset-name.js';
+import { agentHook } from './hooks.js';
 
 /**
  * @param {{api: object, getState: () => object}} env
@@ -39,6 +40,17 @@ export function activityParts(record, { names, full = false } = {}) {
     return record.agent && !carried ? [framed(record.agent), ' ', ...nodes] : nodes;
 }
 
+/**
+ * A line for each check whose drawing ended without a record of its own (the page that drew went away): its pictures were sent all the same.
+ * Only as far back as `rows` go, for an older one may have a record that is not here yet.
+ */
+// export-unused-ok: unit-tested on its own
+export function unrecordedChecks(drawn, rows, { told, all }) {
+    const last = rows.length ? rows[rows.length - 1].at : '';
+    return (drawn || []).filter((d) => d.purpose === 'check' && !told.has(d.id) && (all || d.at >= last)).map((d) => ({ id: `check-${d.id}`, at: d.at, agent: d.agent, grant: d.grant,
+        dataset: d.dataset, dataset_text: d.dataset, render: d.id, text: `"${d.agent}" checked ${d.panels.length} plot${d.panels.length === 1 ? '' : 's'} of ${d.dataset} (images sent).` }));
+}
+
 export function createActivitySection(env) {
     const el = h('section', { class: 'agents-activity', attrs: { 'aria-label': 'Activity' } });
     let filter = '';
@@ -52,6 +64,7 @@ export function createActivitySection(env) {
     let expanded = false;              // Show all was used: until then the list is the newest TAIL_SHOWN, as the server's tail is
     let filling = false;
     let gapBelow = null;               // the oldest id of a tail that shared nothing with what was seen: what lies before it is fetched once
+    const pictures = new Map();        // drawing id -> its open pictures: they stay as they are when the list is drawn again
     const KNOWN_MAX = 500;             // chosen: a long-open page stays small
     const TAIL_SHOWN = 20;
     const records = () => {
@@ -61,7 +74,9 @@ export function createActivitySection(env) {
         known = [...tail, ...known.filter((r) => !inTail.has(r.id))].slice(0, KNOWN_MAX);
         const seen = new Set(known.map((r) => r.id));
         const all = [...(expanded ? known : known.slice(0, TAIL_SHOWN)), ...older.filter((r) => !seen.has(r.id))];
-        return all.filter((r) => !filter || r.grant === filter);
+        const checks = unrecordedChecks((env.getState() || {}).drawn, all, { told: new Set([...known, ...older].map((r) => r.render)), all: exhausted || tail.length < TAIL_SHOWN });
+        const rows = checks.length ? [...checks, ...all].sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? 1 : -1)) : all;
+        return rows.filter((r) => !filter || r.grant === filter);
     };
 
     /** A new tail that shares no record with what was seen (a hidden tab polls rarely) leaves a hole: fetch what lies between once, from the new tail's oldest id. */
@@ -99,6 +114,22 @@ export function createActivitySection(env) {
         render();
     }
 
+    /** The pictures a check sent, under its line. */
+    function picturesOf(record) {
+        if (!record.render) return [];
+        const open = pictures.get(record.render);
+        const toggle = () => {
+            if (open) pictures.delete(record.render);
+            else {
+                const mount = h('div', { class: 'agents-activity-pictures', attrs: { role: 'status' } }, 'Loading…');
+                pictures.set(record.render, mount);
+                agentHook('pictures')?.(mount, record.render);
+            }
+            render();
+        };
+        return [' ', button(open ? 'Hide pictures' : 'Show pictures', toggle, { kind: 'link', focusKey: `pictures-${record.render}`, attrs: { 'aria-expanded': String(!!open) } }), open];
+    }
+
     function render() {
         const state = env.getState() || {};
         const names = (state.grants || []).map((g) => ({ id: g.id, name: quoted(g.name) }));
@@ -109,7 +140,7 @@ export function createActivitySection(env) {
         repaint(el, () => [
             h('div', { class: 'd-flex align-items-center gap-2' }, h('h3', { class: 'agents-heading mb-0', text: 'Activity' }), names.length > 1 ? select : null),
             rows.length ? h('ul', { class: 'agents-activity-list list-unstyled small' }, ...rows.map((r) => h('li', { attrs: { title: (/^You \(page [0-9a-f]{4}\)/.exec(r.text) || [null])[0] } },
-                `${clock(r.at)} `, ...activityParts(r, { names: { ...olderNames, ...state.dataset_names }, full: expanded })))) : h('p', { class: 'small text-muted', text: 'Nothing yet.' }),
+                `${clock(r.at)} `, ...activityParts(r, { names: { ...olderNames, ...state.dataset_names }, full: expanded }), ...picturesOf(r)))) : h('p', { class: 'small text-muted', text: 'Nothing yet.' }),
             exhausted ? null : button('Show all', more, { kind: 'link', focusKey: 'activity-more' }),
             failed ? h('div', { class: 'small text-danger', text: 'Could not load more.', attrs: { role: 'alert' } }) : null].filter(Boolean));
     }

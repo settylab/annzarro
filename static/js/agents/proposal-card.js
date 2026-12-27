@@ -1,6 +1,6 @@
 /**
  * The card of a proposal in "Waiting for you" (M3 contract 5.2): who proposed and when; the agent's description and reason in one framed
- * block; then, in AnnZarro's own style, what will change (the link card's own comparison, `changesOnScreen`), the panels with their marks,
+ * block; then, in AnnZarro's own style, what will change (the link card's own comparison, `changesOnScreen`),
  * the check's findings, the picture the agent drew first, and Preview, Accept, Decline. Nothing here compares two views a second time.
  */
 import { cellsUnknown } from './users-cells.js';
@@ -10,14 +10,13 @@ import { twoWays } from './two-ways.js';
 import { WAY } from './proposal-apply.js';
 import { titled, titleIn } from './proposal-check.js';
 import { isOfOpen } from './open-dataset.js';
-import { changesOnScreen, diffOnScreen, namesInSet } from '../app/kept-filter.js';
+import { changesOnScreen, namesInSet } from '../app/kept-filter.js';
 import { PanelManager } from '../panel-manager.js';
 import { SessionManager } from '../session-manager.js';
 import { panelSetToView, closePlanPanels } from '../utils/deeplink.js';
-import { panelIconStrip, savedSetPanels } from '../ui/panel-entry.js';
+import { savedSetPanels } from '../ui/panel-entry.js';
 import { savedSummaries } from '../utils/panel-summary.js';
 import { referencesWithin } from '../utils/panel-references.js';
-import { STATUS_WORDS } from '../ui/change-card.js';
 import { enums, wordsFor } from './contract.js';
 import { named } from './enum-names.js';
 import { MAX_PANELS } from '../app/open-view.js';
@@ -33,17 +32,6 @@ const NOT_FETCHED = 'This proposal could not be read. It may have ended.';
 
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
 export const MODE_WORDS = wordsFor(enums.proposalModes, { replace: 'Replaces this view', add: 'Adds panels, closed' });
-
-/** The panels a comparison lists, each an icon with AnnZarro's word for what happens to it. */
-function strip(diff) {
-    const items = diff.panels.filter((p) => p.status !== 'unchanged');
-    if (!items.length) return null;
-    return h('ul', { class: 'agents-proposal-strip', attrs: { 'aria-label': 'Panels' } }, ...items.map((p) => {
-        const li = h('li', { data: { panelId: p.id, status: p.status } });
-        li.append(panelIconStrip([p]), h('span', { class: 'agents-proposal-mark', text: STATUS_WORDS[p.status] }));
-        return li;
-    }));
-}
 
 const findingRow = (f) => h('li', {}, String(f.message || f.code || ''), f.value ? h('span', { class: 'agents-proposal-value', text: ` ${quoted(f.value, 80)}` }) : null);
 
@@ -75,10 +63,6 @@ function body(proposal, got, ctx) {
     } else {
         const dataset = ctx.openDataset();
         out.append(changesOnScreen(dataset, plan.view, undefined, ctx.keptWhere(), SessionManager, 'proposal'));
-        const marks = h('div');
-        out.append(marks);
-        diffOnScreen(dataset, plan.view, undefined, ctx.keptWhere(), SessionManager, 'proposal').then((diff) => { const s = diff && strip(diff); if (s) marks.append(s); })
-            .catch((error) => console.warn('The panels of a proposal were not marked:', error));
     }
     const unknown = proposal.mode === MODE.add ? '' : cellsUnknown(doc);
     if (unknown) out.append(h('p', { class: 'small text-danger', text: unknown }));

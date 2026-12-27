@@ -11,7 +11,7 @@ import zlib
 
 import pytest
 
-from annzarro.server.agent import grants, pages, renders, store
+from annzarro.server.agent import grants, pages, render_routes, renders, store
 from annzarro.tests.server.agent_helpers import PAGE_ID, Page, kept, make_world
 
 CLAIM = "X-AnnZarro-Claim"
@@ -626,6 +626,80 @@ def test_drawn_for_you_lists_the_results_with_urls_and_the_state_etag_follows(en
     assert [d["id"] for d in drawn] == [rid] and drawn[0]["agent"] == "Agent 1" and drawn[0]["description"] == "To check the composition view."
     assert drawn[0]["thumb_url"].endswith(f"/renders/{rid}/panels/cell-plot-a/png")
     assert {p["id"] for p in drawn[0]["panels"]} == {"cell-plot-a", "cell-plot-b"} and "document" not in drawn[0]["panels"][0]["panel_set"]
+
+
+def _checked(env, good=("cell-plot-a", "cell-plot-b"), over=True):
+    rid, token = claimed(env, purpose="check")
+    for panel in ("cell-plot-a", "cell-plot-b"):
+        assert env.put(rid, token, panel, env.ok(png()) if panel in good else {"ok": False, "state": "failed"}).status_code == 200
+    if good:
+        env.put(rid, token, "layout", env.ok(png()))
+    if over:
+        assert env.page.post(f"renders/{rid}/done", {}, headers={CLAIM: token}).status_code == 200
+    return rid, token
+
+
+def _lines(env):
+    return env.page.get("activity").get_json()["records"]
+
+
+def test_a_check_has_its_line_in_activity_with_every_picture_that_was_sent(env):
+    rid, _ = _checked(env)
+    line = _lines(env)[0]
+    assert line["text"].startswith('"Agent 1" checked 2 plots of ') and line["text"].endswith("(images sent).") and line["render"] == rid
+    assert env.page.get("state").get_json()["activity_tail"][0]["render"] == rid
+    images = env.page.get(f"renders/{rid}").get_json()["images"]
+    assert [i["panel"] for i in images] == ["cell-plot-a", "cell-plot-b", "layout"]
+    for image in images:
+        assert env.page.get(image["url"].split("/api/v1/agent/")[1]).data == png()
+    assert [d["purpose"] for d in env.page.get("state").get_json()["drawn"]] == ["check"], "the page tells by it where the drawing stands"
+
+
+@pytest.mark.parametrize("good, said", [(("cell-plot-a",), "checked 1 of 2 plots of "), ((), "checked 2 plots of ")])
+def test_the_line_of_a_check_says_how_many_pictures_went(env, good, said):
+    rid, _ = _checked(env, good=good)
+    line = _lines(env)[0]
+    assert said in line["text"] and line["text"].endswith("(images sent)." if good else ": none could be drawn.") and line.get("render") == (rid if good else None)
+
+
+def test_a_check_that_is_cancelled_keeps_the_way_to_what_was_sent_before(env):
+    rid, _ = _checked(env, over=False)
+    env.page.post(f"renders/{rid}/cancel")
+    assert "You" in _lines(env)[0]["text"] and _lines(env)[0]["render"] == rid
+
+
+def test_checks_take_no_place_from_what_was_drawn_for_the_user(env, monkeypatch):
+    monkeypatch.setattr(render_routes, "DRAWN_SHOWN", 1)
+    rid, token = claimed(env)
+    finish(env, rid, token)
+    checks = []
+    for _ in range(2):
+        env.now += 1
+        checks.append(_checked(env)[0])
+    assert [(d["id"], d["purpose"]) for d in env.page.get("state").get_json()["drawn"]] == [(rid, "figure"), (checks[1], "check")]
+
+
+def test_the_agents_word_check_changes_the_place_alone(env):
+    """The same question before it, the same status while it draws, the same limits, the same entry in the audit log."""
+    from pathlib import Path
+    from annzarro.server.admin import state_dir as admin_dir
+    seen = {}
+    for purpose in ("figure", "check"):
+        gid = env.agent()
+        rid = env.make(gid, purpose=purpose)["id"]
+        asked = next(r for r in env.page.get("state").get_json()["renders"] if r["id"] == rid)
+        refused = env.claim(rid)[0]
+        env.page.post(f"renders/{rid}/consent")
+        reply, token = env.claim(rid)
+        drawing = next(r for r in env.page.get("state").get_json()["renders"] if r["id"] == rid)
+        for panel in ("cell-plot-a", "cell-plot-b"):
+            env.put(rid, token, panel, env.ok(png()))
+        env.page.post(f"renders/{rid}/done", {}, headers={CLAIM: token})
+        log = "".join(p.read_text(errors="ignore", encoding="utf-8") for p in Path(admin_dir(env.app.config)).rglob("*") if p.is_file())
+        entry = [json.loads(line[line.index("{"):]) for line in log.splitlines() if '"agent.render_done"' in line][-1]
+        seen[purpose] = [asked["status"], asked["consent_needed"], asked["always_offered"], refused.status_code, refused.get_json()["error"], drawing["status"],
+                         drawing["total"], reply.get_json()["limits"], entry["action"], entry["via"], sorted(entry["detail"]), entry["detail"]["bytes"], entry["detail"]["drawn"]]
+    assert seen["check"] == seen["figure"] and seen["figure"][1] is True
 
 
 def test_the_state_holds_no_python_file_and_reads_no_document(env, monkeypatch):

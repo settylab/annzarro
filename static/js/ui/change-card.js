@@ -6,10 +6,12 @@
  *   noticeText(value)                the description as one line of a notice
  *   changesFor(before, after)        "What will change", from utils/view-diff.js; an empty fragment when there is nothing open to compare
  *
- * Used by the Open link… card, the Load card of a file or pasted set, and the panel list of a saved set's card (ui/set-panels.js).
+ * Used by the Open link… card, the Load card of a file or pasted set, the panel list of a saved set's card (ui/set-panels.js), and the card of a
+ * proposal (agents/proposal-card.js).
  */
 import { diffViews, changeText, STATUS_WORDS } from '../utils/view-diff.js';
 import { cleanDescription } from '../utils/set-description.js';
+import { panelTypeInfo } from './panel-entry.js';
 
 const text = (tag, className, content) => {
     const el = document.createElement(tag);
@@ -17,8 +19,6 @@ const text = (tag, className, content) => {
     el.textContent = content;
     return el;
 };
-
-export { STATUS_WORDS };      // the proposal card marks its panel strip with the same words
 
 /** The longest part of a description a notice shows; the cards show all of it. */
 // export-unused-ok: the Node test holds the limit
@@ -56,12 +56,25 @@ function lineItem(line) {
     return li;
 }
 
-function panelItem(panel) {
+/** The groups of the list, in order: the word over each, and the panels under it. A panel that only goes to come again as it is has one line. */
+const GROUPS = [
+    [STATUS_WORDS.new, (p) => p.status === 'new' && !p.replaces],
+    [STATUS_WORDS.changed, (p) => p.status === 'changed'],
+    ['Closed by this, and opened again with the same settings', (p) => p.status === 'new' && !!p.replaces],
+    [STATUS_WORDS.closed, (p) => p.status === 'closed' && !p.replacedBy],
+];
+
+/** One panel: its type's icon and its title. The word over the group is for the eye; to a screen reader each line says state, type and title. */
+function panelItem(panel, word) {
     const li = document.createElement('li');
+    const { icon, label } = panelTypeInfo(panel.type);
+    const glyph = text('i', `change-card__icon ${icon}`, '');
+    glyph.setAttribute('aria-hidden', 'true');
+    glyph.title = label;
     li.className = 'change-card__panel';
     li.dataset.status = panel.status;
     li.dataset.panelId = panel.id;
-    li.append(text('span', 'change-card__status', STATUS_WORDS[panel.status]), ' ', text('span', 'change-card__name', panel.closed ? `${panel.title} (closed)` : panel.title));
+    li.append(text('span', 'visually-hidden', `${word}, ${label}: `), glyph, ' ', text('span', 'change-card__name', panel.closed ? `${panel.title} (closed)` : panel.title));
     if (panel.changes.length) {
         const list = document.createElement('ul');
         list.className = 'change-card__changes';
@@ -72,8 +85,8 @@ function panelItem(panel) {
 }
 
 /**
- * The block for a diff: the dataset on a line of its own, then focus and cells shown, then each panel that is New, Changed or Closed by this
- * (the ones that change carry a mark of their own, so the status is never told by colour alone), then the unchanged ones in one line.
+ * The block for a diff: the dataset on a line of its own, then focus and cells shown, then the panels that are New, Changed or Closed by this, each
+ * word once over its panels, then the unchanged ones in one line.
  * @param {Object} diff - utils/view-diff.js `diffViews`
  * @returns {HTMLElement}
  */
@@ -95,12 +108,15 @@ function changesBlock(diff) {
         diff.view.forEach(c => list.appendChild(lineItem(changeText(c))));
         box.appendChild(list);
     }
-    const moving = diff.panels.filter(p => p.status !== 'unchanged');
-    if (moving.length) {
+    for (const [word, holds] of GROUPS) {
+        const panels = diff.panels.filter(holds);
+        if (!panels.length) continue;
+        const head = text('p', 'change-card__status', word);
+        head.setAttribute('aria-hidden', 'true');
         const list = document.createElement('ul');
         list.className = 'change-card__panels';
-        moving.forEach(p => list.appendChild(panelItem(p)));
-        box.appendChild(list);
+        panels.forEach(p => list.appendChild(panelItem(p, word)));
+        box.append(head, list);
     }
     const same = diff.panels.filter(p => p.status === 'unchanged');
     if (same.length) {
@@ -122,8 +138,8 @@ function answers(later, filling) {
 }
 
 /**
- * The diff the block of `changesFor` is finally drawn from (the answers awaited), for a caller that marks what it draws (a proposal's
- * panel strip and the outlines of its preview). null when nothing is open.
+ * The diff the block of `changesFor` is finally drawn from (the answers awaited), for a caller that marks what it draws (the
+ * outlines of a proposal's preview). null when nothing is open.
  * @returns {Promise<?Object>}
  */
 export async function settledDiff(before, after) {

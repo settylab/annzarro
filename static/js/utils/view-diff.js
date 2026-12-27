@@ -6,6 +6,7 @@
  *     dataset: {old, new}|null,                 the dataset changes: stated on a line of its own, first
  *     view:    [{key, label, old, new}],        focus (gene, cell, species) and subset, in that order, only what differs
  *     panels:  [{id, type, title, status, changes: [{label, old, new}], closed?}],   `closed`: Changed, in the closed list before and after
+ *              (`replaces`, `replacedBy`: a New one and one Closed by this that are the same in type, title and every setting: the other's id)
  *     counts:  {new, changed, unchanged, closed, arrivesClosed},
  *     same:    boolean }                        nothing at all differs
  *
@@ -450,6 +451,12 @@ export function diffViews(before, after) {
         const next = incoming.get(p.id);
         if (isOpen(p) && !(next && isOpen(next))) add(p, 'closed', closing.get(p.id) || (next ? [] : givenRows(env.given.get(p.id))));
         else if (!next && env.given.has(p.id)) { add(p, 'changed', givenRows(env.given.get(p.id))); panels[panels.length - 1].closed = true; }
+    }
+    // the same panel under another id: a panel that goes and one that comes, alike in type, title and every setting (never on another dataset)
+    for (const gone of dataset ? [] : panels.filter(p => p.status === 'closed' && !p.changes.length)) {
+        const twin = panels.find(p => p.status === 'new' && !p.closed && !p.changes.length && !p.replaces && !byId.has(p.id) && p.type === gone.type && p.title === gone.title
+            && !changed(byId.get(gone.id), incoming.get(p.id), titles, env).length);
+        if (twin) { twin.replaces = gone.id; gone.replacedBy = twin.id; }
     }
     const view = viewRows;
     if (looks.differs) view.push({ key: 'look', label: 'Default plot look', old: null, new: null });

@@ -2881,6 +2881,7 @@
   "test_under_the_administrators_ask_cap_the_consent_card_has_no_always_tick",
   "test_undo_of_add_to_view_leaves_a_table_that_a_plot_of_the_users_reads",
   "test_unlocking_removes_the_tokens_of_other_instances",
+  "test_what_an_agent_drew_to_check_its_work_stands_in_activity_with_the_pictures_sent",
   "test_wrong_keys_are_not_counted_the_page_says_the_key_did_not_work_and_the_right_one_still_unlocks"
  ],
  "annzarro/tests/browser/test_agents_panel_parts.py": [
@@ -7907,6 +7908,7 @@
   "test_the_card_says_when_a_links_filter_replaces_what_the_user_keeps_for_other_datasets",
   "test_the_link_card_lists_a_closed_panel_that_would_get_other_settings",
   "test_the_link_card_says_what_changes_on_the_open_dataset",
+  "test_the_panels_are_grouped_by_what_happens_to_them_each_with_its_type",
   "test_the_same_view_says_nothing_on_screen_changes"
  ],
  "annzarro/tests/browser/test_wheel_flick_smooth.py": [
@@ -17473,6 +17475,7 @@
   "a margin without the padding no control shows opens with it, and a look that does change is told by its name",
   "a panel closed now and open in the incoming view is New",
   "a panel that arrives closed and is not open now changes nothing; one that is open now is Closed by this",
+  "a panel that goes and one that comes, alike in type, title and every setting, know each other; any difference keeps them two",
   "a setting this version does not know, which an agent's view leaves out, counts as a change; a view of the user's own says nothing of it",
   "a size the page computes is no setting while auto is on, and is one once auto is off",
   "a source that really differs is still a change, history or not",
@@ -19393,6 +19396,8 @@
   "test_without_values_a_stored_sets_left_out_panel_is_named_as_its_plots_are"
  ],
  "annzarro/tests/server/test_agent_renders.py": [
+  "test_a_check_has_its_line_in_activity_with_every_picture_that_was_sent",
+  "test_a_check_that_is_cancelled_keeps_the_way_to_what_was_sent_before",
   "test_a_claim_returns_the_document_and_is_single",
   "test_a_dataset_the_user_turned_off_declines_at_once_with_no_card",
   "test_a_decision_that_stops_an_agent_ends_its_claimed_drawing_before_it_answers",
@@ -19423,6 +19428,7 @@
   "test_an_upload_to_someone_elses_request_is_not_found",
   "test_at_most_twelve_plots_and_only_plots_the_set_has",
   "test_cancel_stops_the_holder_and_nothing_is_stored_after_it",
+  "test_checks_take_no_place_from_what_was_drawn_for_the_user",
   "test_done_says_done_partial_or_failed_by_what_was_drawn",
   "test_draw_records_consent_and_always_gives_the_grant_images_on",
   "test_draw_without_always_leaves_the_scope_alone_and_decline_ends_it",
@@ -19443,11 +19449,13 @@
   "test_svg_needs_the_values_scope_and_the_site_switch",
   "test_tabs_take_a_claim_in_their_order_a_visible_tab_on_the_dataset_then_a_visible_one_then_a_hidden_one",
   "test_the_agents_own_cancel_does_not_count_and_a_cancel_after_the_end_changes_nothing",
+  "test_the_agents_word_check_changes_the_place_alone",
   "test_the_answer_says_what_a_drawing_waits_for_and_its_own_reason_goes_first",
   "test_the_audit_log_and_activity_say_what_was_drawn_and_never_hold_an_image",
   "test_the_cli_snippet_quotes_a_name_for_a_shell",
   "test_the_keys_of_a_fact_the_page_reports_are_cleaned_too",
   "test_the_limits_follow_the_settings",
+  "test_the_line_of_a_check_says_how_many_pictures_went",
   "test_the_oldest_results_go_first_when_a_user_holds_more_than_the_limit",
   "test_the_page_that_draws_is_told_of_the_press_also_when_it_takes_over_and_never_without_one",
   "test_the_site_can_refuse_drawings_and_can_refuse_always",

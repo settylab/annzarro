@@ -131,6 +131,24 @@ def test_the_link_card_says_what_changes_on_the_open_dataset(server, browser):
         page.close()
 
 
+def test_the_panels_are_grouped_by_what_happens_to_them_each_with_its_type(server, browser):
+    page, seen = open_page(browser, link(server, DATA["store"], {P1: plot(P1, pointSize=3, autoPointSize=False), P2: plot(P2, title="Twin"), "cell-plot-P3": plot("cell-plot-P3")}))
+    try:
+        paste(page, link(server, DATA["store"], {P1: plot(P1, pointSize=9, autoPointSize=False), "cell-plot-P4": plot("cell-plot-P4", title="Twin"),
+                                                 "cell-plot-P5": plot("cell-plot-P5"), T1: table(T1)}))
+        page.wait_for_function("() => !document.querySelector('#open-link-card .change-card').textContent.includes('chosen when it opens')", timeout=60000)
+        assert page.eval_on_selector_all(f"{CARD} .change-card__status", "(all) => all.map((e) => [e.textContent, e.getAttribute('aria-hidden'), e.nextElementSibling.children.length])") == [
+            ["New", "true", 2], ["Changed", "true", 1], ["Closed by this, and opened again with the same settings", "true", 1], ["Closed by this", "true", 1]]
+        # what a screen reader hears of each: state, type, title
+        said = page.eval_on_selector_all(f"{CARD} .change-card__panel", "(all) => all.map((e) => e.querySelector('.visually-hidden').textContent + e.querySelector('.change-card__name').textContent)")
+        assert said == ["New, Cell Plot: cell-plot-P5", f"New, Cell Table: {T1}", f"Changed, Cell Plot: {P1}",
+                        "Closed by this, and opened again with the same settings, Cell Plot: Twin", "Closed by this, Cell Plot: cell-plot-P3"]
+        assert page.eval_on_selector_all(f"{CARD} .change-card__panel > i", "(all) => all.map((e) => e.title)") == ["Cell Plot", "Cell Table", "Cell Plot", "Cell Plot", "Cell Plot"]
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
 def test_the_link_card_lists_a_closed_panel_that_would_get_other_settings(server, browser):
     ours = {P1: plot(P1, pointSize=3, autoPointSize=False), P2: plot(P2, pointSize=5, autoPointSize=False)}
     page, seen = open_page(browser, link(server, DATA["store"], ours))

@@ -223,7 +223,9 @@ def test_what_will_change_on_the_card_is_what_the_link_card_says_of_the_same_doc
     assert page.inner_text(f"{card} .change-card") == linked
     assert page.query_selector(f"{card} .agents-frame-block .agents-proposal-findings") is None, "findings stand outside the agent's frame"
     assert "A warning. “<b>x</b>”" in page.inner_text(f"{card} .agents-proposal-findings")
-    page.wait_for_selector(f"{card} .agents-proposal-strip li[data-status='new']")
+    new = page.locator(f"{card} .change-card li[data-status='new']")
+    assert new.count() == 1 and new.locator("i").count() == 1, "one list, with the icon of the panel's type in it"
+    assert page.locator(f"{card} [data-panel-id]").count() == page.locator(f"{card} .change-card [data-panel-id]").count(), "and no second one"
     ctx.close()
 
 

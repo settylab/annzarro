@@ -5,6 +5,8 @@
  * The pictures are fetched with the page's own headers (the owner header with login off) and shown from a Blob, never from an address the
  * browser would load by itself. "Add to view" opens the plot where a new panel would, under a fresh id, as one step Undo takes back; the
  * other panels, the filter and the focus are not touched. A plot of another dataset than the one on screen has two buttons instead (two-ways.js).
+ *
+ * What an agent drew to check its own work stands in Activity (panel-activity.js), with the same pictures to look at.
  */
 import { h, button, clock, quoted, conditionLines } from './dom.js';
 import { agentText, agentName } from './frame.js';
@@ -15,11 +17,13 @@ import { twoWays } from './two-ways.js';
 import { proposalHost } from '../app/proposal-host.js';
 import { kindLabel } from './panel-kinds.js';
 
-function thumb(api, url, alt) {
-    const img = h('img', { class: 'agents-thumb', attrs: { alt: quoted(alt, 80), width: 120, height: 80, loading: 'lazy' } });
+/** The picture at `url` in `img`, by the page's own request. */
+function show(api, url, img) {
     api.image(url).then((blob) => { img.src = URL.createObjectURL(blob); img.addEventListener('load', () => URL.revokeObjectURL(img.src), { once: true }); }).catch(() => { img.alt = 'The picture is no longer kept.'; });
     return img;
 }
+
+const thumb = (api, url, alt) => show(api, url, h('img', { class: 'agents-thumb', attrs: { alt: quoted(alt, 80), width: 120, height: 80, loading: 'lazy' } }));
 
 const OTHER = 'The open dataset changed, so nothing was added. Choose again.';
 let adding = false;       // one press at a time, also where the section is painted again meanwhile
@@ -87,4 +91,17 @@ export function fillDrawn(mount, { drawn, api, names, fresh, openName }) {
         d.description ? agentText(d.agent, d.description) : null,
         ...conditionLines(d),
         ...(d.panels || []).map((p) => plotRow(api, d, p, note, { names, fresh, openName })))), live);
+}
+
+/** The `pictures` hook: every picture a drawing sent, under its line of Activity. */
+export async function fillPictures(mount, { id, api }) {
+    try {
+        const { images } = await api.get(id);
+        mount.replaceChildren(...images.map((image) => {
+            const name = image.panel === 'layout' ? 'All plots, as laid out' : `${kindLabel(image.type)}${image.title ? ` ${quoted(image.title)}` : ''}`;
+            const img = h('img', { class: 'agents-proposal-image', attrs: { alt: name } });
+            show(api, image.url, img);
+            return h('figure', { class: 'mb-2' }, h('figcaption', { class: 'small', text: name }), img);
+        }));
+    } catch { mount.replaceChildren('These pictures cannot be shown: they are no longer kept, or their dataset is closed to you.'); }
 }

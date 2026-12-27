@@ -5,7 +5,7 @@
 import { setAgentHook } from './hooks.js';
 import { startDrawLane } from './draw-lane.js';
 import { createDrawApi } from './draw-api.js';
-import { fillDrawn } from './drawn-section.js';
+import { fillDrawn, fillPictures } from './drawn-section.js';
 import { fillDrawing } from './drawing-status.js';
 
 export function registerDrawLane() {
@@ -14,5 +14,7 @@ export function registerDrawLane() {
     setAgentHook('stage', (env) => { owner = env.owner || null; visitor = env.visitor || null; return startDrawLane({ state: env.state, owner, visitor }); });
     setAgentHook('drawing', (mount, env) => fillDrawing(mount, env));
     // the thumbnails are fetched with the same headers as every agent call (the owner header with login off)
-    setAgentHook('drawn', (mount, env) => fillDrawn(mount, { drawn: env.drawn, api: createDrawApi({ getOwner: () => owner, getVisitor: () => visitor }), names: env.names, fresh: env.fresh, openName: env.openName }));
+    const api = createDrawApi({ getOwner: () => owner, getVisitor: () => visitor });
+    setAgentHook('pictures', (mount, id) => fillPictures(mount, { id, api }));
+    setAgentHook('drawn', (mount, env) => fillDrawn(mount, { drawn: env.drawn, api, names: env.names, fresh: env.fresh, openName: env.openName }));
 }

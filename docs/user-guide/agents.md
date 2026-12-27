@@ -177,6 +177,9 @@ most while you work. A drawing goes on in a tab in the background; it may start 
 The results are in the part **For you**, under **Drawn for you**. **Download** saves the picture. **Add to view** opens the plot beside what is
 there, with the panels it reads, and shows the cells you have in view; **Undo** takes it back.
 
+Pictures an agent draws to check its own work are not listed there. They have a line under **Activity**, such as "claude-code checked 3 plots";
+**Show pictures** beside it shows every picture that was sent. They ask you and are limited like any other drawing.
+
 (agents-another-dataset)=
 ### A proposal or a drawing of another dataset
 

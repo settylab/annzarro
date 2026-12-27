@@ -76,9 +76,19 @@ def _answer(call):
         return reply
 
 
+def _checked(req) -> bool:
+    """Whether the agent drew ``req`` to check its own work. Its word, so it says where the pictures stand (Activity) and nothing else."""
+    return req["purpose"] == "check"
+
+
+def _sent(req) -> int:
+    return sum(1 for p in req["panels"] if (req["results"].get(p["id"]) or {}).get("ok"))
+
+
 def _event(req, text, action, **detail):
     activity.record(_config(), user=_user(), **activity.about(_config(), _user(), text, req["dataset"], agent=req["agent"], n=str(len(req["panels"]))),
                     action=action, grant=req["grant"], agent=req["agent"], via="web", address=request.remote_addr,
+                    render=req["id"] if _checked(req) and _sent(req) else None,
                     detail={"request": req["id"], "sha256": req["sha256"], "panels": [p["id"] for p in req["panels"]], **detail})
 
 
@@ -159,6 +169,12 @@ def put_panel(rid, panel):
     return _answer(run)
 
 
+def _checked_words(req) -> str:
+    sent, n = _sent(req), len(req["panels"])
+    plots = f"{f'{sent} of ' if 0 < sent < n else ''}{n} plot{'' if n == 1 else 's'}"
+    return f'"{{agent}}" checked {plots} of {{dataset}}{" (images sent)" if sent else ": none could be drawn"}.'
+
+
 def done(rid):
     def run():
         _stop_paused()
@@ -169,7 +185,7 @@ def done(rid):
             _event(req, 'Drawing for "{agent}" stopped: you paused it.' if "paused" in req["why"] else 'Drawing for "{agent}" stopped before it was finished.',
                    "agent.render_stopped", status=req["status"])
         else:
-            _event(req, 'AnnZarro drew {n} plots of {dataset} for "{agent}" (images sent).', "agent.render_done", bytes=req["bytes"], sizes=sizes,
+            _event(req, _checked_words(req) if _checked(req) else 'AnnZarro drew {n} plots of {dataset} for "{agent}" (images sent).', "agent.render_done", bytes=req["bytes"], sizes=sizes,
                    drawn=good, status=req["status"])
         return jsonify({"request": _shown(req)})
     return _answer(run)
@@ -184,6 +200,20 @@ def _need_readable(req):
         raise renders.RenderError("not_in_scope", 403, refused=refused)
 
 
+def _url(req, panel, fmt) -> str:
+    return f"{request.script_root or ''}{BASE}/{req['id']}/panels/{panel}/{fmt}"
+
+
+def _images(req) -> list:
+    """Every picture kept of ``req``, one a plot, and of a check the plots at their places in the layout."""
+    out = []
+    for p in [*(renders.titled(p) for p in req["panels"]), {"id": "layout", "type": None, "title": ""}]:
+        kept = (req["results"].get(p["id"]) or {}).get("images")
+        if kept:
+            out.append({"panel": p["id"], "type": p["type"], "title": p["title"], "url": _url(req, p["id"], "png" if "png" in kept else next(iter(kept)))})
+    return out
+
+
 def get_one(rid):
     def run():
         req = renders.find(renders.read(_config()), _user(), rid)
@@ -194,7 +224,7 @@ def get_one(rid):
             got = req["results"].get(p["id"]) or {}
             if got.get("ok"):
                 detail.append(render_linkage.of_panel(req, p["id"], got, document))
-        return jsonify({**_shown(req), "panels_detail": detail})
+        return jsonify({**_shown(req), "panels_detail": detail, "images": _images(req)})
     return _answer(run)
 
 
@@ -227,25 +257,25 @@ def _renders_for(config, user):
 
 def _drawn_for(config, user):
     data = renders.read(config)
-    root = request.script_root or ""
     done = sorted((r for r in data["requests"].values() if r["user"] == user and r["status"] in ("done", "partial", "cancelled", "failed")
                    and any(x["ok"] for x in r["results"].values())
                    and renders.closed(config, r) is None),
-                  key=lambda r: -r["ended_ts"])[:DRAWN_SHOWN]
+                  key=lambda r: -r["ended_ts"])
     out = []
-    for r in done:
+    # as many of each kind: what an agent checks takes no place from what it drew for the user
+    for r in [*[r for r in done if not _checked(r)][:DRAWN_SHOWN], *[r for r in done if _checked(r)][:DRAWN_SHOWN]]:
         panels = []
         for p in r["panels"]:
             got = r["results"].get(p["id"])
             if not got or not got["ok"]:
                 continue
-            urls = {f: f"{root}{BASE}/{r['id']}/panels/{p['id']}/{f}" for f in got["images"]}
+            urls = {f: _url(r, p["id"], f) for f in got["images"]}
             linked = render_linkage.of_panel(r, p["id"], got)
             linked.pop("python", None)          # the page shows none, and asks for the state every few seconds
             panels.append({**renders.titled(p), **linked, "urls": urls})
         first = next((x for x in panels if "png" in x["urls"] or x["urls"]), None)
         out.append({"id": r["id"], "grant": r["grant"], "agent": grants.shown(r["agent"]), "at": grants.iso(r["ended_ts"]), "description": label(r["reason"], 200) or label(r["set_name"]),
-                    "dataset": r["dataset"], "status": r["status"], "conditions": r.get("conditions", []),
+                    "dataset": r["dataset"], "status": r["status"], "purpose": r["purpose"], "conditions": r.get("conditions", []),
                     "thumb_url": (first["urls"].get("png") or next(iter(first["urls"].values()))) if first else None, "panels": panels})
     return out
 

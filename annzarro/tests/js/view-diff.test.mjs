@@ -158,6 +158,21 @@ test("an unrelated view: every panel New, every open one Closed by this", () => 
   assert.equal(status(d, "cell-plot-1"), "closed");
 });
 
+test("a panel that goes and one that comes, alike in type, title and every setting, know each other; any difference keeps them two", () => {
+  const alike = (was, will, more = {}, dataset = "a.zarr") => {
+    const d = diffViews(side(view({ open: was })), side(view({ open: will, ...more }), dataset));
+    assert.deepEqual([d.counts.new, d.counts.closed, d.same], [Object.keys(will).length, Object.keys(was).length, false], "both are counted all the same");
+    return Object.fromEntries(d.panels.filter(p => p.replaces || p.replacedBy).map(p => [p.id, p.replaces || p.replacedBy]));
+  };
+  const one = plot({ title: "T" });
+  assert.deepEqual(alike({ "cell-plot-1": one }, { "cell-plot-2": one }), { "cell-plot-1": "cell-plot-2", "cell-plot-2": "cell-plot-1" });
+  assert.deepEqual(alike({ "cell-plot-1": one }, { "cell-plot-2": { ...one, colorScale: "Viridis" } }), {}, "another setting");
+  assert.deepEqual(alike({ "cell-plot-1": one }, { "cell-plot-2": { ...one, title: "U" } }), {}, "another title");
+  assert.deepEqual(alike({ "cell-table-1": { title: "T" } }, { "cell-plot-2": one }), {}, "another type");
+  assert.deepEqual(alike({ "cell-plot-1": one }, { "cell-plot-2": one }, {}, "b.zarr"), {}, "the same settings on another dataset are another plot");
+  assert.deepEqual(alike({ "cell-plot-1": one }, { "cell-plot-2": one, "cell-plot-3": one }), { "cell-plot-1": "cell-plot-2", "cell-plot-2": "cell-plot-1" }, "one for one");
+});
+
 test("focus and subset changes come first, in their own list, as old and new", () => {
   const before = view({ constants: { focusedGene: "CD3E", focusedCell: null }, subset: { n: 1000, seed: 0 } });
   const after = view({ constants: { focusedGene: "MPO", focusedCell: { name: "AAAC" }, taxonomyId: 9606 }, subset: null });

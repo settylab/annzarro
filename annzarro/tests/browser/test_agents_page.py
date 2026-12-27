@@ -932,6 +932,44 @@ def test_the_panel_sections_are_in_the_order_of_the_design_and_drawn_for_you_has
     ctx.close()
 
 
+def test_what_an_agent_drew_to_check_its_work_stands_in_activity_with_the_pictures_sent(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1")]
+    drawn = {"agent": "Claude Code", "grant": "g1", "description": "x", "dataset": "fixture_small.zarr", "purpose": "check", "thumb_url": "/t.png",
+             "panels": [{"id": "a", "type": "cell-plot", "title": "UMAP", "urls": {}}]}
+    mock.drawn = [{**drawn, "id": "d2", "at": "2026-12-11T14:05:00Z"}, {**drawn, "id": "d1", "at": "2026-12-11T14:00:00Z"}]
+    # d1 has its record; the page that drew d2 went away, so nothing recorded its end
+    mock.activity = [{"id": "7", "at": "2026-12-11T14:00:00Z", "agent": "Claude Code", "grant": "g1", "render": "d1", "dataset": "fixture_small.zarr", "dataset_text": "fixture_small.zarr",
+                      "text": '"Claude Code" checked 3 plots of fixture_small.zarr (images sent).'}]
+    mock.images["d1"] = [{"panel": p, "type": t, "title": n, "url": f"/api/v1/agent/renders/d1/panels/{p}/png"} for p, t, n in (("a", "cell-plot", "UMAP"), ("layout", None, ""))]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    show_part(page, "Activity")
+    lines = page.locator(".agents-activity-list li")
+    page.wait_for_function("() => document.querySelectorAll('.agents-activity-list li').length === 2", timeout=30000)
+    said = [t.replace("\n", " ") for t in lines.all_inner_texts()]
+    assert "checked 1 plot of" in said[0] and "checked 3 plots of" in said[1], said
+    assert "Drawn for you" not in page.eval_on_selector_all("#agents-panel h3", "h => h.map(x => x.textContent)")
+    show = lines.nth(1).locator("button")
+    assert show.inner_text() == "Show pictures" and show.get_attribute("aria-expanded") == "false"
+    assert mock.count("GET", "renders/d1") == [], "nothing is fetched before the press"
+    show.click()
+    page.wait_for_function("() => { const all = [...document.querySelectorAll('.agents-activity-pictures img')]; return all.length === 2 && all.every((i) => i.naturalWidth > 0); }", timeout=30000)
+    assert page.eval_on_selector_all(".agents-activity-pictures figcaption", "(all) => all.map((e) => e.textContent)") == ["Cell Plot “UMAP”", "All plots, as laid out"]
+    # the list is drawn again with each change of the state: the pictures stay
+    mock.activity.insert(0, {"id": "8", "at": "2026-12-11T14:06:00Z", "agent": None, "grant": None, "text": "You did something."})
+    mock.bump()
+    page.wait_for_function("() => document.querySelectorAll('.agents-activity-list li').length === 3", timeout=30000)
+    assert page.locator(".agents-activity-pictures img").count() == 2 and len(mock.count("GET", "renders/d1")) == 1
+    page.click(".agents-activity-list button:has-text('Hide pictures')")
+    page.wait_for_selector(".agents-activity-pictures", state="detached")
+    # one that is no longer kept says so
+    lines.nth(1).locator("button").click()
+    page.wait_for_function("() => /no longer kept/.test((document.querySelector('.agents-activity-pictures') || {}).textContent)", timeout=30000)
+    ctx.close()
+
+
 def test_a_network_name_agents_cannot_use_makes_no_code_and_says_so(tls_server, browser):
     """3c 1: host_known false and no public address: only the sentence, no question, and `POST pairing` is never sent."""
     root, port = tls_server

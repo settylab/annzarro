@@ -124,7 +124,8 @@
 .change-card__panel[data-status="new"] { border-left-color: var(--az-ok-border); }
 .change-card__panel[data-status="changed"] { border-left-color: var(--az-link-alt); }
 .change-card__panel[data-status="closed"] { border-left-style: dashed; }
-.change-card__status { font-weight: 600; font-size: 0.75rem; }
+.change-card .change-card__status { margin-top: 0.375rem; font-weight: 600; font-size: 0.75rem; }
+.change-card__icon { width: 1.1rem; text-align: center; color: var(--az-text-2); }
 .change-card__changes { color: var(--az-text-2); }
 /* one line of a list with very many names: it scrolls by itself, so that the lines after it stay in reach */
 .long-line { max-height: 9em; overflow-y: auto; overflow-wrap: anywhere; }

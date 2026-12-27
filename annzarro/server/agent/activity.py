@@ -47,8 +47,8 @@ def about(config, user, template: str, dataset, **values) -> dict:
 
 
 def record(config, *, user, text, action, grant=None, agent=None, via="web", address=None, detail=None, outcome="ok", actor=None,
-           dataset=None):
-    """Write one event to the activity file and the audit log. ``user`` is the user key (``owner``, ``user:<name>`` or ``visitor:<id>``). Without
+           dataset=None, render=None):
+    """Write one event to the activity file and the audit log. ``render``: the drawing whose pictures the user can open from the line. ``user`` is the user key (``owner``, ``user:<name>`` or ``visitor:<id>``). Without
     sign-in a decision of the user's ("You ...") also names the page it was made on (``g.agent_page``), so a second unlocked page
     shows (M2-CONTRACT 3h item 3 (e))."""
     page = g.get("agent_page") if has_app_context() else None
@@ -69,7 +69,8 @@ def record(config, *, user, text, action, grant=None, agent=None, via="web", add
         rows.append({"id": str(seq), "seq": seq, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "agent": agent,
                      "grant": grant, "user": user, "account": account, "text": text,
                      # the sentence holds the path as ``phrase`` cut it; the page shows the dataset's name in its place
-                     **({"dataset": label(dataset, PATH_CHARS), "dataset_text": label(dataset, 100)} if dataset else {})})
+                     **({"dataset": label(dataset, PATH_CHARS), "dataset_text": label(dataset, 100)} if dataset else {}),
+                     **({"render": render} if render else {})})
         mine = [i for i, r in enumerate(rows) if r["user"] == user]       # 1,000 records per user, not one budget for everyone
         for i in reversed(mine[:-(KEEP_VISITOR if user.startswith("visitor:") else KEEP)]):
             del rows[i]
@@ -106,4 +107,4 @@ def of(config, user, *, grant=None, before=None, limit=PAGE):
         rows = [r for r in rows if r["seq"] < before]
     rows.reverse()
     page = rows[:limit]
-    return [_shown({k: r[k] for k in ("id", "at", "agent", "grant", "text", "dataset", "dataset_text") if k in r}) for r in page], (page[-1]["id"] if len(rows) > limit else None)
+    return [_shown({k: r[k] for k in ("id", "at", "agent", "grant", "text", "dataset", "dataset_text", "render") if k in r}) for r in page], (page[-1]["id"] if len(rows) > limit else None)

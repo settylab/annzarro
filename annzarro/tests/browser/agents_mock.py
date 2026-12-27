@@ -83,6 +83,7 @@ class AgentMock:
         self.renders = []
         self.drawn = []
         self.details = {}               # render id -> its `panels_detail`, for `GET renders/<id>` (Add to view)
+        self.images = {}                # render id -> its `images`, for the same route (the pictures of a check)
         self.proposals = []           # rows as the server's store holds them (proposal_form.row), with "text" and "findings" beside
         self.guides = []              # rows as `GET state` has them (guides.cards): one that waits has no page
         self.activity = []
@@ -401,8 +402,11 @@ class AgentMock:
             self.bump()
             return 200, r, {}
         m = re.fullmatch(r"renders/([^/]+)", path)
-        if m and method == "GET" and m.group(1) in self.details:
-            return 200, {"id": m.group(1), "panels_detail": self.details[m.group(1)]}, {}
+        if m and method == "GET" and (m.group(1) in self.details or m.group(1) in self.images):
+            return 200, {"id": m.group(1), "panels_detail": self.details.get(m.group(1), []), "images": self.images.get(m.group(1), [])}, {}
+        m = re.fullmatch(r"renders/([^/]+)/panels/[^/]+/png", path)
+        if m and method == "GET" and m.group(1) in self.images:
+            return 200, PNG, {"Content-Type": "image/png"}
         if path.startswith("activity"):
             query = dict(q.split("=", 1) for q in (self.last_query or "").split("&") if "=" in q)
             older = [a for a in self.older_activity if not query.get("before") or a["id"] < query["before"]]
