@@ -372,8 +372,10 @@ def test_the_page_of_a_share_guest_has_no_plain_python_buttons(world):
     view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": "cell-plot-1", "controlsVisible": True}],
                                "controlState": {"cell-plot-1": True}, "panelConfigs": {"cell-plot-1": config}}}
     enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+    # a fresh tab of the guest's browser: one load, waited for. A new fragment in the old tab would make the page reload itself,
+    # and a reload of ours beside it is aborted
+    page = page.context.new_page()
     page.goto(f"{world.root}/?dataset_path=a.zarr#view={enc}")
-    page.reload()
     until(page, DRAWN, ["cell-plot-1"], timeout=90)
     page.locator(".tile[data-tile-id='cell-plot-1']").get_by_role("button", name="Plot options").first.click()
     pop = page.locator(POPOVER)
