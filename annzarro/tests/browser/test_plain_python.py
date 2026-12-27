@@ -207,6 +207,8 @@ SETTINGS = {
     "a group with the ring's name, no ring": ({"color": _obs("ringname"), "highlightFocusedCell": False}, None),
     "cells without a value hidden": ({"color": _obs("naword", hiddenLevels=["NA (no value)"])}, None),
     "a group NA beside cells without a value": ({"color": _obs("naword")}, None),
+    "the outermost without a value, taken away": ({"color": _obs("naword"), "hideNaN": True}, None),
+    "the outermost without a number, taken away": ({"color": _obs("gaps"), "hideNaN": True}, None),
     "axes taken away": ({"color": _obs("few"), "showAxisLines": False, "showAxisLabels": False, "showAxisTitles": False,
                          "showTickMarks": False, "showZeroLines": True}, None),
     "a title typed": ({"color": _obs("few"), "xaxisTitle": 'My <b>x</b> & $a$'}, None),
@@ -271,7 +273,8 @@ def tried(tmp_path_factory):
                         "floats32": pd.Categorical(np.array([[1, 2, 2.5, 0.1][i % 4] for i in range(n)], dtype="float32")),
                         "tiny": cat([1e-7, 1e21, 1e16, 0.5]), "flags": cat([True, False]),
                         "strings": [f"u{i % 4}" for i in range(n)], "ringname": cat(["Focused cell", "Not in table", "z"]),
-                        "naword": pd.Categorical([("NA", "B", None)[i % 3] for i in range(n)])}, index=[f"c{i}" for i in range(n)])
+                        "naword": pd.Categorical([("NA", "B", None)[i % 3] for i in range(n)]),
+                        "gaps": np.where(np.arange(n) == 2, np.nan, depth)}, index=[f"c{i}" for i in range(n)])
     data = anndata.AnnData(X=rng.poisson(1, (n, n)).astype("float32"), obs=obs, var=pd.DataFrame(index=[f"g{i}" for i in range(n)]))
     data.obsm["X_umap"] = rng.normal(size=(n, 2)).astype("float32")
     data.obsm["X_umap"][1] = 6, 6           # the frame's corners: a cell of the group "b" of "few" ...
@@ -371,7 +374,7 @@ def test_what_is_written_holds_all_the_figure_holds(tried, tmp_path, case):
     if plain_case.startswith("a group with the ring's name"):
         assert sorted(figure["legend"]) == ["Focused cell", "Not in table", "z"], figure["legend"]
         assert bool(page["ring"]) == ("no ring" not in plain_case)
-    if plain_case in ("a group hidden", "cells without a value hidden"):      # the page frames all cells, the hidden ones too
+    if plain_case in ("a group hidden", "cells without a value hidden") or "taken away" in plain_case and "outermost" in plain_case:      # the page frames all cells, the hidden ones too
         assert figure["xlim"] == pytest.approx(page["x"], abs=0.1) and figure["ylim"] == pytest.approx(page["y"], abs=0.1)
     # the legend, its title and its lines in the page's order
     plain_case = case.removeprefix("genes: ")
