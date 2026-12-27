@@ -8,7 +8,7 @@
 import { h, button, repaint } from './dom.js';
 import { firstPrompt } from './connect-line.js';
 import { NO_CODE_HERE, OPEN_DATASET_FIRST, PASTE_HERE, UNENCRYPTED_PAGE, WSL } from './connect-words.js';
-import { reachFacts } from './facts.js';
+import { offersOtherWays, reachFacts } from './facts.js';
 import { copyText } from '../utils/clipboard.js';
 import { appRoot } from '../utils/app-url.js';
 import { isDesktop } from '../utils/host-words.js';
@@ -90,7 +90,7 @@ export function createGiveSection(env) {
     }
     const live = () => !!given && now() - given.at < FRESH_MS;
     const compose = () => {
-        try { return firstPrompt({ facts: facts(), connect: given ? given.connect : undefined }); } catch {
+        try { return firstPrompt({ facts: facts(), connect: given ? given.connect : undefined, otherWays: offersOtherWays(env.getState()) }); } catch {
             // a value from AnnZarro has an unexpected form: no prompt is better than a wrong one, since it goes into a command
             return { kind: 'none', note: 'This AnnZarro sent a value the prompt cannot use safely, so no prompt is shown. Reload the page; if it stays, tell the administrator.' };
         }

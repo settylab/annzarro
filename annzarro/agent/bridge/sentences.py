@@ -144,7 +144,7 @@ def door_gone(port) -> Said:
 
 
 NOT_STARTED = Said("AnnZarro is not running on this computer. Tell the user to start it, then try again. This connection stays.", TELL)
-CHANGED = "This agent was connected again since. Start `annzarro mcp` again to use that connection."
+CHANGED = "This agent was connected again since. Start this MCP server again to use that connection."
 
 
 def replaced(address) -> str:
@@ -209,7 +209,7 @@ def offers_less(best, newest, sent=False) -> Said:
     """``sent``: a request of the agent had left before this was known, so the sentence does not say that nothing did."""
     return Said(f"This AnnZarro used protection version {best} before and offers only {newest} now. That should not happen. Tell the user; connect again only "
                 f"if they confirm AnnZarro was changed on purpose.{'' if sent else ' Nothing was sent.'}",
-                "Tell the user. Only if they confirm it, run `annzarro agent connect` with a new prompt and `--again`.")
+                "Tell the user. Only if they confirm it, run the command of a new prompt with `--again`.")
 
 
 def no_longer_accepted(newest) -> Said:

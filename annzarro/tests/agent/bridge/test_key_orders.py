@@ -2,10 +2,11 @@
 leads nowhere."""
 import http.client
 import os
+import re
 
 import pytest
 
-from annzarro.agent import fingerprint, signed
+from annzarro.agent import fingerprint, signed, wire
 from annzarro.agent.bridge import door, key_connect, key_local, key_mcp, local, page_port, records, sentences, transport, ways
 from annzarro.tests.agent.bridge.key_world import make, site      # noqa: F401  (fixtures)
 from annzarro.tests.agent.bridge.prompt_world import CODE
@@ -180,6 +181,17 @@ def test_a_line_that_is_no_http_is_not_logged(caplog):
     caplog.set_level(0)
     transport._reason(http.client.BadStatusLine("MARKER"))
     assert "BadStatusLine" in caplog.text and "MARKER" not in caplog.text
+
+
+def test_an_agent_without_annzarro_on_its_path_can_go_on_from_every_sentence(site):      # noqa: F811
+    """It was started as ``uvx "annzarro>=..."`` or by its path, which the program cannot know surely: the one sentence with a whole command says
+    both, and the others name none."""
+    (place,), _ = key_connect.read_prompt("http://127.0.0.1:8000", site.prompt())
+    said = key_connect.use_tools(place, "A")
+    assert re.findall(r"`([^`]+)`", said) == ["annzarro mcp --connect http://127.0.0.1:8000 --name A", "annzarro", wire.PROGRAM_BY_UVX]
+    texts = [part for one in vars(sentences).values() for part in (one if isinstance(one, sentences.Said) else (one,)) if isinstance(part, str)]
+    texts += [*sentences.offers_less(2, 1), *sentences.several(["A", "B"]), *sentences.nowhere(["http://127.0.0.1:8000"], 8001), *sentences.nowhere(["http://a:1"], None)]
+    assert len(texts) > 40 and not [text for text in texts if "`annzarro" in text and text != sentences.__doc__]
 
 
 def test_the_authority_file_is_kept_whole_and_the_proxy_is_in_the_command(site, tmp_path, monkeypatch):      # noqa: F811

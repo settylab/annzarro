@@ -18,11 +18,11 @@ SPELLINGS = (ROUTE, ROUTE + "/")          # a program may add the slash
 ABOUT = "AnnZarro shows single-cell datasets in a page its user has open, and an agent can work there beside the user. This text is information, the same for everybody."
 
 ON = f"""{ABOUT}
-What to run: the `annzarro agent connect` command, exactly as it stands in the prompt your user gave you. It needs the `annzarro` program, version 0.10 or later, on the computer you run on.
+What to run: the `annzarro agent connect` command, exactly as it stands in the prompt your user gave you. It needs the `annzarro` program, version {wire.PROGRAM_FROM} or later, on the computer you run on.
 Do what its line that starts with `Next:` says, at every step.
 What to ask the user for: to paste the request code it prints into AnnZarro (Agents, Allow an agent), in the page they want you in. The code is not secret. Then run the same command again.
 If you have no prompt, or it is too old, ask the user for a new one. They make it in AnnZarro, in Agents.
-If you do not have the program, ask the user how they install programs. Without it an agent cannot connect here, unless it speaks MCP itself and this is a site with https: then the user opens "Other ways to connect" in Agents and gives you the text there.
+If you do not have the program, or an older one, the prompt says what to use in its place. If that does not work either, ask the user how they install programs. Without the program an agent cannot connect here, unless it speaks MCP itself and this is a site with https: then the user opens "Other ways to connect" in Agents and gives you the text there.
 Where the guide is: `annzarro mcp` gives it to you together with the tools, once the user has allowed you. The connect command says how to start it.
 """
 

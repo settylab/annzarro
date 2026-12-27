@@ -7,6 +7,11 @@ import { isLoopbackHost } from './connect-prompt.js';
 export const DOCS_URL = 'https://annzarro.readthedocs.io/en/latest/agents.html';   // the address `annzarro --help` gives too (annzarro/cli.py AGENTS_PAGE)
 export const GUIDE_URL = 'https://annzarro.readthedocs.io/en/latest/user-guide/agents.html';     // for the person at the page
 
+/** Whether the panel has "Other ways to connect": a hosted https site, and no visitor. The panel and the prompt both ask here. */
+export function offersOtherWays(state) {
+    return !!state && !state.visitor && !!(state.policy && state.policy.reach && state.policy.reach.hosted);
+}
+
 /**
  * @param {{origin: string, hostname: string, protocol: string, port: string}} loc - window.location
  * @param {string} root - the mount point (`appRoot()`)

@@ -28,6 +28,13 @@ VISITOR_HEADER = "X-AnnZarro-Visitor"
 #: the signature of a request or an answer on the page's port; the headers it covers are named in ``messages.SIGNED``
 SIGNATURE_HEADER = "X-AnnZarro-Signature"
 
+# ---- the program -------------------------------------------------------------------------------------------------------------
+#: the first version that connects an agent, and what an agent without the program writes in place of ``annzarro`` where uv is installed. The
+#: quotes belong to it: without them a shell reads ``>`` as "write into a file". ``--no-build``: only packages that are ready to use, since an older
+#: Linux would compile the newest h5py and fail
+PROGRAM_FROM = "0.10"
+PROGRAM_BY_UVX = f'uvx --no-build "annzarro>={PROGRAM_FROM}"'
+
 # ---- ids ----------------------------------------------------------------------------------------------------------------------
 #: an instance id or a handshake nonce: 128 bits, 32 lowercase hex characters
 HEX32_PATTERN = r"^[0-9a-f]{32}$"

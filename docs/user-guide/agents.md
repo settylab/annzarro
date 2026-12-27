@@ -20,8 +20,8 @@ This page is for the person at the screen. The instructions an agent reads are i
   ({ref}`admin-agent-connections`).
 
 When agents are on, the header has an **Agents** button, a robot icon. The agent's computer needs
-the `annzarro` program, version 0.10 or later ({doc}`../getting-started/installation`). The desktop app
-brings its own.
+the `annzarro` program, version 0.10 or later ({doc}`../getting-started/installation`), or uv, with which the
+agent runs it without installing it: the prompt says how. The desktop app brings its own.
 
 ## Open the panel
 

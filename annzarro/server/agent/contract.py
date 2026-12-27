@@ -88,7 +88,7 @@ def build() -> dict:
                       "purposeUnlock": wire.PURPOSE_UNLOCK},
         "guideControls": guide_controls.published(),
         "documents": {"stage": stage.ROUTE, "lane": desktop.ROUTE},
-        "commands": {**COMMANDS, "pairTool": PAIR_TOOL, "mcp": MCP_COMMAND},
+        "commands": {**COMMANDS, "pairTool": PAIR_TOOL, "mcp": MCP_COMMAND, "uvx": wire.PROGRAM_BY_UVX, "programFrom": wire.PROGRAM_FROM},
         "routes": _routes(),
     }
 

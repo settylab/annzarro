@@ -241,9 +241,11 @@ def checked_certificate(told, key) -> str:
 
 
 def use_tools(place, name) -> str:
-    """With the proxy the caller named, but for one with a password in it."""
+    """With the proxy the caller named, but for one with a password in it. A program cannot know surely how it was started (by its path, by uvx),
+    so the sentence says both."""
     proxy = f" --proxy {shlex.quote(place.proxy)}" if place.proxy and "@" not in place.proxy else ""
-    return f"Use AnnZarro's tools through the MCP server `annzarro mcp --connect {shlex.quote(place.url)} --name {shlex.quote(name)}{proxy}`."
+    return (f"Use AnnZarro's tools through the MCP server `annzarro mcp --connect {shlex.quote(place.url)} --name {shlex.quote(name)}{proxy}`. "
+            f"If you ran this command with something else in place of `annzarro`, such as `{wire.PROGRAM_BY_UVX}`, use that here too.")
 
 
 def _place_of(asked, reached, record) -> dict:

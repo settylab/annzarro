@@ -57,3 +57,4 @@ criteria_total | how many conditions of a table filter get_view left out (annzar
 closed | how a proposal ends that the user answered with another dataset open (annzarro/server/agent/proposal_form.py, NEXT)
 single_cell_levels | how many groups of one cell a column has, told without Values (annzarro/agent/describe.py)
 not_drawn | the open panels of a set that a drawing leaves out (annzarro/server/agent/render_tools.py)
+uvx | uv's program that fetches a Python program and runs it (annzarro/agent/wire.py, PROGRAM_BY_UVX)

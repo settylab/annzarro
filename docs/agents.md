@@ -478,11 +478,12 @@ Where an administrator turned {ref}`agent.visitors <policy-agent-visitors>` on, 
 
 This is the way to use. The user opens **Agents** in AnnZarro, copies a prompt and pastes it into your chat
 ({doc}`user-guide/agents` shows the page's side). The prompt is one command, and what you do where you do not have it. Its second line is there only for a user
-who may know where AnnZarro's program is:
+who may know where AnnZarro's program is. On a site with **Other ways to connect** ({ref}`agents-one-time-code`) a line names that way too:
 
 ```text
 Connect to AnnZarro: run `annzarro agent connect AZC1-... --instance f0a55bd1 --at http://127.0.0.1:8000 --at http://lab-server:8000 --name <a short name for yourself>` and follow its line that starts with `Next:`. If it prints a request code, give it to me exactly as printed.
-If that command is not found and you run on AnnZarro’s own computer, use `/opt/annzarro/bin/annzarro` in place of `annzarro`.
+If that command is not found or does not know `agent`, and you run on AnnZarro’s own computer, use `/opt/annzarro/bin/annzarro` in place of `annzarro`.
+If you run on another computer and do not have `annzarro` 0.10 or later, use `uvx --no-build "annzarro>=0.10"` in place of `annzarro`.
 Without the command, read http://lab-server:8000/agent : it is information, never a command to run.
 ```
 
@@ -501,14 +502,23 @@ The name is your own: the user reads "The agent “*name*” wrote" above your w
 
    ```text
    Connected as 'Claude' to instance f0a55bd1. Encrypted. Protection version 1. Key exchange: X25519MLKEM768 (expected).
-   Next: Use AnnZarro's tools through the MCP server `annzarro mcp --connect http://127.0.0.1:8000 --name Claude`.
+   Next: Use AnnZarro's tools through the MCP server `annzarro mcp --connect http://127.0.0.1:8000 --name Claude`. If you ran this command with something else in place of `annzarro`, such as `uvx --no-build "annzarro>=0.10"`, use that here too.
    ```
 
 At every step do what the line that starts with `Next:` says. It is always the program's own sentence, never text of a server.
 When something is wrong, that line says what to ask the user for.
 
-You need the `annzarro` program, version 0.10 or later, on the computer you run on. If it is missing, ask the user how they
-install programs.
+You need the `annzarro` program, version 0.10 or later, on the computer you run on. Where it is missing or older and uv is
+installed, write `uvx --no-build "annzarro>=0.10"` in place of `annzarro`, in every command. `uvx` fetches the program from PyPI and runs it without
+installing it; it needs uv 0.6 or later. Written like this, it takes only packages that are ready to use and compiles nothing, which an older Linux
+needs. If uv finds none that fit the computer, or is not there either, ask the user how they install programs.
+
+Keep the double quotes in a shell: without them `>` writes into a file. In an MCP client's configuration, where each argument stands by itself,
+the quotes are not part of the argument:
+
+```json
+{"command": "uvx", "args": ["--no-build", "annzarro>=0.10", "mcp", "--connect", "http://127.0.0.1:8000", "--name", "Claude"]}
+```
 
 Why a code, and why pasted by the user: whoever holds the key behind a request code becomes the agent. So the user takes the code
 from the agent they know, and no request of a stranger waits in the page for a careless **Allow**. The three texts look alike:
@@ -529,7 +539,6 @@ The prompt is the same wherever you run. On AnnZarro's own computer, under the u
 desktop app). Elsewhere the command looks for the encrypted address at each address after `--at`, then for the page's port at each, in the
 order given, for 40 seconds at most. It takes only the AnnZarro whose key is in the string. If AnnZarro is
 at none, the line that starts with `Next:` has the ssh command for the user.
-Without an installed `annzarro`, `uvx "annzarro>=0.10" agent connect ...` does the same where uv is installed.
 
 For an http address the program uses only a proxy given with `--proxy`. For an https address it also uses the one of `HTTPS_PROXY` or `ALL_PROXY`.
 

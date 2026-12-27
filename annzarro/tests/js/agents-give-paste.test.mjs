@@ -53,6 +53,14 @@ test('Copy takes the prompt inside the press and asks for it anew; the same answ
     assert.match(w.text(), /Copied\. Paste it into your agent/);
 });
 
+test('the prompt names the other way on a hosted site, and to no visitor', async () => {
+    for (const [state, named] of [[{ policy: { reach: { hosted: true } } }, true], [{ visitor: true, policy: { reach: { hosted: true } } }, false], [{ policy: { reach: {} } }, false]]) {
+        const w = await give([CONNECT], null, { getState: () => state });
+        assert.equal(w.text().includes('"Other ways to connect"'), named, JSON.stringify(state));
+        w.section.el.remove?.();
+    }
+});
+
 test('another answer is copied and shown', async () => {
     const w = await give([CONNECT, newer()]);
     await w.press('Copy');

@@ -368,7 +368,9 @@
     "connect": "annzarro agent connect",
     "unlock": "annzarro agent unlock",
     "pairTool": "pair",
-    "mcp": "/mcp"
+    "mcp": "/mcp",
+    "uvx": "uvx --no-build \"annzarro>=0.10\"",
+    "programFrom": "0.10"
   },
   "routes": {
     "state": {

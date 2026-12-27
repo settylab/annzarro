@@ -20,7 +20,7 @@ import { waitingCount, waitingWords } from './button-state.js';
 import { NEW_KEY, VISITORS_AGENTS, VISITORS_MAY } from './connect-words.js';
 import { canMakeKey } from './api.js';
 import { createActivitySection } from './panel-activity.js';
-import { GUIDE_URL } from './facts.js';
+import { GUIDE_URL, offersOtherWays } from './facts.js';
 import { dialogNote, askInCard } from '../ui/card-dialog.js';
 import { UNLOCK_WORDS } from './unlock-dialog.js';
 import { inOrder } from './proposal-check.js';
@@ -180,7 +180,7 @@ export function createPanel(ctx) {
         // a visitor has no Lock, and connects an agent by a request code alone
         visiting.hidden = !state.visitor;
         unlockButton.hidden = !state.visitor || !ctx.canUnlock();
-        older.hidden = !!state.visitor || !(state.policy && state.policy.reach && state.policy.reach.hosted);
+        older.hidden = !offersOtherWays(state);
         lockButton.hidden = !!state.visitor || state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
         const context = { ...ctx, names: state.dataset_names };
         section('drawing', hosts.drawing, [state.renders, state.dataset_names], () => drawingSection(state, context));

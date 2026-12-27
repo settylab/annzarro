@@ -159,6 +159,7 @@
   "test_a_waiting_key_that_is_too_old_is_a_sentence",
   "test_after_a_new_connection_the_same_process_works",
   "test_after_the_address_was_updated_the_same_process_works",
+  "test_an_agent_without_annzarro_on_its_path_can_go_on_from_every_sentence",
   "test_it_goes_up_although_the_record_was_changed_meanwhile",
   "test_of_two_annzarros_at_one_address_the_last_connected_is_taken",
   "test_the_authority_file_is_kept_whole_and_the_proxy_is_in_the_command",
@@ -297,6 +298,9 @@
   "test_what_answers_with_another_key_is_said_and_the_user_is_asked_about_a_new_one",
   "test_where_nothing_answers_the_user_is_told_the_tunnel",
   "test_where_the_local_way_is_shut_the_addresses_are_tried"
+ ],
+ "annzarro/tests/agent/bridge/test_prompt_by_uvx.py": [
+  "test_the_copied_prompt_leads_to_a_first_answer_through_uvx"
  ],
  "annzarro/tests/agent/bridge/test_relay.py": [
   "test_a_relay_at_the_door_passes_everything_and_reads_nothing",
@@ -2161,7 +2165,9 @@
   "test_a_container_publishes_the_port_the_server_is_told",
   "test_each_sentence_in_the_troubleshooting_table_is_one_the_helper_prints",
   "test_the_checklist_names_the_days_an_agent_lasts_and_what_is_readable",
+  "test_the_configuration_in_the_docs_is_the_command_without_the_quotes_of_the_shell",
   "test_the_days_of_an_announced_key_are_whole_and_the_invitation_is_an_hour",
+  "test_the_docs_ask_for_the_version_the_prompt_asks_for",
   "test_the_steps_show_the_lines_the_command_prints",
   "test_the_table_of_ways_has_the_words_of_the_command",
   "test_the_three_texts_are_named_by_the_prefixes_they_have"
@@ -10524,9 +10530,12 @@
   "a value of another form never reaches the command",
   "an address with brackets is quoted, so that every shell hands it on as it is; the others stay bare",
   "every address the page may tell, once, the computer\\'s own first",
+  "the other way stands in the prompt exactly where the panel offers it",
   "the program\\'s path is quoted for its shell, and left out where there is none to tell or it cannot be quoted",
+  "the whole command with uvx reaches the program as it stands, and no shell writes a file for the >",
   "the whole prompt, on a page that others reach too",
   "what the user does for an agent on another computer is said where the prompt has no address for it",
+  "without a path to tell, whoever does not find the command is told of uvx, wherever they run",
   "without the command an agent reads at the address for other computers, where there is one"
  ],
  "annzarro/tests/js/agents-connect-prompt.test.mjs": [
@@ -10685,7 +10694,8 @@
   "an answer without a prompt is said, and is not asked for again by itself",
   "another answer is copied and shown",
   "each refusal has its sentence, and a locked page says nothing here",
-  "nobody is asked where the agent runs, and the field for the code always stands there"
+  "nobody is asked where the agent runs, and the field for the code always stands there",
+  "the prompt names the other way on a hosted site, and to no visitor"
  ],
  "annzarro/tests/js/agents-guide.test.mjs": [
   "AnnZarro names the panel; its title is quoted, on one line, cut, and cannot end the quotation",

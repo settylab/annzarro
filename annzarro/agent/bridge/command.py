@@ -203,5 +203,5 @@ def cmd_mcp(args) -> int:
     except (ValueError, local.LocalError, records.RecordError) as e:
         return _fail(str(e))
     if found is None:
-        return _fail(f"No saved connection for {args.connect}. Connect with the prompt from AnnZarro first (`annzarro agent connect`).")
+        return _fail(f"No saved connection for {args.connect}. Connect with the prompt from AnnZarro first.")
     return key_mcp.pump(key_mcp.Forwarder(found.files, proxy=args.proxy, state_dir=app.state_dir_of(run) if run else None))

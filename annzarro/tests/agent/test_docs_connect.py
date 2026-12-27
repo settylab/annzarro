@@ -1,12 +1,17 @@
 """The docs on connecting an agent with a prompt say what the helper says, word for word, and name the settings and limits the code has."""
+import json
 import re
+import shlex
 from pathlib import Path
+from types import SimpleNamespace
 
 from annzarro.agent import wire
-from annzarro.agent.bridge import sentences
+from annzarro.agent.bridge import key_connect, sentences
 from annzarro.server.agent import grants, identity, key_grants
 
 DOCS = Path(__file__).resolve().parents[3] / "docs"
+
+SAID = key_connect.use_tools(SimpleNamespace(url="http://127.0.0.1:8000", proxy=None), "Claude")
 
 
 def page(name):
@@ -23,11 +28,27 @@ AGENTS, CHECKLIST = flat(page("agents.md")), flat(page("deployment/hosting-check
 def test_the_steps_show_the_lines_the_command_prints():
     assert f"Next: {sentences.PASTE}" in AGENTS
     assert "Request code: AZA1-..." in AGENTS
+    assert f"Next: {SAID}" in AGENTS
     assert f'"{sentences.LOST.text}"' in AGENTS
     shown = re.search(r"Connected as 'Claude' to instance \w{8}\. (\w+)\. (Protection version 1\. Key exchange: \w+ \(expected\)\.)", AGENTS)
     from annzarro.agent import version1
     assert shown.group(1) == sentences.way_words(wire.WAY_ENTRANCE, "http")
     assert shown.group(2) == f"Protection version 1. Key exchange: {version1.HYBRID} (expected)."
+
+
+def test_the_docs_ask_for_the_version_the_prompt_asks_for():
+    """One place has it, ``wire.PROGRAM_FROM``: every other mention is held to it here."""
+    assert wire.PROGRAM_BY_UVX == f'uvx --no-build "annzarro>={wire.PROGRAM_FROM}"'
+    bounds = [(path.name, found) for path in sorted(DOCS.rglob("*.md")) for found in re.findall(r"annzarro(?:\[\w+\])?>=([\d.]*\d)", path.read_text(encoding="utf-8"))]
+    assert ("agents.md", wire.PROGRAM_FROM) in bounds and {found for name, found in bounds if name == "agents.md"} == {wire.PROGRAM_FROM}
+    for text in (AGENTS, flat(page("user-guide/agents.md"))):
+        assert re.findall(r"the `annzarro` program, version ([\d.]*\d) or later", text) == [wire.PROGRAM_FROM]
+
+
+def test_the_configuration_in_the_docs_is_the_command_without_the_quotes_of_the_shell():
+    shown = json.loads(re.search(r"```json\n(\{\"command\": \"uvx\".*)\n```", page("agents.md")).group(1))
+    said = re.search(r"`annzarro (mcp [^`]+)`", SAID).group(1)
+    assert [shown["command"], *shown["args"]] == shlex.split(f"{wire.PROGRAM_BY_UVX} {said}")
 
 
 def test_the_table_of_ways_has_the_words_of_the_command():
