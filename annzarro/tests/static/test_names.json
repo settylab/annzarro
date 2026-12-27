@@ -2525,7 +2525,8 @@
   "test_admin_and_user_through_the_login_page"
  ],
  "annzarro/tests/browser/test_agent_draw_at_once.py": [
-  "test_a_mouse_that_never_rests_holds_no_drawing_after_draw_and_with_always_only_half_a_minute"
+  "test_a_mouse_that_never_rests_holds_no_drawing_after_draw_and_with_always_only_half_a_minute",
+  "test_the_worker_is_a_file_of_annzarro_and_ends_with_the_drawing_and_at_lock"
  ],
  "annzarro/tests/browser/test_agent_drawing_alone.py": [
   "test_a_plot_of_the_cell_in_focus_names_no_cell_without_values",
@@ -10443,6 +10444,11 @@
   "resume all carries the version of all agents; refused, it shows every agent as it is and says so once",
   "the button stops saying that an agent is connected once it has been quiet for 5 minutes, though the answers do not change",
   "without an answer the page does not say that nothing was done"
+ ],
+ "annzarro/tests/js/agents-beat.test.mjs": [
+  "the beat is the worker\\'s, whose timers keep their time in a hidden tab, and none of the page\\'s runs beside it",
+  "the worker\\'s own file beats at the pace it is told",
+  "where no worker starts, at once or later, the page\\'s own timer beats, once each time, until the stop"
  ],
  "annzarro/tests/js/agents-button-poll-owner.test.mjs": [
   "a last_used in the future does not read as active",

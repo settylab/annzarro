@@ -5,6 +5,7 @@
  */
 import { uploadBody, browserName } from './draw-record.js';
 import { claimKind } from './draw-pick.js';
+import { every } from './beat.js';
 import { composeLayout } from './check-layout.js';
 import { planCheck } from './draw-plan.js';
 import { named } from './enum-names.js';
@@ -42,7 +43,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
                 if (answer.stop) end();
             } catch { end(); }          // the lease or the request is gone
         };
-        const beat = globalThis.setInterval(heartbeat, HEARTBEAT_MS);
+        const quiet = every(heartbeat, HEARTBEAT_MS);
         if (claimed.pressed) gate.release(id);      // the user's Draw starts it, whichever page draws
         await heartbeat();
         const ids = claimed.panels.map((p) => p.id);
@@ -121,7 +122,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
             }
         } finally {
             stop = true;      // a heartbeat answered later does not close the next request's frame
-            globalThis.clearInterval(beat);
+            quiet();
             gate.forget(id);
             host.close();
         }
