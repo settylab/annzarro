@@ -16,6 +16,7 @@
  * `STEP_GIVE_UP_MS`, 30 s: uploads of the view are delayed that long, never made of a view in between.
  */
 import { hashString, navigationType } from '../utils/last-sessions.js';
+import { bareUrl } from '../utils/site-storage.js';
 
 const KEPT = 'annzarro.previewsKept';
 const NO_INTENT = 'annzarro.noIntentOnce';
@@ -31,6 +32,8 @@ let active = null;      // the preview this page shows or is opening
 let ending = null;      // the preview being taken back: its bar is gone, the view before it is not yet on screen
 let previewPath = null; // the dataset, as the address names it, of the preview whose entry was written last
 let stepping = null;    // a Back or Forward not yet applied (the timer that gives it up)
+let listening = false;  // the view history applies the steps; not yet while the page boots
+let missed = false;     // a step landed before it did: its view is not on screen
 let serial = 0;         // counts transitions begun: what was read before one is not the user's view after it
 const keptNow = new Set();
 let applying = () => false;      // the page's part: a view being applied, a dataset being opened
@@ -82,6 +85,15 @@ export const stepUnderWay = () => !!stepping;
 export function stepLanded() {
     clearTimeout(stepping);
     stepping = null;
+    missed = false;
+}
+
+/** The view history listens from now on. Returns whether a step landed before, which it then has to apply. */
+export function stepMissed() {
+    const was = missed;
+    listening = true;
+    missed = false;
+    return was;
 }
 
 /** Keep: the preview's entries are the user's now. */
@@ -150,6 +162,8 @@ export const needsOwnEntry = (old, url) => !!ending && !markOf(old) && datasetIn
 /** The state an entry is about to be written with, as it is; that of an undecided preview is remembered with its address (see the top). */
 export function noted(state, url) {
     const mark = markOf(state);
+    const wall = mark ? null : readWall();
+    if (wall && wall.at === (state.azIdx || 0)) setWall(null);      // the entry that held the preview is the user's now
     if (mark) {
         const open = read(OPEN);
         const idx = state.azIdx || 0;
@@ -188,7 +202,8 @@ if (typeof window !== 'undefined' && window.addEventListener) {
         if (event.state && event.state.azPage) {      // the view history applies these; until it has, the screen is between two views
             serial += 1;
             stepLanded();
-            stepping = setTimeout(stepLanded, STEP_GIVE_UP_MS);
+            missed = !listening;
+            stepping = setTimeout(() => { stepping = null; }, STEP_GIVE_UP_MS);
         }
         const out = stepsOutOfPreview(event.state);
         if (!out) {
@@ -206,23 +221,34 @@ export function viewBusyWhen(test) { applying = test; }
 /** The one test of whether the view on screen may be read as the user's (see the top of this file). `busy`: another test of whether a view is being applied. */
 export function viewSettled(busy = applying) {
     if (typeof window === 'undefined') return true;
-    if (active || ending || stepping || stepsOutOfPreview() !== 0) return false;
+    if (active || ending || stepping || missed || stepsOutOfPreview() !== 0) return false;
     return !busy();
 }
 export const viewEpoch = () => serial;
 
 /**
  * At page load, before the address is read: a reload during a preview lands on the view from before it, and that open writes no filter
- * intent (6.3).
- * @param {(state: Object) => void} write - puts a state on the entry on screen (app/view-history.js, which makes the history writes)
+ * intent (6.3). Resolves false where the step out has not landed in time: the page then opens without the address, which loses the
+ * proposal it held; the entry stays a preview's, stepped out of when it is reached again. The step may land later: the view history shows
+ * its view, from its own start on if it landed before that (`stepMissed`).
+ * @param {(state: Object, url?: string) => void} write - puts a state, and an address, on the entry on screen (app/view-history.js, which
+ *   makes the history writes)
  */
 export function leaveUndecidedPreview(write) {
     recoverState(write);
     const steps = stepsOutOfPreview();
-    if (!steps) return Promise.resolve();
+    if (!steps) return Promise.resolve(true);
     try { store().setItem(NO_INTENT, '1'); } catch { /* storage blocked */ }
     return new Promise((resolve) => {
-        const done = () => { clearTimeout(timer); window.removeEventListener('popstate', done); stepLanded(); resolve(); };
+        const done = () => {
+            clearTimeout(timer);
+            window.removeEventListener('popstate', done);
+            stepLanded();
+            const { state } = window.history;
+            const left = stepsOutOfPreview() === 0;
+            if (!left) write({ ...state, azPreview: { ...state.azPreview, path: null } }, bareUrl(window.location));
+            resolve(left);
+        };
         const timer = setTimeout(done, STEP_WAIT_MS);
         window.addEventListener('popstate', done);
         window.history.go(steps);

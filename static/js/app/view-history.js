@@ -19,7 +19,7 @@ import { createHistoryApplier } from './history-apply.js';
 import { createStepLedger, createStepReturn } from './step-ledger.js';
 import { watchLinkNavigation } from './link-navigation.js';
 import { createUndoControls } from './undo-controls.js';
-import { stateFor, noted, needsOwnEntry, previewEnding } from './preview-entry.js';
+import { stateFor, noted, needsOwnEntry, previewEnding, stepMissed } from './preview-entry.js';
 
 /**
  * @param {Object} host - what the main.js closure holds
@@ -277,6 +277,7 @@ export function createViewHistory(host) {
         // a new or reset session default is in the address at once: a reload before the delay must not read the old one
         onSessionStyleChange(() => _syncUrlNow());
         _syncUrlSoon();
+        if (stepMissed()) _onHistoryStep();      // a step that landed while the page opened: its view is not on screen
         createUndoControls({ history: api }).start();
     }
     // from the page's start: a link put in the address while the first view still opens reloads too, or that view would write over it
@@ -581,7 +582,7 @@ export function createViewHistory(host) {
             _urlSyncTimer = null;
             return _syncUrlNow(options);
         },
-        putState: (state) => _replace(state, window.location.href),      // a state the browser lost (app/preview-entry.js)
+        putState: (state, url = window.location.href) => _replace(state, url),      // of a preview a reload leaves (app/preview-entry.js)
         begin, join, takeBack, status, step,
         /** Call `fn({said, failed})` when the steps, their names or the entry on screen change (both only of a step that ended; failed: its view is not on screen); returns what stops it. */
         subscribe(fn) { _listeners.add(fn); return () => _listeners.delete(fn); },

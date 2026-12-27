@@ -215,7 +215,7 @@ export function createProposals(env) {
     }
 
     /**
-     * The view before did not load: the proposal is still on screen and still not the user's view (`previewSettled` is not called). The bar
+     * The view before did not load, or the step to it has not landed: the proposal is still on screen and still not the user's view (`previewSettled` is not called). The bar
      * says so and offers Discard, which tries again; a later step that lands, or a switch of dataset, ends it too.
      */
     function stuck(ended) {

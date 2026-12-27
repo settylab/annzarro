@@ -26,7 +26,7 @@ export function noteViewFilterWrite() { viewWrites += 1; }
 export const proposalHost = () => host;
 
 const position = () => (window.history.state || {}).azIdx || 0;
-/** A step the browser refused is not waited for longer than this; one being applied is, until preview-entry.js gives it up (30 s). */
+/** A step that has not landed is not waited for longer than this; one being applied is, until preview-entry.js gives it up (30 s). Neither is taken for back. */
 const STEP_WAIT_MS = 5000;
 
 /**
@@ -39,6 +39,7 @@ export function createProposalHost(page) {
     const applying = (drawing) => SessionManager.restoreMarker()?.hold > drawing || DatasetState.get()?.status === 'opening';
     viewBusyWhen(() => applying(0));
     let last = position();
+    let unlanded = false;               // a step back was asked of the browser and has not landed: it may still come
     let step = null;                    // a Back or Forward under way: where it started, and the intent and write count then
     const landed = new Set();
     /** The stored intent with its filter replaced. */
@@ -48,6 +49,7 @@ export function createProposalHost(page) {
     };
     // capture: before the view history's own listener applies anything, which may write the intent
     window.addEventListener('popstate', () => {
+        unlanded = false;
         if (!step) step = { from: last, snapshot: page.keptIntent(), writes: viewWrites };
         last = position();
     }, true);
@@ -117,13 +119,21 @@ export function createProposalHost(page) {
         /** Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load or never came. */
         back(at, before) {
             const by = at ? at - 1 - position() : stepsOutOfPreview();      // what was done on a proposal that could not be left has entries of its own
-            if (!at && !by) return page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false }).then((applied) => !(applied && applied.failed));
+            // steps add up: with one still to come, a second would leave the view before as well, so that view is put on screen here
+            if (unlanded || (!at && !by)) {
+                return page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false }).then((applied) => {
+                    if (applied && applied.failed) return false;
+                    host.closeAsBefore(before, new Set());
+                    return true;
+                });
+            }
             if (!by) return Promise.resolve();
             return new Promise((resolve) => {
                 const stop = host.onStep((detail) => { if (detail && 'said' in detail) finish(!detail.failed); });
-                const late = (applied) => { if (stepUnderWay()) timer = setTimeout(late, STEP_WAIT_MS, true); else finish(!applied); };
-                let timer = setTimeout(late, STEP_WAIT_MS, false);
+                const late = () => { if (stepUnderWay()) timer = setTimeout(late, STEP_WAIT_MS); else finish(false); };      // only a landing says that the view is back
+                let timer = setTimeout(late, STEP_WAIT_MS);
                 function finish(shown) { clearTimeout(timer); stop(); resolve(shown); }
+                unlanded = true;
                 window.history.go(by);
             });
         },

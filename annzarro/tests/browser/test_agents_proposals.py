@@ -868,7 +868,9 @@ def test_redo_is_disabled_when_only_a_discarded_preview_is_ahead(server, browser
 DRAWING = "() => window.sessionManager.beginRestore('test')"
 #: the browser's loss of the entry's state in a reload that is already under way
 LOST = """async () => { const { ownNavigation } = await import('/static/js/utils/own-navigation.js');
-    ownNavigation(() => history.replaceState(null, '')); location.reload(); }"""
+    ownNavigation(() => history.replaceState(null, ''));
+    history.replaceState = history.pushState = () => {};      // the state is lost in the new page: no write of the old one finds it gone
+    location.reload(); }"""
 MARK = "() => sessionStorage.getItem('annzarro.previewOpen')"
 OPENED = "async () => { await window.annzarro.ready; return window.annzarro.getDataset().status; }"
 
