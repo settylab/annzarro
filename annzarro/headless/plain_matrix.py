@@ -29,6 +29,9 @@ STATISTICS = {
     "count": "np.full(v.shape[1], group.sum(), dtype=float)",
 }
 
+#: The statistics that give 0 for a group in which no cell has a value of the gene; the page draws none there (the rest give NaN).
+ZERO_OF_NOTHING = ("sum", "sd", "mean_expressing")
+
 READ = {
     "array": '''
 def gene_values(x, columns):
@@ -307,16 +310,22 @@ def matrix_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
         where = 'data["X"]' if layer == "X" else f'data["layers"][{literal(layer)}]'
         lines += [f"{name} = {function}({where}, [column[gene] for gene in genes])[shown]", f"{name}[~np.isfinite({name})] = np.nan"]
 
-    def table(name: str, s: Mapping) -> str:
+    def table(name: str, s: Mapping) -> List[str]:
         above = s.get("detectAbove")
         expression = STATISTICS[s["stat"]].format(above=literal(0.0 if above is None else _number(above, -1e308, 1e308)))
         matrix = layers.get(s.get("layer") or "X", "v")
-        return f"{name} = np.array([{expression.replace('v[', matrix + '[')} for _, _, group in drawn])      # groups x genes"
+        made = [f"{name} = np.array([{expression.replace('v[', matrix + '[')} for _, _, group in drawn])      # groups x genes"]
+        if s["stat"] in ZERO_OF_NOTHING:                               # before any scaling: it would take such a 0 into its range
+            made.append(f"{name}[np.array([~np.isfinite({matrix}[group]).any(axis=0) for _, _, group in drawn])] = np.nan"
+                        "      # no value: none, not 0")
+        return made
 
-    lines.append(table("color", color))
+    # numpy's notes on a group with no value of a gene, which is drawn as none
+    lines.append('warnings.filterwarnings("ignore", "Mean of empty|Degrees of freedom|All-NaN|invalid value", RuntimeWarning)')
+    lines += table("color", color)
     lines += SCALINGS.get(scaling, [])
     if mode == "dots":
-        lines.append(table("size", size) if size else "size = None")
+        lines += table("size", size) if size else ["size = None"]
     under = int(_number(drawn.get("smallUnder") or 0, 0, 1e12))
     if under:                                                          # the page's word for a group of few cells
         lines += [f"SMALL_UNDER = {under}                                                    # a group of fewer cells is marked",
