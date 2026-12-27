@@ -686,7 +686,7 @@ def test_the_card_says_what_is_pointed_at_and_offers_both_ways_where_another_dat
     page = opened()
     text, buttons, marked = page.evaluate(CARD, ["/data/a.zarr", True, "/data/a.zarr"])
     assert buttons == ["Start guide", "Decline"] and marked == 0
-    assert "offers a guide of 2 steps." in text and "It points at: Color, Plot options. You press everything yourself." in text
+    assert "offers a guide of 2 steps." in text and "It points at: Color by, Plot options. You press everything yourself." in text
     page.evaluate("() => [...document.querySelectorAll('.agents-guide-card button')].forEach((b) => b.click())")
     page.wait_for_function("() => !document.querySelector('.agents-guide-card [role=\"status\"]').hidden")
     assert page.evaluate("() => window.__did") == ["start", "decline"]
