@@ -321,3 +321,13 @@ def test_a_column_of_whole_numbers_that_did_not_change_says_nothing(served, tmp_
     d = drawn(x=[{"value": "1", "label": "1"}, GATHERED], had={"x": 40})
     _, said = run(script_of(client, path, view("whole"), d), tmp_path / "run")
     assert "Warning" not in said, said
+
+
+@pytest.mark.parametrize("limit", [{"min": 500}, {"max": -5}])
+def test_one_color_limit_past_every_value_takes_the_range_of_the_data(served, tmp_path, limit):
+    folder, client = served
+    path, obs = made(folder, "lim.zarr")
+    two = [{"value": b, "label": b, "color": f"#1122{i:02x}"} for i, b in enumerate(BATCHES)]
+    figure, _ = run(script_of(client, path, view(), drawn("heatmap", y=two, **limit)), tmp_path / "run")
+    want = table((obs[COLUMN].astype(object), NAMES), (obs[SPLIT].astype(object), BATCHES))
+    assert figure["range"] == [want.min(), want.max()], figure["range"]

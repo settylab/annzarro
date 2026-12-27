@@ -21705,6 +21705,7 @@
   "test_bars_and_tiles_hold_the_counts_of_the_data",
   "test_data_that_changed_draws_and_says_what_changed",
   "test_every_name_stands_where_it_belongs_and_does_nothing",
+  "test_one_color_limit_past_every_value_takes_the_range_of_the_data",
   "test_other_is_every_value_but_the_named_ones_and_names_none_of_them",
   "test_the_title_stands_and_bare_axes_stay_bare",
   "test_what_the_file_cannot_draw_is_said_and_nothing_is_written"
