@@ -255,6 +255,8 @@ def counts_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
     if heat:
         lines += ['low = COLOR_MIN if COLOR_MIN is not None else min(np.nanmin(value), np.inf if COLOR_MAX is None else COLOR_MAX)',
                   'high = COLOR_MAX if COLOR_MAX is not None else max(np.nanmax(value), -np.inf if COLOR_MIN is None else COLOR_MIN)',
+                  "if high <= low and (COLOR_MIN is None) != (COLOR_MAX is None):    # a lone limit past every value: the data's range, as the page",
+                  "    low, high = np.nanmin(value), np.nanmax(value)",
                   "if COLOR_CENTER is not None:", "    half = max(abs(high - COLOR_CENTER), abs(COLOR_CENTER - low))",
                   "    low, high = COLOR_CENTER - half, COLOR_CENTER + half", "if not high > low:", "    low, high = low - 0.5, low + 0.5",
                   'scale = LinearSegmentedColormap.from_list("page", COLOR_SCALE)',
