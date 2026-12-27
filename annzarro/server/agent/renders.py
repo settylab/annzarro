@@ -335,6 +335,25 @@ def plots_of(document, shown=None) -> list:
     return out
 
 
+def not_drawn(document, chosen, shown=None) -> list:
+    """The panels a document opens that are not among the plots ``chosen``: ``[{id, type}]``, a type the schema does not know as "". ``shown`` adds
+    ``withheld``, the id as an agent without Values is told it."""
+    from annzarro.agent.check import panel_type_of, shown_panel
+    from annzarro.agent.layout_form import tile_ids
+    from annzarro.agent.schema import panel_types
+    layout = ((document.get("view") or {}).get("layout") or {}) if isinstance(document, dict) else {}
+    drawn, known = {p["id"] for p in chosen}, set(panel_types())
+    return [{"id": tile, "type": panel_type_of(tile) if panel_type_of(tile) in known else "",
+             **({"withheld": label(shown_panel(tile, shown), 100)} if shown is not None else {})}
+            for tile in dict.fromkeys(tile_ids(layout.get("hierarchy"))) if isinstance(tile, str) and tile not in drawn]
+
+
+def told_not_drawn(req, choice) -> list:
+    """The panels of ``req`` that are not drawn, as an answer that chose ``choice`` names them: by the type alone where the set's ids are not told."""
+    key = {told.RAW: "id", told.WITHHELD: "withheld"}.get(choice)
+    return [{**({"id": label(p[key], 100)} if key in p else {}), "type": p["type"]} for p in req.get("not_drawn") or []]
+
+
 def titled(plot) -> dict:
     """``plot`` of a stored request with its title as it is told: the paths go before it is shortened (``describe.without_paths``)."""
     return {**plot, "title": label(plot["title"], 100)}
@@ -353,8 +372,10 @@ def select_panels(document, wanted, shown=None, values=False) -> list:
         for p in plots:
             for name in ((p["_shown"]["id"], p["_shown"]["id_whole"]) if shown is not None and not values else (p["id"],)):
                 by_id.setdefault(name, []).append(p)
-        if any(w not in by_id for w in wanted):
-            raise RenderError("unknown_panel")
+        others = {p["withheld" if shown is not None and not values else "id"] for p in not_drawn(document, plots, shown)}
+        for w in wanted:
+            if w not in by_id:
+                raise RenderError("not_a_plot" if w in others or label(w, 100) in others else "unknown_panel")      # the whole id, as a plot's
         picked = {p["id"] for w in wanted for p in by_id[w]}
         chosen = [p for p in plots if p["id"] in picked]
     if not chosen:
@@ -424,7 +445,7 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
             "id": rid, "user": user, "grant": grant["id"], "account": grant.get("account"), "agent": grant["name"], "dataset": dataset,
             "real": datasets.file_of(config, _name(user), dataset),
             "purpose": purpose, "withheld": {"panels": as_told} if as_told is not None else None, "stored": bool(stored),
-            "filtered": told.has_condition(document), "panels": chosen, "formats": formats, "width": width, "height": height, "scale": scale,
+            "filtered": told.has_condition(document), "panels": chosen, "not_drawn": not_drawn(document, chosen, shown), "formats": formats, "width": width, "height": height, "scale": scale,
             "reason": plain_label(reason or "", KEPT_CHARS), "sha256": document_hash(document),
             "set_name": plain_label(document.get("name") or "", KEPT_CHARS), "conditions": set_conditions.words(document, {p["id"] for p in chosen}),
             "status": "queued", "why": "", "consent": verdict.answer == "on", "clicked": False, "created_ts": now, "claim": None, "current": None,
@@ -798,6 +819,7 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
         cleaned = {
             "subset_applied": _subset_applied(body.get("subset")),
             "unplaced": int(_num(body.get("unplaced"))) if panel == "layout" else 0,
+            "cut": int(_num(body.get("cut"))) if panel == "layout" else 0,
             "scaled": bool(body.get("scaled") is True and panel == "layout"),
             "ok": ok, "seconds": _num(body.get("seconds")), "subset": _small(body.get("subset"), "subset"), **_facts(body)}
         # the paths go first, then it is told whole, then cleaned and shortened: a name that a cut divides is no longer found

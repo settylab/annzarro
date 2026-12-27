@@ -27,9 +27,11 @@ export const CHECK_ROOM = [1440, 790];
 export const PLOT_TILE_MIN = Object.freeze(Object.fromEntries(TYPES.filter((t) => tileMinHeightOf(t)).map((t) => [t, tileMinHeightOf(t)])));
 /** A plot kind with no measured floor takes the tallest measured one (the Cell Plot's), never less than a measured plot has. */
 const DEFAULT_TILE_MIN = Object.values(PLOT_TILE_MIN).reduce((a, b) => Math.max(a, b), 0);
+/** The panel type a tile id begins with: all before its last dash. */
+export const typeOfTile = (id) => String(id).split('-').slice(0, -1).join('-');
 /** The floor of a plot tile by its id. */
 // export-unused-ok: the browser test holds each measured value
-export const plotTileMin = (id) => tileMinHeightOf(String(id).split('-').slice(0, -1).join('-')) || DEFAULT_TILE_MIN;
+export const plotTileMin = (id) => tileMinHeightOf(typeOfTile(id)) || DEFAULT_TILE_MIN;
 /** A row taller than this is drawn at this (the upload's limit). */
 // export-unused-ok: the Node tests read it
 export const MAX_SIDE = limits.imageSide;
@@ -120,12 +122,15 @@ const FALLBACK_SIZE = [720, 450];
  * @param {object[]|undefined} hierarchy
  * @param {string[]} ids - the plots, in reading order
  * @param {[number, number]} [room]
- * @returns {{places: Object<string, {x: number, y: number, width: number, height: number}>, fallback: boolean, width: number, height: number}} the size
- *   of the whole picture
+ * @returns {{places: Object<string, {x: number, y: number, width: number, height: number}>, fallback: boolean, width: number, height: number,
+ *   others: Object<string, object>}} the size of the whole picture, and the rectangles of the layout's other tiles
  */
 export function planCheck(hierarchy, ids, room = CHECK_ROOM) {
     const { rects, total } = rowRects(hierarchy, room, new Set(ids));
-    if (ids.length && ids.every((id) => rects[id])) return { places: Object.fromEntries(ids.map((id) => [id, rects[id]])), fallback: false, width: room[0], height: total };
+    if (ids.length && ids.every((id) => rects[id])) {
+        const others = Object.fromEntries(Object.entries(rects).filter(([id]) => !ids.includes(id)));
+        return { places: Object.fromEntries(ids.map((id) => [id, rects[id]])), others, fallback: false, width: room[0], height: total };
+    }
     const [w, h] = FALLBACK_SIZE;
-    return { places: Object.fromEntries(ids.map((id, i) => [id, { x: (i % 2) * w, y: Math.floor(i / 2) * h, width: w, height: h }])), fallback: true, width: w * 2, height: Math.ceil(ids.length / 2) * h };
+    return { places: Object.fromEntries(ids.map((id, i) => [id, { x: (i % 2) * w, y: Math.floor(i / 2) * h, width: w, height: h }])), others: {}, fallback: true, width: w * 2, height: Math.ceil(ids.length / 2) * h };
 }

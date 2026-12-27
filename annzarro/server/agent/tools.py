@@ -788,13 +788,14 @@ RETURNS_STATE = {
     "reason": "The reason the agent gave.", "panels": "Each plot of the request, with its state.", "done": "How many plots have a result.",
     "ok": "How many of them drew.", "total": "How many plots the request holds.", "current": "The plot being drawn now, if any.",
     "created": "When the request was made.", "formats": "The image formats asked for.",
+    "not_drawn": "The open panels of the set that are in none of the images, such as a table, and why.",
     "next": "What to call next, when the answer says to wait or call again."}
 RETURNS_RESULT = {**RETURNS_STATE, "results": "Once drawn: for each plot its title, whether it drew, notices, findings and image references.",
                   "layout": "The reference of the composed layout image, when one was made."}
 DRAW_ERRORS = ("not_in_scope", "not_found")
 READ_ERRORS = ("images_off", "images_not_offered", "values_scope_needed", "values_not_offered")
 RENDER_ERRORS = ("no_page", "dataset_not_in_grant", "set_not_found", "source_refused", "bad_set", "not_available", "images_not_offered",
-                 "values_scope_needed", "values_not_offered", "too_many_requests", "too_many_plots", "no_plots", "unknown_panel", "bad_panels", "bad_purpose",
+                 "values_scope_needed", "values_not_offered", "too_many_requests", "too_many_plots", "no_plots", "unknown_panel", "not_a_plot", "bad_panels", "bad_purpose",
                  "bad_formats", "bad_width", "bad_height", "bad_scale")
 
 

@@ -102,7 +102,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
                 if (!turn.ok) { await upload(panel, uploadBody({ panel, ok: false, state: 'refused', reason: turn.why, subset: opened.subset }, { browser: browserName(), version })); current = null; continue; }
                 phase = PHASE.drawing;
                 try {
-                    const size = check ? { width: at.width, height: at.height, scale: 1 } : { width: claimed.width || undefined, height: claimed.height || undefined, scale: claimed.scale || undefined };
+                    const size = check ? { width: at.width, height: at.height, scale: 1, transparent: false } : { width: claimed.width || undefined, height: claimed.height || undefined, scale: claimed.scale || undefined };
                     await frame.run(null, { ids: [panel], formats: claimed.formats, timeoutMs, ...size },
                         { before: hooks.before, progress: async (record) => {
                             if (check && record.ok && record.images && record.images.png) images[panel] = record.images.png;
@@ -112,7 +112,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
             }
             if (check && !stop && Object.keys(images).length) {
                 const laid = await compose(images, places, plan);
-                await upload('layout', uploadBody({ ok: true, state: 'ready', images: { png: laid.png }, unplaced: plan.fallback ? ids.length : 0, scaled: laid.scaled }));
+                await upload('layout', uploadBody({ ok: true, state: 'ready', images: { png: laid.png }, unplaced: plan.fallback ? ids.length : 0, scaled: laid.scaled, cut: laid.cut }));
             }
             if (!stop) await api.done(id, claim);
         } catch (error) {

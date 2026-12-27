@@ -198,3 +198,37 @@ def test_the_least_plot_tile_is_PLOT_TILE_MIN_for_each_kind_a_check_draws(browse
         context.close()
     print(f"MEASURED least {kind}: {got['height']}")
     assert got["height"] is not None and abs(got["height"] - got["PLOT_TILE_MIN"]) <= 2, got
+
+
+COMPOSE = """async () => {
+    const { composeLayout } = await import('/static/js/agents/check-layout.js');
+    const tall = Object.assign(document.createElement('canvas'), { width: 400, height: 1200 });
+    const c = tall.getContext('2d');
+    for (let y = 0; y < 1200; y += 100) { c.fillStyle = `rgb(${y / 10}, 0, 200)`; c.fillRect(0, y, 400, 100); }
+    const places = { 'cell-plot-a': { x: 0, y: 0, width: 400, height: 350 } };
+    const others = { 'cell-table-b': { x: 0, y: 350, width: 400, height: 350 } };
+    const laid = await composeLayout({ 'cell-plot-a': tall.toDataURL() }, places, { width: 400, height: 700, others });
+    const img = new Image(); img.src = laid.png; await img.decode();
+    const out = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight }).getContext('2d');
+    out.drawImage(img, 0, 0);
+    const at = (x, y) => [...out.getImageData(x, y, 1, 1).data].slice(0, 3);
+    let ink = 0;
+    const words = out.getImageData(100, 500, 200, 50).data;
+    for (let i = 0; i < words.length; i += 4) ink += words[i] < 200;
+    return { size: [img.naturalWidth, img.naturalHeight], bands: [50, 150, 250, 320].map((y) => at(20, y)), line: at(20, 349), below: at(20, 360), ink, cut: laid.cut };
+}"""
+
+
+def test_a_long_picture_is_cut_at_its_tile_and_never_squeezed_and_an_empty_place_is_named(browser, server):
+    context = browser.new_context()
+    page = context.new_page()
+    try:
+        page.goto(server)
+        got = page.evaluate(COMPOSE)
+    finally:
+        context.close()
+    assert got["size"] == [400, 700]
+    assert got["bands"] == [[0, 0, 200], [10, 0, 200], [20, 0, 200], [30, 0, 200]], "each band of the picture at its own height"
+    assert got["line"] == [68, 68, 68] and got["below"] == [255, 255, 255], "the line at the edge, and nothing of the picture under it"
+    assert got["ink"] > 50, "the words in the empty place"
+    assert got["cut"] == 1

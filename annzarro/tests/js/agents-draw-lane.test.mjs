@@ -73,11 +73,57 @@ test('the check layout: each tile gets its rectangle and the canvas is the rows 
     const out = await composeLayout({ a: 'A', b: 'B' }, sizes, { width: 1440, height: 1580 }, env);
     assert.deepEqual([canvas.width, canvas.height], [1440, 1580], 'taller than the window when the set has several rows');
     assert.deepEqual(calls.filter((c) => c[0] === 'draw'), [['draw', 'A', 0, 0, 700, 450], ['draw', 'B', 700, 0, 740, 450]]);
-    assert.deepEqual(out, { png: 'data:image/png;x', scaled: false });
+    assert.deepEqual(out, { png: 'data:image/png;x', scaled: false, cut: 0 });
     calls.length = 0;
     const tall = await composeLayout({ a: 'A' }, { a: { x: 0, y: 8192, width: 1440, height: 8192 } }, { width: 1440, height: 16384 }, env);
     assert.deepEqual([canvas.width, canvas.height, tall.scaled], [720, 8192, true], 'above 8192 the whole picture is scaled down');
     assert.deepEqual(calls.filter((c) => c[0] === 'draw'), [['draw', 'A', 0, 4096, 720, 4096]]);
+});
+
+/** A canvas that notes what is drawn, and images of the sizes given. */
+function noted(sizes) {
+    const calls = [];
+    const context = { fillRect() {}, measureText: () => ({ width: 100 }), fillText: (words) => calls.push(['words', words]), strokeRect: (...a) => calls.push(['frame', ...a]),
+        drawImage: (img, ...a) => calls.push(['draw', img.src, ...a]) };
+    return { calls, env: { makeCanvas: (width, height) => ({ width, height, getContext: () => context, toDataURL: () => 'png' }),
+        loadImage: async (src) => ({ src, naturalWidth: sizes[src][0], naturalHeight: sizes[src][1] }) } };
+}
+
+test('a picture taller than its tile, as one with a long legend is, stands at full size, is cut at the tile\'s edge and marked there', async () => {
+    const { calls, env } = noted({ A: [480, 1235], B: [480, 337] });
+    const places = { a: { x: 0, y: 0, width: 480, height: 337 }, b: { x: 480, y: 0, width: 480, height: 337 } };
+    const out = await composeLayout({ a: 'A', b: 'B' }, places, { width: 1440, height: 790 }, env);
+    assert.deepEqual(calls.filter((c) => c[0] === 'draw'), [['draw', 'A', 0, 0, 480, 337, 0, 0, 480, 337], ['draw', 'B', 480, 0, 480, 337]]);
+    assert.deepEqual(calls.filter((c) => c[0] === 'words').map((c) => c[1]), ['legend goes on:', "see this plot's own picture"], 'said once, on the one that is cut');
+    assert.equal(out.cut, 1);
+});
+
+test('a panel of the layout that is not drawn has a frame with its kind there, never its id', async () => {
+    const { calls, env } = noted({ A: [720, 790] });
+    const plan = planCheck([split('horizontal', [50, 50], [tile('cell-plot-a'), split('vertical', [50, 50], [tile('cell-table-SECRET'), tile('nothing-SECRET')])])], ['cell-plot-a']);
+    await composeLayout({ 'cell-plot-a': 'A' }, plan.places, plan, env);
+    assert.deepEqual(calls.filter((c) => c[0] === 'words').map((c) => c[1]).sort(), [`${kindLabel('cell-table')}: not drawn`, 'Panel: not drawn']);
+    assert.equal(calls.filter((c) => c[0] === 'frame').length, 2);
+    calls.length = 0;
+    await composeLayout({}, plan.places, plan, env);
+    assert.equal(calls.filter((c) => c[0] === 'frame').length, 3, 'a plot that failed too');
+});
+
+test('a check is drawn on white, a figure as its export is set; the upload says how many plots were cut', async () => {
+    const clear = [];
+    const cut = [];
+    for (const purpose of ['check', 'figure']) {
+        const claimed = { claim: 't', dataset: 'a.zarr', purpose, formats: ['png'], limits: { plot_s: 5 }, panels: [{ id: 'p1' }], document: { view: {} } };
+        const api = { claim: async () => claimed, heartbeat: async () => ({ stop: false }), upload: async (id, c, panel, body) => { if (panel === 'layout') cut.push(body.cut); }, done: async () => {} };
+        const frame = { headless: () => ({ open: async () => ({ status: 'success' }) }),
+            run: async (doc, opts, hooks) => { clear.push(opts.transparent); await hooks.progress({ panel: 'p1', ok: true, images: { png: 'x' } }); return {}; } };
+        const draw = createDrawer({ api, host: { open: async () => frame, close() {} }, gate: { whenIdle: async () => true, release() {}, forget() {}, close() {} },
+            guard: { admit: async () => ({ ok: true, release() {} }) }, visible: () => true, openDataset: () => 'a.zarr', openCells: () => 1, version: '', isStopped: () => false,
+            isRefusal: () => false, compose: async () => ({ png: 'x', scaled: false, cut: 1 }) });
+        await draw({ id: 'q', status: 'queued' });
+    }
+    assert.deepEqual(clear, [false, undefined]);
+    assert.deepEqual(cut, [1]);
 });
 
 test('Add to view makes a closed entry of the same type with a fresh id and its own copy of the configuration', () => {

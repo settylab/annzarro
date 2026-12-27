@@ -22,6 +22,7 @@ export function uploadBody(record, { browser = browserName(), version = '' } = {
         browser, annzarro: version,
     };
     if (record.scaled) body.scaled = true;      // a check's layout.png taller than the upload allows was scaled down as a whole
+    if (record.cut) body.cut = Number(record.cut) || 0;      // how many plots of a check's layout.png go on below their tile
     if (record.unplaced) body.unplaced = Number(record.unplaced) || 0;      // a check whose set had no tree to read: how many plots stand in the fallback arrangement
     if (record.ok && record.images) body.images = { ...record.images };
     return body;

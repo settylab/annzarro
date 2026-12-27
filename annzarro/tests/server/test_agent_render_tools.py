@@ -266,6 +266,61 @@ def test_a_check_whose_set_had_no_layout_says_in_next_that_the_sizes_are_not_the
     assert "next" not in render_tools.get_render(world.app.config, world.user, world.grant(world.record(rid2)["grant"]), rid2), "a tree was read: nothing to say; a non-number is none"
 
 
+def test_a_check_whose_legend_was_cut_says_so_in_next_beside_what_else_it_says(world):
+    rid, token = claimed(world, purpose="check")
+    world.put(rid, token, "layout", world.ok(png(), cut=1, scaled=True))
+    world.page.post(f"renders/{rid}/done", {}, headers={CLAIM: token})
+    out = render_tools.get_render(world.app.config, world.user, world.grant(world.record(rid)["grant"]), rid)
+    assert render_tools.NEXT_CUT in out["next"] and render_tools.NEXT_SCALED in out["next"]
+
+
+@pytest.mark.parametrize("purpose", ["figure", "check"])
+def test_every_answer_of_a_drawing_names_the_open_panels_it_does_not_draw(world, purpose):
+    gid = world.agent()
+    made = call(world, gid, set=document("cell-plot-a", "cell-table-c"), purpose=purpose)
+    app, grant = world.app.config, world.grant(gid)
+    waited = render_tools.wait_for_render(app, world.user, grant, made["id"], clock=iter((0, 99)).__next__, sleep=lambda s: None)
+    for out in (made, render_tools.get_render(app, world.user, grant, made["id"]), waited):
+        assert out["not_drawn"]["panels"] == [{"id": "cell-table-c", "type": "cell-table"}] and out["total"] == 1, out
+        assert ("layout.png" in out["not_drawn"]["why"]) == (purpose == "check")
+
+
+def test_a_set_of_plots_alone_leaves_nothing_out(world):
+    assert "not_drawn" not in call(world, world.agent())
+
+
+def test_a_table_asked_for_by_its_id_is_told_from_an_id_the_set_does_not_have(world):
+    gid = world.agent()
+    for wanted, code in ((["cell-table-c"], "not_a_plot"), (["cell-plot-a", "cell-table-c"], "not_a_plot"), (["cell-table-z"], "unknown_panel")):
+        with pytest.raises(render_tools.ToolRefusal) as refused:
+            call(world, gid, set=document("cell-plot-a", "cell-table-c"), panels=wanted)
+        assert refused.value.code == code, wanted
+
+
+def test_without_values_a_stored_sets_left_out_panel_is_named_as_its_plots_are(world):
+    gid = world.agent()
+    shown = lambda value: value.replace("SECRET", "<cell name>") if isinstance(value, str) else value
+    args = dict(dataset=kept(world.app, "a.zarr"), document=document("cell-plot-a", "cell-table-SECRET"), purpose="figure", formats=None, width=None, height=None,
+                scale=None, reason="r", shown=shown, stored=True)
+    codes = []
+    for wanted in ("cell-table-SECRET", "cell-table-nobody", "cell-table-<cell name>"):
+        with pytest.raises(renders.RenderError) as refused:
+            renders.create(world.app.config, world.user, world.grant(gid), panels=[wanted], **args)
+        codes.append(refused.value.code)
+    assert codes == ["unknown_panel", "unknown_panel", "not_a_plot"], "a right guess of the name is told as a wrong one"
+    long = "x" * 120
+    for wanted, code in ((f"cell-table-<cell name>{long}", "not_a_plot"), (f"cell-table-SECRET{long}", "unknown_panel")):
+        with pytest.raises(renders.RenderError) as refused:
+            renders.create(world.app.config, world.user, world.grant(gid), panels=[wanted], **{**args, "document": document("cell-plot-a", f"cell-table-SECRET{long}")})
+        assert refused.value.code == code, "the whole id as it is told, longer than an answer shows"
+    made = renders.create(world.app.config, world.user, world.grant(gid), panels=None, **args)
+    out = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])
+    assert out["not_drawn"]["panels"] == [{"id": "cell-table-<cell name>", "type": "cell-table"}] and "SECRET" not in str(out)
+    renders.update(world.app.config, lambda data: data["requests"][made["id"]].update(withheld=None))
+    out = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])
+    assert out["not_drawn"]["panels"] == [{"type": "cell-table"}], "a set with no form to tell: the type alone"
+
+
 def test_a_queued_drawing_says_where_a_box_holds_few_values_and_which_key_has_no_effect(world):
     gid = world.agent()
     told = document("cell-gene-a")

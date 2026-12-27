@@ -139,6 +139,9 @@ CHECK_SIZE_NOTE = ("Check images are drawn at the size the layout gives each plo
 NEXT_SCALED = "layout.png was taller than 8192 pixels and was scaled down as a whole; the plot images are at full size."
 NEXT_NO_LAYOUT = ("This set has no layout the page could read, so each plot was drawn at 720 by 450 and layout.png sets them two to a row: "
                   "these are not the sizes of the user's window.")
+NEXT_CUT = "A legend longer than its plot's tile is cut in layout.png, at the line that says so; the plot's own image has all of it."
+NOT_DRAWN = "These open panels are in none of the images: only plots are drawn, and only those asked for."
+NOT_DRAWN_LAYOUT = " layout.png has a frame with the panel's kind at the place of each."
 NEXT_UNWAITED = "AnnZarro is busy, so this answer did not wait. Call get_render in 10 seconds."
 
 
@@ -147,6 +150,9 @@ def _shown(config, grant, req, choice, values) -> dict:
     out = renders.shown(config, req, choice=choice)
     if not values and (told.filtered(req) or any(told.left_out(got) for ref, got in req["results"].items() if ref != "layout")):
         out["status_why"] = told.without_numbers(out["status_why"], "why")
+    others = renders.told_not_drawn(req, choice)
+    if others:
+        out["not_drawn"] = {"panels": others, "why": NOT_DRAWN + (NOT_DRAWN_LAYOUT if req["purpose"] == "check" else "")}
     return {**out, "dataset": datasets.told_as(config, renders._name(req["user"]), grant, req["dataset"])}
 
 
@@ -240,6 +246,8 @@ def get_render(config, user, grant, rid) -> dict:
             out["next"] = NEXT_NO_LAYOUT
         elif layout and layout.get("scaled"):
             out["next"] = NEXT_SCALED
+        if layout and layout.get("cut"):
+            out["next"] = " ".join(filter(None, [out.get("next"), NEXT_CUT]))
         if layout and layout.get("images"):
             out["layout"] = {"uri": f"{URI_PREFIX}{rid}/layout.png"}
             inline.append({"panel": "layout", "format": "png", "mime": "image/png", "uri": out["layout"]["uri"]})
