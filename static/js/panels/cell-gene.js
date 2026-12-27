@@ -881,6 +881,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const plot = el('div', { class: 'cgene-plot', role: 'img', aria: { label: _title } });
             plot.__azPanelId = _id;
             plot.__azCellGene = true;
+            plot.__azPlainModel = () => (_shown ? _shown.model : null);     // for the plain Python file (utils/plain-python.js)
             plot.__azChooser = null;
             const area = el('div', { class: 'cgene-area' }, plot, el('div', { class: 'cgene-empty' }, checklist, _levels.notice));
             // Cluster ▾, Values ▾ and Plot options are pop-overs (cell-gene/options.js), out of the panel's flow
@@ -1649,7 +1650,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const model = {
                 mode: _config.mode, swap: !!_config.swap,
                 pixels: { width: _dom.plot.clientWidth || 900, height: _dom.plot.clientHeight || 600 },
-                groups: Array.from(order.groups, (g) => ({ label: names[g] || '', n: groups[g].n, small: isSmall(groups[g]) })),
+                groups: Array.from(order.groups, (g) => ({ label: names[g] || '', key: groups[g].key, n: groups[g].n, small: isSmall(groups[g]) })),
                 rows,
                 color: { ...colorSettings, ...extras.color, values: permute(matrix.color.values), raw: permute(matrix.color.raw),
                     noExpressing: permute(matrix.color.noExpressing), constant: permute(matrix.color.constant) },
