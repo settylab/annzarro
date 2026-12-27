@@ -2148,7 +2148,7 @@ const App = (function() {
         }
         const view = recipeView(whole, tile ? tile.dataset.tileId : null, gd && gd.__azExportStyle);
         const panelSet = { name: 'figure', dataset: view.store ? view.store.path : storeName(DataManager.getCurrentDataset()), view };
-        const carries = figureBrowser() ? null : figureCarries(view);       // a headless run has nobody to tell
+        const carries = figureBrowser() || info.quiet ? null : figureCarries(view);       // nobody to tell (headless), or no figure file (quiet)
         if (carries) _showNotification('The figure file holds more than the picture', `So that it can be made again, it holds ${carries}.`, 'info');
         return {
             annzarro_recipe: 1,

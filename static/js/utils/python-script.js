@@ -25,7 +25,7 @@ function requestOf(gd, plain) {
     const why = notFinal(gd);
     if (why) throw new Error(`${why} Try again when it is drawn.`);
     const size = gd.__exportOptions();
-    const recipe = figureRecipe(gd, { how: 'full', format: 'png', ...size });
+    const recipe = figureRecipe(gd, { how: 'full', format: 'png', ...size, quiet: plain });       // the short file holds no view
     const dataset = recipe && recipe.panel_set && recipe.panel_set.dataset;
     if (!dataset) throw new Error('No dataset is open.');
     const view = recipe.panel_set.view;
