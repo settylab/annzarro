@@ -104,6 +104,6 @@ export function exportSizeActions({ el, ctx, panelId, config, style, write, limi
     const pythonBtns = [...same, ...short];
     const row = (words, buttons) => [el('div', { class: 'az-pop-help az-pop-python-what' }, words), el('div', { class: 'az-pop-buttons az-pop-python' }, buttons)];
     const pythonRows = !same.length ? [] : !short.length ? [el('div', { class: 'az-pop-buttons az-pop-python' }, same), pythonNote]
-        : [...row('Same figure, needs AnnZarro:', same), ...row('Short script, matplotlib only. It holds the path of your dataset:', short), pythonNote];
+        : [...row('Same figure, needs AnnZarro:', same), ...row('Short script with matplotlib, without AnnZarro. It holds the path of your dataset:', short), pythonNote];
     return { copyBtn, copyAtExportBtn, screenRow: el('div', { class: 'az-pop-buttons az-pop-export-screen' }, use), pythonBtns, pythonRows };
 }
