@@ -185,6 +185,26 @@ def test_it_is_told_the_same_while_the_file_is_being_read(tmp_path, out):
         assert share_stamp.leads_out(path) is (out is not None)
 
 
+def test_a_file_that_is_being_written_is_judged_after_the_write(tmp_path):
+    path, begun = h5(tmp_path / "a.h5ad"), threading.Event()
+    with open(path, "rb") as handle:
+        whole = handle.read()
+
+    def write():
+        with h5ad_gate.exclusive(path), open(path, "r+b") as handle:
+            handle.truncate(64)             # HDF5 knows it by its first bytes and cannot open it
+            begun.set()
+            time.sleep(0.3)
+            handle.seek(0)
+            handle.write(whole)
+    writer = threading.Thread(target=write)
+    writer.start()
+    assert begun.wait(10)
+    said = share_stamp.leads_out(path)
+    writer.join()
+    assert said is False
+
+
 def test_a_dataset_too_large_to_be_looked_through_counts_as_leading_out(tmp_path, monkeypatch):
     make_rich_store(tmp_path / "a.zarr", zarr2=True)
     assert share_stamp.leads_out(str(tmp_path / "a.zarr")) is False

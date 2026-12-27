@@ -21987,6 +21987,7 @@
   "test_a_dataset_too_large_to_be_looked_through_counts_as_leading_out",
   "test_a_dataset_whose_names_take_long_is_asked_again_and_read_anew_once",
   "test_a_dataset_with_a_link_out_of_it_is_not_shared",
+  "test_a_file_that_is_being_written_is_judged_after_the_write",
   "test_a_link_opens_to_nothing_that_was_read_before_it",
   "test_a_link_out_that_came_later_makes_the_share_link_wait_whoever_reads",
   "test_a_link_out_where_the_share_links_cannot_be_written_stops_the_guest_and_nobody_else",

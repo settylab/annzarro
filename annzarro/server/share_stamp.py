@@ -7,7 +7,7 @@ import os
 import stat
 import time
 
-from annzarro.core import store_confine
+from annzarro.core import h5ad_gate, store_confine
 
 #: chosen: seconds a dataset's folder is looked through for links when a share link is made, and that its names may take to be read
 LOOK_S, NAMES_S = 20, 5
@@ -126,7 +126,12 @@ def leads_out(path) -> bool:
     root = os.path.realpath(path)
     if not os.path.isdir(root):
         try:
-            return any(kind != "self" for kind, _ in store_confine.links_of(root))
+            hold = h5ad_gate.shared(root)       # as every read of it: a panel set being saved into the file is waited for
+            try:
+                return any(kind != "self" for kind, _ in store_confine.links_of(root))
+            finally:
+                if hold is not None:
+                    hold.release()
         except Exception:           # a name in it that cannot be read
             return True
     until, folders = time.monotonic() + LOOK_S, [root]
