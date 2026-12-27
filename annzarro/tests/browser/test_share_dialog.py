@@ -10,6 +10,7 @@ playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_agents_levels import P1, World, _agent_name, browser, login_server  # noqa: E402,F401
 from annzarro.tests.browser.test_what_will_change import link, plot  # noqa: E402
+from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 
 DIALOG = ".share-dialog.show"
 DRAWN = "() => /\\d/.test(document.getElementById('cell-count').textContent)"
@@ -165,6 +166,86 @@ def test_what_the_server_refuses_is_said_in_sight_below_many_links_too(world):
     said = page.locator(f"{DIALOG} [role=alert]")
     expect(said).to_have_text("Not now.")
     expect(said).to_be_in_viewport(ratio=1)
+
+
+def _being_read(page, address, times):
+    """The server says ``times`` times that the dataset is being read, then answers; how often it was asked."""
+    asked = []
+
+    def answer(route):
+        if route.request.method != "POST":
+            return route.fallback()
+        asked.append(route.request.post_data)
+        if len(asked) > times:
+            return route.fallback()
+        route.fulfill(status=503, json={"error": "The dataset is still being read. Try again in a moment.", "reason": "busy"})
+    page.route(address, answer)
+    return asked
+
+
+def test_a_dataset_that_is_being_read_is_asked_for_again_and_one_press_makes_one_link(world):
+    page = _owner(world)
+    asked = _being_read(page, "**/api/v1/share/links?*", 2)
+    _open(page)
+    page.check("input[value=anyone]")
+    page.fill("#share-for", "Nora")
+    page.click("text=Make link")
+    waits = page.locator(f"{DIALOG} .share-reading")
+    expect(waits).to_have_text("AnnZarro is reading the dataset. This goes on by itself.")
+    expect(waits).to_be_in_viewport(ratio=1)
+    expect(page.locator(".share-anyone > button")).to_be_disabled()
+    expect(page.locator(".share-made input")).to_have_value(re.compile("/share#"), timeout=20000)
+    expect(waits).to_be_hidden()
+    expect(page.locator(f"{DIALOG} [role=alert]")).to_be_hidden()
+    expect(page.locator(".share-link-row", has_text="Nora")).to_have_count(1)
+    assert len(asked) == 3 and len(set(asked)) == 1
+
+
+def test_nothing_else_is_pressed_or_changed_while_the_dialog_waits(world):
+    page = _owner(world, prepare=_list([_row("one")]))
+    asked = _being_read(page, "**/api/v1/share/links?*", 2)
+    _open(page)
+    page.check("input[value=anyone]")
+    page.fill("#share-for", "Olga")
+    page.click("text=Make link")
+    expect(page.locator(f"{DIALOG} .share-reading")).to_be_visible()
+    # by hand, as a quick user would: neither counts
+    page.evaluate("""() => { const at = (s) => document.querySelector('.share-dialog ' + s); at('#share-first').click(); at('#share-for').focus(); }""")
+    page.keyboard.type("x")
+    page.evaluate("() => { for (const b of document.querySelectorAll('.share-anyone > button, .share-link-row button')) b.click(); }")
+    for at in ("#share-for", "#share-days", "#share-first", "input[value=signed-in]", ".share-link-row button"):
+        expect(page.locator(f"{DIALOG} {at}")).to_be_disabled()
+    made = page.locator(".share-made input")
+    expect(made).to_have_value(re.compile(r"/share#.+\.1$"), timeout=20000)
+    expect(made).to_be_focused()
+    assert len(asked) == 3 and len(set(asked)) == 1 and json.loads(asked[0])["first_only"] is True
+    assert page.is_checked("#share-first") and page.input_value("#share-for") == "Olga"
+    expect(page.locator(f"{DIALOG} .share-link-row button")).to_be_enabled()
+
+
+def test_a_closed_dialog_asks_for_no_link_any_more(world):
+    page = _owner(world)
+    asked = _being_read(page, "**/api/v1/share/links?*", 1)
+    _open(page)
+    page.check("input[value=anyone]")
+    page.click("text=Make link")
+    expect(page.locator(f"{DIALOG} .share-reading")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator(".share-dialog")).to_have_count(0)
+    expect_stays(lambda: len(asked) == 1, "a request that is not sent is no event to wait for", page=page, seconds=3)
+
+
+def test_resume_too_asks_again_while_the_dataset_is_being_read(world):
+    page = _owner(world, prepare=_list([_row("three", state="waits", why="replaced")]))
+    asked = _being_read(page, "**/api/v1/share/links/*/go-on", 1)
+    _open(page)
+    page.get_by_role("button", name="Resume", exact=True).click()
+    expect(page.locator(f"{DIALOG} .share-reading")).to_be_visible()
+    page.evaluate("() => document.querySelector('.share-link-row button').click()")         # a second press while it waits
+    expect(page.locator(f"{DIALOG} .share-link-row button").first).to_be_disabled()
+    page.wait_for_function("() => document.querySelector('.share-reading').hidden", timeout=20000)
+    expect_stays(lambda: len(asked) == 2, "a request that is not sent is no event to wait for", page=page, seconds=1.5)
+    expect(page.locator(f"{DIALOG} [role=alert]")).to_have_text("There is no such waiting link.")       # the list is made up: the real server's answer to it
 
 
 @pytest.mark.parametrize("size", [(1440, 900), (390, 800)])

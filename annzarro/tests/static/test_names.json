@@ -6994,6 +6994,8 @@
   "test_not_final_while_a_reply_is_held_back_and_final_in_fact_afterwards"
  ],
  "annzarro/tests/browser/test_share_dialog.py": [
+  "test_a_closed_dialog_asks_for_no_link_any_more",
+  "test_a_dataset_that_is_being_read_is_asked_for_again_and_one_press_makes_one_link",
   "test_a_guest_sees_the_view_that_came_with_the_link_and_nothing_else_until_it_ends",
   "test_a_link_made_from_a_page_that_a_copied_link_opened_brings_that_view",
   "test_a_link_that_waits_is_resumed_in_the_list_of_the_real_server",
@@ -7004,7 +7006,9 @@
   "test_admin_leads_to_the_setting_of_who_may_make_links",
   "test_end_all_links_ends_them_on_the_real_server",
   "test_enter_copies_todays_link_and_escape_closes",
+  "test_nothing_else_is_pressed_or_changed_while_the_dialog_waits",
   "test_one_press_makes_one_link_below_the_warning",
+  "test_resume_too_asks_again_while_the_dataset_is_being_read",
   "test_the_dialog_has_the_users_own_links_with_their_use_and_leads_to_those_of_others",
   "test_the_use_of_a_link_on_hold_has_its_own_line_and_no_date_or_size_is_broken",
   "test_what_the_server_refuses_is_said_in_sight_below_many_links_too",
