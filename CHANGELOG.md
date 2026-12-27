@@ -8,6 +8,12 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+## 0.9.12 (2026-12-27)
+
+### Fixed
+- **A zarr dataset opens in every program after a panel set was saved into it.** Saving a panel set into a dataset, deleting one from it or making one its default could write the dataset's list of contents in an order that zarr 3.0 to 3.3 reads wrongly: other programs with those versions then said "No group found" or did not show some entries of `uns`, and with zarr format 3 AnnZarro did too. No data are lost. The next panel set saved into such a dataset, or deleted from it, puts the list right; AnnZarro now opens the dataset either way.
+- **Arrays of Python objects are not read.** A zarr dataset of format 2 can store a column as Python objects instead of text or numbers. AnnZarro no longer reads such an array. Whoever made the dataset can write the column anew as text or numbers.
+
 ## 0.9.11 (2026-12-26)
 
 ### Changed

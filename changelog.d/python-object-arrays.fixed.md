@@ -1,1 +1,0 @@
-**Arrays of Python objects are not read.** A zarr dataset of format 2 can store a column as Python objects instead of text or numbers. AnnZarro no longer reads such an array. Whoever made the dataset can write the column anew as text or numbers.
