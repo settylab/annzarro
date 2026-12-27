@@ -6467,11 +6467,13 @@
  ],
  "annzarro/tests/browser/test_plain_python.py": [
   "test_a_gene_colour_is_the_pages_values_at_the_pages_points",
+  "test_a_plot_the_file_cannot_draw_is_refused_with_the_reason",
   "test_each_group_holds_the_pages_points_under_the_pages_name",
   "test_the_legend_title_is_the_column_and_nothing_of_the_pages_markup",
   "test_the_page_of_a_share_guest_has_no_plain_python_buttons",
   "test_the_point_size_and_opacity_are_those_of_the_export",
-  "test_the_ring_around_the_focused_cell_is_the_pages"
+  "test_the_ring_around_the_focused_cell_is_the_pages",
+  "test_what_is_written_shows_each_group_and_each_setting_as_the_page_does"
  ],
  "annzarro/tests/browser/test_plot_behavior_parity.py": [
   "test_2d_3d_round_trip_leaves_nothing_behind",
@@ -15732,6 +15734,10 @@
  "annzarro/tests/js/place-facts.test.mjs": [
   "the desktop app says \"On this computer\" from the start, and other facts do not change that"
  ],
+ "annzarro/tests/js/plain-python-settings.test.mjs": [
+  "every setting of a Cell Plot is in exactly one of the four lists",
+  "the lists name no setting that is not one"
+ ],
  "annzarro/tests/js/plane-zoom.test.mjs": [
   "a drawing takes the zoom made on its plane, with the axes it follows, and no other",
   "a stored zoom is kept only when it names its plane and has a range",
@@ -21427,6 +21433,7 @@
   "test_the_time_grows_with_the_length_of_the_text_not_with_its_square"
  ],
  "annzarro/tests/server/test_plain_python.py": [
+  "test_a_dataset_at_a_web_address_is_refused_with_the_reason",
   "test_a_focused_cell_that_is_gone_is_not_ringed_and_is_named",
   "test_a_gene_colour_and_a_gene_axis_hold_that_gene",
   "test_a_long_group_name_stands_whole_beside_the_plot_not_over_it",
@@ -21437,6 +21444,7 @@
   "test_the_focused_cell_is_ringed_where_it_lies_also_outside_the_sample",
   "test_the_gene_is_the_one_the_plot_shows",
   "test_what_the_file_cannot_draw_is_said_and_nothing_is_written",
+  "test_where_the_path_is_not_shown_the_page_is_told_that_the_name_stands_alone",
   "test_who_came_by_a_share_link_gets_no_file",
   "test_without_a_ring_the_focused_cell_is_not_in_the_file"
  ],

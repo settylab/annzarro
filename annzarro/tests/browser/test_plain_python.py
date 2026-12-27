@@ -192,3 +192,121 @@ def test_the_ring_around_the_focused_cell_is_the_pages(saved, tmp_path, plot):
     assert sorted_points(figure["points"][-1]) == sorted_points([ring["at"]])
     size = float(re.search(r"^RING_SIZE = (.+)$", got["script"], re.M)[1])
     assert size == pytest.approx(ring["size"] * got["export"]["pointSize"] / got["page"]["size"], abs=0.02)
+
+
+# one plot per setting or kind of column: (the panel's settings, the reason it is refused, or None where it is written)
+def _obs(key, **more):
+    return {"type": "obs", "key": key, "column": "", **more}
+
+
+SETTINGS = {
+    "a gradient": ({"color": _obs("depth"), "colorScale": "Viridis"}, None),
+    "a reversed scale": ({"color": _obs("depth"), "colorScale": "Viridis", "colorReversed": True}, None),
+    "a centered scale": ({"color": _obs("depth"), "colorScale": "RdBu", "centeringActive": True}, None),
+    "flipped axes": ({"color": _obs("few"), "flipX": True, "flipY": True}, None),
+    "zoomed": ({"color": _obs("few"), "viewport2D": {"xrange": [0, 1], "yrange": [0, 1]}}, None),
+    "no ring and no legend": ({"color": _obs("few"), "highlightFocusedCell": False, "showLegend": False}, None),
+    "a column of words": ({"color": _obs("words")}, None),
+    "a column of text": ({"color": _obs("strings")}, None),
+    "a column of numbers as groups": ({"color": _obs("floats")}, None),
+    "a group hidden": ({"color": _obs("few", hiddenLevels=["b"])}, None),
+    "seventy groups": ({"color": _obs("many")}, "more than 64 groups"),
+    "seventy groups, twenty hidden": ({"color": _obs("many", hiddenLevels=[f"m{i:02d}" for i in range(20)])}, "more than 64 groups"),
+    "an axis of groups": ({"color": _obs("few"), "x": _obs("few")}, "the x axis is a column of groups"),
+    "a log scale": ({"color": {"type": "layer", "key": "X", "column": "g0", "locked": True, "log": True}}, "log scale"),
+}
+PAGE = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`), L = g._fullLayout;
+    const s = g._fullData.find((t) => t.marker && t.marker.colorscale && t.x && t.x[0] !== null);
+    return { x: L.xaxis.range, y: L.yaxis.range, reversed: !!(s && s.marker.reversescale),
+        stops: s ? [s.marker.colorscale[0][1], s.marker.colorscale[s.marker.colorscale.length - 1][1]] : null,
+        counts: g.data.filter((t, i) => g._fullData[i].visible === true && t._azName !== undefined && t.x.length && t.x[0] !== null)
+            .map((t) => [t._azMissing ? 'NA' : t._azName, t.x.length]) }; }"""
+
+
+@pytest.fixture(scope="module")
+def tried(tmp_path_factory):
+    """{case: {"said": the line under the buttons, "page": what the plot shows, "script" where one was saved}}."""
+    folder = tmp_path_factory.mktemp("settings")
+    n, rng = 700, np.random.default_rng(1)
+    depth = rng.normal(0.5, 1, n)
+    depth[::50] = np.nan
+    obs = pd.DataFrame({"depth": depth, "few": pd.Categorical(["abc"[i % 3] for i in range(n)]),
+                        "many": pd.Categorical([f"m{i % 70:02d}" for i in range(n)]),
+                        "words": pd.Categorical([["T", "nan", "B", "NaN", ""][i % 5] for i in range(n)]),
+                        "floats": pd.Categorical([[1.0, 2.0, 2.5][i % 3] for i in range(n)]),
+                        "strings": [f"u{i % 4}" for i in range(n)]}, index=[f"c{i}" for i in range(n)])
+    data = anndata.AnnData(X=rng.poisson(1, (n, 3)).astype("float32"), obs=obs, var=pd.DataFrame(index=["g0", "g1", "g2"]))
+    data.obsm["X_umap"] = rng.normal(size=(n, 2)).astype("float32")
+    data.strings_to_categoricals = lambda *a, **k: None       # keep the column of text as text
+    with anndata.settings.override(allow_write_nullable_strings=True):
+        data.write_zarr(folder / "s.zarr")
+    root, proc = _serve(tmp_path_factory, data_dir=str(folder))
+    out = {}
+    try:
+        with playwright.sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=export.find_browser().path, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+            for case, (more, _) in SETTINGS.items():
+                context = browser.new_context(viewport={"width": 1300, "height": 900}, accept_downloads=True)
+                page = context.new_page()
+                config = {"id": "cell-plot-1", "x": {"type": "obsm", "key": "X_umap", "column": "0"},
+                          "y": {"type": "obsm", "key": "X_umap", "column": "1"}, "z": None, **more}
+                view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": "cell-plot-1", "controlsVisible": True}],
+                                           "controlState": {"cell-plot-1": True}, "panelConfigs": {"cell-plot-1": config}}}
+                enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+                page.goto(f"{root}/?dataset_path={urllib.parse.quote(str(folder / 's.zarr'), safe='/')}#view={enc}")
+                until(page, DRAWN, ["cell-plot-1"], timeout=120)
+                got = {"page": page.evaluate(PAGE, "cell-plot-1")}
+                page.locator(".tile[data-tile-id='cell-plot-1']").get_by_role("button", name="Plot options").first.click()
+                pop, files = page.locator(POPOVER), []
+                page.on("download", lambda d: files.append(d))
+                pop.locator("[data-plain-python='save']").click()
+                until(page, "(s) => document.querySelector(s + ' .az-pop-python-note').textContent", POPOVER, timeout=120)
+                got["said"] = pop.locator(".az-pop-python-note").inner_text()
+                if got["said"].startswith("Saved"):
+                    until_download = 50
+                    while not files and until_download:
+                        page.wait_for_timeout(100)
+                        until_download -= 1
+                    got["script"] = Path(files[0].path()).read_text(encoding="utf-8")
+                out[case] = got
+                context.close()
+            browser.close()
+    finally:
+        proc.terminate()
+        proc.wait(10)
+    return out
+
+
+def _rgb(color):
+    if color.startswith("#"):
+        return [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    return [round(float(v)) for v in color[color.index("(") + 1:-1].split(",")[:3]]
+
+
+@pytest.mark.parametrize("case", [c for c, (_, why) in SETTINGS.items() if why])
+def test_a_plot_the_file_cannot_draw_is_refused_with_the_reason(tried, case):
+    assert tried[case]["said"].startswith("No plain Python for this plot: ") and SETTINGS[case][1] in tried[case]["said"], tried[case]["said"]
+
+
+@pytest.mark.parametrize("case", [c for c, (_, why) in SETTINGS.items() if not why])
+def test_what_is_written_shows_each_group_and_each_setting_as_the_page_does(tried, tmp_path, case):
+    got = tried[case]
+    assert "script" in got, got["said"]
+    figure, said = run(got["script"], tmp_path / "run", name="cell-plot-1")
+    assert "Warning" not in said, said
+    page = got["page"]
+    if page["counts"]:
+        drawn_counts = [len(p) for p in figure["points"]]
+        if case == "no ring and no legend":
+            assert figure["legend"] == []
+            assert sorted(drawn_counts) == sorted(n for _, n in page["counts"])
+        else:
+            assert dict(zip(figure["legend"], drawn_counts)) == dict(page["counts"])
+    else:
+        low, high = page["stops"][::-1] if page["reversed"] else page["stops"]
+        assert figure["colors"] == [pytest.approx(_rgb(low), abs=3), pytest.approx(_rgb(high), abs=3)]
+    if case in ("flipped axes", "zoomed"):
+        assert (figure["xlim"][0] > figure["xlim"][1]) == (page["x"][0] > page["x"][1])
+        assert (figure["ylim"][0] > figure["ylim"][1]) == (page["y"][0] > page["y"][1])
+    if case == "zoomed":
+        assert figure["xlim"] == pytest.approx(page["x"], abs=0.02) and figure["ylim"] == pytest.approx(page["y"], abs=0.02)

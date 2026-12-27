@@ -39,6 +39,14 @@ def old_legend(self, handles, labels, *args, **kwargs):
     kept = [(h, l) for h, l in zip(handles, labels) if not l.startswith("_")]
     return legend(self, [h for h, _ in kept], [l for _, l in kept], *args, **kwargs)
 
+def ends(ax):
+    """The drawn colors of the lowest and the highest value, where the points have values."""
+    for c in ax.collections:
+        if c.get_array() is not None:
+            v = np.ma.filled(np.ma.asarray(c.get_array(), dtype=float), np.nan)
+            faces = c.get_facecolors()
+            return [[round(float(q) * 255) for q in faces[int(i)][:3]] for i in (np.nanargmin(v), np.nanargmax(v))]
+
 def told(self, *args, **kwargs):
     savefig(self, *args, **kwargs)
     ax = self.axes[0]
@@ -47,6 +55,7 @@ def told(self, *args, **kwargs):
     json.dump({"x": ax.get_xlabel(), "y": ax.get_ylabel(), "bar": [a.get_ylabel() for a in self.axes[1:]],
                "legend": [t.get_text() for g in self.legends for t in g.get_texts()],
                "legend_title": [g.get_title().get_text() for g in self.legends],
+               "xlim": list(ax.get_xlim()), "ylim": list(ax.get_ylim()), "colors": ends(ax),
                "points": [plain(c.get_offsets()) for c in ax.collections], "values": [plain(c.get_array()) for c in ax.collections],
                # a legend beside the plot: where the plot's right edge and the legend's left and right edges are, in figure widths
                "edges": [[ax.get_position().x1, g.get_window_extent().x0 / self.bbox.width, g.get_window_extent().x1 / self.bbox.width]
@@ -211,7 +220,7 @@ def test_the_focused_cell_is_ringed_where_it_lies_also_outside_the_sample(served
     script = script_of(client, path, ringed(), drawn(ring=RING))
     figure, said = run(script, tmp_path / "all")
     assert figure["points"][-1] == [at] and "no ring" not in said, said
-    sample = subset.select_indices(CELLS, 30, seed=0)
+    sample = subset.select_indices(CELLS, 30, 0)
     other = next(i for i in range(CELLS) if i not in set(sample.tolist()))
     figure, _ = run(script_of(client, path, ringed(f"c{other}", n=30, seed=0, part=0), drawn(ring=RING)), tmp_path / "some")
     assert figure["points"][-1] == [np.asarray(data.obsm[EMBEDDING], dtype=float)[other].tolist()]
@@ -231,6 +240,25 @@ def test_without_a_ring_the_focused_cell_is_not_in_the_file(served):
     script = script_of(client, path, ringed("c5"), drawn())
     assert "FOCUS" not in script and "'c5'" not in script
     assert "FOCUS = 'c5'\n" in script_of(client, path, ringed("c5"), drawn(ring=RING)), "control"
+
+
+def test_a_dataset_at_a_web_address_is_refused_with_the_reason(served):
+    _, client = served
+    reply = client.post("/api/v1/export/plain-python", query_string={"dataset_path": "https://example.org/a.zarr"},
+                        json={"view": view(GROUPS), "panel": "cell-plot-1", "drawn": drawn()})
+    if reply.status_code == 422:
+        assert reply.get_json()["error"] == "No plain Python for this plot: this dataset is read from a web address."
+    else:       # a server that opens no web address says so before
+        assert reply.status_code in (400, 403, 404), reply.get_data(as_text=True)
+
+
+def test_where_the_path_is_not_shown_the_page_is_told_that_the_name_stands_alone(served):
+    folder, client = served
+    path, _ = made(folder, "p.zarr")
+    reply = client.post("/api/v1/export/plain-python", query_string={"dataset_path": path.name}, headers={"X-Forwarded-For": "1.2.3.4"},
+                        json={"view": view(GROUPS), "panel": "cell-plot-1", "drawn": drawn()})
+    assert "DATASET = 'p.zarr'\n" in reply.get_json()["script"]
+    assert reply.get_json()["note"].startswith("The script holds the dataset's name alone")
 
 
 def test_a_sample_is_the_same_cells_the_server_shows(served, tmp_path):
