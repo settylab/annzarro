@@ -360,6 +360,7 @@ def test_what_is_written_holds_all_the_figure_holds(tried, tmp_path, case):
     figure, said = run(got["script"], tmp_path / "run", name=_panel(case))
     assert "Warning" not in said, said
     page = got["page"]
+    plain_case = case.removeprefix("genes: ")
     # the ring, where the page has one: the last thing drawn
     points, faces = figure["points"], figure["faces"]
     if page["ring"]:
@@ -377,7 +378,6 @@ def test_what_is_written_holds_all_the_figure_holds(tried, tmp_path, case):
     if plain_case in ("a group hidden", "cells without a value hidden") or "taken away" in plain_case and "outermost" in plain_case:      # the page frames all cells, the hidden ones too
         assert figure["xlim"] == pytest.approx(page["x"], abs=0.1) and figure["ylim"] == pytest.approx(page["y"], abs=0.1)
     # the legend, its title and its lines in the page's order
-    plain_case = case.removeprefix("genes: ")
     hidden = SETTINGS[case][0]["color"].get("hiddenLevels", [])
     assert figure["legend"] == [name for name in page["legend"] if name not in hidden]
     assert "".join(figure["legend_title"]) == page["legendTitle"]
