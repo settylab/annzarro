@@ -4,13 +4,19 @@
  */
 import { h, button } from './dom.js';
 
+const LEAVING_WORDS = 'Going back to your view. What you change until then is not saved.';
+/** Said only where it takes longer than this (chosen): an ordinary Discard shows no other words. */
+const LEAVING_MS = 1000;
+
 /** @param {{keep: Function, discard: Function}} on */
 export function createPreviewBar({ keep, discard }) {
     let bar = null;
+    let remove = () => {};      // the one still leaving
     return {
         /** @param {string} from - the agent's name, already quoted @param {string[]} [notes] @param {boolean} [canKeep] */
         show(from, notes = [], canKeep = true) {
-            document.getElementById('agents-preview-bar')?.remove();      // one still leaving included
+            remove();
+            if (bar) bar.remove();
             bar = h('div', { class: 'agents-preview-bar', attrs: { role: 'region', 'aria-label': 'Preview of a proposal', id: 'agents-preview-bar' } },
                 h('div', { class: 'agents-preview-words' }, h('strong', { text: `Previewing a proposal from ${from}` }),
                     canKeep ? h('div', { class: 'small', text: 'Nothing is saved until you press Keep.' }) : null,
@@ -25,7 +31,12 @@ export function createPreviewBar({ keep, discard }) {
             bar = null;
             if (!going) return () => {};
             for (const b of going.querySelectorAll('button')) b.disabled = true;
-            return () => going.remove();
+            const timer = setTimeout(() => {
+                for (const words of going.querySelectorAll('.agents-preview-words .small')) words.remove();
+                going.querySelector('.agents-preview-words').append(h('div', { class: 'small', text: LEAVING_WORDS }));
+            }, LEAVING_MS);
+            remove = () => { clearTimeout(timer); going.remove(); };
+            return remove;
         },
     };
 }

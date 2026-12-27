@@ -101,7 +101,7 @@ def test_a_switch_of_dataset_leaves_the_proposal_behind_though_the_view_before_c
 
 @pytest.mark.parametrize("why", ["not there", "not readable"])
 def test_a_switch_that_fails_never_leaves_the_proposal_without_its_bar(server, browser, why):
-    _, _, b = server
+    _, a, b = server
     ctx, page, _, mine = _without_the_users_cells(server, browser)
     page.evaluate("() => { document.getElementById('notification-container').textContent = ''; }")
     asked = []
@@ -114,8 +114,32 @@ def test_a_switch_that_fails_never_leaves_the_proposal_without_its_bar(server, b
     assert asked or why == "not there", "the case: the dataset was found and could not be read"
     page.unroute(refuse)
     page.unroute("**/api/v1/data/subset*")
-    _discard(page)
-    _is_mine(page, mine, "Discard still brings the user's view")
+    if why == "not there":      # their own layout is shown without data, so the proposal is over; it opens on the dataset they choose
+        assert _tiles(page) == [P1] and not page.query_selector("#agents-preview-bar")
+        start_open_dataset(page, a)
+        _wait(page, lambda: dataset_path(page) == a and _tiles(page) == [P1] and page.evaluate(SETTLED), "the user's own panels on the dataset before")
+        assert page.evaluate(CONFIGS)[P1]["pointSize"] == 3 and P3 not in page.evaluate(CONFIGS)
+        assert P3 not in "".join(page.evaluate(EVERYWHERE).values())
+    else:
+        _discard(page)
+        _is_mine(page, mine, "Discard still brings the user's view")
+    ctx.close()
+
+
+@pytest.mark.parametrize("way", ["Undo", "Back"])
+def test_from_a_layout_without_data_the_step_back_brings_the_users_view(server, browser, way):  # noqa: F811
+    """After a switch to a dataset that is not there no bar offers Discard any more: the way back is a step, and it never shows the proposal."""
+    _, a, b = server
+    ctx, page, _, mine = _without_the_users_cells(server, browser)
+    page.evaluate("(path) => { window.switched = 0; window.annzarro.openDataset(path).finally(() => { window.switched = 1; }); }",
+                  os.path.join(os.path.dirname(b), "none.zarr"))
+    page.wait_for_function("() => window.switched", timeout=30000)
+    _wait(page, lambda: _tiles(page) == [P1] and not page.query_selector("#agents-preview-bar"), "the user's layout without data")
+    page.unroute("**/api/v1/data/subset*")
+    page.click("#view-undo") if way == "Undo" else page.go_back()
+    _is_mine(page, mine, "the user's own view", at=0)
+    assert dataset_path(page) == a
+    _nothing_of_it(page, "nothing of the proposal", seconds=2.0)
     ctx.close()
 
 

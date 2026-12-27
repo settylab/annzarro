@@ -10,7 +10,7 @@ import { closePlanPanels, panelSetToView } from '../utils/deeplink.js';
 import { intentAfterProposal } from '../utils/subset-carry.js';
 import { openDatasetFacts } from './kept-filter.js';
 import { createIntentEntries, intentAfterStep, filterPart } from './proposal-intent.js';
-import { stepLanded, stillOnPreview, stepOutAsked, stepOutAwaited, stepUnderWay, stepsOutOfPreview, viewBusyWhen, viewSettled } from './preview-entry.js';
+import { BY, onPreviewsEntry, proposalCame, stepLanded, stepOutAsked, stepOutAwaited, stepsOutOfPreview, usersViewStands, viewBusyWhen, viewSettled, viewStood } from './preview-entry.js';
 import { viewOpening } from './open-view.js';
 import { viewsDrawing } from './view-arrival.js';
 import { DatasetState } from '../utils/dataset-state.js';
@@ -26,8 +26,6 @@ export function noteViewFilterWrite() { viewWrites += 1; }
 export const proposalHost = () => host;
 
 const position = () => (window.history.state || {}).azIdx || 0;
-/** A step that has not landed is not waited for longer than this; one being applied is, until preview-entry.js gives it up (30 s). Neither is taken for back. */
-const STEP_WAIT_MS = 5000;
 
 /**
  * @param {{open: Function, history: {subscribe: Function}, keptIntent: Function, saveIntent: Function, addPanelSet: Function,
@@ -62,9 +60,9 @@ export function createProposalHost(page) {
             entries.pushed(position());
         }
         if (!step) last = position();
-        // what was still to be written can have made the entry a step ends on one of the preview's own: the view before is not back
-        const told = detail && 'said' in detail && stillOnPreview() ? { ...detail, failed: true } : detail;
-        for (const fn of [...landed]) fn(told);
+        // the entry says whose view a step has shown: one of the preview's own, also where what was still to be written made it that
+        if (detail && 'said' in detail && !detail.failed && !detail.overtaken) { if (onPreviewsEntry()) proposalCame(); else usersViewStands(BY.step); }
+        for (const fn of [...landed]) fn(detail);
     });
 
     host = {
@@ -119,23 +117,16 @@ export function createProposalHost(page) {
         /** Resolves when what changed on screen since the last entry of the history has its own. */
         written: () => page.history.writeNow({ key: {} }),
 
-        /** Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load or never came. */
+        /** Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load; not at all where its step never lands: who waits says how long. */
         back(at, before) {
             const by = at ? at - 1 - position() : stepsOutOfPreview();      // what was done on a proposal that could not be left has entries of its own
             // steps add up: with one still to come, a second would leave the view before as well. And where the page stands on that view's entry
             // already, no step shows it. So it is put on screen here
             if (stepOutAwaited() || !by) {
-                return page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false }).then((applied) => {
-                    if (applied && applied.failed) return false;
-                    host.closeAsBefore(before, new Set());
-                    return true;
-                });
+                return page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false }).then(viewStood);
             }
             return new Promise((resolve) => {
-                const stop = host.onStep((detail) => { if (detail && 'said' in detail) finish(!detail.failed); });
-                const late = () => { if (stepUnderWay()) timer = setTimeout(late, STEP_WAIT_MS); else finish(false); };      // only a landing says that the view is back
-                let timer = setTimeout(late, STEP_WAIT_MS);
-                function finish(shown) { clearTimeout(timer); stop(); resolve(shown); }
+                const stop = host.onStep((detail) => { if (detail && 'said' in detail) { stop(); resolve(!detail.failed); } });      // only a landing says that the view is back
                 stepOutAsked(true);
                 window.history.go(by);
             });
@@ -148,11 +139,14 @@ export function createProposalHost(page) {
             carried.drop(new Set(carried.ids().filter((id) => !ids.includes(id))));
         },
 
-        /** The panels of `before` that are closed now have the settings they had there, not a proposal's; those in `except` are another view's. */
+        /** The panels of `before` that are closed now have the settings they had there, not a proposal's; `except(id)`: another view's. */
         closeAsBefore(before, except) {
-            const { add, replace } = reconcileClosed(closePlanPanels({ view: before }).closedPanels.filter(({ id }) => !except.has(id)), page.panels.panelStates());
+            const { add, replace } = reconcileClosed(closePlanPanels({ view: before }).closedPanels.filter(({ id }) => !except(id)), page.panels.panelStates());
             page.panels.restoreClosedPanels([...add, ...replace]);
         },
+
+        /** Whether a view is being applied or a dataset opened. */
+        busy: () => applying(0),
 
         /** Those of `ids` that are not open go: a panel on screen belongs to the view shown. */
         removeClosed(ids) {

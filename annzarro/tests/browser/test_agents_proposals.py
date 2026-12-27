@@ -1044,7 +1044,7 @@ def test_a_view_before_that_does_not_load_leaves_the_bar_with_a_discard_that_wor
     assert [b.inner_text() for b in page.query_selector_all("#agents-preview-bar button")] == ["Discard"]
     expect_stays(lambda: not _open_in_uploads(mock, P3, since), "the proposal is not uploaded as the user's view", page=page, seconds=7.0)
     _discard(page)      # still broken: the same again, not the bar gone
-    page.wait_for_selector(STUCK)
+    page.wait_for_selector(f"{STUCK} button:has-text('Discard'):not([disabled])")      # the bar stays meanwhile, its buttons off
     assert page.evaluate(SETTLED) is False
     page.evaluate(MEND)
     _discard(page)
@@ -1339,8 +1339,8 @@ def test_forward_past_the_users_own_change_on_top_of_a_discarded_preview_stays_o
     _discard(page)
     _lands(page, at)
     page.evaluate("(n) => history.go(n)", top - at)
-    expect_stays(lambda: page.query_selector("#agents-preview-bar") is None, "the discarded preview stays discarded", page=page, seconds=4.0)
-    _wait(page, lambda: page.evaluate(IDX) == at, f"stepped back out to {at}")
+    expect_stays(lambda: page.query_selector("#agents-preview-bar button:not([disabled])") is None, "the discarded preview stays discarded", page=page, seconds=4.0)
+    _wait(page, lambda: page.evaluate(IDX) == at and page.query_selector("#agents-preview-bar") is None, f"stepped back out to {at}, and the bar goes with the proposal")
     ctx.close()
 
 

@@ -22,6 +22,8 @@ const PHASE = named(enums.proposalPhases);
 const ACTING_MS = 3000;
 /** How often the page looks whether a view on its way has come (chosen). */
 const WAIT_MS = 250;
+/** The notice of a change waits this long for its Undo (chosen: the other waits of the interface). */
+const STEP_WAIT_MS = 5000;
 /** How many filters, how many other changes and how many lines of earlier changes the notice names (chosen); Review has them all. */
 const NAMED = 3;      // contract-value-ok: a length of the notice, not the number of Undos
 
@@ -116,7 +118,8 @@ export function createAutoApply(env) {
         }
         await host().written();       // what the user changed a moment ago is a step too
         if (isLast(change) && seen.differs(change.after)) change.mixed = true;      // the history put it into the agent's own step
-        if (isLast(change)) await host().back(change.position, null);
+        // a step the browser never takes does not keep the notice's buttons away
+        if (isLast(change)) await Promise.race([host().back(change.position, null), new Promise((resolve) => { setTimeout(resolve, STEP_WAIT_MS); })]);
     }
 
     /** What the changes of `notice` come to now, against what the user had (changes-since.js). */

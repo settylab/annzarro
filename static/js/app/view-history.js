@@ -454,7 +454,7 @@ export function createViewHistory(host) {
         if (left) _syncUrlSoon();      // what was opened instead is an entry of its own
         const said = _said;
         _said = null;
-        _emit({ said, failed });
+        _emit({ said, failed, overtaken: !!left });
     }
 
     /**

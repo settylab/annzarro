@@ -14,7 +14,7 @@ globalThis.window ??= { addEventListener() {}, removeEventListener() {}, history
 globalThis.fetch = () => new Promise(() => {}); // config.js asks the server at load; nothing answers
 globalThis.location ??= { origin: 'http://127.0.0.1:1', hostname: '127.0.0.1', pathname: '/', protocol: 'http:', search: '', hash: '' };
 const { createProposals } = await import('../../../static/js/agents/proposal-apply.js');
-const { onUndecidedPreview } = await import('../../../static/js/app/preview-entry.js');
+const { onUndecidedPreview, proposalCame, usersViewStands } = await import('../../../static/js/app/preview-entry.js');
 const { SessionManager } = await import('../../../static/js/session-manager.js');
 const { DataManager } = await import('../../../static/js/data-manager.js');
 
@@ -33,7 +33,11 @@ function decisions(t, { api = {}, host = {} } = {}) {
     t.mock.method(DataManager, 'getDatasetStructure', async () => ({}));
     const seen = { said: [], sent: [], removed: [], back: 0, kept: 0 };
     const page = { dataset: () => 'a.zarr', position: () => 1, keptWhere: () => undefined, onStep: () => () => {}, notify: (_, words) => seen.said.push(words),
-        open: async () => ({ status: 'ok', position: 1, losses: [], before: {} }), addPanels: async () => {}, keep: async () => { seen.kept += 1; }, back: async () => { seen.back += 1; }, removeClosed: (ids) => seen.removed.push(ids), ...host };
+        open: async () => ({ status: 'ok', position: 1, losses: [], before: {} }), addPanels: async () => {}, keep: async () => { seen.kept += 1; }, back: async () => { seen.back += 1; }, closeAsBefore() {}, busy: () => false, removeClosed: (ids) => seen.removed.push(ids), ...host };
+    // whose view is on screen, as the real page notes it: a proposal that opens, and the user's where the way back did not fail
+    const { open, back } = page;
+    page.open = async (document, given = {}) => { if (given.preview) proposalCame(); return open(document, given); };
+    page.back = async (...at) => { const shown = await back(...at); if (shown !== false) usersViewStands(); return shown; };
     const server = { proposal: async () => ({ document: TEXT, status: 'pending' }), acceptProposal: async () => ({ status: 'accepted' }), declineProposal: async () => ({}),
         proposalResult: async (_, body) => { seen.sent.push(body); }, ...api };
     const proposals = createProposals({ api: server, page: 'p', host: () => page, changed() {}, closePanel() {} });
@@ -107,10 +111,10 @@ test('a proposal counts as previewed until its Discard is over: its card takes n
     const { proposals, bar } = decisions(t, { host: { back: () => new Promise((resolve) => { shown = resolve; }) } });
     await proposals.preview(PROPOSAL);
     const over = proposals.discard();
-    assert.deepEqual([proposals.previewing(), bar()], [PROPOSAL.id, false]);
+    assert.deepEqual([proposals.previewing(), bar()], [PROPOSAL.id, true]);      // the bar as well
     shown(true);
     await over;
-    assert.equal(proposals.previewing(), null);
+    assert.deepEqual([proposals.previewing(), bar()], [null, false]);
     await proposals.preview(PROPOSAL);
     assert.deepEqual([proposals.previewing(), bar()], [PROPOSAL.id, true]);
     const last = proposals.discard();

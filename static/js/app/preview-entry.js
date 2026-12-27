@@ -35,6 +35,11 @@ const STEP_GIVE_UP_MS = 30000;
  * address names it, and the address of the user's view, from when the user's last change was written (`proposalShown`).
  */
 let shown = null;
+/** How the view that came on screen last came there, `BY.step` or `BY.view`, where it is one of the user's; null: it is the proposal's. One that was overtaken, or did not open, changes nothing. */
+export const BY = Object.freeze({ step: 'step', view: 'view' });
+let theirs = BY.step;
+const waiting = new Set();
+const usersPanels = new Set();      // of the views of theirs that came since the preview began, whatever their ids
 let stepping = null;    // a Back or Forward not yet applied (the timer that gives it up)
 let listening = false;  // the view history applies the steps; not yet while the page boots
 let started = false;    // the start has dealt with a preview the tab was left on (`leaveUndecidedPreview`)
@@ -59,9 +64,32 @@ export const KEEP_FIRST = 'Keep or discard the proposal first.';
 /** The id of the preview that runs; null once it is being taken back. */
 const running = () => (shown && !shown.leaving ? shown.id : null);
 
+/** The proposal's view comes on screen. */
+export const proposalCame = () => { theirs = null; };
+/** A view of the user's comes, with these panels. */
+export const usersViewBrings = (panels) => { for (const id of panels) usersPanels.add(id); };
+/** A view of the user's stands. */
+export function usersViewStands(by = BY.view) {
+    theirs = by;
+    for (const fn of [...waiting]) fn();
+}
+/** Whether a view of the user's is on screen, as far as is known: one that a step under way replaces is until that has ended. */
+export const usersViewOn = () => !!theirs;
+/** Whether a panel is one a view of the user's brought. */
+export const isUsersPanel = (id) => usersPanels.has(id);
+/** Call `fn` with how it came once a view of the user's is on screen, now where one is; returns what stops the wait. */
+export function onceUsersView(fn) {
+    if (theirs) { fn(theirs); return () => {}; }
+    const once = () => { waiting.delete(once); fn(theirs); };
+    waiting.add(once);
+    return () => waiting.delete(once);
+}
+
 /** A preview starts; returns its id. The change the user made last is still to be written, as theirs. */
 export function beginPreview() {
     serial += 1;
+    usersPanels.clear();
+    theirs = BY.step;
     shown = { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, leaving: false, path: undefined, home: null };
     return shown.id;
 }
@@ -85,8 +113,10 @@ export function previewSettled() { if (shown && shown.leaving) shown = null; }
 
 /** Discard's step is on its way: a change not yet written belongs to the preview, and goes with it. */
 export const previewEnding = () => !!(shown && shown.leaving);
-/** Whether the page stands on an entry of the preview it is leaving: a step that ends there has shown the proposal, not the user's view. */
-export const stillOnPreview = () => previewEnding() && (markOf(window.history.state) || {}).id === shown.id;
+/** Whether what `applyView` resolved to means that the view is on screen, its data or its layout alone; nothing else does. */
+export const viewStood = (applied) => !!applied && ['success', 'no-data'].includes(applied.status);
+/** Whether the page stands on an entry of the preview: a step that ends there has shown the proposal, not the user's view. */
+export const onPreviewsEntry = () => !!shown && (markOf(window.history.state) || {}).id === shown.id;
 
 /** How the page takes a preview back before the user's switch to the dataset at `path` (agents/proposal-apply.js). */
 let takeBack = null;
@@ -135,6 +165,7 @@ export function keepPreview(write) {
     setOpen(null);
     try { store().setItem(KEPT, JSON.stringify([...kept(), id].slice(-20))); } catch { /* storage blocked: this page remembers */ }
     shown = null;
+    theirs = BY.step;
     try { if (markOf(window.history.state)) write(unmarked(window.history.state)); } catch { /* a frame that may not write: the list has it */ }
 }
 
@@ -244,6 +275,7 @@ if (typeof window !== 'undefined' && window.addEventListener) {
             return;
         }
         event.stopImmediatePropagation();
+        asked = true;
         window.history.go(out);
     });
 }

@@ -3016,6 +3016,7 @@
   "test_a_view_that_does_not_open_during_a_preview_leaves_the_users_own",
   "test_a_view_that_does_not_open_over_a_stuck_proposal_leaves_it_its_bar",
   "test_a_view_the_user_opens_during_a_preview_is_theirs",
+  "test_from_a_layout_without_data_the_step_back_brings_the_users_view",
   "test_the_other_ways_to_open_something_over_a_stuck_proposal",
   "test_the_retry_of_a_back_that_failed_works_after_a_discard_that_failed",
   "test_the_retry_of_a_view_that_did_not_open_over_a_stuck_proposal_opens_it_as_the_users",
@@ -3066,6 +3067,23 @@
  ],
  "annzarro/tests/browser/test_agents_visitors.py": [
   "test_two_visitors_and_the_owner_each_have_agents_of_their_own"
+ ],
+ "annzarro/tests/browser/test_agents_whose_view_stands.py": [
+  "test_a_panel_of_the_same_id_in_the_users_own_set_stays",
+  "test_a_step_that_overtakes_the_second_discard",
+  "test_a_switch_before_the_way_back_has_ended_takes_no_proposal_along",
+  "test_a_view_of_the_users_opened_while_a_proposal_is_drawn",
+  "test_a_view_of_the_users_that_overtakes_discards_step",
+  "test_a_view_that_overtakes_discards_step_and_does_not_open",
+  "test_an_ordinary_discard_shows_no_other_words",
+  "test_an_undo_within_a_proposal_does_not_make_it_the_users",
+  "test_discard_is_there_again_where_a_draw_never_ends",
+  "test_discard_is_there_again_where_the_store_never_answers",
+  "test_forward_onto_the_proposal_while_keep_is_asked_is_no_view_of_the_users",
+  "test_nothing_of_the_proposal_is_there_once_the_users_view_arrives",
+  "test_the_bar_stays_until_the_users_view_is_back",
+  "test_what_is_opened_while_something_still_draws_takes_no_proposal_along",
+  "test_what_is_opened_while_the_store_hangs_opens_in_time_with_nothing_of_the_proposal"
  ],
  "annzarro/tests/browser/test_app_loads.py": [
   "test_the_page_loads_with_no_module_or_script_error"

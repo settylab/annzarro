@@ -84,7 +84,7 @@ import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
 import { createViewOpener } from './app/open-view.js';
 import { createProposalHost, noteViewFilterWrite } from './app/proposal-host.js';
-import { leaveUndecidedPreview, takeNoIntent, leaveForSwitch, leaveForView, onUndecidedPreview, usersAddress, KEEP_FIRST } from './app/preview-entry.js';
+import { leaveUndecidedPreview, takeNoIntent, leaveForSwitch, leaveForView, onUndecidedPreview, previewEnding, usersAddress, usersViewBrings, usersViewStands, viewStood, KEEP_FIRST } from './app/preview-entry.js';
 import { pageEntries } from './app/page-bridge.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
 import { loadPins, togglePin } from './utils/dataset-pins.js';
@@ -867,7 +867,7 @@ const App = (function() {
 
     /** The address follows the view, and Back and Forward step through the views it recorded (app/view-history.js, app/history-apply.js). @private */
     const _history = createViewHistory({
-        labelOf: _labelOf, parseLink: _parseDeepLink, applyLink: (link, onArrive) => _applyDeepLink(link, { returning: true, onArrive, retry: stepAgain() }), adoptStyle: _adoptViewStyle, reconcileClosed: _reconcileClosedPanels,
+        labelOf: _labelOf, parseLink: _parseDeepLink, applyLink: (link, onArrive) => _applyDeepLink(link, { returning: true, step: true, onArrive, retry: stepAgain() }), adoptStyle: _adoptViewStyle, reconcileClosed: _reconcileClosedPanels,
         applyConstants: _applyConstants, notify: _showNotification, isLoadingDataset: () => _isLoadingDataset, noDataView: () => !!_noDataView,
         openPath: () => _lastLoadedDatasetPath || DataManager.getCurrentDataset(),
         endDatasetLoad: _endDatasetLoad,
@@ -899,7 +899,9 @@ const App = (function() {
         const epoch = _supersedeViews();
         _returning = options.returning ? target : null;
         try {
-            return await _applyViewNow(target, { ...options, epoch });
+            const applied = await _applyViewNow(target, { ...options, epoch });
+            if (options.what !== 'proposal' && !options.step && viewStood(applied)) usersViewStands();
+            return applied;
         } finally {
             if (_returning === target) _returning = null;
             SessionManager.endRestore();
@@ -1014,6 +1016,7 @@ const App = (function() {
             // Open the layout without data while the user decides
             enter();
             await _applyViewWithoutData(view, { ...located, differs: true, missing: located.path });
+            if (what !== 'proposal') usersViewStands();      // it stands while the user is asked
             if (_sessionModal) _hideSessionModal();
             const choice = await _askNotification(said.title, said.message, [
                 { key: 'open', label: 'Open anyway', primary: true },
@@ -1630,7 +1633,7 @@ const App = (function() {
 
     /** The part of _applyPanelSet that opens the dataset and the panels. @private */
     async function _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen, stuck }) {
-        const pushed = await _history.begin({ path: _labelOf(located.path || target), view: plan.view, label: `load panel set ${name}`, own: !!stuck });
+        const pushed = await _history.begin({ path: _labelOf(located.path || target), view: plan.view, label: `load panel set ${name}`, own: !!stuck || previewEnding() });
         if (pushed === null) return { status: 'cancelled' };
         // The set replaces the open view. Open panels are closed (they stay
         // available to reopen); a panel with an id the set brings is removed,
@@ -1643,7 +1646,7 @@ const App = (function() {
         // keep the open store's own path when the set names it differently
         const asListed = (path) => (listedAs(listing, path) || { path }).path;
         if (current && located.path && asListed(located.path) === asListed(current)) located.path = current;
-        const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, closedPanels: plan.closedPanels, onArrive: () => { SessionManager.makeRoom(incoming); if (stuck) stuck.over(incoming); }, what: 'panel set', retry: async () => _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen, stuck: await leaveForView() }) });
+        const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, closedPanels: plan.closedPanels, onArrive: () => { usersViewBrings(incoming); SessionManager.makeRoom(incoming); if (stuck) stuck.over(); }, what: 'panel set', retry: async () => _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen, stuck: await leaveForView() }) });
         if (applied && applied.failed) _history.takeBack(pushed);
         // the user opened something else meanwhile: this set builds nothing more
         if (applied && applied.status === 'cancelled') return applied;
