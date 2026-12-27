@@ -3036,9 +3036,9 @@
   "test_two_clicks_on_agents_open_one_unlock_dialog"
  ],
  "annzarro/tests/browser/test_agents_step_ends_on_a_preview.py": [
+  "test_a_second_back_before_the_pages_own_step_ends_the_preview",
   "test_a_step_that_ends_on_the_previews_own_entry_does_not_make_it_the_users",
   "test_after_a_proposal_that_did_not_open_the_users_next_change_is_saved",
-  "test_the_bar_is_back_where_the_step_ended_on_the_preview",
   "test_the_mark_of_a_kept_proposal_does_not_bring_the_bar"
  ],
  "annzarro/tests/browser/test_agents_stuck_proposal.py": [

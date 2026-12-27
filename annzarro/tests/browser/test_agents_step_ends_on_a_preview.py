@@ -1,17 +1,16 @@
 """
-A step out of a preview can end on an entry of that very preview: what was still to be written is written first, behind the user's entry, and is then
-what the page shows. The step has landed, and the proposal is on screen: nobody's view but the agent's, and the bar says so.
+A step can end on an entry of a preview that is being left. What is on screen then is nobody's view but the agent's; and a step of the user's own out of it
+ends the preview, also where the page still has one on its way.
 """
 import json
 
 import pytest
 
 from annzarro.tests.browser.agents_mock import grant
-from annzarro.tests.browser.test_a_step_writes_nothing import CAN
 from annzarro.tests.browser.test_agents_late_step_out import (
     LEAVES_ALONE, SIZE, SLOW_FORWARD, _resize, _resizing, _saved_by_itself, _size_left)
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (`server` and `browser` are fixtures)
-    CHANGED, FEWER, IDX, P1, SETTLED, STUCK, _card, _discard, _doc, _open, _refuse_cells, _sharing, _wait, browser, server)
+    CHANGED, FEWER, IDX, P1, SETTLED, _card, _discard, _doc, _open, _refuse_cells, _sharing, _wait, browser, server)
 from annzarro.tests.browser.test_what_will_change import plot
 from annzarro.tests.browser.waits import expect_stays
 
@@ -64,23 +63,24 @@ def test_a_step_that_ends_on_the_previews_own_entry_does_not_make_it_the_users(s
     ctx.close()
 
 
-@pytest.mark.parametrize("way", ["Discard", "Undo"])
-def test_the_bar_is_back_where_the_step_ended_on_the_preview(server, browser, way):  # noqa: F811
-    """With its words, and both ways out of it: Discard, and Undo, which is not held, for no step is awaited any more."""
+def test_a_second_back_before_the_pages_own_step_ends_the_preview(server, browser):  # noqa: F811
+    """It is the user's, wherever the page's step still is: their view comes without a press, and that step, when it lands, brings nothing back."""
     ctx, page, mock = _resizing(server, browser)
     since = len(mock.views)
     _second_back(page)
-    page.wait_for_selector(STUCK, timeout=20000)
-    assert page.evaluate(SIZE) == 9.37 and page.evaluate(MARK) and page.evaluate(WHOSE)
-    assert "What you change now is not saved." in page.inner_text(BAR)
-    if way == "Discard":
-        _discard(page)
-    else:
-        page.wait_for_function(CAN, arg="view-undo", timeout=20000)
-        page.click("#view-undo")
-    _wait(page, lambda: page.evaluate(SIZE) == 3 and page.evaluate(SETTLED), "the user's view")
-    page.wait_for_selector(BAR, state="detached", timeout=20000)
-    assert not page.evaluate(WHOSE) and _size_left(page, mock, since) == []
+
+    def theirs():
+        return page.evaluate(SIZE) == 3 and page.evaluate(IDX) == 0 and not page.query_selector(BAR) and not page.evaluate(WHOSE)
+    _wait(page, lambda: theirs() and page.evaluate(SETTLED), "the user's view")
+    assert page.evaluate("() => window.__forward") == "asked", "the case: the page's own step has not landed"
+    assert _size_left(page, mock, since) == []
+    page.wait_for_function("() => window.__forward === 'taken'", timeout=20000)
+    expect_stays(lambda: page.evaluate(SIZE) == 3 and not page.query_selector(BAR) and not page.evaluate(WHOSE), "the late step shows nothing", page=page, seconds=4.0)
+    _wait(page, lambda: theirs() and page.evaluate(SETTLED), "the page is on the user's entry again")
+    assert _size_left(page, mock, since) == []
+    _resize(page, 4.21)
+    _saved_by_itself(page, mock, since)
+    assert _size_left(page, mock, since) == []
     ctx.close()
 
 
