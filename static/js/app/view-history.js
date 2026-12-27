@@ -65,7 +65,7 @@ export function createViewHistory(host) {
     let _historyEpoch = 0;          // counts Back and Forward steps; a write started before one is dropped
     let _revertGate = null;         // open while a revert's forward step is on its way: a write in flight waits
     let _revertOpen = null;
-    let _revertEpoch = -1;          // the epoch the revert's Back made: a write begun before it is still wanted
+    let _revertEpoch = -1, _revertAt = 0;      // the epoch the revert's Back made, and when: a write begun before it is still wanted
     let _revertLate = false;        // the revert's forward step did not come in time: the page stands on another entry than the view it shows
     let _revertedBack = false;      // the Back just taken was turned into a revert of an unrecorded change
     const _keys = createActionKeys();
@@ -235,7 +235,7 @@ export function createViewHistory(host) {
                 // A write already on its way holds the view before the change Back undoes (it was taken at its
                 // start): it waits for the revert to land and is then written on that entry, so Back shows it.
                 // Dropping it showed the entry before, under load.
-                _revertEpoch = _historyEpoch;
+                _revertEpoch = _historyEpoch; _revertAt = Date.now();
                 const gate = _revertGate = new Promise(resolve => { _revertOpen = resolve; });
                 // never left shut: if the forward step does not come, the write goes on, into an entry of its own
                 setTimeout(() => { if (_revertGate === gate) { _revertLate = true; _revertedBack = false; _revertGate = null; _revertOpen(); } }, 2000);
@@ -368,7 +368,7 @@ export function createViewHistory(host) {
             const openingPayload = opening && opening.json ? await encodeViewPayload(JSON.parse(opening.json)) : null;
             await before;
             // a Back or Forward came meanwhile: this view is not the one to write
-            if (_revertGate) await _revertGate;
+            if (_revertGate) { await _revertGate; if (epoch === _revertEpoch && _actionAt <= _revertAt && !_revertLate) return; }      // begun after that Back, by no act of the user's: it holds what Back has taken away
             if (_historyBusy || !_urlSyncOn) return;
             if (epoch !== _historyEpoch && !(epoch + 1 === _historyEpoch && _revertEpoch === _historyEpoch)) return;
             // taken from a proposal that has gone since: the next tick takes what is on screen now (and a revert that waited for its step is over)
