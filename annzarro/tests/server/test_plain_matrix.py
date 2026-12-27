@@ -233,3 +233,14 @@ def test_a_category_no_cell_has_is_no_change(served, tmp_path, name, fmt):
         path = folder / "w.zarr"
     figure, said = run(script_of(client, path, view(), drawn(names=["B cells", "T cells", None])), tmp_path / "run")
     assert "Warning" not in said, said
+
+
+def test_no_name_of_what_the_plot_does_not_use_stands_in_the_file(served, tmp_path):
+    folder, client = served
+    path, group, values = made(folder, "q.zarr")
+    d = drawn(focused="NotARowGene")
+    d["legendOrder"] = [*d["legendOrder"], "a group not drawn"]
+    script = script_of(client, path, view(), d)
+    assert "NotARowGene" not in script and "a group not drawn" not in script
+    figure, said = run(script, tmp_path / "run")
+    assert figure["bold"] == [] and "Warning" not in said, said
