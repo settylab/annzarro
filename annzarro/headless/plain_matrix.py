@@ -154,7 +154,7 @@ shrink = max(1, int(np.ceil(diameter(big) / 16)))                      # the leg
 handles = [plt.scatter([], [], s=(diameter(value) / shrink) ** 2, color="#777777", edgecolors=OUTLINE, linewidths=OUTLINE_WIDTH)
            for value in values]
 side[1].legend(handles, [f"{value:.3g}" for value in values], loc="center left", frameon=False, labelspacing=0.8,
-               title=SIZE_TITLE + (f"\n(dots drawn 1:{shrink})" if shrink > 1 else ""))
+               title=SIZE_TITLE + (f"\\n(dots drawn 1:{shrink})" if shrink > 1 else ""))
 '''
 
 HEATMAP = '''
