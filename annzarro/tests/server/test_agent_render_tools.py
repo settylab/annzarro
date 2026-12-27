@@ -135,7 +135,8 @@ def test_a_check_drawing_offers_its_images_inline_and_its_layout(world):
         assert world.put(made["id"], token, p, world.ok(png())).status_code == 200, p
     world.page.post(f"renders/{made['id']}/done", {}, headers={CLAIM: token})
     got = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])
-    assert [i["panel"] for i in got["_inline"]] == ["cell-plot-a", "cell-plot-b", "layout"]
+    assert [i["panel"] for i in got["_inline"]] == ["layout", "cell-plot-a", "cell-plot-b"], "the picture of the whole set comes first"
+    assert got["next"].startswith("Look at layout.png first") and list(got).index("layout") < list(got).index("results")
     assert got["layout"] == {"uri": f"annzarro-render://{made['id']}/layout.png"} and got["total"] == 2 and got["done"] == 2
     assert render_tools.inline_image(world.app.config, world.user, world.grant(gid), got["_inline"][0])["mimeType"] == "image/png"
 
@@ -259,11 +260,11 @@ def test_a_check_whose_set_had_no_layout_says_in_next_that_the_sizes_are_not_the
     world.page.post(f"renders/{rid}/done", {}, headers={CLAIM: token})
     gid = world.record(rid)["grant"]
     out = render_tools.get_render(world.app.config, world.user, world.grant(gid), rid)
-    assert out["next"] == render_tools.NEXT_NO_LAYOUT and "720 by 450" in out["next"] and "not the sizes of the user's window" in out["next"]
+    assert out["next"] == f"{render_tools.NEXT_LAYOUT_FIRST} {render_tools.NEXT_NO_LAYOUT}" and "720 by 450" in out["next"] and "not the sizes of the user's window" in out["next"]
     rid2, token2 = claimed(world, purpose="check")
     world.put(rid2, token2, "layout", world.ok(png(), unplaced="evil"))
     world.page.post(f"renders/{rid2}/done", {}, headers={CLAIM: token2})
-    assert "next" not in render_tools.get_render(world.app.config, world.user, world.grant(world.record(rid2)["grant"]), rid2), "a tree was read: nothing to say; a non-number is none"
+    assert render_tools.get_render(world.app.config, world.user, world.grant(world.record(rid2)["grant"]), rid2)["next"] == render_tools.NEXT_LAYOUT_FIRST, "a tree was read: nothing more to say; a non-number is none"
 
 
 def test_a_check_whose_legend_was_cut_says_so_in_next_beside_what_else_it_says(world):

@@ -840,7 +840,7 @@ def register_drawing():
     register("get_render", _drawing(_get_render), "The state of a drawing request and, when done, its figures as references.",
              request, ("id",), **{**drawing, "returns": RETURNS_RESULT, "errors": DRAW_ERRORS + READ_ERRORS},
              answers="The request's state and, once drawn, `results`: for each plot its title, whether it drew, its notices and image "
-                     "references (`annzarro-render://…`, read with `resources/read`). A `check` drawing also attaches the images.")
+                     "references (`annzarro-render://…`, read with `resources/read`). A `check` drawing also attaches the images, the one of the whole set (`layout.png`) first.")
     register("wait_for_render", _drawing(_wait_for_render), f"Wait up to {WAIT_MAX_S} seconds for a drawing request to change or end. Answers at once when AnnZarro is busy; then call get_render after the pause it names.",
              request, ("id",), budget="wait", returns=RETURNS_RESULT, errors=DRAW_ERRORS + READ_ERRORS,
              answers=f"What `get_render` answers, after waiting up to {WAIT_MAX_S} seconds for the request to change or end.")

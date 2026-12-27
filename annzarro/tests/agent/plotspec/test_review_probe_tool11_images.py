@@ -230,7 +230,7 @@ def test_control_a_check_drawing_s_inline_images_and_layout_have_no_recipe(world
                                           "layout": world.ok(_recipe_png(None, drawn))})
     got = render_tools.get_render(world.app.config, world.user, world.grant(gid), rid)
     inline = got["_inline"]
-    assert [i["panel"] for i in inline][-1] == "layout" and len(inline) == 3, inline
+    assert inline[0]["panel"] == "layout" and len(inline) == 3, inline
     for item in inline:
         data = base64.b64decode(render_tools.inline_image(world.app.config, world.user, world.grant(gid), item)["data"])
         assert CELL_A.encode() not in data and data == BASE, item

@@ -89,7 +89,7 @@ def test_what_the_user_has_in_focus_is_in_no_image_an_agent_reads(world, values)
 @pytest.mark.parametrize("values", [False, True], ids=["without values", "with values"])
 def test_the_images_of_a_check_and_its_layout_are_the_pictures_alone(world, values):
     gid, rid, got = drawn(world, {"png": with_text(png())}, values, purpose="check")
-    assert [i["panel"] for i in got["_inline"]] == ["cell-plot-a", "layout"]
+    assert [i["panel"] for i in got["_inline"]] == ["layout", "cell-plot-a"]
     for item in got["_inline"]:
         shown = render_tools.inline_image(world.app.config, world.user, world.grant(gid), item)
         assert base64.b64decode(shown["data"]) == png(), item
