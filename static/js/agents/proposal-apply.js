@@ -206,8 +206,7 @@ export function createProposals(env) {
 
     /** The view before is back: the panels the proposal brought go for good. One the user had, or made meanwhile, is none of them. */
     function gone(brought) {
-        host().removeClosed(brought);
-        previewSettled();
+        try { host().removeClosed(brought); } finally { previewSettled(); }      // the user's view is on screen, whatever became of those panels: it is saved again
     }
 
     /** Call `fn` when the view of the Back or Forward under way is on screen, now where there is none; where none comes, `late` instead. */

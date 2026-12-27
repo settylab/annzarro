@@ -79,6 +79,14 @@ test('a preview that is stopped is taken back, and is the proposal\u2019s until 
     assert.equal(onUndecidedPreview(), false);
 });
 
+test('panels of a proposal that cannot be taken away do not keep the page from saving: the view before is on screen', async (t) => {
+    const { proposals } = decisions(t, { host: { back: async () => true, removeClosed: () => { throw new Error('test'); } } });
+    await proposals.preview(PROPOSAL);
+    assert.equal(onUndecidedPreview(), true);
+    await proposals.discard().catch(() => {});
+    assert.deepEqual([onUndecidedPreview(), proposals.previewing()], [false, null]);
+});
+
 test('without a press a change the page cannot compare is not asked of the server: the proposal waits as a card', async (t) => {
     const asked = [];
     const { proposals, seen } = decisions(t, { api: { acceptProposal: async () => { asked.push(1); return { status: 'pending' }; } } });

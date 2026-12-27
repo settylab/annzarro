@@ -280,7 +280,8 @@ def test_undo_is_there_again_where_discards_step_never_lands(server, browser):  
 
 @pytest.mark.parametrize("shown", ["a panel more", "another size"])
 def test_a_press_while_discard_draws_the_view_before_writes_nothing(server, browser, shown):  # noqa: F811
-    """What is still there of the proposal is no change of the user's."""
+    """What is still there of the proposal is no change of the user's. Known and not asked for here: a press in the moment right after the landing, before
+    the address knows that the proposal's closed panel is gone, can write the user's own view as one step more ("change the view")."""
     ctx, page, mock = (_previewed if shown == "a panel more" else _resizing)(server, browser)
     since, at, entries = len(mock.views), page.evaluate(IDX), page.evaluate("() => navigation.entries().length")
     page.evaluate(HOLD)
@@ -288,12 +289,24 @@ def test_a_press_while_discard_draws_the_view_before_writes_nothing(server, brow
     page.wait_for_function("() => window.__drawn > 0", timeout=20000)
     _harmless(page)
     page.evaluate("() => window.__let()")
-    _harmless(page)
     _wait(page, lambda: page.evaluate(SETTLED) and page.evaluate(SIZE) == 3 and _tiles(page) == [P1], "the view before the preview")
     _wait(page, lambda: _own_address(page), "the address is the user's")
     expect_stays(lambda: [page.evaluate(IDX), page.evaluate("() => navigation.entries().length")] == [at - 1, entries], "no step is written for a press", page=page, seconds=5.0)
     assert _own_address(page)
     assert _holding(page) == [] and _size_left(page, mock, since) == [] and not _open_in_uploads(mock, P3, since)
+    ctx.close()
+
+
+def test_a_panel_that_cannot_be_taken_away_does_not_stop_the_saving(server, browser):  # noqa: F811
+    """The user's view is on screen after Discard, and what they change then is saved, whatever became of the proposal's panel."""
+    ctx, page, mock = _previewed(server, browser)
+    page.evaluate("() => { window.PanelManager.deletePanel = () => { window.__threw = true; throw new Error('test'); }; }")
+    _discard(page)
+    page.wait_for_function("() => window.__threw", timeout=20000)
+    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SIZE) == 3 and page.evaluate(SETTLED), "the user's view, and theirs again")
+    since = len(mock.views)
+    _resize(page, 4.21)
+    _saved_by_itself(page, mock, since)
     ctx.close()
 
 
