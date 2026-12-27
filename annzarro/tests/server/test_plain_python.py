@@ -116,7 +116,7 @@ def script_of(client, path, v, d):
     return reply.get_json()["script"]
 
 
-def run(script, folder, code=0):
+def run(script, folder, code=0, name="cell-plot-1"):
     folder.mkdir(exist_ok=True)
     (folder / "plot.py").write_text(script, encoding="ascii")
     (folder / "runner.py").write_text(RUNNER, encoding="ascii")
@@ -125,7 +125,7 @@ def run(script, folder, code=0):
     assert done.returncode == code, done.stdout + done.stderr
     if code:
         return done.stderr
-    assert (folder / "cell-plot-1.png").stat().st_size > 1000
+    assert (folder / f"{name}.png").stat().st_size > 1000
     return json.loads((folder / "figure.json").read_text()), done.stderr
 
 
