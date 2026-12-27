@@ -403,9 +403,9 @@ export function createViewHistory(host) {
             } else {
                 _historyPolicy.baseline({ path });
             }
-            _urlSyncView = key;
-            _revertLate = _begun = _labelFixed = false;
+            _urlSyncView = key; _begun = _labelFixed = false;
             if (_historyPolicy.seen()) _openingSnap = null;
+            if (_revertLate) { _revertLate = false; _emit({ said: null, failed: true }); }      // the entry that step was to reach is gone: it is over, its view not on screen
         } catch (e) {
             // replaceState can throw in sandboxed iframes; never fatal
             console.debug('URL sync skipped:', e);

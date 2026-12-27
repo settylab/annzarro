@@ -71,6 +71,8 @@ def test_a_late_step_forward_writes_over_no_entry(browser, server, ms):  # noqa:
     twelve = after[0][-1][0]
     assert after == [[*before, [twelve, 0.5]], at] and twelve > eight, (before, after)
     expect_stays(lambda: page.evaluate(ENTRIES) == after, "nothing is written over it later", page=page, seconds=3.0)
+    # the step is over for the page too, and said to nobody: Undo goes on from here
+    assert page.locator("#view-undo").get_attribute("aria-disabled") != "true" and not page.get_by_text("View not restored").count()
     page.go_back()
     until(page, "(size) => window.PanelManager.getPanel('cell-plot-A').getConfig().pointSize === size", before[-1][0], timeout=20)
     assert page.evaluate(ENTRIES)[0][:len(before)] == before

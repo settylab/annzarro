@@ -53,7 +53,7 @@ export function createProposalHost(page) {
     page.history.subscribe((detail) => {
         if (detail && 'said' in detail) stepLanded();       // the step's view is on screen
         if (step && detail && 'said' in detail) {       // the step has landed (app/view-history.js emits `said` then only)
-            const filter = intentAfterStep({ from: step.from, to: last, entries: entries.list(), snapshot: step.snapshot, mainWrote: viewWrites !== step.writes });
+            const filter = intentAfterStep({ from: step.from, to: position(), entries: entries.list(), snapshot: step.snapshot, mainWrote: viewWrites !== step.writes });
             if (filter) writeFilter(filter);
             step = null;
         } else if (!step && position() > last) {

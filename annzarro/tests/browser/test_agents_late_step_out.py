@@ -11,8 +11,10 @@ import pytest
 
 from annzarro.tests.browser.agents_mock import grant
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (`server` and `browser` are fixtures)
-    CHANGED, IDX, ONE, OPENED, P1, P2, P3, SETTLED, STUCK, _card, _discard, _doc, _open, _open_in_uploads, _reloaded, _sharing, _tiles, _wait, browser, server)
+    CHANGED, IDX, INTENT, ONE, OPENED, P1, P2, P3, SETTLED, STUCK, _card, _discard, _doc, _open, _open_in_uploads, _back_to, _intent_stays, _reloaded, _sharing, _start_filter_case, _tiles, _wait,
+    _where, browser, server)
 from annzarro.tests.browser.test_a_step_writes_nothing import CAN, HOLD, _harmless
+from annzarro.tests.browser.test_back_while_a_change_is_written import HELD
 from annzarro.tests.browser.test_what_will_change import plot
 from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.ui_helpers import start_open_dataset, wait_for_open
@@ -581,4 +583,50 @@ def test_what_leaves_the_page_holds_a_proposal_once_it_is_kept(server, browser):
     page.click("#agents-preview-bar button:has-text('Keep')")
     page.wait_for_selector("#agents-preview-bar", state="detached")
     _wait(page, lambda: {"stored", "sessions", "set", "file", "address", "link", "plots"} == set(_holding(page)), "each place holds the kept view")
+    ctx.close()
+
+
+@pytest.mark.parametrize("way", ["Discard", "Undo", "Discard pressed before too"])
+def test_back_while_a_change_to_a_preview_is_written_leaves_a_bar_with_a_way_out(server, browser, way):  # noqa: F811
+    """The step forward again takes too long, and the change gets an entry of its own: nothing is ahead for that step to reach, so it is over."""
+    ctx, page, mock = _resizing(server, browser)
+    since = len(mock.views)
+    page.evaluate(HELD, None)
+    _resize(page, 7.77)
+    page.wait_for_function("() => window.__writing", timeout=20000)
+    page.evaluate("() => { history.back(); setTimeout(window.__open, 200); }")
+    page.wait_for_function("() => window.__forward === 'asked'", timeout=20000)
+    discard = page.locator("#agents-preview-bar button:has-text('Discard')")
+    if way == "Discard pressed before too":
+        discard.click()
+    page.wait_for_selector(STUCK, timeout=12000)      # not after the half minute a step is waited for
+    assert page.locator("#agents-preview-bar").count() == 1 and _size_left(page, mock, since) == []
+    page.locator("#view-undo:not([aria-disabled='true'])").click(timeout=5000) if way == "Undo" else discard.click()
+    page.wait_for_function(f"() => ({SIZE})() === 3", timeout=30000)
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    _resize(page, 4.21)
+    _saved_by_itself(page, mock, since)
+    assert _size_left(page, mock, since) == [] and "7.77" not in json.dumps(mock.views[since:])
+    ctx.close()
+
+
+def test_back_while_a_change_to_a_kept_proposal_is_written_leaves_its_filter(server, browser):  # noqa: F811
+    """The step forward again never comes: the page stands on the change's own entry, not on the one the Back reached, and the kept filter goes with it."""
+    ctx, page, mock, row = _start_filter_case(server, browser)
+    before = page.evaluate(INTENT)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.click("#agents-preview-bar button:has-text('Keep')")
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    _wait(page, lambda: "C" in _where(page), "Keep writes the merged filter")
+    _wait(page, lambda: page.evaluate(SETTLED), "the kept view stands")
+    merged, at = page.evaluate(INTENT), page.evaluate(IDX)
+    page.evaluate(HELD, None)
+    _resize(page, 7.77)
+    page.wait_for_function("() => window.__writing", timeout=20000)
+    page.evaluate("() => { history.back(); setTimeout(window.__open, 200); }")
+    page.wait_for_function("() => window.__forward === 'asked'", timeout=20000)
+    page.wait_for_function(f"(at) => ({IDX})() === at", arg=at, timeout=12000)
+    _intent_stays(page, merged, "the change's own entry")
+    _back_to(page, at - 1)
+    _wait(page, lambda: page.evaluate(INTENT) == before, "a step back gives the filter from before the proposal")
     ctx.close()
