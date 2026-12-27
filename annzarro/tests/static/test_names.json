@@ -4165,6 +4165,9 @@
   "test_the_wheel_scrolls_and_never_changes_a_box",
   "test_under_log_a_step_is_one_notch_of_the_log_track"
  ],
+ "annzarro/tests/browser/test_color_by_label.py": [
+  "test_the_colour_row_of_each_plot_reads_color_by"
+ ],
  "annzarro/tests/browser/test_color_oracle.py": [
   "test_cell_plot_3d_matches_the_dataset",
   "test_cell_plot_audit_reproductions",
