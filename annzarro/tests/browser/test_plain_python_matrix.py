@@ -19,7 +19,10 @@ else:
 
 pytest.importorskip("matplotlib", reason="the file that is written draws with matplotlib (the test extra carries it)")
 
+import anndata  # noqa: E402
 import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+from scipy import sparse  # noqa: E402
 
 from annzarro import export  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import _serve, until  # noqa: E402
@@ -34,11 +37,22 @@ CASES = {
     "dots": {},
 }
 REFUSED = {"boxes": ({"mode": "box"}, "boxes, violins and swarms"), "trees": ({"cluster": {"genes": "sections", "groups": "all"}}, "a dendrogram")}
+# a group in which no cell has a value of one gene, under every scaling and in a clustered order
+GAPS = {
+    "none": {"mode": "heatmap", "color": {"stat": "sum", "layer": "X"}},
+    "genes": {"mode": "heatmap", "color": {"stat": "sum", "layer": "X"}, "scale": "var"},
+    "groups": {"mode": "heatmap", "color": {"stat": "sd", "layer": "X"}, "scale": "group"},
+    "z": {"mode": "heatmap", "color": {"stat": "mean_expressing", "layer": "X"}, "scale": "z_groups"},
+    "clustered": {"mode": "heatmap", "color": {"stat": "sum", "layer": "X"},
+                  "cluster": {"genes": "sections", "groups": "all", "dendrograms": {"genes": False, "groups": False}}},
+    "sized": {"color": {"stat": "mean", "layer": "X"}, "size": {"stat": "sum", "layer": "X"}},
+}
 # the matrix as drawn, groups down and genes across (both reversed when the axes are swapped), and each dot's width
 DRAWN = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
     const heat = g._fullData.find((t) => t.type === 'heatmap');
     const dots = g._fullData.filter((t) => t.type !== 'heatmap' && t.marker && Array.isArray(t.marker.size) && t.marker.colorscale);
-    return { z: heat ? heat.z.map((row) => Array.from(row)) : null,
+    return { z: heat ? heat.z.map((row) => Array.from(row)) : null, range: heat ? [heat.zmin, heat.zmax] : null,
+        rows: g._fullLayout.yaxis.ticktext ? Array.from(g._fullLayout.yaxis.ticktext) : null,
         sizes: dots.flatMap((t) => Array.from(t.marker.size)), x: g._fullLayout.xaxis.categoryarray || null }; }"""
 
 
@@ -48,6 +62,72 @@ def _link(root, store, more):
                                "panelConfigs": {PID: config}}}
     enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
     return f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={enc}"
+
+
+def _gaps(folder):
+    """Values in which the one cell of the group "one" has none of the second gene: 0 to 3 elsewhere, plus 2 so that no sum is near 0."""
+    group = ["one"] + [name for name in ("B cells", "T cells", "Mono") for _ in range(12)]
+    values = np.random.default_rng(4).poisson(2, size=(len(group), len(GENES))).astype("float32") + 2
+    values[0, 1] = np.nan
+    obs = pd.DataFrame({COLUMN: pd.Categorical(group)}, index=[f"c{i}" for i in range(len(group))])
+    path = folder / "gaps.zarr"
+    with anndata.settings.override(zarr_write_format=2):
+        anndata.AnnData(X=sparse.csr_matrix(values), obs=obs, var=pd.DataFrame(index=GENES)).write_zarr(path)
+    return path
+
+
+@pytest.fixture(scope="module")
+def gaps(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("gapdata")
+    path = _gaps(folder)
+    root, proc = _serve(tmp_path_factory, data_dir=str(folder))
+    out = {}
+    try:
+        with playwright.sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=export.find_browser().path, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+            try:
+                for case, more in GAPS.items():
+                    context = browser.new_context(viewport={"width": 1300, "height": 900}, accept_downloads=True)
+                    page = context.new_page()
+                    page.goto(_link(root, str(path), more))
+                    until(page, "(id) => !!document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot .main-svg`)"
+                          " && JSON.parse(window.annzarroPlotState()).pending === 0 && !JSON.parse(window.annzarroPlotState()).loading", PID, timeout=180)
+                    page.locator(f".tile[data-tile-id='{PID}']").get_by_role("button", name="Plot options").first.click()
+                    with page.expect_download() as download:
+                        page.locator(POPOVER).locator("[data-plain-python='save']").click()
+                    out[case] = {"page": page.evaluate(DRAWN, PID), "script": Path(download.value.path()).read_text(encoding="utf-8")}
+                    context.close()
+            finally:
+                browser.close()
+    finally:
+        proc.terminate()
+        proc.wait(10)
+    return out
+
+
+@pytest.mark.parametrize("case", [c for c in GAPS if c != "sized"])
+def test_a_gap_is_a_gap_and_takes_no_part_in_scaling_or_range(gaps, tmp_path, case):
+    page, script = gaps[case]["page"], gaps[case]["script"]
+    figure, said = run(script, tmp_path)
+    assert "Warning" not in said, said
+    want = np.asarray([[np.nan if v is None else v for v in row] for row in page["z"]], dtype=float)
+    got = np.asarray(figure["color"], dtype=float)
+    assert np.isnan(want).sum() == np.isnan(got).sum() == 1
+    assert any(np.allclose(got, z, rtol=1e-5, atol=1e-6, equal_nan=True) for z in (want, want[::-1])), (got, want)
+    np.testing.assert_allclose(figure["range"], page["range"], rtol=1e-5, atol=1e-6)
+
+
+def test_the_dot_sizes_around_a_gap_span_what_the_page_spans(gaps, tmp_path):
+    page, script = gaps["sized"]["page"], gaps["sized"]["script"]
+    figure, said = run(script, tmp_path)
+    assert "Warning" not in said, said
+    size = np.asarray(figure["size"], dtype=float).ravel()
+    size = np.sort(size[np.isfinite(size)])
+    width = np.sort(np.asarray([w for w in page["sizes"] if w], dtype=float))
+    assert len(width) == size.size
+    small, big = figure["span"]
+    assert small == size[0] and big == size[-1] and small > 0                 # a 0 for the gap would be the smallest
+    np.testing.assert_allclose((width - width[0]) / (width[-1] - width[0]), (size - small) / (big - small), atol=1e-4)
 
 
 @pytest.fixture(scope="module")

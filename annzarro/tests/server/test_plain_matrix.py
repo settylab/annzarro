@@ -44,7 +44,7 @@ g = runpy.run_path(sys.argv[1], run_name="__main__")
 ax = figures[0].axes[0]
 def plain(a):
     return None if a is None else np.asarray(a, dtype=float).tolist()
-json.dump({"color": plain(g["color"]), "size": plain(g.get("size")), "across": list(g["across"]), "down": list(g["down"]),
+json.dump({"range": plain([g.get("low", np.nan), g.get("high", np.nan)]), "span": plain([g.get("small", np.nan), g.get("big", np.nan)]), "color": plain(g["color"]), "size": plain(g.get("size")), "across": list(g["across"]), "down": list(g["down"]),
            "x": [t.get_text() for t in ax.get_xticklabels()], "y": [t.get_text() for t in ax.get_yticklabels()],
            "bold": [t.get_text() for t in ax.get_xticklabels() + ax.get_yticklabels() if t.get_fontweight() == "bold"],
            "dots": [len(c.get_offsets()) for c in ax.collections], "title": ax.get_title(),
@@ -313,3 +313,30 @@ def test_a_zoomed_matrix_is_refused(served):
     v["layout"]["panelConfigs"][PID]["viewport2D"] = {"axes": "k", "xrange": [0, 1], "yrange": [0, 1]}
     reply = ask(client, path, v, drawn())
     assert reply.status_code == 422 and "zoomed" in reply.get_json()["error"], reply.get_json()
+
+
+@pytest.mark.parametrize("matrix", ["csr", "dense"])
+def test_a_group_without_any_value_of_a_gene_has_none_not_zero(served, tmp_path, matrix):
+    folder, client = served
+    names = ["one", "quiet", "rest"]
+    group = ["one"] + ["quiet"] * 3 + ["rest"] * 20
+    values = np.random.default_rng(2).poisson(2, size=(len(group), 5)).astype("float32") + 1
+    values[0, 1] = np.nan                   # the only cell of "one" has no value of the second gene
+    values[1:4, 2] = 0                      # "quiet" has values of the third, none above the limit: that stays a 0
+    obs = pd.DataFrame({COLUMN: pd.Categorical(group, categories=names)}, index=[f"c{i}" for i in range(len(group))])
+    path = folder / "n.zarr"
+    with anndata.settings.override(zarr_write_format=2):
+        anndata.AnnData(X={"csr": sparse.csr_matrix, "dense": np.asarray}[matrix](values), obs=obs, var=pd.DataFrame(index=GENES)).write_zarr(path)
+    for number, (color, size, scaling) in enumerate((("mean", "sum", "none"), ("sum", "sd", "none"), ("sd", "mean_expressing", "none"),
+                                                     ("mean_expressing", "fraction_of_cells", "none"), ("fraction_of_cells", "mean_vs_rest", "none"),
+                                                     ("mean_vs_rest", "count", "none"), ("count", "mean", "none"), ("sum", "sd", "var"))):
+        d = drawn(color, size, scaling, names=names)
+        d["groups"] = [{"name": n, "value": n, "color": "#112233"} for n in names]
+        d["legendOrder"] = [0, 1, 2]
+        figure, said = run(script_of(client, path, view(), d), tmp_path / str(number))
+        assert "Warning" not in said, (color, size, scaling, said)
+        for key, stat_name in (("color", color), ("size", size)):
+            got = np.asarray(figure[key], dtype=float)
+            assert np.isnan(got[0, 1]) == (stat_name != "count"), (key, stat_name, got)
+            if stat_name in ("sum", "fraction_of_cells", "mean_expressing") and scaling == "none":
+                assert got[1, 2] == 0, (key, stat_name, got)
