@@ -39,7 +39,8 @@ DRAWN = """(ids) => ids.every((id) => { const g = document.querySelector(`.tile[
     return !!(g && g._fullLayout && g.data && g.data.length); })
     && JSON.parse(window.annzarroPlotState()).pending === 0 && !JSON.parse(window.annzarroPlotState()).loading"""
 TRACES = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
-    return { x: g._fullLayout.xaxis.title.text, size: g.data.find((t) => t.x.length && t.x[0] !== null).marker.size,
+    const ring = g.data.find((t) => t.name === 'Focused cell');
+    return { ring: ring ? { at: [ring.x[0], ring.y[0]], size: ring.marker.size } : null, x: g._fullLayout.xaxis.title.text, size: g.data.find((t) => t.x.length && t.x[0] !== null).marker.size,
         traces: g.data.filter((t, i) => g._fullData[i].visible === true && t.x.length && t.x[0] !== null
             && (t._azName !== undefined || t.marker.colorscale)).map((t) => ({ name: t._azName, missing: !!t._azMissing,
             color: t.marker.color && !t.marker.color.length ? null : t.marker.color, scale: !!t.marker.colorscale,
@@ -84,6 +85,7 @@ def saved(tmp_path_factory):
                         if SHOTS:
                             pop.locator("[data-plain-python='save']").scroll_into_view_if_needed()
                             page.screenshot(path=os.path.join(SHOTS, f"plain-python-{width}-{pid}.png"))
+                        assert "and the name of the focused cell" in pop.inner_text()
                         with page.expect_download() as download:
                             pop.locator("[data-plain-python='save']").click()
                             until(page, "(s) => document.querySelector(s + ' .az-pop-python-note').textContent", POPOVER)
@@ -179,3 +181,14 @@ def test_the_point_size_and_opacity_are_those_of_the_export(saved, plot):
 
 def test_the_legend_title_is_the_column_and_nothing_of_the_pages_markup(saved):
     assert f"\nCOLOR_TITLE = {ascii(COLUMN)}\n" in saved["cell-plot-groups"]["script"]
+
+
+@pytest.mark.parametrize("plot", list(PLOTS))
+def test_the_ring_around_the_focused_cell_is_the_pages(saved, tmp_path, plot):
+    got = saved[plot]
+    ring = got["page"]["ring"]
+    assert ring, "control: the page opens with the focused cell ringed"
+    figure, _ = run(got["script"], tmp_path / "run", name=plot)
+    assert sorted_points(figure["points"][-1]) == sorted_points([ring["at"]])
+    size = float(re.search(r"^RING_SIZE = (.+)$", got["script"], re.M)[1])
+    assert size == pytest.approx(ring["size"] * got["export"]["pointSize"] / got["page"]["size"], abs=0.02)

@@ -194,6 +194,45 @@ def test_a_long_group_name_stands_whole_beside_the_plot_not_over_it(served, tmp_
     assert plot_right <= left and right <= 1.001, figure["edges"]
 
 
+RING = {"size": 9.0, "color": None, "edge": "#ff0000", "width": 2.0, "opacity": 1.0}
+
+
+def ringed(cell="c5", **subset_spec):
+    v = view(GROUPS, subset_spec or None)
+    v["constants"] = {"focusedCell": cell}
+    return v
+
+
+@pytest.mark.parametrize("name,fmt", [("r.zarr", 2), ("r3.zarr", 3), ("r.h5ad", 0)])
+def test_the_focused_cell_is_ringed_where_it_lies_also_outside_the_sample(served, tmp_path, name, fmt):
+    folder, client = served
+    path, data = made(folder, name, zarr_format=fmt)
+    at = np.asarray(data.obsm[EMBEDDING], dtype=float)[5].tolist()
+    script = script_of(client, path, ringed(), drawn(ring=RING))
+    figure, said = run(script, tmp_path / "all")
+    assert figure["points"][-1] == [at] and "no ring" not in said, said
+    sample = subset.select_indices(CELLS, 30, seed=0)
+    other = next(i for i in range(CELLS) if i not in set(sample.tolist()))
+    figure, _ = run(script_of(client, path, ringed(f"c{other}", n=30, seed=0, part=0), drawn(ring=RING)), tmp_path / "some")
+    assert figure["points"][-1] == [np.asarray(data.obsm[EMBEDDING], dtype=float)[other].tolist()]
+
+
+def test_a_focused_cell_that_is_gone_is_not_ringed_and_is_named(served, tmp_path):
+    folder, client = served
+    path, _ = made(folder, "g.zarr")
+    cell = 'gone"\n# cell'
+    figure, said = run(script_of(client, path, ringed(cell), drawn(ring=RING)), tmp_path / "run")
+    assert figure["points"][-1] == [] and ascii(cell) in said and "no ring" in said, said
+
+
+def test_without_a_ring_the_focused_cell_is_not_in_the_file(served):
+    folder, client = served
+    path, _ = made(folder, "n.zarr")
+    script = script_of(client, path, ringed("c5"), drawn())
+    assert "FOCUS" not in script and "'c5'" not in script
+    assert "FOCUS = 'c5'\n" in script_of(client, path, ringed("c5"), drawn(ring=RING)), "control"
+
+
 def test_a_sample_is_the_same_cells_the_server_shows(served, tmp_path):
     folder, client = served
     path, data = made(folder, "s.zarr")
