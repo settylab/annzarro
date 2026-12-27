@@ -12,7 +12,7 @@ import pytest
 
 from annzarro.tests.browser.test_agents_late_step_out import HELD_STEP, LEAVES, _land, _resize, _saved_by_itself
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the fixtures)
-    CHANGED, IDX, ONE, P1, P2, P3, SETTLED, _card, _discard, _doc, _open, _reloaded, _sharing, _wait, browser, server)
+    CHANGED, IDX, ONE, P1, P2, P3, SETTLED, _card, _discard, _doc, _entry_written, _open, _reloaded, _sharing, _wait, browser, server)
 from annzarro.tests.browser.test_what_will_change import plot
 from annzarro.tests.browser.waits import expect_stays
 
@@ -55,6 +55,7 @@ def _discarded(server, browser, kind):  # noqa: F811
     _discard(page)
     page.wait_for_selector(BAR, state="detached", timeout=30000)
     _wait(page, lambda: page.evaluate(SETTLED) and page.evaluate(IDX) == 1, "the user's view is back")
+    _entry_written(page)
     page.evaluate(RECORD)
     return ctx, page, mock
 

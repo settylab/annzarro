@@ -12,7 +12,7 @@ from annzarro.tests.browser.agents_mock import grant
 from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_late_step_out import HELD_STEP, _resize, _saved_by_itself
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the fixtures)
-    CHANGED, CONFIGS, EVERYWHERE, FEWER, IDX, P1, P3, SETTLED, STUCK, _card, _discard, _doc, _open, _refuse_cells, _sharing, _tiles, _wait, browser, server)
+    CHANGED, CONFIGS, EVERYWHERE, FEWER, IDX, P1, P3, SETTLED, STUCK, _card, _discard, _doc, _entry_written, _open, _refuse_cells, _sharing, _tiles, _wait, browser, server)
 from annzarro.tests.browser.test_agents_stuck_proposal import ADDRESS, P4, ZS, _again, _open_mine, _stands
 from annzarro.tests.browser.test_what_will_change import plot, view_of
 from annzarro.tests.browser.waits import expect_stays
@@ -222,6 +222,7 @@ def test_a_panel_of_the_same_id_in_the_users_own_set_stays(server, browser, clos
 def test_an_undo_within_a_proposal_does_not_make_it_the_users(server, browser):  # noqa: F811
     """A step between two entries of the preview shows the proposal as well."""
     ctx, page, mock, _ = _preview(server, browser, "only a size")
+    _entry_written(page)
     at = page.evaluate(IDX)
     page.click(f".tile[data-tile-id='{P1}'] .tile-close")
     page.wait_for_function(f"(at) => ({IDX})() === at + 1", arg=at, timeout=20000)
@@ -265,6 +266,7 @@ def test_forward_onto_the_proposal_while_keep_is_asked_is_no_view_of_the_users(s
 def test_the_bar_stays_until_the_users_view_is_back(server, browser, kind):  # noqa: F811
     """A change in the preview, then Back and Discard at once, and no step out lands: the page says at any time that what is on screen is not theirs, and Discard is there again after the time a view is waited for."""
     ctx, page, mock, _ = _preview(server, browser, kind)
+    _entry_written(page)
     at = page.evaluate(IDX)
     _resize(page, 9.5)
     page.wait_for_function(f"(at) => ({IDX})() === at + 1", arg=at, timeout=20000)

@@ -7,7 +7,7 @@ import pytest
 from annzarro.tests.browser.test_a_step_writes_nothing import CAN
 from annzarro.tests.browser.test_agents_late_step_out import HELD_STEP, OFF, SIZE, _holding, _own_address, _previewed
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (`server` and `browser` are fixtures)
-    CHANGED, IDX, P1, P2, P3, SETTLED, STUCK, _card, _discard, _doc, _open_in_uploads, _reloaded, _tiles, _wait, browser, server)
+    CHANGED, IDX, P1, P2, P3, SETTLED, STUCK, _card, _discard, _doc, _entry_written, _open_in_uploads, _reloaded, _tiles, _wait, browser, server)
 from annzarro.tests.browser.waits import expect_stays
 
 EARLIER = pytest.mark.parametrize("earlier", [True, False], ids=["a change before the preview", "the preview is the first change"])
@@ -18,6 +18,7 @@ QUICK = "(n) => { for (let i = 0; i < n; i += 1) document.getElementById('view-r
 
 
 def _close_p1(page):
+    _entry_written(page)
     at = page.evaluate(IDX)
     page.click(f".tile[data-tile-id='{P1}'] .tile-close")
     page.wait_for_function(f"(at) => ({IDX})() === at + 1", arg=at, timeout=20000)
@@ -227,6 +228,7 @@ def _behind_a_preview(server, browser):  # noqa: F811
     """The user's view in entry 3: a change of theirs before the preview, the preview at 2."""
     ctx, page, mock = _previewed(server, browser, earlier=True)
     _discard_twice(page)
+    _entry_written(page)
     assert page.evaluate(IDX) == 3
     return ctx, page, mock, len(mock.views)
 

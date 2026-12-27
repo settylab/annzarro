@@ -17,7 +17,7 @@ from annzarro.tests.browser.agents_mock import grant
 from annzarro.tests.browser.subset_menu_helpers import tick_levels
 from annzarro.tests.browser.test_agents_late_step_out import HELD_STEP, LEAVES, _resize, _saved_by_itself
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the fixtures)
-    CHANGED, IDX, ONE, P1, P2, P3, SETTLED, STORAGE_KEY, STUCK, _card, _discard, _doc, _open, _reloaded, _sharing, _tiles, _wait, browser, server)
+    CHANGED, IDX, ONE, P1, P2, P3, SETTLED, STORAGE_KEY, STUCK, _card, _discard, _doc, _entry_written, _open, _reloaded, _sharing, _tiles, _wait, browser, server)
 from annzarro.tests.browser.test_agents_stuck_proposal import P4, _open_mine
 from annzarro.tests.browser.test_what_will_change import plot, view_of
 from annzarro.tests.browser.waits import expect_stays
@@ -79,6 +79,7 @@ def _previewed(server, browser, kind, closed=None):  # noqa: F811
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector(f"{BAR} button:has-text('Keep'):not([disabled])", timeout=60000)
     _wait(page, lambda: page.evaluate(MARK), "the proposal has its entry")
+    _entry_written(page)
     return ctx, page, mock
 
 
@@ -458,6 +459,7 @@ def test_the_pages_step_after_a_second_back_ends_on_a_discarded_preview(server, 
     _discard(page)
     _gone(page)
     _wait(page, lambda: page.evaluate(IDX) == 3 and not page.evaluate(MARK) and page.evaluate(SETTLED), "the user's view has an entry behind the preview's")
+    _entry_written(page)
     since = len(mock.views)
     page.evaluate(STEP_OVER)
     if begun:

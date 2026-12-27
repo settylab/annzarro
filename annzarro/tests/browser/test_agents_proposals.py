@@ -168,6 +168,20 @@ def _wait(page, condition, what, timeout=30.0):
     raise AssertionError(what)
 
 
+#: false while a view is being opened or applied; else the page writes what it still has to write of the view on screen, and says so once that is done
+WRITE_IT = """async () => { const { proposalHost } = await import('/static/js/app/proposal-host.js'), { viewOpening } = await import('/static/js/app/open-view.js');
+    const idle = () => !viewOpening() && !proposalHost().busy();
+    if (!idle()) return false;
+    await proposalHost().written();
+    return idle(); }"""
+
+
+def _entry_written(page):
+    """The entry of the view opened last has had its last write, which follows its load. A change made before that is part of the entry: it makes none of its
+    own, and a Back has nothing to turn round. On a slow computer that is seconds after the view is on screen."""
+    _wait(page, lambda: page.evaluate(WRITE_IT), "the entry of the view on screen is written", timeout=60.0)
+
+
 # ------------------------------------------------------------------------------------------------------- the card and the notice (5)
 
 def test_a_proposal_shows_a_card_and_one_notice_in_the_tab_of_its_dataset_and_takes_no_focus(server, browser):
@@ -304,6 +318,7 @@ def test_discard_after_the_users_own_changes_returns_to_the_view_before_and_leav
     row = mock.propose(_doc(CHANGED), dataset=a)
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector(f".tile[data-tile-id='{P3}']")
+    _entry_written(page)
     for pid in (P3, P1):
         entry = page.evaluate(IDX)
         page.click(f".tile[data-tile-id='{pid}'] .tile-close")

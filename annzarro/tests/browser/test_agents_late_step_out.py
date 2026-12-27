@@ -11,7 +11,7 @@ import pytest
 
 from annzarro.tests.browser.agents_mock import grant
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (`server` and `browser` are fixtures)
-    CHANGED, IDX, INTENT, ONE, OPENED, P1, P2, P3, SETTLED, STUCK, _card, _discard, _doc, _open, _open_in_uploads, _back_to, _intent_stays, _reloaded, _sharing, _start_filter_case, _tiles, _wait,
+    CHANGED, IDX, INTENT, ONE, OPENED, P1, P2, P3, SETTLED, STUCK, _card, _discard, _doc, _entry_written, _open, _open_in_uploads, _back_to, _intent_stays, _reloaded, _sharing, _start_filter_case, _tiles, _wait,
     _where, browser, server)
 from annzarro.tests.browser.test_a_step_writes_nothing import CAN, HOLD, _harmless
 from annzarro.tests.browser.test_back_while_a_change_is_written import HELD
@@ -386,6 +386,7 @@ def test_back_while_a_change_to_the_preview_is_written_leaves_the_users_entry(se
     """Back on a change not yet written steps forward again. Where that step is slow the write goes on, and what it writes is still the proposal."""
     ctx, page, mock = _previewed(server, browser)
     page.wait_for_function("() => (history.state || {}).azPreview")
+    _entry_written(page)
     since, at = len(mock.views), page.evaluate(IDX)
     page.evaluate(SLOW_FORWARD, ms)
     page.click(f".tile[data-tile-id='{P1}'] .tile-close")
@@ -591,6 +592,7 @@ def test_back_while_a_change_to_a_preview_is_written_leaves_a_way_out(server, br
     """The step forward again takes too long, and the change gets an entry of its own, the preview's: the preview goes on, with the bar it had. Where Discard
     was pressed before, the user's view is back at once, for the page stood on its entry."""
     ctx, page, mock = _resizing(server, browser)
+    _entry_written(page)
     since = len(mock.views)
     page.evaluate(HELD, None)
     _resize(page, 7.77)
@@ -621,6 +623,7 @@ def test_back_while_a_change_to_a_kept_proposal_is_written_leaves_its_filter(ser
     page.wait_for_selector("#agents-preview-bar", state="detached")
     _wait(page, lambda: "C" in _where(page), "Keep writes the merged filter")
     _wait(page, lambda: page.evaluate(SETTLED), "the kept view stands")
+    _entry_written(page)
     merged, at = page.evaluate(INTENT), page.evaluate(IDX)
     page.evaluate(HELD, None)
     _resize(page, 7.77)

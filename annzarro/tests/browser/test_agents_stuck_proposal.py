@@ -11,7 +11,7 @@ import pytest
 
 from annzarro.tests.browser.agents_mock import grant
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the fixtures)
-    CELLS, CHANGED, CONFIGS, EVERYWHERE, FEWER, IDX, ONE, P1, P2, P3, SETTLED, STUCK, _card, _discard, _doc, _mock, _open, _refuse_cells, _results, _tiles, _wait,
+    CELLS, CHANGED, CONFIGS, EVERYWHERE, FEWER, IDX, ONE, P1, P2, P3, SETTLED, STUCK, _card, _discard, _doc, _entry_written, _mock, _open, _refuse_cells, _results, _tiles, _wait,
     browser, server)
 from annzarro.tests.browser.test_plot_options import _close_menu, _menu
 from annzarro.tests.browser.test_what_will_change import link, plot, view_of
@@ -281,6 +281,7 @@ def test_a_view_the_user_opens_during_a_preview_is_theirs(server, browser, how, 
     _open_mine(page, how, store)
     _stands(page, store, [P4], "it opens")
     assert page.evaluate(IDX) == 1, "one step from the user's own view"
+    _entry_written(page)
     page.evaluate("(id) => document.querySelector(`.tile[data-tile-id='${id}'] .tile-close`).click()", P4)
     page.wait_for_function(f"() => ({IDX})() === 2", timeout=20000)
     page.go_back()
