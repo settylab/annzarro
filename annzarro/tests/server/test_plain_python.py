@@ -27,7 +27,7 @@ HOSTILE = ['quote " and \' and \\ back', "two\nlines # not a comment", "'''\"\"\
            "$\\frac{$", "cost $a$ and $b$", "plain"]
 HIDDEN = "a group the user hid"
 GENE = 'g"); raise SystemExit(7)  # $x$'
-COLUMN = 'col "x"\n$\\frac{$'
+COLUMN = 'col "x" # $a_{$'       # no newline or backslash: the viewer does not open such a column
 EMBEDDING = "X_\" + str(1) + \""
 RUNNER = r'''
 import json, runpy, sys
@@ -153,7 +153,7 @@ def test_every_group_shown_stands_in_the_legend_under_its_own_name_with_its_own_
 def test_a_gene_colour_and_a_gene_axis_hold_that_gene(served, tmp_path, matrix, zarr_format):
     folder, client = served
     path, data = made(folder, "g.zarr" if zarr_format else "g.h5ad", matrix, zarr_format)
-    gene = {"type": "layer", "key": "X", "column": GENE}
+    gene = {"type": "layer", "key": "X", "column": GENE, "locked": True}
     v = view(gene)
     v["layout"]["panelConfigs"]["cell-plot-1"]["x"] = {"type": "obs", "key": "depth", "column": ""}
     scale = [[0, "rgb(0,0,0)"], [1, "#ff0000"]]
@@ -166,6 +166,17 @@ def test_a_gene_colour_and_a_gene_axis_hold_that_gene(served, tmp_path, matrix, 
     assert figure["bar"] == [GENE]
     drawn_order = figure["values"][0]
     assert drawn_order == sorted(drawn_order), "the strongest on top"
+
+
+@pytest.mark.parametrize("locked,title", [(False, "g3"), (True, GENE)], ids=["follows the focused gene", "locked to its own"])
+def test_the_gene_is_the_one_the_plot_shows(served, tmp_path, locked, title):
+    folder, client = served
+    path, data = made(folder, "f.zarr")
+    v = view({"type": "layer", "key": "X", "column": GENE, "locked": locked})
+    v["constants"] = {"focusedGene": "g3"}
+    scale = [[0, "#000000"], [1, "#ff0000"]]
+    figure, _ = run(script_of(client, path, v, drawn(groups=None, numeric={"scale": scale, "min": 0, "max": 4, "order": None})), tmp_path / "run")
+    assert figure["values"][0] == np.ravel(data[:, title].X.toarray()).astype(float).tolist()
 
 
 def test_a_sample_is_the_same_cells_the_server_shows(served, tmp_path):

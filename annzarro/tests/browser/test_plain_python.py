@@ -32,7 +32,7 @@ SHOTS = os.environ.get("ANNZARRO_SHOTS")
 POPOVER = "[data-popover='plot-options']"
 PLOTS = {
     "cell-plot-groups": {"color": {"type": "obs", "key": COLUMN, "column": "", "hiddenLevels": [HIDDEN]}},
-    "cell-plot-gene": {"color": {"type": "layer", "key": "X", "column": GENE}},
+    "cell-plot-gene": {"color": {"type": "layer", "key": "X", "column": "", "locked": False}},       # follows the focused gene
 }
 DRAWN = """(ids) => ids.every((id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
     return !!(g && g._fullLayout && g.data && g.data.length); })
@@ -50,7 +50,8 @@ def _link(root, store):
     tree = {"type": "split", "direction": "horizontal", "panes": [{"percentage": 50}] * 2, "children": tiles}
     configs = {i: {"id": i, "x": {"type": "obsm", "key": EMBEDDING, "column": "0"}, "y": {"type": "obsm", "key": EMBEDDING, "column": "1"},
                    "z": None, **PLOTS[i]} for i in ids}
-    view = {"v": 1, "layout": {"v": 1, "hierarchy": [tree], "controlState": {i: True for i in ids}, "panelConfigs": configs}}
+    view = {"v": 1, "constants": {"focusedGene": GENE},
+            "layout": {"v": 1, "hierarchy": [tree], "controlState": {i: True for i in ids}, "panelConfigs": configs}}
     enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
     return f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={enc}"
 

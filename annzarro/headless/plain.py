@@ -94,7 +94,8 @@ def _source(ref: Any, what: str, structure: Mapping, focused_gene: Optional[str]
     if kind == "layer":
         entry = structure["X"] if key == "X" else next((s for s in structure["layers"]["items"] if s.get("name") == key), None)
         stored = (entry or {}).get("encoding")
-        gene = column if isinstance(column, str) and column else focused_gene
+        # an unlocked source follows the focused gene, whatever column the panel last stored
+        gene = column if ref.get("locked") else focused_gene or column
         if stored not in ("array", "csr_matrix", "csc_matrix") or not gene:
             raise NoPlainScript(f"the {what} is a matrix the file cannot read")
         return {"kind": "gene", "layer": key, "stored": stored, "gene": str(gene)}
