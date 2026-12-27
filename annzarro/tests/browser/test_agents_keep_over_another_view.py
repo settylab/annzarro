@@ -33,11 +33,13 @@ def test_keep_over_the_users_own_view_is_no_yes(server, browser):  # noqa: F811
     page.wait_for_selector(KEEP, timeout=60000)
     page.evaluate("() => window.letGo()")
     _wait(page, lambda: P2 in _tiles(page) and P3 not in _tiles(page), "the view the Back asked for is on screen")
-    if page.query_selector(KEEP):
+    pressed = page.query_selector(KEEP) is not None
+    if pressed:
         page.click(KEEP)
-        page.wait_for_selector("#notification-container :text('Not kept: your own view was on screen')", timeout=20000)
     page.wait_for_selector(BAR, state="detached", timeout=20000)
     assert not mock.count("POST", "/accept"), "the server is told of no yes"
+    if pressed:
+        page.wait_for_selector("#notification-container :text('Not kept: your own view was on screen')", timeout=20000)
     _wait(page, lambda: page.evaluate(SETTLED) and not page.evaluate(WHOSE), "the view is the user's, and is saved again")
     assert P2 in _tiles(page) and P3 not in _tiles(page)
     # the proposal still waits: previewed again it is on screen, and Keep is a yes
