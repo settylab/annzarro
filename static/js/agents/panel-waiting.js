@@ -15,10 +15,12 @@ import { arrivalCards, elsewhereLines } from './panel-requests.js';
 import { THIS_PAGE } from './connect-words.js';
 import { waitingGuides } from './button-state.js';
 import { IMAGES_SHOW } from './images-select.js';
+import { NEWCOMERS } from './card-places.js';
 
 import { named } from './enum-names.js';
 
 const STATUS = named(enums.renderActive);
+const STATUS_PENDING = 'pending';
 
 /** `Cell Plot “UMAP by cell type”`: the kind is AnnZarro's word for the type (never the raw id), the title is the agent's (cleaned, cut to 100). */
 const panelWords = (p) => `${kindLabel(p.type)} ${quoted(p.title, 100)}`;
@@ -36,7 +38,7 @@ function consentCard(render, version, ctx) {
         alwaysOffered ? h('div', { class: 'form-check mb-1' }, always, h('label', { class: 'form-check-label small', text: 'Always allow images of this dataset for this agent', attrs: { for: `agents-always-${render.id}` } })) : null,
         h('div', { class: 'd-flex gap-2' },
             button('Draw', () => ctx.draw(render, alwaysOffered && always.checked, version), { kind: 'primary', focusKey: `draw-${render.id}` }),
-            button('Decline', () => ctx.decline(render), { focusKey: `decline-${render.id}` })));
+            button('Decline', () => ctx.decline(render), { focusKey: `decline-${render.id}`, attrs: { 'data-stops': '' } })));
     return card;
 }
 
@@ -48,7 +50,7 @@ function pendingCard(grant, ctx) {
         h('div', { class: 'small text-muted' }, [from ? `From ${from}` : '', how, clock(grant.created)].filter(Boolean).join(' · ')),
         h('div', { class: 'small' }, ALLOW_ONLY_AFTER),
         grant.way === undefined ? null : h('div', { class: 'small', text: THIS_PAGE }),
-        h('div', { class: 'd-flex gap-2 mt-1' }, button('Review…', () => ctx.askAllowFor(grant), { kind: 'primary', focusKey: `review-${grant.id}` }), button('Deny', () => ctx.act(grant.id, (api) => api.deny(grant.id)), { focusKey: `deny-w-${grant.id}` })));
+        h('div', { class: 'd-flex gap-2 mt-1' }, button('Review…', () => ctx.askAllowFor(grant), { kind: 'primary', focusKey: `review-${grant.id}` }), button('Deny', () => ctx.act(grant.id, (api) => api.deny(grant.id)), { focusKey: `deny-w-${grant.id}`, attrs: { 'data-stops': '' } })));
 }
 
 /** The status of a drawing in progress, and of one that waits behind it, with Cancel, at the panel's foot. */
@@ -67,16 +69,27 @@ const endedCard = (line, ctx) => h('div', { class: 'agents-card agents-ended', a
     h('div', { class: 'small', attrs: { role: 'status' } }, agentName(line.agent), line.text),
     button('Dismiss', () => { ctx.ended.dismiss(line.id); ctx.repaint(line.id); }, { focusKey: `dismiss-${line.id}` }));
 
+/** Who sends what a card asks: the agent, or where it is not allowed yet one of those who ask to connect. */
+function senderIn(state) {
+    const sent = new Map([...(state.renders || []), ...(state.proposals || []), ...(state.guides || [])].map((row) => [row.id, row.grant]));
+    return (key) => {
+        const grant = (state.grants || []).find((g) => g.id === (sent.get(key) || key));
+        return grant && grant.status !== STATUS_PENDING ? { who: grant.id, name: grant.name } : { who: NEWCOMERS, name: null };
+    };
+}
+
 export function waitingSection(state, ctx) {
     const pending = (state.grants || []).filter((g) => g.status === 'pending');
     const consent = (state.renders || []).filter((r) => r.status === STATUS.waiting_for_user);
     const cards = [...(ctx.told ? arrivalCards(state, ctx) : []), ...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ((state.grants || []).find((g) => g.id === r.grant) || {}).version, ctx)), ...(state.proposals || []).map((p) => ctx.proposalCard(p)),
         ...waitingGuides(state).map((guide) => ctx.guideCard(guide))];
-    const lines = elsewhereLines(state, ctx);
+    const lines = elsewhereLines(state, ctx), ended = ctx.ended ? ctx.ended.shown() : [], { places } = ctx;
+    const placed = places ? places.arrange(cards, { ...ctx.eyes, senderOf: senderIn(state), show: ctx.moveOn, why: (key) => (ended.find((line) => line.id === key) || {}).text }) : cards;
     return [
-        h('h3', { class: 'agents-heading', text: 'Waiting for you', attrs: { tabindex: '-1' } }),
-        ...lines, ...(cards.length || lines.length ? cards : [h('p', { class: 'small text-muted', text: 'Nothing is waiting.' })]),
-        ...(ctx.ended ? ctx.ended.shown().map((line) => endedCard(line, ctx)) : []),
+        h('div', { class: 'agents-waiting-head' }, h('h3', { class: 'agents-heading', text: 'Waiting for you', attrs: { tabindex: '-1' } }),
+            places && places.kept ? button('Put away', ctx.moveOn, { kind: 'link', focusKey: 'put-away', attrs: { title: 'Take away what no longer waits' } }) : null),
+        ...lines, ...(placed.length || lines.length ? placed : [h('p', { class: 'small text-muted', text: 'Nothing is waiting.' })]),
+        ...ended.filter((line) => !places || !places.holds(line.id)).map((line) => endedCard(line, ctx)),
     ];
 }
 

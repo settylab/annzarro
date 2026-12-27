@@ -13,6 +13,7 @@
 import { guardPresses } from './press-guard.js';
 import { createBelow } from './panel-below.js';
 import { createPauseButtons, NO_ANSWER } from './pause-button.js';
+import { cardKey, createPlaces } from './card-places.js';
 import { h, button, repaint, clock } from './dom.js';
 import { agentsSection } from './panel-agents.js';
 import { waitingSection, drawingSection, drawnSection } from './panel-waiting.js';
@@ -41,6 +42,7 @@ export function createPanel(ctx) {
     let state = null;
     let said = null;             // {place, text, host}: why the user's last decision is not what is shown
     const sigs = {};
+    const places = createPlaces();
     const stills = {};           // the same without the time of an agent's last request
     const root = h('aside', { class: 'agents-panel', attrs: { id: 'agents-panel', role: 'complementary', 'aria-label': 'Agents', hidden: true, tabindex: '-1' } });
     const warning = h('div', { class: 'agents-warning', attrs: { hidden: true, id: 'agents-owner-warning' } });
@@ -76,7 +78,7 @@ export function createPanel(ctx) {
     }
     const tablist = h('ul', { class: 'nav nav-tabs agents-tabs', attrs: { role: 'tablist', 'aria-label': 'Agents' } },
         ...Object.values(tabs).map((tab) => h('li', { class: 'nav-item', attrs: { role: 'presentation' } }, tab)));
-    tablist.addEventListener('shown.bs.tab', (event) => { shown = event.target.dataset.part; paintCount(); });
+    tablist.addEventListener('shown.bs.tab', (event) => { shown = event.target.dataset.part; if (state) moveOn(); paintCount(); });
     const waitsText = h('span', { class: 'flex-grow-1' });
     const waits = h('div', { class: 'agents-waits', attrs: { hidden: true } }, waitsText,
         button('Show', () => { showPart('you'); hosts.waiting.querySelector('.agents-heading').focus(); }, { kind: 'primary', focusKey: 'show-waiting' }));
@@ -84,6 +86,11 @@ export function createPanel(ctx) {
     const below = createBelow(root, waitsLine, hosts.drawing);
     root.append(header, warning, visiting, locks, foot, tablist, below.el, h('div', { class: 'tab-content' }, ...Object.values(panes)));
     guardPresses(root, panes.you);
+    // a press on a card that the guard lets through is the user's answer to it, but for the two that only look
+    panes.you.addEventListener('click', (event) => {
+        const pressed = event.target.closest('button'), card = pressed && pressed.closest('.agents-card');
+        if (card && !/^(preview|review)-/.test(pressed.dataset.focusKey || '')) places.answered(cardKey(card));
+    }, true);
     const keys = typeof window === 'undefined' ? document : window;      // Node tests have no window
     // Escape closes the panel wherever the focus is, except where Escape means something else: a dialog, an open menu, a field outside it
     const onEscape = (e) => {
@@ -99,6 +106,8 @@ export function createPanel(ctx) {
     for (const tab of Object.values(tabs)) globalThis.bootstrap.Tab.getOrCreateInstance(tab);
 
     const pauses = createPauseButtons((about) => say(placeOf(about), NO_ANSWER));
+
+    const pauseButton = (it) => pauses.make({ ...it, stop: () => { places.stopped(it.about); return it.stop(); } });
 
     function showPart(part) {
         if (part !== shown) globalThis.bootstrap.Tab.getOrCreateInstance(tabs[part]).show();
@@ -131,7 +140,7 @@ export function createPanel(ctx) {
     }
 
     const inSight = (name) => !PART_OF[name] || PART_OF[name] === shown;
-    const itemsOf = (host) => [...host.querySelectorAll('[data-grant], [data-render]')];
+    const itemsOf = (host) => [...host.querySelectorAll('[data-grant], [data-render], [data-over]')];
     /** The sentence stands in the row or card it is about, else (the card is gone, or it is about all agents) at the end of its section. */
     function saySo() {
         const { name, id } = said.place;
@@ -154,7 +163,7 @@ export function createPanel(ctx) {
         const some = grants.length + (state.requests || []).filter((r) => r.ended === null).length;       // Pause all takes back a pasted request too
         const unlocked = state.owner && !(state.policy && state.policy.reach && state.policy.reach.desktop) ? state.owner.expires : null;
         section('foot', foot, [state.paused, state.version, grants.length, some, unlocked, state.visitor], () => {
-            const pause = pauses.make({ about: 'all', paused: !!paused, words: { pause: 'Pause all agents', resume: 'Resume all agents' }, focusKey: 'pause-all',
+            const pause = pauseButton({ about: 'all', paused: !!paused, words: { pause: 'Pause all agents', resume: 'Resume all agents' }, focusKey: 'pause-all',
                 stop: () => ctx.act('all', (api) => api.pauseAll(true)), go: () => ctx.act('all', (api) => api.pauseAll(false, version)) });
             const revoke = button('Revoke all', () => ctx.revokeAll(), { kind: 'danger', focusKey: 'revoke-all' });
             pause.disabled = !some;
@@ -191,7 +200,8 @@ export function createPanel(ctx) {
         unlockButton.hidden = !state.visitor || !ctx.canUnlock();
         older.hidden = !offersOtherWays(state);
         lockButton.hidden = !!state.visitor || state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
-        const context = { ...ctx, pauseButton: pauses.make, names: state.dataset_names };
+        const cardOf = (key) => [...hosts.waiting.querySelectorAll('.agents-card')].find((card) => cardKey(card) === key);
+        const context = { ...ctx, pauseButton, names: state.dataset_names, places, moveOn, eyes: { seen: !root.hidden && shown === 'you', heightOf: (key) => (cardOf(key) ? cardOf(key).offsetHeight : 0) } };
         below.change(hosts.drawing, () => section('drawing', hosts.drawing, [state.renders, state.dataset_names], () => drawingSection(state, context)));
         section('waiting', hosts.waiting, [ctx.toldKey ? ctx.toldKey() : 0, state.grants && state.grants.filter((g) => g.status === 'pending' || (state.renders || []).some((r) => r.grant === g.id)),
             (state.grants || []).filter((g) => g.connected).map((g) => [g.id, g.name, g.status, g.page, g.way, g.connected, g.same_name_as, g.agent_calls]), elsewhere(state).map((g) => [g.id, g.name, g.page, g.version]), state.renders, state.proposals, ctx.proposalsKey(), state.guides, ctx.guidesKey ? ctx.guidesKey() : null, state.dataset_names], () => waitingSection(state, context));
@@ -209,6 +219,13 @@ export function createPanel(ctx) {
         activity.refresh();
         paintFoot();
         focusAfter(held);       // the card may be gone: a request whose agent came is another card now
+    }
+
+    /** The user moved on: what kept its place goes, and what waits stands in its own order. */
+    function moveOn() {
+        places.clear();
+        delete sigs.waiting;
+        refresh(state);
     }
 
     /** The server was asked and nothing changed there; a dataset may have been opened here. */
@@ -258,7 +275,7 @@ export function createPanel(ctx) {
         }
         place(true);
         untouched = true;
-        if (state) refresh(state);
+        if (state) moveOn();
         root.focus({ preventScroll: true });
         showWaiting();
         // on the window: every listener on the document has had the key by then, whenever it was added
@@ -321,5 +338,5 @@ export function createPanel(ctx) {
         card.focus({ preventScroll: true });
         card.scrollIntoView({ block: 'nearest' });
     }
-    return { el: root, showRequest, refresh, looked, say, review, open, close, opened, placeOf, focusAfter, isOpen: () => !root.hidden };
+    return { el: root, answered: places.answered, stopped: places.stopped, forget: places.clear, showRequest, refresh, looked, say, review, open, close, opened, placeOf, focusAfter, isOpen: () => !root.hidden };
 }

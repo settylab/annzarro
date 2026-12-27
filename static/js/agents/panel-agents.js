@@ -61,7 +61,9 @@ function row(grant, ctx) {
     actions.push(pauseButton);
     actions.push(button('Revoke', async () => {
         const yes = await askInCard(card, ['Revoke access for ', framed(grant.name), '? It is disconnected at once.'], 'Revoke');
-        if (yes) act(grant.id, (api) => api.revoke(grant.id));
+        if (!yes) return;
+        ctx.places.stopped(grant.id);
+        act(grant.id, (api) => api.revoke(grant.id));
     }, { kind: 'danger', focusKey: `revoke-${grant.id}` }));
     card.append(h('div', { class: 'agents-row-head' }, agentName(grant.name), grant.way ? h('span', { class: `agents-way agents-way-${grant.way}`, text: ` \u00b7 ${WAY[grant.way]}` }) : null), ...lines, h('div', { class: 'd-flex gap-2 mt-1' }, ...actions));
     return card;

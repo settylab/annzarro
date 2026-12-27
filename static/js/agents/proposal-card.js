@@ -92,7 +92,7 @@ export function proposalCard(proposal, ctx) {
         const title = view && titleIn(view, id);
         if (title) card.append(h('p', { class: 'small mb-1 agents-unseen-filter', text: `${quoted(title)} has a filter this agent has not seen.` }));
     }
-    const decline = button('Decline', () => proposals.decline(proposal), { focusKey: `decline-p-${proposal.id}` });
+    const decline = button('Decline', () => proposals.decline(proposal), { focusKey: `decline-p-${proposal.id}`, attrs: { 'data-stops': '' } });
     if (!here) {
         card.append(h('p', { class: 'small agents-proposal-elsewhere', }, 'For ', datasetElement(proposal.dataset, ctx.names), ', which is not open in this tab.'), h('div', { class: 'd-flex flex-wrap gap-2 mt-1' }, ...twoWays(datasetWords(proposal.dataset, ctx.names), {
             open: () => proposals.accept(proposal, { way: WAY.open }), here: () => proposals.accept(proposal, { way: WAY.here }),

@@ -279,6 +279,17 @@ def test_a_change_opens_unasked_as_one_step_with_a_notice_and_undo_returns(world
     _size_is(page, 3)
 
 
+def test_a_change_by_its_level_leaves_no_empty_card_where_the_user_looks(world):
+    page = world.page()
+    _set_level(world, page, "change")
+    page.evaluate("() => { if (document.querySelector('#agents-panel').hidden) document.getElementById('btn-agents').click(); }")
+    page.click("#agents-tab-you")
+    proposed = world.propose(9)
+    _size_is(page, 9)
+    assert world.unasked(proposed)
+    expect_stays(lambda: page.locator(".agents-over").count() == 0, "it was not taken from the user", page=page, seconds=3.0)
+
+
 def test_the_level_counts_for_an_open_dataset_the_agent_has_under_every_dataset(world):
     grant = world.grant()
     world.user("POST", f"/api/v1/agent/grants/{world.gid}/every", {"every": True, "version": grant["version"]})

@@ -30,5 +30,5 @@ export function guideCard(guide, ctx) {
         h('p', { class: 'small mb-1', text: `It points at: ${guide.steps.map((s) => CONTROLS[s.control]?.words || 'an unknown control').join(', ')}. You press everything yourself.` }),
         here ? null : h('p', { class: 'small', }, 'For ', datasetElement(guide.dataset, ctx.names), ', which is not open in this tab.'),
         problem,
-        h('div', { class: 'd-flex gap-2 mt-1 flex-wrap' }, ...starts, button('Decline', act(guides.decline), { focusKey: `decline-g-${guide.id}` })));
+        h('div', { class: 'd-flex gap-2 mt-1 flex-wrap' }, ...starts, button('Decline', act(guides.decline), { focusKey: `decline-g-${guide.id}`, attrs: { 'data-stops': '' } })));
 }

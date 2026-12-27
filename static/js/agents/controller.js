@@ -136,7 +136,7 @@ export function createController(env) {
     const auto = createAutoApply({
         api, page: pageId, holder: { holds: holder.holds, choose: (grant, level) => ask((a) => a.level(grant, level, pageId)) },
         gate: createIdleGate({ target: win, loads: loadsInFlight }), watch: onScreen, state: () => latest, host: proposalHost,
-        accept: acceptProposal, compare: compareViews, now,
+        accept: (proposal, options) => { panel.answered(proposal.id); return acceptProposal(proposal, options); }, compare: compareViews, now,
         visible: () => document.visibilityState === 'visible',
         // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it; nor under a guide
         blocked: () => !!guides.running() || !!document.querySelector('.modal.show, .session-card-ask, #agents-preview-bar, .az-popover .az-filter-builder')      // the last: a table's open filter
@@ -248,6 +248,7 @@ export function createController(env) {
                 ask: (kept) => askAllow({ grant, policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [], look: () => api.everyFound(), ...kept }),
                 send: async (answer) => {
                     let refused = null;
+                    panel.answered(grant.id);       // in the dialog, not on its card
                     await act(grant.id, async (a) => {
                         try { return await a.allow(grant.id, { ...answer, version: grant.version, page: grant.way === undefined ? null : ownPage() }); } catch (error) {
                             if (!(error.data && error.data.refused)) throw error;
@@ -323,7 +324,9 @@ export function createController(env) {
         guidesKey: () => `${openDataset()}|${guides.running()}`,
         revokeAll: async () => {
             const host = document.querySelector('.agents-foot');
-            if (await askInCard(host, 'Revoke every agent? They are disconnected at once.', 'Revoke all')) await act('all', (a) => a.revokeAll());
+            if (!await askInCard(host, 'Revoke every agent? They are disconnected at once.', 'Revoke all')) return;
+            panel.stopped('all');
+            await act('all', (a) => a.revokeAll());
         },
         lock: () => lockNow(),
         unlock: () => openUnlock(),
@@ -396,6 +399,7 @@ export function createController(env) {
     /** Nothing of the user whose agents were shown stays. A preview cannot be accepted any more: the view from before it comes back (M3 contract 6.3). */
     function forget() {
         ended.clear();
+        panel.forget();
         guides.stop();
         proposals.discard({ tell: false });
         notices.clear();

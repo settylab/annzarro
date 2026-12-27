@@ -35,7 +35,7 @@
 .agents-tabs .nav-link.active { font-weight: 600; }
 .agents-waits { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem; background: var(--az-info-bg); color: var(--az-info-text); border: 1px solid var(--az-info-border); border-radius: 0.25rem; }
 .agents-waits[hidden] { display: none; }
-.agents-panel .tab-pane > :first-child > .agents-heading:first-child { margin-top: 0.25rem; }
+.agents-panel .tab-pane > :first-child > .agents-heading:first-child, .agents-panel .tab-pane > :first-child > .agents-waiting-head > .agents-heading { margin-top: 0.25rem; }
 .agents-another { margin-top: 0.75rem; }
 .agents-another > summary { cursor: pointer; }
 .agents-another > summary > .agents-heading { margin: 0.25rem 0; }
@@ -91,3 +91,8 @@ body:has(#agents-preview-bar) #agents-notices { display: none; }
 .agents-below { position: fixed; right: 0; bottom: 0; width: calc(min(26rem, 100vw) - 1px); overflow-y: auto; z-index: 2; padding: 0 1rem; background: var(--az-surface); }      /* over the panel's lower end (panel-below.js) */
 .agents-below > * { display: flow-root; }      /* its height is with the room around what stands in it */
 .agents-below .agents-waits, .agents-below .agents-drawing { margin: 0.5rem 0; }
+.agents-waiting-head { position: relative; }
+.agents-waiting-head > .btn { position: absolute; right: 0; top: -0.25rem; }      /* it comes and goes without moving a card */
+.agents-over { overflow: hidden; border-style: dashed; }
+.agents-asks-again { display: flex; align-items: center; gap: 0.5rem; height: 2.75rem; padding: 0 0.6rem; margin-bottom: 0.5rem; border: 1px solid var(--az-border); border-radius: 0.25rem; }
+.agents-asks-again-words { flex: 1 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

@@ -37,7 +37,7 @@ function requestCard(request, ctx) {
     }
     return card(h('div', { class: 'small', text: WAITING }), code,
         h('div', { class: 'small text-muted', text: `Until ${clock(request.expires)}${request.here ? '' : ' \u00b7 pasted in another page of yours'}` }),
-        button('Deny', () => ctx.act(request.id, (api) => api.deny(request.id)), { focusKey: `deny-r-${request.id}` }));
+        button('Deny', () => ctx.act(request.id, (api) => api.deny(request.id)), { focusKey: `deny-r-${request.id}`, attrs: { 'data-stops': '' } }));
 }
 
 /** "Codes you pasted": nothing at all while there is none. */

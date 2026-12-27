@@ -60,7 +60,11 @@ KINDS = {
     "start a guide": Kind("Start guide", _guide, _sent("start"), "offer"),
     "review a request": Kind("Review…", _request, lambda page, mock, cid: page.locator(".modal.show").count(), "grant"),
     "deny a request": Kind("Deny", _request, _sent("deny"), "grant"),
+    "decline a proposal": Kind("Decline", _proposal("replace"), _sent("decline"), "proposal"),
+    "decline a guide": Kind("Decline", _guide, _sent("decline"), "offer"),
 }
+#: a refusal gives nothing, and the agent can ask again
+AT_ONCE = [name for name in KINDS if name.startswith(("decline", "deny"))]
 
 
 @pytest.fixture
@@ -86,6 +90,7 @@ def world(browser, server):  # noqa: F811
 
         def middle(self, found):
             found.wait_for(timeout=30000)
+            found.scroll_into_view_if_needed()
             box = found.bounding_box()
             return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
@@ -106,7 +111,23 @@ def world(browser, server):  # noqa: F811
         ctx.close()
 
 
-@pytest.mark.parametrize("name", KINDS)
+@pytest.mark.parametrize("name", AT_ONCE)
+def test_a_refusal_never_waits_and_a_held_key_refuses_once(world, name):
+    kind, page = KINDS[name], world.open()
+    world.show()
+    card = kind.make(world.mock, 1, world.a)
+    found = world.button(kind, card)
+    found.wait_for(timeout=20000)
+    found.focus()
+    for _ in range(3):
+        page.keyboard.down("Enter")      # the second and third are the key's repeat
+    page.keyboard.up("Enter")
+    world.takes(kind, card)
+    expect_stays(lambda: kind.done(page, world.mock, card) == 1, "a held key is one press and no more", page=page)
+    assert page.locator(".agents-too-soon").inner_text() == ""
+
+
+@pytest.mark.parametrize("name", [name for name in KINDS if name not in AT_ONCE])
 def test_a_press_meant_for_the_card_before_does_nothing_and_an_honest_one_counts(world, name):
     kind, page = KINDS[name], world.open()
     old = kind.make(world.mock, 1, world.a)
@@ -131,6 +152,8 @@ def test_a_card_that_moved_up_under_the_finger_takes_no_press_at_once(world, nam
     card_stood(page)
     world.forget(above)
     page.wait_for_selector(f"[data-grant={above}]", state="detached", timeout=20000)
+    assert world.middle(world.button(kind, card)) == was, "what an agent takes back moves nothing"
+    page.click("#agents-pane-you button:text-is('Put away')")
     now = world.middle(world.button(kind, card))
     assert now[1] < was[1] - 20
     page.mouse.click(*now)

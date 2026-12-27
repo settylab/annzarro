@@ -2,7 +2,8 @@
  * A press counts for the card the user saw. An agent can take a request back and make another at any moment, so a new card can come to stand under
  * the finger, or one can move there. A button of a card therefore counts only a press that begins STILL_MS after the button came to its place, with
  * the words its card has now. Until then a press does nothing, and the page says why. The user's own scrolling moves no button in this sense, nor does a
- * card that is only drawn again. A button that takes something away from an agent (`data-stops`) counts at once: a stop never waits.
+ * card that is only drawn again. A button that refuses an agent or takes something from it (`data-stops`) counts at once:
+ * it gives nothing, and the agent can ask again.
  */
 import { h } from './dom.js';
 
@@ -103,6 +104,8 @@ export function guardPresses(root, host) {
     const noted = (el, time) => { const key = el && keyOf(el); return { key, since: seen.get(key)?.since, ok: !!el && stood(key, time) }; };
     root.addEventListener('keydown', (event) => {
         held = event.repeat;
+        // what counts at once is outside this guard, but there too a key that is held is one press
+        if (held && event.key === 'Enter' && event.target.closest('[data-stops]')) event.preventDefault();
         if (held || (event.key !== ' ' && event.key !== 'Enter')) return;
         look();
         keyed = noted(target(event), event.timeStamp);
