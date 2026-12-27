@@ -351,7 +351,7 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
             floor = color_ref.get("logFloor")
             body.append(f"floor = {literal(_number(floor, 0, 1e308))}" if isinstance(floor, (int, float)) and floor > 0
                         else "floor = c[c > 0].min() if (c > 0).any() else np.nan")
-            body.append("c = np.where(np.isfinite(c), np.log10(np.fmax(c, floor)), np.nan)")
+            body.append("c = np.log10(np.where(np.isfinite(c) & np.isfinite(floor), np.fmax(c, floor), np.nan))")
         else:
             body.append("c = np.where(np.isfinite(c), c, np.nan)      # as on the page: what is not finite is no value")
         if settings.get("hideNaN"):
