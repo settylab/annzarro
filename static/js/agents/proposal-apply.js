@@ -41,6 +41,7 @@ export const ENDED_WORDS = wordsFor(enums.proposalEnded, {
 const UNKNOWN_WORDS = 'AnnZarro did not answer, so this proposal may or may not have been accepted. The preview stays; Keep asks again.';
 const NOT_READ = 'This proposal could not be read, so nothing was added.';
 const CLOSED_WORDS = 'AnnZarro did not take this proposal, so the preview was closed.';
+const NOT_ON_SCREEN = 'Not kept: your own view was on screen, not the proposal. It stays listed as long as it waits.';
 const LEFT_WORDS = 'AnnZarro had not answered yet, so the dataset was switched without waiting. The proposal is not opened here.';
 /** How long a dataset switch waits for an answer of the agents' server (chosen: the other waits of the interface). */
 const SWITCH_WAIT_MS = 5000;
@@ -353,6 +354,14 @@ export function createProposals(env) {
 
     async function keep() {
         if (!preview || busy) return;
+        if (usersViewOn()) {      // the bar was left over a view of the user's own: that is no yes to the proposal, which has been left
+            const ended = clear();
+            closePreview();
+            await end(ended);
+            say(NOT_ON_SCREEN, 'warning');
+            send(ended.proposal, PHASE.discarded, null, null, null);
+            return;
+        }
         const held = preview;
         const { proposal, dataset, position, pruned, subset } = held;
         const mine = gaveUp;

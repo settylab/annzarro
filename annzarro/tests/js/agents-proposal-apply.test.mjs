@@ -158,6 +158,19 @@ test('Keep without an answer leaves the preview up and says that it is not known
     assert.deepEqual([proposals.previewing(), bar(), seen.back, seen.kept], [null, false, 0, 1]);
 });
 
+test('Keep over a view of the user\u2019s own accepts nothing: the bar goes, the agent hears that it was left, and the proposal waits as a card', async (t) => {
+    const asked = [];
+    const { proposals, seen, bar } = decisions(t, { api: { acceptProposal: async () => { asked.push(1); return { status: 'accepted' }; } } });
+    await proposals.preview(PROPOSAL);
+    const before = seen.sent.length;
+    usersViewStands();      // a step's view came on screen, and the bar did not go
+    await proposals.keep();
+    assert.deepEqual([asked, seen.sent.slice(before).map((b) => b.phase), seen.kept, seen.back], [[], ['discarded'], 0, 0]);
+    assert.deepEqual([bar(), proposals.previewing(), onUndecidedPreview()], [false, null, false]);
+    assert.match(seen.said.join('|'), /Not kept: your own view was on screen/);
+    assert.doesNotMatch(seen.said.join('|'), /accepted/);
+});
+
 test('a Keep whose answer was lost is kept once the server says that the proposal is accepted', async (t) => {
     const { proposals, seen, server } = decisions(t, { api: { acceptProposal: fails(LOST) } });
     await proposals.preview(PROPOSAL);
