@@ -3,7 +3,7 @@
  *
  * The page is the one that knows the colors, the point size and the titles it drew. A group the user has hidden is not named: it is counted.
  */
-import { matrixFacts, plainModels } from '../panels/cell-gene/plain-python-facts.js';
+import { matrixFacts, plainModels } from './plain-matrix-facts.js';
 import { DIVERGING_SCALES } from './color-scales.js';
 import { colourTitleText } from './plot-titles.js';
 import { NO_FILL } from './focus-style.js';

@@ -292,7 +292,8 @@ Python** then says that the code is ready, and a second press copies it.
 
 ### A short script with matplotlib
 
-A **Cell Plot** and a **Gene Plot** have a second pair, **Copy plain Python** and **Save plain Python**. The script draws
+A **Cell Plot**, a **Gene Plot** and the dots and heatmap of a **Cell-Gene Plot** have a second pair, **Copy plain
+Python** and **Save plain Python**. The script draws
 the plot with matplotlib and needs no AnnZarro and no browser: `anndata`, `zarr` (`h5py` for an `.h5ad` file), `matplotlib`,
 `numpy` and `pandas`. It is short and meant to be edited: its colours, titles, size and point size are written at the top.
 It reads only what the plot uses.
@@ -312,6 +313,12 @@ It is not written, and the page says why, for a 3D plot, a plot a table filters,
 values from a gene signature, a grouping, a table, group statistics or a cell-by-cell matrix, an axis that holds groups, more
 than 64 groups, a scale bar, cells outside the colour range left out, a shortened legend, a dataset read from a web address,
 and plots with very many points. Other plot types do not have it yet.
+
+For a **Cell-Gene Plot** the script computes each group's statistic from your data, with the genes and groups in the
+order shown (a clustered order too, without its trees). It is written for single genes as rows and one cell column as the
+groups. It is not written for boxes, violins or swarms, gene sets or gene panels as rows, a Cell Grouping panel's groups,
+z-score means, totals, dendrograms, marked small groups, extra colour strips, a row with a colour bar of its own, or a
+column of true/false or decimal numbers. Long names make the picture larger than the width and height set.
 
 The **JPEG**, **SVG**, **WEBP** and **PNG** buttons, and **Width (px)** and **Height (px)** (100
 to 5000, or to 8000 in the Cell-Gene and Cell Count Plots; 1200 by 800 by default), as in {doc}`export`. **2x resolution** is on by default: PNG, JPEG

@@ -3,10 +3,9 @@
  * order drawn, the colors and the titles. No number of the matrix is sent: the file computes them from the data.
  * What the file cannot draw is refused here, with the reason, rather than drawn nearly right.
  */
-import { colourLines, statisticTitle } from './draw.js';
-import { GAP_COLOUR } from '../../utils/plot-theme.js';
+import { GAP_COLOUR } from './plot-theme.js';
 
-/** The plot's element: a function that returns its drawing as it is now, `{model, focused}`. */
+/** The plot's element: a function that returns its drawing as it is now, `{model, focused, colorTitle, sizeTitle}` (the panel's words). */
 export const plainModels = new WeakMap();
 
 const refuse = (why) => { throw new Error(`No plain Python for this plot: ${why}.`); };
@@ -20,7 +19,7 @@ function valueOf(key) {
 
 /**
  * @param {HTMLElement} gd - the plot
- * @param {?{model: Object, focused: ?string}} drawn - what is drawn
+ * @param {?{model: Object, focused: ?string, colorTitle: string, sizeTitle: string}} drawn - what is drawn
  * @param {{width: number, height: number, scale: number}} size - the export's
  */
 export function matrixFacts(gd, drawn, size) {
@@ -53,9 +52,9 @@ export function matrixFacts(gd, drawn, size) {
         title: model.plotTitle || '', focused: drawn.focused || null, noValue: GAP_COLOUR,
         genes: model.rows.map((r) => r.label),
         groups: model.groups.map((g, k) => ({ name: g.label, value: valueOf(g.key), color: strip ? strip.colours[k] : '#000000' })),
-        color: { stat: color.stat, layer: color.layer || 'X', detectAbove: color.detectAbove, scaling: color.scaling, stops, title: colourLines(color).join('\n'),
+        color: { stat: color.stat, layer: color.layer || 'X', detectAbove: color.detectAbove, scaling: color.scaling, stops, title: drawn.colorTitle,
             min: color.min ?? null, max: color.max ?? null, center: color.center ?? null, printValues: !!color.printValues },
-        size: sized ? { stat: dots.stat, layer: dots.layer || 'X', detectAbove: dots.detectAbove, title: dots.title || statisticTitle(dots),
+        size: sized ? { stat: dots.stat, layer: dots.layer || 'X', detectAbove: dots.detectAbove, title: drawn.sizeTitle,
             min: dots.dotMin ?? null, max: dots.dotMax ?? null, scale: dots.scale > 0 ? Math.min(10, dots.scale) : 1,
             largest: dots.largest > 0 ? dots.largest : null, smallest: dots.smallest > 0 ? dots.smallest : 3 } : null,
         oneSize: !sized, outline: model.outline || null, opacity: model.dotOpacity ?? 1,

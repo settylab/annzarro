@@ -81,8 +81,8 @@ import { allValuesOf } from '../utils/box-summary.js';
 import { offIndexes } from '../utils/group-shown-codes.js';
 import { createCellGeneOrder } from '../utils/cell-gene-order.js';
 import { isAbort } from '../utils/load-scope.js';
-import { buildFigure, colourBars } from './cell-gene/draw.js';
-import { plainModels } from './cell-gene/plain-python-facts.js';
+import { buildFigure, colourBars, colourLines, statisticTitle } from './cell-gene/draw.js';
+import { plainModels } from '../utils/plain-matrix-facts.js';
 import { mountSceneHost } from './plot-utilities/scene-host.js';
 import { view3dOptions } from './plot-utilities/option-groups.js';
 import { createPlaneZoom, planeKey } from '../utils/plane-zoom.js';
@@ -882,7 +882,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const plot = el('div', { class: 'cgene-plot', role: 'img', aria: { label: _title } });
             plot.__azPanelId = _id;
             plot.__azCellGene = true;
-            plainModels.set(plot, () => (_shown && _shown.model ? { model: _shown.model, focused: DataManager.getFocusedGene() } : null));     // for the plain Python file
+            plainModels.set(plot, () => { const m = _shown && _shown.model; return m && { model: m, focused: DataManager.getFocusedGene(), colorTitle: m.color ? colourLines(m.color).join('\n') : '', sizeTitle: m.size && !m.size.none ? m.size.title || statisticTitle(m.size) : '' }; });     // for the plain Python file
             plot.__azChooser = null;
             const area = el('div', { class: 'cgene-area' }, plot, el('div', { class: 'cgene-empty' }, checklist, _levels.notice));
             // Cluster ▾, Values ▾ and Plot options are pop-overs (cell-gene/options.js), out of the panel's flow

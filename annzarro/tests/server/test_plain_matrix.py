@@ -217,3 +217,19 @@ def test_what_the_file_cannot_draw_is_said_and_nothing_is_written(served, change
     reply = ask(client, path, v, d)
     assert reply.status_code == 422 and reason in reply.get_json()["error"], reply.get_json()
     assert "script" not in reply.get_json()
+
+
+@pytest.mark.parametrize("name,fmt", [("v.zarr", 2), ("v.h5ad", 0)])
+def test_a_category_no_cell_has_is_no_change(served, tmp_path, name, fmt):
+    folder, client = served
+    path, _, _ = made(folder, name, zarr_format=fmt, names=["B cells", "T cells", None])
+    data = anndata.read_h5ad(path) if fmt == 0 else anndata.read_zarr(path)
+    data.obs[COLUMN] = data.obs[COLUMN].cat.add_categories(["nobody"])
+    if fmt == 0:
+        data.write_h5ad(path)
+    else:
+        with anndata.settings.override(zarr_write_format=fmt):
+            data.write_zarr(folder / "w.zarr")
+        path = folder / "w.zarr"
+    figure, said = run(script_of(client, path, view(), drawn(names=["B cells", "T cells", None])), tmp_path / "run")
+    assert "Warning" not in said, said

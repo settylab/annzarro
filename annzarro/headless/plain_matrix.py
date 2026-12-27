@@ -86,7 +86,8 @@ for name, value, color in GROUPS:
         warnings.warn(f"No cell of the group {name!r} now: it is not drawn.")
 if not drawn:
     raise SystemExit("None of the groups of the plot has a cell now.")
-found = column_values.astype(str).where(column_values.notna()).nunique()
+categorical = isinstance(column_values.dtype, pd.CategoricalDtype)   # a category no cell has counts, as when this was written
+found = len(column_values.cat.categories) if categorical else column_values.nunique()
 if found != N_VALUES:
     warnings.warn(f"{GROUP_COLUMN!r} had {N_VALUES} values when this was written and has {found} now. New ones are not drawn.")
 grouped = np.any([cells for _, _, cells in drawn], axis=0)
