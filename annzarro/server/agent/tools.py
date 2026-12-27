@@ -550,7 +550,8 @@ TOOLS = {
                     "unusable": "Present where one of them cannot be used now: for each, why, and what to tell the user.",
                     "see_view": "Whether the user let this agent see their open view.", "scopes": "For each dataset, what the agent may receive of it.",
                     "level": "How much the agent may do without asking.", "max_level": "The most the user's settings allow it.",
-                    "expires": "When this grant ends.", "limits": "The calls a minute each budget allows, and the drawings an hour."},
+                    "expires": "When this grant ends.", "limits": "The calls a minute each budget allows, how many of your proposals may wait for the user (`proposals_waiting`), how many "
+                              "drawings may wait beside the one being drawn (`renders_waiting`), and the drawings an hour."},
                    (), "Who the token is, whether it is allowed and not paused, the datasets by name, what each lets it do, and when it ends. "
                        "`limits` is the calls a minute it allows."),
     "describe_dataset": Tool(describe_dataset, "What a dataset holds, from its metadata: size, matrices, tables, embeddings, panel sets and the "
@@ -646,10 +647,11 @@ def _budget_sentence(name):
 def _limits(config):
     """``whoami.limits``: what the grant may do a minute, for the budgets whose tools this build has. The limits, not what is left."""
     from annzarro.server.policy import agents as settings
+    from . import proposals, renders
     offered = set(TOOLS) | {"resources/read"}
     return {"per_minute": {name: budget.per_minute for name, budget in limits.BUDGETS.items()
                            if offered & {tool.split(":")[0] for tool in budget.tools}},
-            "waits_at_once": 1, "renders_per_hour": int(settings.setting(config, "agent.renders_per_hour")),
+            "waits_at_once": 1, "proposals_waiting": proposals.MAX_WAITING, "renders_waiting": renders.QUEUED_PER_AGENT, "renders_per_hour": int(settings.setting(config, "agent.renders_per_hour")),
             "note": "A refused call says how long to wait and is not counted."}
 
 

@@ -213,7 +213,7 @@ def test_sixty_refused_names_leave_six_records_and_one_name_leaves_one(agent):
 
 def test_whoami_lists_the_limits_from_the_table(agent):
     told = agent.call("whoami")[0]["limits"]
-    assert told == {"per_minute": {n: b.per_minute for n, b in limits.BUDGETS.items()}, "waits_at_once": 1,
+    assert told == {"per_minute": {n: b.per_minute for n, b in limits.BUDGETS.items()}, "waits_at_once": 1, "proposals_waiting": 3, "renders_waiting": 1,
                     "renders_per_hour": told["renders_per_hour"],
                     "note": "A refused call says how long to wait and is not counted."}
     assert told["renders_per_hour"] > 0
