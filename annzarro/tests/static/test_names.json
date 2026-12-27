@@ -4853,6 +4853,14 @@
   "test_plot_settings_that_are_markup_are_not_run",
   "test_table_names_and_values_are_text"
  ],
+ "annzarro/tests/browser/test_every_way_draws_the_legend.py": [
+  "test_a_set_size_over_the_browsers_limit_is_refused_by_the_command_line",
+  "test_a_set_size_over_the_browsers_limit_is_refused_in_an_agents_drawing",
+  "test_an_agents_drawing",
+  "test_the_command_line",
+  "test_the_file_of_copy_python",
+  "test_the_page_has_the_lines"
+ ],
  "annzarro/tests/browser/test_export_gl_ratio.py": [
   "test_a_2x_export_has_sharper_points_than_the_1x_export_scaled_up",
   "test_a_3d_copy_at_size_on_screen_that_is_too_big_is_drawn_again_at_scale_1_with_the_notice",
