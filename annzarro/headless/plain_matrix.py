@@ -10,7 +10,8 @@ from __future__ import annotations
 from typing import Any, Dict, List, Mapping
 
 from annzarro.headless.errors import InputError
-from annzarro.headless.plain import MISSING_FILE, SAMPLE, TRIED, NoPlainScript, _color, _number, _plain_number, _subset, _text, literal
+from annzarro.headless.plain import (ADD_LEGEND, MISSING_FILE, SAMPLE, TRIED, NoPlainScript, _color, _number, _plain_number, _subset,
+                                     _text, literal, require_said)
 
 __all__ = ["matrix_script"]
 
@@ -77,11 +78,12 @@ if GROUP_COLUMN not in data["obs"]:
     raise SystemExit(f"The data has no cell column {GROUP_COLUMN!r}.")
 column_values = pd.Series(read_elem(data["obs"][GROUP_COLUMN]))
 of_cell = column_values.astype(str).where(column_values.notna())[shown].reset_index(drop=True)
-drawn = []                                                           # (name, color, cells) of each group, in the plot's order
-for name, value, color in GROUPS:
+drawn, there = [], set()                                             # (name, color, cells) of each group, in the plot's order
+for number, (name, value, color) in enumerate(GROUPS):
     cells = (of_cell.isna() if value is None else of_cell == value).to_numpy()
     if cells.any():
         drawn.append((name, color, cells))
+        there.add(number)
     else:
         warnings.warn(f"No cell of the group {name!r} now: it is not drawn.")
 if not drawn:
@@ -156,8 +158,8 @@ values = np.unique(small + (big - small) * np.array([0.25, 0.6, 1]))          # 
 shrink = max(1, int(np.ceil(diameter(big) / 16)))                      # the legend's dots, smaller where they are large
 handles = [plt.scatter([], [], s=(diameter(value) / shrink) ** 2, color="#777777", edgecolors=OUTLINE, linewidths=OUTLINE_WIDTH)
            for value in values]
-side[1].legend(handles, [f"{value:.3g}" for value in values], loc="center left", frameon=False, labelspacing=0.8,
-               title=SIZE_TITLE + (f"\\n(dots drawn 1:{shrink})" if shrink > 1 else ""))
+add_legend(side[1], handles, [f"{value:.3g}" for value in values], loc="center left", frameon=False, labelspacing=0.8,
+           title=SIZE_TITLE + (f"\\n(dots drawn 1:{shrink})" if shrink > 1 else ""))
 '''
 
 HEATMAP = '''
@@ -177,9 +179,9 @@ for i, (_, color_of_group, _) in enumerate(drawn):                    # the grou
 '''
 
 STRIP_LEGEND = '''
-by_name = {name: color_of_group for name, color_of_group, _ in drawn}
-listed = [name for name in LEGEND_ORDER if name in by_name]
-side[2].legend([Rectangle((0, 0), 1, 1, color=by_name[name]) for name in listed], listed, title=GROUP_TITLE, loc="upper left", frameon=False)
+listed = [GROUPS[k] for k in LEGEND_ORDER if k in there]
+add_legend(side[2], [Rectangle((0, 0), 1, 1, color=color) for _, _, color in listed], [name for name, _, _ in listed], title=GROUP_TITLE,
+           loc="upper left", frameon=False)
 '''
 
 
@@ -206,6 +208,7 @@ def matrix_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
     if not isinstance(color, dict) or not (size is None or isinstance(size, dict)) or (mode == "dots" and size is None and not drawn.get("oneSize")):
         raise InputError("the drawn matrix is not one")
 
+    require_said(drawn)
     axis = settings.get("cellAxis") if isinstance(settings.get("cellAxis"), dict) else {}
     if axis.get("type") != "obs":
         raise NoPlainScript("its groups are those of a Cell Grouping")
@@ -273,7 +276,8 @@ def matrix_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
                        ("LARGEST_DOT", None if size.get("largest") is None else _number(size.get("largest"), 0, 1000)),
                        ("SMALLEST_DOT", _number(size.get("smallest"), 0, 1000))]
     if strip:
-        values += [("GROUP_TITLE", _text(drawn.get("stripTitle"))), ("LEGEND_ORDER", [n for n in _text_list(drawn.get("legendOrder"), MAX_GROUPS, "groups") if n in [g[0] for g in named]])]
+        order = drawn.get("legendOrder") if isinstance(drawn.get("legendOrder"), list) else []
+        values += [("GROUP_TITLE", _text(drawn.get("stripTitle"))), ("LEGEND_ORDER", [k for k in order[:MAX_GROUPS] if type(k) is int and 0 <= k < len(named)])]
 
     lines = [f'"""Cell-Gene Plot, made by AnnZarro {version}. Needs no AnnZarro; edit freely."""', f"# Tried with {TRIED}."]
     if shown:
@@ -285,6 +289,8 @@ def matrix_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
     lines += [f"{name} = {literal(value)}" for name, value in values]
     lines += ["", "if not os.path.exists(DATASET):", f"    raise SystemExit({literal(MISSING_FILE)})",
               'data = h5py.File(DATASET, "r")' if hdf5 else 'data = zarr.open(DATASET, mode="r")', *[line for stored, function in readers.items() for line in ["", *_block(READ[stored].replace("def gene_values(", f"def {function}("))]]]
+    if (strip and drawn.get("stripLegend", True)) or (mode == "dots" and size and drawn.get("sizeLegend", True)):
+        lines += ["", ADD_LEGEND.strip("\n")]
     if shown:
         lines += ["", SAMPLE.strip("\n")]
     lines += ["", 'n_cells = len(read_elem(data["obs"][data["obs"].attrs["_index"]]))', "if n_cells != N_CELLS:",

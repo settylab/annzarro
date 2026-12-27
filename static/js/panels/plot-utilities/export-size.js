@@ -104,7 +104,7 @@ export function exportSizeActions({ el, ctx, panelId, config, style, write, limi
         ? pythonPair(true, { copy: ['Copy plain Python', 'Copy a short matplotlib script of this plot'], save: ['Save plain Python', 'Save that script as a .py file'] }) : [];
     const pythonBtns = [...same, ...short];
     const shortWhat = 'Short script with matplotlib, without AnnZarro. It holds the path of your dataset (its name alone where the path is not shown)';
-    const shortWords = el('span', {}, `${shortWhat}:`);
+    const shortWords = el('span', {}, `${shortWhat}${heldWords(panelId, ['shown'])}:`);
     // the names the file holds that the picture need not show: asked at each paint, the plot being drawn by then, and before each file
     const paintPython = () => {
         const gd = graph(), held = namesHeld(panelId, config(), !!(gd && focusRing(gd)));

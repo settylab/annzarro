@@ -305,7 +305,8 @@ data has changed a little, it draws what it can and warns: another number of cel
 gene that is gone, other groups than before.
 
 The script holds the path of your dataset (its name alone where the path is not shown) in its first setting, `DATASET`, and
-the number of cells or genes. It names the groups the figure shows; hidden ones are only counted. It names the genes and
+the number of cells or genes. It names the columns it reads and the groups of the plot, also where the legend or the titles are switched off, and the
+line beside the buttons says so; hidden groups are only counted. It names the genes and
 cells whose values it reads, and, where it draws the ring, the focused one. Somebody who came by a share link does not get
 it.
 

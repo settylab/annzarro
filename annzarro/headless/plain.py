@@ -270,6 +270,14 @@ def sample_note(view: Mapping, cells: int) -> str:
     return f"The figure shows a sample of {shown['size']:,} of {cells:,} cells; the script takes the same ones." if shown else ""
 
 
+def require_said(drawn: Mapping, *holds: str) -> None:
+    """The line beside the buttons says that the file names genes and groups ("shown"), and which cell or focused gene besides: no
+    file is written that names more than the line said."""
+    told = drawn.get("told") if isinstance(drawn.get("told"), list) else []
+    if not {"shown", *holds} <= {t for t in told if isinstance(t, str)}:
+        raise NoPlainScript("the line beside the buttons did not yet say every name the file would hold; press the button again")
+
+
 def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, structure: Mapping, dataset: str, hdf5: bool,
                  version: str) -> str:
     """The file for the Cell Plot or Gene Plot ``panel``.
@@ -397,18 +405,16 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
             ("NO_VALUE", None if missing is None or missing.get("hidden") else (_text(missing.get("name")), _color(missing.get("color")))),
             ("LEGEND", bool(drawn.get("legend", True))),
         ]
+        body += ADD_LEGEND.strip("\n").split("\n") + [""]
         body += GROUPS.format(read=_read(color, plot), column="COLOR_TITLE").strip("\n").split("\n")
         if drawn.get("someHidden") or settings.get("hideNaN"):      # the page's frame is that of all points, hidden ones too
             body += ["ax.update_datalim(np.c_[x, y][np.isfinite(x) & np.isfinite(y)])", "ax.autoscale_view()"]
 
     ring, focus = drawn.get("ring"), constants.get(plot["focus"])
     named = ring is not None and isinstance(focus, str) and bool(focus)
-    # the line beside the buttons says which names of cells (and of a focused gene) the file holds: never fewer than it does
     holds = {name for name, held in (("focused", named), ("values", plot["one"] == "gene" and any(s["kind"] == "layer" for s in matrices)))
              if held}
-    told = drawn.get("told") if isinstance(drawn.get("told"), list) else []
-    if not holds <= {t for t in told if isinstance(t, str)}:
-        raise NoPlainScript("the line beside the buttons did not yet say every name the file would hold; press the button again")
+    require_said(drawn, *holds)
     if named:      # only then does the file name the focused cell or gene
         settings_lines += _ring(ring, focus)
         at = next(i for i, line in enumerate(body) if line.startswith("y = ")) + 1
@@ -469,6 +475,16 @@ ring = x[focus], y[focus]       # taken from all {one}s: the focused one is ring
 x, y = x[shown], y[shown]
 '''
 
+#: The one way a file writes a legend: numbers as labels first and the names set after, so no name is left out (matplotlib before 3.10
+#: drops a label that begins with "_") and two that read alike stay two.
+ADD_LEGEND = '''
+def add_legend(owner, handles, names, **how):
+    legend = owner.legend(handles, [str(k) for k in range(len(handles))], **how)
+    for text, name in zip(legend.get_texts(), names):              # a name set afterwards is kept whatever it begins with
+        text.set_text(name)
+    return legend
+'''
+
 FIGURE = '''
 def figure():
     plt.rcParams.update({"text.parse_math": False, "font.size": 9})     # a name with $ in it is not a formula
@@ -504,12 +520,9 @@ if NO_VALUE:
     points = ax.scatter(x[here], y[here], s=(POINT_SIZE * 0.72) ** 2, color=NO_VALUE[1], alpha=OPACITY, linewidths=0, zorder=0.9)
     entries.append((points, NO_VALUE[0]))
 if LEGEND and entries:
-    # numbers first and the names set after: matplotlib leaves a label that begins with "_" out of a legend
-    legend = fig.legend([points for points, _ in entries], [str(i) for i in range(len(entries))], title=COLOR_TITLE,
+    legend = add_legend(fig, [points for points, _ in entries], [name for _, name in entries], title=COLOR_TITLE,
                         loc="outside right center", frameon=False, markerscale=10 / max(POINT_SIZE, 1),
                         ncols=1 + (len(entries) - 1) // 25)
-    for text, (_, name) in zip(legend.get_texts(), entries):
-        text.set_text(name)
     over = legend.get_window_extent().width - 0.35 * fig.bbox.width
     if over > 0:        # long names: the figure grows to the right, so that the plot keeps its room
         fig.set_size_inches(fig.get_figwidth() + over / fig.dpi, fig.get_figheight())

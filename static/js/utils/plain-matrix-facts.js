@@ -60,7 +60,8 @@ export function matrixFacts(gd, drawn, size) {
         oneSize: !sized, outline: model.outline || null, opacity: model.dotOpacity ?? 1,
         colorBar: legend.colorBar !== false, sizeLegend: legend.sizeLegend !== false,
         strip: !!strip, stripLegend: legend.strips !== false, stripTitle: strip ? strip.title : '',
-        legendOrder: strip && strip.legend ? strip.legend.map((entry) => entry.label) : labels,
+        // positions among the groups, not names: two groups may read alike
+        legendOrder: strip && strip.legend ? strip.legend.map((e) => labels.findIndex((label, k) => label === e.label && strip.colours[k] === e.colour)) : labels.map((_, k) => k),
         geneLabels: !marks.labels || marks.labels.genes !== false, groupLabels: !marks.labels || marks.labels.groups !== false,
     };
 }

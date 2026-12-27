@@ -49,17 +49,19 @@ const plain = (title) => String((title && title.text !== undefined ? title.text 
     .replace(/%\u200b\{/g, '%{').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
 
 /**
- * The names the file of the plot `panelId` holds that its picture need not show: the focused cell or gene where it is ringed, and the
- * cell whose values a Gene Plot reads. The line beside the buttons says them, and the server writes no name the line left out.
+ * What the file of the plot `panelId` names: always the columns, genes and groups ('shown'), whatever the picture shows of them; the
+ * focused cell or gene where it is ringed; the cell whose values a Gene Plot reads. The line beside the buttons says them, and the
+ * server writes no file that names more than the line said.
  */
 export const saidBeside = new WeakMap();     // the plot's element: the names its line said when it was last painted
-export const namesHeld = (panelId, config, ringed) => [...(ringed ? ['focused'] : []),
+export const namesHeld = (panelId, config, ringed) => ['shown', ...(ringed ? ['focused'] : []),
     ...(panelId.startsWith('gene') && [config.x, config.y, config.color].some((r) => r && r.type === 'layer') ? ['values'] : [])];
 export function heldWords(panelId, held) {
     const focused = held.includes('focused') ? `the focused ${panelId.startsWith('gene') ? 'gene' : 'cell'}` : '';
     const values = held.includes('values') ? 'the cell whose values it shows' : '';
-    if (focused && values) return ` and the names of ${focused} and of ${values}`;
-    return focused || values ? ` and the name of ${focused || values}` : '';
+    const more = focused && values ? `, and the names of ${focused} and of ${values}` : focused || values ? `, and the name of ${focused || values}` : '';
+    // genes, groups and columns are said whatever the picture shows of them (a legend or titles switched off)
+    return `, the columns it reads and the names of the genes and groups shown${more}`;
 }
 
 /** The trace that rings the focused cell or gene (panels/plot-utilities/plot-update.js), or nothing. */
