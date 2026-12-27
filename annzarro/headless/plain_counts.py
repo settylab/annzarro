@@ -9,7 +9,8 @@ from __future__ import annotations
 from typing import Any, List, Mapping
 
 from annzarro.headless.errors import InputError
-from annzarro.headless.plain import MISSING_FILE, SAMPLE, TRIED, NoPlainScript, _color, _number, _plain_number, _subset, _text, literal
+from annzarro.headless.plain import (ADD_LEGEND, MISSING_FILE, SAMPLE, TRIED, NoPlainScript, _color, _number, _plain_number, _subset,
+                                     _text, literal, require_said)
 
 __all__ = ["counts_script"]
 
@@ -87,6 +88,7 @@ def counts_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
     mode, kind, base = drawn.get("mode"), drawn.get("value"), drawn.get("base")
     if mode not in ("bar", "histogram", "heatmap"):
         raise NoPlainScript("only bars, a histogram and a heatmap are written so far")
+    require_said(drawn)
     if kind not in ("count", "share") or base not in ("all", "x", "split", "row", "column", "total"):
         raise InputError("the drawn counts are not ones")
     labels = drawn.get("labels")
@@ -153,12 +155,15 @@ def counts_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
         lines.append(f"# The figure shows a sample: {shown['size']:,} of {cells:,} cells. The same cells are taken only while the count is the same.")
     lines += ["import os", "import warnings", "", *(["import h5py"] if hdf5 else []), "import matplotlib.pyplot as plt", "import numpy as np",
               "import pandas as pd", *([] if hdf5 else ["import zarr"]), "from anndata.io import read_elem",
-              *(["from matplotlib.colors import LinearSegmentedColormap"] if heat else []), ""]
+              *(["from matplotlib.colors import LinearSegmentedColormap"] if heat else []),
+              *(["from matplotlib.ticker import LogLocator, NullFormatter"] if not heat and drawn.get("log") else []), ""]
     lines += [f"{name} = {literal(value)}" for name, value in values]
     lines += ["", "if not os.path.exists(DATASET):", f"    raise SystemExit({literal(MISSING_FILE)})",
               'data = h5py.File(DATASET, "r")' if hdf5 else 'data = zarr.open(DATASET, mode="r")', "", *_block(COLUMN)]
     if not histogram or split:
         lines += ["", *_block(CODES)]
+    if legend:
+        lines += ["", ADD_LEGEND.strip("\n")]
     if shown:
         lines += ["", SAMPLE.strip("\n")]
     lines += ["", 'n_cells = len(read_elem(data["obs"][data["obs"].attrs["_index"]]))', "if n_cells != N_CELLS:",
@@ -242,19 +247,21 @@ def counts_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
         draw = "ax.barh" if horizontal else "ax.bar"
         floor, size = ("left", "height") if horizontal else ("bottom", "width")
         lines.append("floor = np.zeros(nx)")
+        if legend:
+            lines.append("entries = []                                                          # (bars, name) of each group with cells")
         dodge = split and arrangement == "dodge" and not histogram
         stack = split and arrangement in ("stack", "fill")
         order = "reversed(range(ny))" if stack and not horizontal else "range(ny)"
         lines.append(f"for b in {order}:" + ("                                      # the first group on top" if stack and not horizontal else ""))
         where = "left + b * width / ny, value[:, b], width / ny" if dodge else "left, value[:, b], width"
         keywords = "color=COLORS[b]" if split else "color=COLOR"
-        if split:
-            keywords += ", label=SPLIT_LABELS[b] if count[:, b].sum() else None"
         if split and arrangement == "overlay":
             keywords += ", alpha=0.6"
         if stack:
             keywords += f", {floor}=floor"
         lines.append(f'    bars = {draw}({where}, align="edge", {keywords})')
+        if legend:
+            lines += ["    if count[:, b].sum():", "        entries.append((bars, SPLIT_LABELS[b]))"]
         if labels != "none":
             lines.append('    ax.bar_label(bars, labels=[t if v > 0 else "" for t, v in zip(text[:, b], value[:, b])], label_type="center")')
         if stack:
@@ -270,15 +277,17 @@ def counts_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
         elif not histogram:
             lines.append(f"ax.set_{along}ticks(range(nx), X_LABELS" + (")" if horizontal else ', rotation=45, ha="right")'))
         if drawn.get("log"):
-            lines.append(f'ax.set_{up}scale("log")')
+            lines += [f'ax.set_{up}scale("log")', f"ax.{up}axis.set_major_locator(LogLocator(subs=(1, 2, 5)))",
+                      f'ax.{up}axis.set_major_formatter("{{x:g}}")', f"ax.{up}axis.set_minor_formatter(NullFormatter())"]
         flipped = bool(drawn.get("reverse")) if histogram else horizontal      # a bar's reversed order is in the levels already
         if flipped:
             lines.append(f"ax.invert_{along}axis()")
         lines.append("ax.set(xlabel=X_TITLE, ylabel=Y_TITLE)")
         lines.append('ax.spines[["top", "right"]].set_visible(False)')
         if legend:
-            handles = "handles[::-1], names[::-1], " if stack and not horizontal else "handles, names, "
-            lines += ["handles, names = ax.get_legend_handles_labels()",
-                      f'ax.legend({handles}title=LEGEND_TITLE, loc="upper left", bbox_to_anchor=(1.01, 1), frameon=False)']
+            if stack and not horizontal:
+                lines.append("entries = entries[::-1]                                              # listed from the top of a bar down")
+            lines += ['add_legend(ax, [bars for bars, _ in entries], [name for _, name in entries], title=LEGEND_TITLE, loc="upper left",',
+                      "           bbox_to_anchor=(1.01, 1), frameon=False)"]
     lines += ["", 'fig.savefig(OUTPUT, dpi=100 * SCALE, bbox_inches="tight")', ""]
     return "\n".join(lines)

@@ -1,0 +1,226 @@
+""""Save plain Python" of a Cell Count Plot, bars, histogram and heatmap: the file runs, and its counts are the data's own.
+
+The reference for a histogram is ``annzarro.core.binning``, which makes the page's bins. The file is run in a process of its own, its
+legend behaving as matplotlib's before 3.10; its counts, edges and labels are read back.
+"""
+import json
+import os
+import subprocess
+import sys
+
+import numpy as np
+import pytest
+
+pytest.importorskip("matplotlib", reason="the file that is written draws with matplotlib (the test extra carries it)")
+anndata = pytest.importorskip("anndata")
+
+import pandas as pd  # noqa: E402
+from scipy import sparse  # noqa: E402
+
+from annzarro.core import binning, subset  # noqa: E402
+from annzarro.tests.server.test_plain_python import HOSTILE, served  # noqa: E402,F401
+
+CELLS, COLUMN, SPLIT, NUMBER = 300, 'col "x" # $a_{$', "'''\"\"\"; import os", "n$_{$ \" counts"
+PID = "cell-count-1"
+NAMES = [*HOSTILE, None]
+BATCHES = ["_under", "b1", 'b"2']
+RUNNER = r'''
+import json, runpy, sys
+import numpy as np
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
+def old(legend):                       # matplotlib before 3.10 leaves out a label that begins with "_"
+    def made(self, handles, labels, *a, **k):
+        kept = [(h, l) for h, l in zip(handles, labels) if not str(l).startswith("_")]
+        return legend(self, [h for h, _ in kept], [l for _, l in kept], *a, **k)
+    return made
+Axes.legend, Figure.legend = old(Axes.legend), old(Figure.legend)
+save, figures = Figure.savefig, []
+def keep(self, *a, **k):
+    save(self, *a, **k)
+    figures.append(self)
+Figure.savefig = keep
+g = runpy.run_path(sys.argv[1], run_name="__main__")
+ax = figures[0].axes[0]
+found = ax.get_legend()
+def plain(a):
+    return None if a is None else np.asarray(a, dtype=float).tolist()
+json.dump({"count": plain(g["count"]), "value": plain(g["value"]), "edges": plain(g.get("edges")),
+           "x": [t.get_text() for t in ax.get_xticklabels()], "y": [t.get_text() for t in ax.get_yticklabels()],
+           "titles": [ax.get_xlabel(), ax.get_ylabel()], "texts": [t.get_text() for t in ax.texts],
+           "legend": [] if found is None else [[t.get_text(), "#%02x%02x%02x" % tuple(round(255 * float(q)) for q in np.ravel(h.get_facecolor())[:3])]
+                                               for t, h in zip(found.get_texts(), getattr(found, "legend_handles", None) or found.legendHandles)]},
+          open("figure.json", "w"))
+'''
+
+
+def made(folder, name, zarr_format=2):
+    rng = np.random.default_rng(5)
+    numbers = np.round(rng.gamma(2.0, 6.0, CELLS), 1)
+    numbers[::29], numbers[1], numbers[2] = np.nan, np.inf, -np.inf
+    obs = pd.DataFrame({COLUMN: pd.Categorical([NAMES[i % len(NAMES)] for i in range(CELLS)], categories=list(HOSTILE)),
+                        SPLIT: pd.Categorical([BATCHES[v] for v in rng.choice(3, CELLS, p=[0.5, 0.3, 0.2])], categories=BATCHES),
+                        NUMBER: numbers, "whole": rng.integers(0, 40, CELLS)}, index=[f"c{i}" for i in range(CELLS)])
+    data = anndata.AnnData(X=sparse.csr_matrix((CELLS, 2), dtype="float32"), obs=obs)
+    path = folder / name
+    if name.endswith(".h5ad"):
+        data.write_h5ad(path)
+    else:
+        with anndata.settings.override(zarr_write_format=zarr_format):
+            data.write_zarr(path)
+    return path, obs
+
+
+def levels(names, label="no value", colors=False):
+    return [{"value": n, "label": label if n is None else n, **({"color": f"#1122{i:02x}"} if colors else {})} for i, n in enumerate(names)]
+
+
+def drawn(mode="bar", split=False, **more):
+    facts = {"kind": "counts", "mode": mode, "width": 700, "height": 500, "scale": 1, "value": "count", "base": "all", "labels": "none",
+             "xTitle": 'x $title$ "', "yTitle": "Cells\n'''", "legend": split, "legendTitle": SPLIT, "arrangement": "stack", "horizontal": False,
+             "log": False, "reverse": False, "color": "#445566", "split": levels(BATCHES, colors=True) if split else None,
+             "x": levels(NAMES), "told": ["shown"]}
+    if mode == "heatmap":
+        facts.update(y=levels(BATCHES), stops=[[0, "#000000"], [1, "#ff0000"]], min=None, max=None, center=None, barTitle="Cells <b>")
+    return {**facts, **more}
+
+
+def view(x=COLUMN, subset_spec=None, **more):
+    config = {"x": {"source": {"type": "obs", "key": x}}, "split": {"source": {"type": "obs", "key": SPLIT}},
+              "y": {"source": {"type": "obs", "key": SPLIT}}, **more}
+    return {"v": 1, "constants": {}, "subset": subset_spec, "layout": {"panelConfigs": {PID: config}}}
+
+
+def ask(client, path, v, d):
+    return client.post("/api/v1/export/plain-python", query_string={"dataset_path": path.name}, json={"view": v, "panel": PID, "drawn": d})
+
+
+def script_of(client, path, v, d):
+    reply = ask(client, path, v, d)
+    assert reply.status_code == 200, reply.get_json()
+    return reply.get_json()["script"]
+
+
+def run(script, folder, code=0):
+    folder.mkdir(exist_ok=True)
+    (folder / "plot.py").write_text(script, encoding="ascii")
+    (folder / "runner.py").write_text(RUNNER, encoding="ascii")
+    env = dict(os.environ, MPLBACKEND="Agg", MPLCONFIGDIR=str(folder / "mpl"))
+    done = subprocess.run([sys.executable, "runner.py", "plot.py"], cwd=folder, env=env, capture_output=True, text=True, encoding="utf-8", timeout=300)
+    assert done.returncode == code, done.stdout + done.stderr
+    if code:
+        return done.stderr
+    assert (folder / f"{PID}.png").stat().st_size > 1000
+    return json.loads((folder / "figure.json").read_text()), done.stderr
+
+
+def table(a, b, rows=None):
+    """Cells per (level of ``a``, level of ``b``), counted here."""
+    out = np.zeros((len(a[1]), len(b[1])))
+    for i, x in enumerate(a[1]):
+        for j, y in enumerate(b[1]):
+            here = (a[0].isna() if x is None else a[0] == x) & (b[0].isna() if y is None else b[0] == y)
+            out[i, j] = (here if rows is None else here.iloc[rows]).sum()
+    return out
+
+
+@pytest.mark.parametrize("name,fmt", [("a.zarr", 2), ("b.zarr", 3), ("c.h5ad", 0)])
+def test_bars_and_tiles_hold_the_counts_of_the_data(served, tmp_path, name, fmt):
+    folder, client = served
+    path, obs = made(folder, name, fmt)
+    want = table((obs[COLUMN].astype(object), NAMES), (obs[SPLIT].astype(object), BATCHES))
+    for number, (d, value) in enumerate((
+            (drawn(split=True), want),
+            (drawn(), want.sum(axis=1, keepdims=True)),
+            (drawn(split=True, value="share", base="x", labels="share"), want / want.sum(axis=1, keepdims=True)),
+            (drawn(split=True, value="share", base="split", arrangement="dodge"), want / want.sum(axis=0, keepdims=True)),
+            (drawn(split=True, value="share", base="all", arrangement="overlay", horizontal=True, labels="percent"), want / want.sum()),
+            (drawn(split=True, arrangement="fill", log=False), want / want.sum(axis=1, keepdims=True)),
+            (drawn(split=False, log=True, labels="count"), want.sum(axis=1, keepdims=True)),
+            (drawn("heatmap", labels="count"), want),
+            (drawn("heatmap", value="share", base="row", labels="share"), want / want.sum(axis=0, keepdims=True)),
+            (drawn("heatmap", value="share", base="column", min=0.1, center=0.3), want / want.sum(axis=1, keepdims=True)))):
+        figure, said = run(script_of(client, path, view(), d), tmp_path / str(number))
+        assert "Warning" not in said, said
+        np.testing.assert_allclose(figure["value"], value, err_msg=str(number))
+
+
+RECIPES = [{"method": "equal_width", "bins": 17}, {"method": "equal_count", "bins": 9}, {"method": "equal_count", "bins": 40},
+           {"method": "manual", "thresholds": [5.0, 10.0, 20.5]}, {"method": "equal_width", "bins": 12, "range": [5, 30]},
+           {"method": "equal_width", "bins": 12, "range": [5, 30], "outside": "clamp"}]
+
+
+@pytest.mark.parametrize("column", [NUMBER, "whole"])
+@pytest.mark.parametrize("recipe", RECIPES, ids=["width", "count", "count-tied", "manual", "range", "clamp"])
+def test_a_histograms_bins_are_the_pages(served, tmp_path, recipe, column):
+    folder, client = served
+    path, obs = made(folder, "h.zarr")
+    values = obs[column].to_numpy(dtype=float)
+    raw = {"outside": "exclude", **recipe}
+    recipe_ = binning.parse(raw, numeric=True, max_bins=2000, edges_default="shown")
+    edges = binning.edges(lambda: [values], recipe_)
+    codes = binning.assign(values, edges)
+    want = np.array([(codes == k).sum() for k in range(len(binning.level_ids(edges)))])
+    bins = {"method": raw["method"], "n": edges.n_bins if raw["method"] == "equal_width" else raw.get("bins", 50),
+            "thresholds": raw.get("thresholds"), "range": raw.get("range"), "outside": raw["outside"], "from": "shown"}
+    d = drawn("histogram", bins=bins, even=raw["method"] != "equal_width")
+    figure, said = run(script_of(client, path, view(column), d), tmp_path / "run")
+    assert "Warning" not in said, said
+    np.testing.assert_allclose(figure["edges"], edges.edges)
+    np.testing.assert_array_equal(np.ravel(figure["count"]), want)
+
+
+def test_every_name_stands_where_it_belongs_and_does_nothing(served, tmp_path):
+    folder, client = served
+    path, obs = made(folder, "n.zarr")
+    figure, _ = run(script_of(client, path, view(), drawn(split=True)), tmp_path / "run")
+    assert figure["x"] == [*HOSTILE, "no value"] and figure["titles"] == ['x $title$ "', "Cells\n'''"]
+    # listed from the top of a stack down, which is the groups' order; a name matplotlib would leave out stays
+    assert figure["legend"] == [[name, f"#1122{i:02x}"] for i, name in enumerate(BATCHES)]
+
+
+def test_a_sample_is_the_same_cells_the_server_shows(served, tmp_path):
+    folder, client = served
+    path, obs = made(folder, "s.zarr")
+    spec = {"n": 90, "seed": 4}
+    reply = ask(client, path, view(subset_spec=spec), drawn(split=True))
+    assert reply.get_json()["note"] == "The figure shows a sample of 90 of 300 cells; the script takes the same ones."
+    figure, said = run(reply.get_json()["script"], tmp_path / "run")
+    rows, _info = subset.select_indices(CELLS, subset.parse_spec(json.dumps(spec)), lambda name: None)
+    np.testing.assert_allclose(figure["value"], table((obs[COLUMN].astype(object), NAMES), (obs[SPLIT].astype(object), BATCHES), rows))
+
+
+def test_data_that_changed_draws_and_says_what_changed(served, tmp_path):
+    folder, client = served
+    path, obs = made(folder, "u.zarr")
+    script = script_of(client, path, view(), drawn(split=True))
+    data = anndata.read_zarr(path)
+    kept = data[data.obs[SPLIT] != "b1"].copy()
+    kept.obs[SPLIT] = kept.obs[SPLIT].cat.remove_unused_categories()
+    with anndata.settings.override(zarr_write_format=2):
+        kept.write_zarr(folder / "changed.zarr")
+    figure, said = run(script.replace(str(path), str(folder / "changed.zarr")), tmp_path / "run")
+    assert [name for name, _ in figure["legend"]] == ["_under", 'b"2']
+    assert "when this was written" in said, said
+    del data.obs[SPLIT]
+    with anndata.settings.override(zarr_write_format=2):
+        data.write_zarr(folder / "bare.zarr")
+    assert "no cell column" in run(script.replace(str(path), str(folder / "bare.zarr")), tmp_path / "bare", code=1)
+
+
+@pytest.mark.parametrize("change,reason", [
+    (lambda v, d: d.update(mode="pie"), "only bars"),
+    (lambda v, d: d.update(told=[]), "beside the buttons"),
+    (lambda v, d: v["layout"]["panelConfigs"][PID]["x"].update(source={"type": "cell-grouping", "key": "g"}), "not a cell column"),
+    (lambda v, d: v["layout"]["panelConfigs"][PID]["x"]["source"].update(key="nowhere"), "not one the file can read"),
+    (lambda v, d: d.update(x=levels([f"g{i}" for i in range(101)])), "more than 100"),
+    (lambda v, d: d.update(labels="measure"), "statistic"),
+])
+def test_what_the_file_cannot_draw_is_said_and_nothing_is_written(served, change, reason):
+    folder, client = served
+    path, _ = made(folder, "r.zarr")
+    v, d = view(), drawn()
+    change(v, d)
+    reply = ask(client, path, v, d)
+    assert reply.status_code == 422 and reason in reply.get_json()["error"], reply.get_json()
+    assert "script" not in reply.get_json()

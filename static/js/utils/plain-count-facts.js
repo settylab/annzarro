@@ -53,7 +53,7 @@ export function countFacts(gd, drawn, size) {
     const sa = axis('split');
     const splits = sa >= 0 ? baseOrder(table.axes[sa], table.dims[sa]) : [];
     const arrangement = arrangementShown(config);
-    const upsideDown = sa >= 0 && arrangement === 'stack' && !options.horizontal;
+    const upsideDown = sa >= 0 && (arrangement === 'stack' || arrangement === 'fill') && !options.horizontal;     // Plotly stacks 'fill' too
     const bars = traces.filter((t) => t.type === 'bar');
     if (upsideDown) bars.reverse();
     const colors = bars.map((t) => t.marker && t.marker.color);
