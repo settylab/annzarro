@@ -220,7 +220,7 @@ def test_the_focused_cell_is_ringed_where_it_lies_also_outside_the_sample(served
     script = script_of(client, path, ringed(), drawn(ring=RING))
     figure, said = run(script, tmp_path / "all")
     assert figure["points"][-1] == [at] and "no ring" not in said, said
-    sample = subset.select_indices(CELLS, 30, 0)
+    sample, _ = subset.select_indices(CELLS, subset.parse_spec(json.dumps({"n": 30, "seed": 0})), lambda name: None)
     other = next(i for i in range(CELLS) if i not in set(sample.tolist()))
     figure, _ = run(script_of(client, path, ringed(f"c{other}", n=30, seed=0, part=0), drawn(ring=RING)), tmp_path / "some")
     assert figure["points"][-1] == [np.asarray(data.obsm[EMBEDDING], dtype=float)[other].tolist()]

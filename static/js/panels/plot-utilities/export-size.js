@@ -12,6 +12,7 @@
 import { isStretched } from './resize-stretch.js';
 import { moving } from '../../utils/layout-motion.js';
 import { pythonFile } from '../../utils/python-script.js';
+import { focusRing } from '../../utils/plain-python.js';
 import { isGuest } from '../../utils/guest.js';
 
 /** Copy at size on screen draws the WebGL layers at Scale x the screen's pixel ratio (utils/gl-export.js); the other copies at Scale. */
@@ -102,8 +103,9 @@ export function exportSizeActions({ el, ctx, panelId, config, style, write, limi
     const short = ctx.plot && panelId.startsWith('cell-plot') && !isGuest()
         ? pythonPair(true, { copy: ['Copy plain Python', 'Copy a short matplotlib script of this plot'], save: ['Save plain Python', 'Save that script as a .py file'] }) : [];
     const pythonBtns = [...same, ...short];
+    const ringed = !!(short.length && focusRing(ctx.plot));       // then the file names the focused cell, which the picture does not
     const row = (words, buttons) => [el('div', { class: 'az-pop-help az-pop-python-what' }, words), el('div', { class: 'az-pop-buttons az-pop-python' }, buttons)];
     const pythonRows = !same.length ? [] : !short.length ? [el('div', { class: 'az-pop-buttons az-pop-python' }, same), pythonNote]
-        : [...row('Same figure, needs AnnZarro:', same), ...row('Short script with matplotlib, without AnnZarro. It holds the path of your dataset:', short), pythonNote];
+        : [...row('Same figure, needs AnnZarro:', same), ...row(`Short script with matplotlib, without AnnZarro. It holds the path of your dataset (its name alone where the path is not shown)${ringed ? ' and the name of the focused cell' : ''}:`, short), pythonNote];
     return { copyBtn, copyAtExportBtn, screenRow: el('div', { class: 'az-pop-buttons az-pop-export-screen' }, use), pythonBtns, pythonRows };
 }

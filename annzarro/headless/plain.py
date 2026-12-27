@@ -25,7 +25,7 @@ TRIED = "Python 3.11; matplotlib 3.7 and 3.11; anndata 0.12; zarr 2.18 and 3.1; 
 MAX_GROUPS = 64
 MISSING_FILE = "The dataset was not found. Put its path in the line DATASET = ... at the top of this file."
 
-_PANEL = re.compile(r"[\w-]+")
+_PANEL = re.compile(r"[\w-]+", re.ASCII)     # a file is named after it
 _COLOR = re.compile(r"#([0-9a-fA-F]{3}){1,2}|rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(,\s*[\d.]+\s*)?\)")
 
 
@@ -67,6 +67,32 @@ def _number(value: Any, low: float, high: float) -> float:
     return float(value)
 
 
+def _axes(drawn: Mapping) -> List[str]:
+    """The lines for a zoomed or flipped plot: the ranges as the page keeps them (high first on a flipped axis), else the axis turned."""
+    ranges = drawn.get("ranges") or {}
+    if not isinstance(ranges, dict):
+        raise InputError("the ranges of the drawn plot are not ranges")
+    out = []
+    for name, flip in (("x", drawn.get("flipX")), ("y", drawn.get("flipY"))):
+        ends = ranges.get(name)
+        if ends is not None:
+            if not isinstance(ends, list) or len(ends) != 2:
+                raise InputError("a range of the drawn plot is not one")
+            out.append(f"ax.set_{name}lim({literal(_number(ends[0], -1e308, 1e308))}, {literal(_number(ends[1], -1e308, 1e308))})")
+        elif flip:
+            out.append(f"ax.invert_{name}axis()")
+    return out
+
+
+def _ring(ring: Any, cell: str) -> List:
+    """The settings of the ring around the focused cell, as the page draws it."""
+    if not isinstance(ring, dict):
+        raise InputError("the ring of the drawn plot is not one")
+    style = {"color": "none" if ring.get("color") is None else _color(ring["color"]), "edgecolors": _color(ring.get("edge")),
+             "linewidths": round(_number(ring.get("width"), 0, 100) * 0.72, 3), "alpha": round(_number(ring.get("opacity"), 0, 1), 3)}
+    return [("FOCUS", _text(cell)), ("RING_SIZE", round(_number(ring.get("size"), 0, 4000), 3)), ("RING", style)]
+
+
 def _text(value: Any) -> str:
     if value is None:
         return ""
@@ -84,6 +110,8 @@ def _source(ref: Any, what: str, structure: Mapping, focused_gene: Optional[str]
             raise NoPlainScript(f"the {what} is a cell column the file cannot read")
         if found.get("kind") == "bool":
             raise NoPlainScript(f"the {what} is a true/false column")
+        if what.endswith("axis") and found.get("kind") not in ("integer", "float"):
+            raise NoPlainScript(f"the {what} is a column of groups")
         return {"kind": "obs", "key": key}
     if kind == "obsm":
         slot = next((s for s in structure["obsm"]["items"] if s.get("name") == key), None)
@@ -143,7 +171,7 @@ def gene_values(x, gene):
 GENE_NUMBER = '''
 def gene_number(gene):
     genes = read_elem(data["var"][data["var"].attrs["_index"]])
-    found = np.flatnonzero(np.asarray(genes, dtype=str) == gene)
+    found = np.flatnonzero(np.asarray(genes, dtype=object) == gene)
     if not len(found):
         raise SystemExit(f"The data has no gene {gene!r}.")
     return found[0]
@@ -264,7 +292,7 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
                  'scale = LinearSegmentedColormap.from_list("page", COLOR_SCALE).with_extremes(bad="#c8c8c8")',
                  "points = ax.scatter(x, y, s=(POINT_SIZE * 0.72) ** 2, c=c, cmap=scale, vmin=COLOR_MIN, vmax=COLOR_MAX,",
                  "                    alpha=OPACITY, linewidths=0, plotnonfinite=True)",
-                 "fig.colorbar(points, ax=ax, label=COLOR_TITLE)"]
+                 *(["fig.colorbar(points, ax=ax, label=COLOR_TITLE)"] if drawn.get("legend", True) else [])]
     else:
         if color["kind"] != "obs" or not isinstance(groups, list):
             raise NoPlainScript("its colors are not ones the file can draw")
@@ -273,12 +301,11 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
         if not all(isinstance(g, dict) for g in groups):
             raise InputError("the groups of the drawn plot are not groups")
         column = next(c for c in structure["obs"]["columns"] if c.get("name") == color["key"])
-        total = column.get("categories") if column.get("kind") == "categorical" else None
+        if column.get("kind") == "categorical" and column.get("categories", 0) > MAX_GROUPS:     # the page joins them into colors
+            raise NoPlainScript(f"it has more than {MAX_GROUPS} groups")
         named = {_text(g.get("name")): _color(g.get("color")) for g in groups if not g.get("hidden") and not g.get("missing")}
         missing = next((g for g in groups if g.get("missing")), None)
         others = int(_number(drawn.get("others"), 0, 1e12))
-        if total is not None:
-            others = max(others, 0)
         settings_lines += [
             ("COLOR_TITLE", _text(drawn.get("colorTitle"))),
             ("COLORS", named),
@@ -287,6 +314,16 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
             ("LEGEND", bool(drawn.get("legend", True))),
         ]
         body += GROUPS.format(read=_read(color), column="COLOR_TITLE").strip("\n").split("\n")
+
+    ring, cell = drawn.get("ring"), constants.get("focusedCell")
+    if ring is not None and isinstance(cell, str) and cell:      # only then does the file name the focused cell
+        settings_lines += _ring(ring, cell)
+        at = next(i for i, line in enumerate(body) if line.startswith("y = ")) + 1
+        body[at - 2:at] = [line.removesuffix("[shown]") for line in body[at - 2:at]]
+        body[at:at] = RING_FIND.strip("\n").split("\n")
+        body.append("ax.scatter(*ring, s=(RING_SIZE * 0.72) ** 2, zorder=3, **RING)")
+    else:
+        ring = None
 
     lines = [f'"""Cell Plot, made by AnnZarro {version}. Needs no AnnZarro; edit freely."""',
              f"# Tried with {TRIED}."]
@@ -317,9 +354,20 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
               + (' " The sample is not the cells the figure showed."' if shown else "") + ")"]
     lines += body
     equal = ['ax.set_aspect("equal", adjustable="datalim")'] if drawn.get("equal") else []
-    lines += ["ax.set_xlabel(X_TITLE)", "ax.set_ylabel(Y_TITLE)", *equal, "fig.savefig(OUTPUT, dpi=100 * SCALE)", ""]
+    if drawn.get("grid") is False:
+        equal.append("ax.grid(False)")
+    lines += ["ax.set_xlabel(X_TITLE)", "ax.set_ylabel(Y_TITLE)", *equal, *_axes(drawn),
+              "fig.savefig(OUTPUT, dpi=100 * SCALE" + (", transparent=True)" if drawn.get("transparent") else ")"), ""]
     return "\n".join(lines)
 
+
+RING_FIND = '''
+focus = np.flatnonzero(np.asarray(read_elem(data["obs"][data["obs"].attrs["_index"]]), dtype=object) == FOCUS)
+if not len(focus):
+    warnings.warn(f"The data has no cell {FOCUS!r}: no ring.")
+ring = x[focus], y[focus]       # taken from all cells: the focused one is ringed also when the sample leaves it out
+x, y = x[shown], y[shown]
+'''
 
 FIGURE = '''
 def figure():
@@ -333,8 +381,11 @@ def figure():
 
 GROUPS = '''
 values = pd.Categorical({read})[shown]
-names = [str(category) for category in values.categories]
-present = [name for code, name in enumerate(names) if (values.codes == code).any()]
+# names as the page writes them: 1.0 is "1"; a category that is empty or "nan" is no value there
+names = [str(int(c)) if isinstance(c, float) and c.is_integer() else str(c) for c in values.categories]
+blank = [code for code, name in enumerate(names) if name == "" or name.lower() == "nan"]
+codes = np.where(np.isin(values.codes, blank), -1, values.codes)
+present = [name for code, name in enumerate(names) if (codes == code).any()]
 gone = [name for name in COLORS if name not in names]
 others = [name for name in present if name not in COLORS]
 if gone:
@@ -345,10 +396,10 @@ if len(others) != N_OTHER_GROUPS:
 fig, ax = figure()
 entries = []                                                          # (points, name) in the legend's order
 for name, color in COLORS.items():
-    here = values.codes == (names.index(name) if name in names else -2)
+    here = codes == (names.index(name) if name in names else -2)
     entries.append((ax.scatter(x[here], y[here], s=(POINT_SIZE * 0.72) ** 2, color=color, alpha=OPACITY, linewidths=0), name))
 if NO_VALUE:
-    here = values.codes < 0
+    here = codes < 0
     points = ax.scatter(x[here], y[here], s=(POINT_SIZE * 0.72) ** 2, color=NO_VALUE[1], alpha=OPACITY, linewidths=0, zorder=0.9)
     entries.append((points, NO_VALUE[0]))
 if LEGEND and entries:

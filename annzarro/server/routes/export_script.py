@@ -86,7 +86,9 @@ def register_export_script_routes(app, api_version):
         view, panel, drawn = body.get("view"), body.get("panel"), body.get("drawn")
         if not dataset or not isinstance(view, dict) or not isinstance(panel, str) or not isinstance(drawn, dict):
             return jsonify({"error": "dataset_path, view, panel and drawn are required", "reason": "bad_request"}), 400
-        path, _ = path_shown(dataset)
+        path, web = path_shown(dataset)
+        if web:     # the script opens a folder or a file; refused before anything is read
+            return jsonify({"error": "No plain Python for this plot: this dataset is read from a web address.", "reason": "no_plain_python"}), 422
         try:
             structure = dataset_info.read_info(dataset, parts=("structure",), remote=is_remote_path(dataset))["structure"]
         except dataset_info.InfoError as exc:
@@ -96,6 +98,8 @@ def register_export_script_routes(app, api_version):
                                       dataset=path or os.path.basename(dataset.rstrip("/\\")),
                                       hdf5=dataset.endswith(".h5ad"), version=__version__)
             note = plain.sample_note(view, structure["n_obs"])
+            if not path:
+                note = f"The script holds the dataset's name alone: put its path in the line DATASET. {note}".strip()
         except plain.NoPlainScript as exc:
             return jsonify({"error": f"No plain Python for this plot: {exc}.", "reason": "no_plain_python"}), 422
         except (InputError, KeyError, TypeError, ValueError, AttributeError, StopIteration, OverflowError, RecursionError):

@@ -259,17 +259,17 @@ def tried(tmp_path_factory):
                 until(page, DRAWN, ["cell-plot-1"], timeout=120)
                 got = {"page": page.evaluate(PAGE, "cell-plot-1")}
                 page.locator(".tile[data-tile-id='cell-plot-1']").get_by_role("button", name="Plot options").first.click()
-                pop, files = page.locator(POPOVER), []
-                page.on("download", lambda d: files.append(d))
-                pop.locator("[data-plain-python='save']").click()
-                until(page, "(s) => document.querySelector(s + ' .az-pop-python-note').textContent", POPOVER, timeout=120)
+                pop = page.locator(POPOVER)
+                noted = "(s) => document.querySelector(s + ' .az-pop-python-note').textContent"
+                if SETTINGS[case][1]:       # refused: a sentence under the buttons, no file
+                    pop.locator("[data-plain-python='save']").click()
+                    until(page, noted, POPOVER, timeout=120)
+                else:
+                    with page.expect_download(timeout=120000) as download:
+                        pop.locator("[data-plain-python='save']").click()
+                    got["script"] = Path(download.value.path()).read_text(encoding="utf-8")
+                    until(page, noted, POPOVER, timeout=120)
                 got["said"] = pop.locator(".az-pop-python-note").inner_text()
-                if got["said"].startswith("Saved"):
-                    until_download = 50
-                    while not files and until_download:
-                        page.wait_for_timeout(100)
-                        until_download -= 1
-                    got["script"] = Path(files[0].path()).read_text(encoding="utf-8")
                 out[case] = got
                 context.close()
             browser.close()

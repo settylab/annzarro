@@ -5,10 +5,45 @@
  */
 import { DIVERGING_SCALES } from './color-scales.js';
 import { colourTitleText } from './plot-titles.js';
+import { NO_FILL } from './focus-style.js';
+
+/**
+ * Every setting a Cell Plot can hold, by what the file does with it. tests/js/plain-python-settings.test.mjs fails when the schema
+ * holds a setting that is in none of the four.
+ *   drawn    the file shows its effect (from what was drawn, or from the setting);
+ *   refused  no file is written while it is on, and the page says why;
+ *   style    how the figure looks (fonts, frame, grid colors, legend placement): the file has matplotlib's own;
+ *   none     it changes nothing in an exported figure, or only under a setting that is refused.
+ */
+// export-unused-ok: held by the Node test (plain-python-settings.test.mjs)
+export const SETTINGS = Object.freeze({
+    drawn: 'x y xaxisTitle yaxisTitle color pointSize pointOpacity autoPointSize autoPointOpacity colorScale categoryPalette colorMin colorMax '
+        + 'colorRangeUnits colorReversed lockColorRange colorLockedLimits centeringActive signedColourDefault hideNaN sortByColor '
+        + 'highlightFocusedCell equalAspect viewport2D showAxisTitles showGrid flipX flipY focusedScale focusedOpacity focusedEdgeWidth '
+        + 'focusedColor focusedNoFill focusedEdgeColor showLegend colorsPast exportWidth exportHeight scaleExport exportTransparent',
+    refused: 'z zaxisTitle viewport3D flipZ hideOutliers tableFilter showScaleBar scaleBarSize scaleBarUnit scaleBarCorner',
+    style: 'fontFamily fontSize textColor bgColor showBackdrop backdropColor gridColor gridLineWidth showAxisLines axisColor axisLineWidth '
+        + 'showZeroLines zeroLineColor zeroLineWidth showAxisLabels showTickMarks tickCount tickDensity showSpikes styleDefault bare colourModel '
+        + 'legendPosition showLegendTitle legendTitleSize legendTitleAlign legendTitleGap legendDotSize legendColumns legendColumnGap legendMax '
+        + 'colorbarPosition colorbarLength colorbarTicks margins',
+    none: 'title id hoverInfo hoverOff showHoverInfo enableZoom enablePan removeNonTableEntries subsettedCells hideNonSubset drawMode '
+        + 'notInTableScale notInTableOpacity notInTableColor',
+});
 
 /** A title as the user reads it: the plot holds it escaped for Plotly (utils/escape-html.js plotlyText). */
 const plain = (title) => String((title && title.text !== undefined ? title.text : title) || '')
     .replace(/%\u200b\{/g, '%{').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+
+/** The trace that rings the focused cell (panels/plot-utilities/plot-update.js), or nothing. */
+export const focusRing = (gd) => (gd.data || []).find((t) => t.name === 'Focused cell' && t.x && t.x.length) || null;
+
+/** The zoom the view records, each range in the order its axis runs (high first when flipped), as Export draws it. */
+function zoomOf(settings) {
+    const v = settings.viewport2D;
+    if (!v) return null;
+    const ordered = (range, flipped) => (Array.isArray(range) ? [...range].sort((a, b) => (flipped ? b - a : a - b)) : undefined);
+    return { x: ordered(v.xrange, settings.flipX === true), y: ordered(v.yrange, settings.flipY === true) };
+}
 
 /**
  * @param {HTMLElement} gd - the drawn plot
@@ -18,14 +53,22 @@ const plain = (title) => String((title && title.text !== undefined ? title.text 
  */
 export function drawnFacts(gd, settings, size) {
     if (gd.__isLarge) throw new Error('No plain Python for this plot: it has too many points.');
+    if (settings.showScaleBar) throw new Error('No plain Python for this plot: it has a scale bar.');
+    if ((gd.data || []).some((t) => t._azJoined)) throw new Error('No plain Python for this plot: it has more than 64 groups.');
     const data = gd.data || [], full = gd._fullData || [], layout = gd._fullLayout || {};
     const shown = (i) => !full[i] || full[i].visible === true;
     const facts = { width: size.width, height: size.height, scale: size.scale,
         xTitle: plain(layout.xaxis && layout.xaxis.title), yTitle: plain(layout.yaxis && layout.yaxis.title),
         equal: !!(layout.yaxis && layout.yaxis.scaleanchor), legend: layout.showlegend !== false,
-        threeD: data.some((t) => t.type === 'scatter3d') };
+        threeD: data.some((t) => t.type === 'scatter3d'), grid: settings.showGrid !== false, transparent: !!size.transparent,
+        flipX: settings.flipX === true, flipY: settings.flipY === true, ranges: zoomOf(settings) };
+    const ring = focusRing(gd);
+    if (ring) {
+        const m = ring.marker;
+        facts.ring = { size: m.size, color: m.color === NO_FILL ? null : m.color, edge: m.line.color, width: m.line.width, opacity: m.opacity };
+    }
     const groups = data.map((t, i) => [t, i]).filter(([t]) => t._azName !== undefined);
-    const points = data.findIndex((t) => t.marker && t.x && t.x.length && t.x[0] !== null);
+    const points = data.findIndex((t) => t !== focusRing(gd) && t.marker && t.x && t.x.length && t.x[0] !== null);
     if (points < 0) throw new Error('No plain Python for this plot: it shows no points.');
     const marker = (full[points] || data[points]).marker;
     facts.size = data[points].marker.size;
@@ -47,7 +90,9 @@ export function drawnFacts(gd, settings, size) {
     const bar = m.colorbar || marker.colorbar;
     facts.colorTitle = plain(bar && bar.title);
     const strongOnTop = settings.sortByColor !== false;
-    facts.numeric = { scale: m.colorscale, min: m.cmin, max: m.cmax,
+    // Plotly takes a reversed scale as a switch beside the stops; matplotlib gets the stops turned round
+    const scale = m.reversescale ? m.colorscale.map(([at, color]) => [1 - at, color]).reverse() : m.colorscale;
+    facts.numeric = { scale, min: m.cmin, max: m.cmax,
         order: strongOnTop ? (settings.centeringActive || DIVERGING_SCALES.has(settings.colorScale) ? 'abs' : 'value') : null };
     return facts;
 }

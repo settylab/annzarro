@@ -49,6 +49,7 @@ async function atExportSize(gd, request) {
     const style = gd.__azExportStyle;
     if (!style) return request;
     const body = JSON.parse(request.body);
+    if (body.drawn.ring) body.drawn.ring.size *= style.pointSize / body.drawn.size;     // the ring grows with the points
     Object.assign(body.drawn, { size: style.pointSize, opacity: style.pointOpacity });
     return { ...request, body: JSON.stringify(body) };
 }

@@ -1066,6 +1066,7 @@ export function keptViewRanges(settings) {
         mode: 'markers',
         name: plotlyText(name),
         _azName: name,     // the group's own name, for the plain Python file (utils/plain-python.js)
+        _azJoined: many,
         text: DataManager.cellLabels(indices.map(idx => data[entityKey][idx])),
         customdata: indices.map(idx => data[entityKey][idx]), // Store entity names for click handling
         hovertemplate: `%{text}<br>x: %{x}<br>y: %{y}` + (settings.z ? `<br>z: %{z}` : '')
