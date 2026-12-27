@@ -3,9 +3,10 @@
  * .plot-container), not by a relayout per step: a relayout of a size change is a full layout replot (about 14 ms for 8,000
  * points, 24 ms and more for a large plot), the stretch costs nothing. Two such plots side by side exceed a frame, and the second
  * lands at the frame's edge, so one of them looks choppy. listeners.js fits once, when the size has been still for SETTLE_MS, and
- * clears the stretch after that fit; resize-zoom.js measures each fit (noteFitCost). Under Equal aspect the scale is uniform
- * (the picture fitted into the new box, as object-fit: contain), as its axes keep one scale. A cheap plot keeps its live fit.
+ * clears the stretch after that fit; resize-zoom.js measures each fit (noteFitCost). Under Equal aspect the scale is uniform, as
+ * its axes keep one scale, and the picture is shown where the fit will draw it (stretchPlace). A cheap plot keeps its live fit.
  */
+import { extentsOf } from '../../utils/covered-area.js';
 
 export const SETTLE_MS = 130;
 
@@ -69,6 +70,30 @@ export function stretchScale(full, width, height) {
 }
 
 /**
+ * Where the picture drawn at `full`'s size goes in a box of width x height until the fit: a scale and a shift. Under Equal aspect
+ * the middle of the plot area goes to the middle of the plot area the fit will give (the margins do not scale), at the scale the
+ * fit will give: 1 for a zoom, which keeps its data units per pixel; for a whole view the one that fits the data's extents.
+ * @param {Object} full - the graph's _fullLayout
+ * @param {number} width
+ * @param {number} height
+ * @param {{zoomed: boolean, extents: ({x: Object, y: Object}|undefined)}} view
+ * @returns {{sx: number, sy: number, tx: number, ty: number}}
+ */
+// export-unused-ok: held by the Node tests
+export function stretchPlace(full, width, height, { zoomed, extents }) {
+    const box = stretchScale(full, width, height);
+    const size = full._size;
+    if (!(full.yaxis && full.yaxis.scaleanchor === 'x') || !size) return { ...box, tx: 0, ty: 0 };
+    const w = width - size.l - size.r, h = height - size.t - size.b;          // the plot area the fit will have
+    if (!(w > 0 && h > 0 && size.w > 0 && size.h > 0)) return { ...box, tx: 0, ty: 0 };
+    const span = (e) => (e && !e.category && e.hi > e.lo ? e.hi - e.lo : 0);
+    const dx = span(extents && extents.x), dy = span(extents && extents.y);
+    let s = 1;
+    if (!zoomed) s = dx && dy ? Math.min(w / dx, h / dy) / Math.min(size.w / dx, size.h / dy) : Math.min(w / size.w, h / size.h);
+    return { sx: s, sy: s, tx: size.l + w / 2 - s * (size.l + size.w / 2), ty: size.t + h / 2 - s * (size.t + size.h / 2) };
+}
+
+/**
  * Scale the picture to the container's size now.
  * @param {HTMLElement} gd
  * @returns {boolean} Whether a stretch is on screen.
@@ -80,12 +105,12 @@ export function stretch(gd) {
     const width = gd.clientWidth;
     const height = gd.clientHeight;
     if (!(width > 0 && height > 0)) return false;
-    const { sx, sy } = stretchScale(full, width, height);
+    const { sx, sy, tx, ty } = stretchPlace(full, width, height, { zoomed: !!gd.__azZoom, extents: extentsOf(gd) });
     if (!_overflow.has(gd)) _overflow.set(gd, gd.style.overflow);
     pausePointer(gd);
     gd.style.overflow = 'hidden';
     el.style.transformOrigin = '0 0';
-    el.style.transform = `scale(${sx}, ${sy})`;
+    el.style.transform = `${tx || ty ? `translate(${tx}px, ${ty}px) ` : ''}scale(${sx}, ${sy})`;
     return true;
 }
 

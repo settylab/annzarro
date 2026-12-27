@@ -16314,10 +16314,14 @@
   "a plot that was fitted is stretched when the fit took longer than the limit",
   "a plot that was never fitted is stretched by its number of points",
   "a plot with too few points keeps its live fit however long the fit took",
+  "a whole view takes the scale the fit will give: the data's, not the box's",
   "an axis anchored to nothing is not Equal aspect",
   "each side scales by its own ratio",
   "only a drawn large 2D plot is stretched",
-  "stretches reads the points, the large flag and the measured cost of the graph"
+  "stretches reads the points, the large flag and the measured cost of the graph",
+  "under Equal aspect a zoom keeps its scale and only the middle of the plot area moves",
+  "without Equal aspect the picture is scaled from its corner, as before",
+  "without the data's extents the plot area is fitted into the new one"
  ],
  "annzarro/tests/js/restore-last.test.mjs": [
   "a link that was not opened is not the last session",
