@@ -65,7 +65,7 @@ export function createViewHistory(host) {
     let _historyEpoch = 0;          // counts Back and Forward steps; a write started before one is dropped
     let _revertGate = null;         // open while a revert's forward step is on its way: a write in flight waits
     let _revertOpen = null;
-    let _revertEpoch = -1, _revertAt = 0;      // the epoch the revert's Back made, and when: a write begun before it is still wanted
+    let _revertEpoch = -1, _revertAt = 0, _revertTo = 0;      // the epoch the revert's Back made, and when: a write begun before it is still wanted; the entry Back left, the waiting write's own: a landing elsewhere is the user's
     let _revertLate = false;        // the revert's forward step did not come in time: the page stands on another entry than the view it shows
     let _revertedBack = false;      // the Back just taken was turned into a revert of an unrecorded change
     const _keys = createActionKeys();
@@ -207,8 +207,10 @@ export function createViewHistory(host) {
                 _emit({ said: null, failed: true });
                 return;
             }
-            // the second step of a revert (below) is no new step of the user's: it lands on the entry just left
-            const landing = _revertedBack;
+            // the second step of a revert (below) is no new step of the user's: it lands on the entry just left. One that lands elsewhere meanwhile is
+            // theirs, and the write that waits is dropped with the epoch
+            const turned = _revertedBack, landing = turned && index === _revertTo;
+            if (turned) { _revertedBack = false; _revertGate = null; _revertOpen(); }
             // Every write waiting or on its way belongs to the view before this step: none may land after it
             if (!landing) {
                 _historyEpoch++;
@@ -230,8 +232,8 @@ export function createViewHistory(host) {
             }
             // A change not written yet is no entry to go back to: Back shows the last recorded view,
             // which is the entry just ahead of this one
-            if (back && !_historyBusy && !landing && !previewEnding() && _unrecorded()) {
-                _revertedBack = true;
+            if (back && !_historyBusy && !turned && !previewEnding() && _unrecorded()) {
+                _revertedBack = true; _revertTo = from;
                 // A write already on its way holds the view before the change Back undoes (it was taken at its
                 // start): it waits for the revert to land and is then written on that entry, so Back shows it.
                 // Dropping it showed the entry before, under load.
@@ -246,14 +248,9 @@ export function createViewHistory(host) {
             _labelFixed = false;
             _entryBase = undefined;
             ledger.landed(index);
-            _revertedBack = false;
             _releaseStep();
             _emit();
             if (landing) {
-                const open = _revertOpen;
-                _revertGate = null;
-                _revertOpen = null;
-                if (open) open();
                 // the write that waited is written (on this entry) before the entry is shown
                 _syncTail.then(() => {
                     _historyIndex = (history.state && history.state.azIdx) || 0;
