@@ -121,7 +121,7 @@ def run(script, folder, code=0, name="cell-plot-1"):
     (folder / "plot.py").write_text(script, encoding="ascii")
     (folder / "runner.py").write_text(RUNNER, encoding="ascii")
     env = dict(os.environ, MPLBACKEND="Agg", MPLCONFIGDIR=str(folder / "mpl"))
-    done = subprocess.run([sys.executable, "runner.py", "plot.py"], cwd=folder, env=env, capture_output=True, text=True, timeout=300)
+    done = subprocess.run([sys.executable, "runner.py", "plot.py"], cwd=folder, env=env, capture_output=True, text=True, encoding="utf-8", timeout=300)
     assert done.returncode == code, done.stdout + done.stderr
     if code:
         return done.stderr

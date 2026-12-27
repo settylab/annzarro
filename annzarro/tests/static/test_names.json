@@ -6465,6 +6465,11 @@
   "test_the_admin_page_edits_and_tests_the_rules",
   "test_the_example_row_focuses_the_cell_and_says_so_once"
  ],
+ "annzarro/tests/browser/test_plain_python.py": [
+  "test_a_gene_colour_is_the_pages_values_at_the_pages_points",
+  "test_each_group_holds_the_pages_points_under_the_pages_name",
+  "test_the_page_of_a_share_guest_has_no_plain_python_buttons"
+ ],
  "annzarro/tests/browser/test_plot_behavior_parity.py": [
   "test_2d_3d_round_trip_leaves_nothing_behind",
   "test_3d_export",
@@ -21417,6 +21422,15 @@
   "test_the_longest_folder_name_in_the_other_case_beyond_ascii",
   "test_the_name_zarr_gives_a_store",
   "test_the_time_grows_with_the_length_of_the_text_not_with_its_square"
+ ],
+ "annzarro/tests/server/test_plain_python.py": [
+  "test_a_gene_colour_and_a_gene_axis_hold_that_gene",
+  "test_a_missing_dataset_stops_with_a_sentence_that_names_the_line",
+  "test_a_sample_is_the_same_cells_the_server_shows",
+  "test_data_that_changed_draws_and_says_what_changed",
+  "test_every_group_shown_stands_in_the_legend_under_its_own_name_with_its_own_cells",
+  "test_what_the_file_cannot_draw_is_said_and_nothing_is_written",
+  "test_who_came_by_a_share_link_gets_no_file"
  ],
  "annzarro/tests/server/test_policy_csp.py": [
   "test_a_base_url_the_client_would_not_use_is_not_allowed",
