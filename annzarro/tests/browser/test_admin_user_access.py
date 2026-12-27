@@ -21,6 +21,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402
 else:
     playwright = pytest.importorskip("playwright.sync_api")
+expect = playwright.expect
 
 from werkzeug.serving import make_server  # noqa: E402
 
@@ -85,6 +86,7 @@ def listing(page):
 
 
 def user_row(page, name):
+    """The user's row in the table. After a change it is drawn when the table's own request is answered, later than the panel: wait for its text."""
     return page.locator("#admin-main tbody tr").filter(has=page.locator("td", has_text=name)).first
 
 
@@ -118,7 +120,7 @@ def test_grant_a_collaborator_see_only_the_grants_then_revoke(served):
             admin.wait_for_function("() => document.getElementById('access-note')?.innerText.includes('reads nothing')")
             assert len(sent) == 1
             assert info_status(bob, os.path.join(data, "in.zarr")) == 404
-            assert "reads nothing" in user_row(admin, "bob").inner_text()
+            expect(user_row(admin, "bob")).to_contain_text("reads nothing", timeout=20000)
 
             # grant one store by typing its path
             admin.check("#access-mode-store")
@@ -136,7 +138,7 @@ def test_grant_a_collaborator_see_only_the_grants_then_revoke(served):
                 or admin.input_value("#access-grant-path").endswith("/pub")
             admin.click("#access-grant-button")
             admin.wait_for_selector('#access-grants tr:has-text("pub")')
-            assert "restricted: 2 grants" in user_row(admin, "bob").inner_text()
+            expect(user_row(admin, "bob")).to_contain_text("restricted: 2 grants", timeout=20000)
 
             # what he now reads, and nothing else
             assert info_status(bob, os.path.join(data, "in.zarr")) == 200
@@ -200,7 +202,7 @@ def test_grant_a_collaborator_see_only_the_grants_then_revoke(served):
             admin.click('button[data-action="confirm-access"]')
             admin.wait_for_function("() => document.getElementById('access-note')?.innerText.includes('reads every dataset')")
             assert info_status(bob, os.path.join(data, "out.zarr")) == 200
-            assert "all" in user_row(admin, "bob").inner_text()
+            expect(user_row(admin, "bob")).to_contain_text("all", timeout=20000)
 
             # the audit log has the trail
             admin.click('a[href="#audit"]')
