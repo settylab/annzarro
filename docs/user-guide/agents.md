@@ -171,7 +171,8 @@ the table's rows, and so does a new signature, grouping or table whose title rea
 
 Each drawing asks you first, unless you chose Always for that dataset or for all of them, because the picture leaves AnnZarro for the agent.
 The card says which cells it was asked for, such as "Only cells where age > 41.5", in AnnZarro's own words. Your browser tab
-draws it when you pause; **Draw now** skips the wait and **Cancel** stops it.
+draws it as soon as you press **Draw**; data that is loading comes first. With Always it waits for a moment in which you do nothing, half a minute at
+most while you work. **Cancel** stops it.
 
 The results are in the part **For you**, under **Drawn for you**. **Download** saves the picture. **Add to view** opens the plot beside what is
 there, with the panels it reads, and shows the cells you have in view; **Undo** takes it back.

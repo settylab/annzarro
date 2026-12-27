@@ -4,7 +4,8 @@
  *
  * What the lane promises the user, in code:
  *  - it takes a request only when it needs no consent, or the user gave it (the server refuses a claim otherwise);
- *  - it draws only when the page is idle (agents/draw-gate.js, checked again before every plot);
+ *  - it draws at once what the user pressed Draw for, and anything else when the page is idle (agents/draw-gate.js, checked again before every plot),
+ *    held by the user's input for 30 seconds at most; neither is drawn while data is loading;
  *  - it takes the claim in the order visible tab on the same dataset, any visible tab, a hidden tab after 10 seconds (the server holds the
  *    claim to those waits); one claim, a lease renewed every 10 seconds, and a lapsed lease sends the request back to the queue;
  *  - it stops before the next plot when the request was cancelled (by the user's Cancel or by the agent) and uploads nothing more;
@@ -12,7 +13,7 @@
  * The visible state (status ring, "Drawing for…", Cancel, Drawn for you) is the panel's, from `GET state`.
  */
 import { createStageHost } from './stage-host.js';
-import { createIdleGate } from './draw-gate.js';
+import { createIdleGate, LONGEST_HELD_MS } from './draw-gate.js';
 import { createDrawApi, DrawApiError } from './draw-api.js';
 import { claimable } from './draw-pick.js';
 import { createDrawer } from './draw-run.js';
@@ -37,7 +38,7 @@ export function startDrawLane({ state, owner, visitor = null }, deps = {}) {
     const api = deps.api || createDrawApi({ getOwner: () => owner, getVisitor: () => visitor });
     const host = deps.host || createStageHost({ appUrl, headers: () => proofHeaders(owner, visitor) });
     const guard = deps.guard || createPageGuard({ takeTurn: (p) => takeTurn(p.id, p), releaseTurn, drawCheck, largeAbove: () => largeThreshold(Config.DEFAULTS) });
-    const gate = deps.gate || createIdleGate({ target: window, loads: loadsInFlight });
+    const gate = deps.gate || createIdleGate({ target: window, loads: loadsInFlight, longestMs: LONGEST_HELD_MS });
     const visible = deps.visible || (() => document.visibilityState === 'visible');
     const openDataset = deps.dataset || (() => { const d = DatasetState.get(); return d && d.path ? d.path : ''; });
     const openCells = deps.cells || (() => (DataManager.getCells() || []).length);

@@ -846,7 +846,7 @@ def test_claim_valid_body_answers_the_claim_token_and_the_work(env):
     reply = env.page.post(f"renders/{rid}/claim", {"kind": "same", "zzz": 1})
     body = reply.get_json()
     assert reply.status_code == 200 and body["claim"]
-    assert set(body) == {"claim", "request", "dataset", "document", "purpose", "formats", "width", "height", "scale", "panels", "limits", "name_cells", "for"}
+    assert set(body) == {"claim", "request", "dataset", "document", "purpose", "formats", "width", "height", "scale", "panels", "limits", "name_cells", "for", "pressed"}
 
 
 def test_claim_the_kinds_visible_and_hidden_wait_their_turn(env):

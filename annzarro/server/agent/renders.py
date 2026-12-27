@@ -229,17 +229,27 @@ def update(config, mutate):
     directory = state_dir(config)
     if not directory.exists():
         private_files.makedirs(directory)
-    dropped = []
+    dropped, failed = [], []
 
     def run(data):
         _filled(data)
-        sweep(config, data, clock(), dropped)
+        sweep(config, data, clock(), dropped, failed)
         return mutate(data)
     try:
-        return atomic_store.update_json(_path(config), run, default=json.loads(json.dumps(EMPTY)), form=forms.DRAWINGS)
+        out = atomic_store.update_json(_path(config), run, default=json.loads(json.dumps(EMPTY)), form=forms.DRAWINGS)
     finally:
         for rid in dropped:
             shutil.rmtree(root_dir(config) / rid, ignore_errors=True)
+    for req in failed:          # kept in the store by now: the user's status line just goes, so Activity says why
+        _say_failed(config, req)
+    return out
+
+
+def _say_failed(config, req):
+    from . import activity
+    said = activity.about(config, req["user"], 'The drawing of {dataset} for "{agent}" failed.', req["dataset"], agent=req["agent"])
+    activity.record(config, user=req["user"], dataset=said["dataset"], text=f"{said['text']} {req['why']}", action="agent.render_failed", grant=req["grant"],
+                    agent=req["agent"], address=None, detail={"request": req["id"], "sha256": req["sha256"], "panels": [p["id"] for p in req["panels"]]}, outcome="error")
 
 
 def _pages_of(config, req) -> list:
@@ -271,8 +281,9 @@ def _expiry_why(config, req, since) -> str:
     return "The drawing did not start in time." if seen else "No AnnZarro page that could draw it was open."
 
 
-def sweep(config, data, now, dropped=None):
-    """Apply what time did to every request. Called under the lock before each change; ``dropped`` collects ids whose files go."""
+def sweep(config, data, now, dropped=None, failed=None):
+    """Apply what time did to every request. Called under the lock before each change; ``dropped`` collects ids whose files go, ``failed`` the
+    requests a page had and did not finish."""
     lim = limits(config)
     for rid, req in list(data["requests"].items()):
         status = req["status"]
@@ -285,11 +296,13 @@ def sweep(config, data, now, dropped=None):
                 if req.get("requeued", 0) < 1:
                     req.update(status="queued", claim=None, requeued=req.get("requeued", 0) + 1, current=None)
                 else:
-                    _end(req, "failed", "The page that was drawing went away.", now)
+                    _end(req, "failed", "The page that was drawing went away or did not answer in time.", now)
             elif now - claim["started_ts"] > lim["request_s"]:
                 _end(req, "failed", f"The request took longer than {lim['request_s']} seconds.", now)
             elif req.get("current") and now - claim["plot_ts"] > lim["plot_s"] + GRACE_S:
                 _end(req, "failed", f"A plot took longer than {lim['plot_s']} seconds.", now)
+            if req["status"] == "failed" and failed is not None:
+                failed.append(req)
         elif status in FINAL and now - req.get("ended_ts", now) > lim["keep_s"]:
             del data["requests"][rid]
             if dropped is not None:
@@ -436,7 +449,8 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
         now = clock()
         mine = [r for r in data["requests"].values() if r["grant"] == grant["id"] and r["status"] in ("queued", "claimed")]
         if sum(1 for r in mine if r["status"] == "queued") >= QUEUED_PER_AGENT or len(mine) >= QUEUED_PER_AGENT + 1:
-            raise RenderError("too_many_requests", 429, retry_after=15)      # when a place gets free is unknown
+            running = any(r["status"] == "claimed" for r in mine)
+            raise RenderError("too_many_requests" if running else "drawing_waits", 429, retry_after=15)      # when a place gets free is unknown
         rows = data["hourly"].setdefault(grant["id"], [])
         if len(rows) >= lim["requests_per_hour"] or sum(r[1] for r in rows) + len(chosen) > lim["plots_per_hour"]:
             raise RenderError("rate_limited", 429, retry_after=max(1, int(rows[0][0] + 3600 - now)) if rows else 60)
@@ -543,6 +557,14 @@ def _told_why(req, choice) -> str:
     return f"{why} {told.NO_FORM}".strip() if choice == told.NOTHING else why
 
 
+#: what a request that has not ended waits for, as ``status_why`` tells it where the request has no reason of its own. No digits: an answer without
+#: the numbers of a filter would lose them
+WAITS_FOR = {"waiting_for_user": "It waits for the user to press Draw in AnnZarro.",
+             "waiting_for_browser": "No AnnZarro page that could draw it is open. Ask the user to open AnnZarro.",
+             "queued": "It waits for the user's AnnZarro page to take it, after any drawing before it. A tab in the background may take a minute or longer.",
+             "waiting_idle": "A page of the user has it and draws at the next quiet moment: soon, also while the user works, but not while data is loading."}
+
+
 def shown(config, req, choice=told.RAW) -> dict:
     """The request as pages and agents are told it. The status adds what the clock and the other stores say. ``choice``: for an agent, what
     ``told.choose`` said for this answer; the user's own pages are told the set's ids and titles."""
@@ -567,7 +589,8 @@ def shown(config, req, choice=told.RAW) -> dict:
         seen = next((n for p, n in zip(req["panels"], names) if p["id"] == current.get("panel")), {"id": "", "title": ""})
         current = {**current, "panel": seen["id"], "title": seen["title"]}
     current, reason = titled(current) if current else current, label(req["reason"], 200)
-    return {"id": req["id"], "grant": req["grant"], "agent": grants.shown(req["agent"]), "dataset": req["dataset"], "status": status, "status_why": _told_why(req, choice),
+    waits = "" if req["why"] else WAITS_FOR.get(status, "")
+    return {"id": req["id"], "grant": req["grant"], "agent": grants.shown(req["agent"]), "dataset": req["dataset"], "status": status, "status_why": f"{waits} {_told_why(req, choice)}".strip(),
             # `why` is what the agent wrote as its reason (the page frames it as the agent's words); `status_why` is ours
             "why": reason, "purpose": req["purpose"], "reason": reason, "panels": panels, "done": len(results), "ok": ok, "total": len(req["panels"]),
             "current": current, "created": grants.iso(req["created_ts"]), "formats": req["formats"]}
@@ -725,7 +748,7 @@ def claim(config, user, rid, kind):
     return {"claim": token, "request": shown(config, req), "dataset": req["dataset"], "document": document,
             "purpose": req["purpose"], "formats": req["formats"], "width": req["width"], "height": req["height"], "scale": req["scale"],
             "panels": [titled(p) for p in req["panels"]], "limits": {"plot_s": lim["plot_s"], "request_s": lim["request_s"], "image_bytes": lim["image_bytes"]},
-            "name_cells": may.values, "for": req["agent"]}
+            "name_cells": may.values, "for": req["agent"], "pressed": bool(req.get("clicked"))}
 
 
 def _drawn_document(config, req, choice):
@@ -780,6 +803,8 @@ def heartbeat(config, user, rid, token, phase=None, current=None):
             req["current"] = {"panel": current["panel"], "title": held["title"], "type": held["type"], "index": _index(current.get("index"))}
         elif phase == "waiting_idle":
             req["current"] = None
+        if claim["phase"] == "waiting_idle":
+            claim["plot_ts"] = now          # the plot's own time counts from when it is drawn; the request's goes on
         return dict(req)
     return update(config, run)
 

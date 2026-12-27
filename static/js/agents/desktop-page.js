@@ -21,7 +21,7 @@ export function createLaneReporter(app) {
     };
 }
 
-/** The idle gate of the lane host: nobody types in a window nobody sees, so nothing is waited for ("Draw now" has no use). */
+/** The idle gate of the lane host: nobody types in a window nobody sees, so nothing is waited for. */
 export function createNoWaitGate() {
     return { immediate: true, idle: () => true, whenIdle: async (stopped = () => false) => !stopped(), release() {}, forget() {}, close() {} };
 }

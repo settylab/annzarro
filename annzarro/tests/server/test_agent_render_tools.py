@@ -92,7 +92,7 @@ def test_limits_reach_the_agent_as_a_refusal_with_the_seconds_to_wait(world, mon
     call(world, gid)
     with pytest.raises(render_tools.ToolRefusal) as refused:
         call(world, gid)
-    assert refused.value.status == 429 and refused.value.extra["retry_after"] > 0 and "waiting" in refused.value.message
+    assert refused.value.status == 429 and refused.value.extra["retry_after"] > 0 and "has not begun" in refused.value.message
 
 
 def test_an_agent_reads_only_its_own_drawings_and_gets_references_not_bytes(world):

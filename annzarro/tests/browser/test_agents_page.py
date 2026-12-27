@@ -1002,7 +1002,7 @@ def test_the_ring_and_the_drawing_status_with_cancel(on_server, browser):
     assert page.get_attribute("#btn-agents", "aria-label") == "Agents: drawing 2 of 2 plots for “Claude Code”"
     assert page.get_attribute("#btn-agents", "data-ring") == "50"
     _panel(page)
-    assert "Drawing for" in page.inner_text(".agents-drawing") and "“Claude Code”" in page.inner_text(".agents-drawing") and "(2 of 2)" in page.inner_text(".agents-drawing")
+    assert "Drawing 2 plots for" in page.inner_text(".agents-drawing") and "“Claude Code”" in page.inner_text(".agents-drawing") and "(2 of 2)" in page.inner_text(".agents-drawing")
     assert "Cell Count Plot “Cells per sample”" in page.inner_text(".agents-drawing"), "the kind comes from the render's panel list: the server's `current` has no type"
     page.click(".agents-drawing button:has-text('Cancel')")
     page.wait_for_function("() => !document.querySelector('.agents-drawing button')")

@@ -7,7 +7,6 @@ import { uploadBody, browserName } from './draw-record.js';
 import { claimKind } from './draw-pick.js';
 import { composeLayout } from './check-layout.js';
 import { planCheck } from './draw-plan.js';
-import * as heldRequests from './draw-held.js';
 import { named } from './enum-names.js';
 import { enums, ms } from './contract.js';
 
@@ -20,7 +19,7 @@ export const HEARTBEAT_MS = ms('drawHeartbeatS');
  * @param {object} d - {api, host, gate, guard, visible, openDataset, openCells, version, isStopped, isRefusal}
  * @returns {(render: object) => Promise<void>} draw
  */
-export function createDrawer({ api, host, gate, guard, visible, openDataset, openCells, version, isStopped, isRefusal, onRefused = () => {}, compose = composeLayout, held = heldRequests }) {
+export function createDrawer({ api, host, gate, guard, visible, openDataset, openCells, version, isStopped, isRefusal, onRefused = () => {}, compose = composeLayout }) {
     async function draw(render) {
         let claimed;
         try {
@@ -44,7 +43,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
             } catch { end(); }          // the lease or the request is gone
         };
         const beat = globalThis.setInterval(heartbeat, HEARTBEAT_MS);
-        held.hold(id, () => gate.release(id));      // only this page can open its gate, so only this page shows Draw now
+        if (claimed.pressed) gate.release(id);      // the user's Draw starts it, whichever page draws
         await heartbeat();
         const ids = claimed.panels.map((p) => p.id);
         const uploaded = new Set();
@@ -61,7 +60,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
             if (!stop) await api.done(id, claim);
         };
         try {
-            // nothing of the app boots in the frame until the page is quiet (amendment 3: a request starts when the page has had no input for 2 s)
+            // nothing of the app boots in the frame until the page is quiet, or the user pressed Draw (draw-gate.js)
             if (!await gate.whenIdle(() => stop || isStopped(), id)) return;
             phase = PHASE.drawing;
             const frame = await host.open({ id, dataset: claimed.dataset });
@@ -123,7 +122,6 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
         } finally {
             stop = true;      // a heartbeat answered later does not close the next request's frame
             globalThis.clearInterval(beat);
-            held.drop(id);
             gate.forget(id);
             host.close();
         }

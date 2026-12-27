@@ -72,6 +72,8 @@ ERRORS = {code: Error(*row) for code, row in {
                                   '{dataset}, the box Values.',
                             "SVG needs Values (exact coordinates and the numbers of plots), which the user has not given"),
     "too_many_requests": (429, "This agent has a drawing running and one waiting. Wait for one to finish.", "one drawing is running and one is waiting"),
+    "drawing_waits": (429, "This agent has a drawing that has not begun: get_render says what it waits for. Wait for it, or take it back with cancel_render.",
+                      "an earlier drawing has not begun, for example since the user has not pressed **Draw**"),
     "too_many_plots": (None, "A request may draw at most 12 plots.", "more than 12 plots"),
     "no_plots": (None, "The set opens no plot to draw.", "the set opens no plot"),
     "unknown_panel": (None, "A panel named in `panels` is not a plot of the set.", "`panels` names something that is not a plot of the set"),

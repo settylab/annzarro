@@ -245,6 +245,62 @@ def test_an_agent_has_one_drawing_running_and_one_waiting(env):
     assert (refused.value.code, refused.value.status) == ("too_many_requests", 429) and refused.value.retry_after
 
 
+@pytest.mark.parametrize("pressed", [False, True])
+def test_one_that_has_not_begun_is_not_told_as_one_running_and_one_waiting(env, pressed):
+    gid = env.agent()
+    (consented if pressed else lambda env, gid: env.make(gid))(env, gid)
+    with pytest.raises(renders.RenderError) as refused:
+        env.make(gid)
+    assert (refused.value.code, refused.value.status) == ("drawing_waits", 429) and refused.value.retry_after
+
+
+def test_the_answer_says_what_a_drawing_waits_for_and_its_own_reason_goes_first(env):
+    said = lambda rid: (lambda shown: (shown["status"], shown["status_why"]))(renders.shown(env.app.config, env.record(rid)))
+    rid = env.make(env.agent())["id"]
+    assert said(rid) == ("waiting_for_user", "It waits for the user to press Draw in AnnZarro.")
+    own = {**env.record(rid), "why": "A reason of its own."}
+    assert renders.shown(env.app.config, own)["status_why"] == "A reason of its own."
+    assert env.page.post(f"renders/{rid}/consent").status_code == 200
+    status, why = said(rid)
+    assert status == "waiting_for_browser" and "open AnnZarro" in why
+    env.page.get(SEEN)
+    status, why = said(rid)
+    assert status == "queued" and "page to take it" in why
+    _, token = env.claim(rid)
+    status, why = said(rid)
+    assert status == "waiting_idle" and "next quiet moment" in why and not any(c.isdigit() for text in renders.WAITS_FOR.values() for c in text)
+    env.page.post(f"renders/{rid}/heartbeat", {"phase": "drawing"}, headers={CLAIM: token})
+    assert said(rid) == ("drawing", "")
+
+
+def test_the_page_that_draws_is_told_of_the_press_also_when_it_takes_over_and_never_without_one(env):
+    rid = consented(env, env.agent())
+    assert env.claim(rid)[0].get_json()["pressed"] is True
+    env.now += 40                            # the page went away: the request goes back to the queue once
+    assert env.record(rid)["status"] == "queued"
+    again, token = env.claim(rid)
+    assert again.status_code == 200 and again.get_json()["pressed"] is True
+    env.page.post(f"renders/{rid}/cancel")
+    free = env.make(env.agent(images="on"))["id"]
+    assert env.claim(free)[0].get_json()["pressed"] is False
+
+
+def test_the_time_of_a_plot_counts_from_when_it_is_drawn_not_while_the_page_waits(env):
+    rid = consented(env, env.agent())
+    _, token = env.claim(rid)
+    beat = lambda phase: env.page.post(f"renders/{rid}/heartbeat", {"phase": phase, "current": {"panel": "cell-plot-a", "index": 1}}, headers={CLAIM: token})
+    for _ in range(20):                      # 200 s: data is loading
+        env.now += 10
+        beat("waiting_idle")
+    assert env.record(rid)["status"] == "claimed"
+    for _ in range(13):
+        env.now += 10
+        beat("drawing")
+    assert env.record(rid)["status"] == "claimed", "130 s of drawing are within the plot's limit and the grace"
+    env.now += 6
+    assert env.page.get(f"renders/{rid}").get_json()["status_why"] == "A plot took longer than 120 seconds."
+
+
 def test_an_agent_may_ask_for_twenty_requests_and_sixty_plots_an_hour(env, monkeypatch):
     gid = env.agent()
     for n in range(20):
@@ -316,7 +372,18 @@ def test_a_lapsed_lease_returns_the_request_once_and_the_second_time_fails_it(en
     assert second and second != first
     env.now += renders.LEASE_S + 1
     shown = env.page.get(f"renders/{rid}").get_json()
-    assert shown["status"] == "failed" and "went away" in shown["status_why"]
+    assert shown["status"] == "failed" and shown["status_why"] == "The page that was drawing went away or did not answer in time."
+
+
+def test_the_user_reads_in_activity_that_a_drawing_failed_by_the_clock_once_and_nothing_for_a_first_lapse(env):
+    lines = lambda: [r["text"] for r in env.page.get(SEEN).get_json()["activity_tail"] if "failed" in r["text"]]
+    rid = consented(env, env.agent())
+    for lapse, said in ((1, 0), (2, 1)):
+        assert env.claim(rid)[1]
+        env.now += renders.LEASE_S + 1
+        assert len(lines()) == said, lapse
+    assert len(lines()) == 1, "not again at the next question"
+    assert lines()[0].endswith('for "Agent 1" failed. The page that was drawing went away or did not answer in time.') and lines()[0].startswith("The drawing of ")
 
 
 def test_a_heartbeat_renews_the_lease_and_tells_a_cancelled_page_to_stop(env):

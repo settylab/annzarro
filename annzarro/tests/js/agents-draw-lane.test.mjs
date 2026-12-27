@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { claimable, claimKind, plotEntries } from '../../../static/js/agents/draw-pick.js';
-import { createIdleGate, QUIET_MS } from '../../../static/js/agents/draw-gate.js';
+import { createIdleGate, LONGEST_HELD_MS, QUIET_MS } from '../../../static/js/agents/draw-gate.js';
 import { uploadBody, browserName } from '../../../static/js/agents/draw-record.js';
 import { composeLayout } from '../../../static/js/agents/check-layout.js';
 import { layoutRects, planCheck, rowRects, CHECK_ROOM, MAX_SIDE, PLOT_TILE_MIN, plotTileMin } from '../../../static/js/agents/draw-plan.js';
@@ -9,7 +9,6 @@ import { isHeavyDraw, panelCost, readLimits } from '../../../static/js/utils/mem
 import { createPageGuard } from '../../../static/js/agents/draw-guard.js';
 import { statusRows } from '../../../static/js/agents/draw-rows.js';
 import { kindLabel } from '../../../static/js/agents/panel-kinds.js';
-import * as heldRequests from '../../../static/js/agents/draw-held.js';
 import { createDrawer, HEARTBEAT_MS } from '../../../static/js/agents/draw-run.js';
 import { subsetRecord } from '../../../static/js/utils/subset-record.js';
 
@@ -266,7 +265,7 @@ test('a claim the server refused is reported with its request, so the lane waits
 
 const quiet = (extra = {}) => { let t = 10000; const target = new EventTarget(); const gate = createIdleGate({ target, loads: () => extra.loads || 0, now: () => t, setTimer: (fn) => { t += 500; fn(); } }); return { gate, target, tick: (ms) => { t += ms; }, at: () => t }; };
 
-test('Draw now waives the quiet seconds for that request only: input goes on, a load in flight still holds, the next request waits again', async () => {
+test('a pressed Draw waives the quiet seconds for that request only: input goes on, a load in flight still holds, the next request waits again', async () => {
     const { gate, target } = quiet();
     target.dispatchEvent(new Event('pointermove'));      // the user is working
     assert.equal(gate.idle('r1'), false);
@@ -284,31 +283,50 @@ test('Draw now waives the quiet seconds for that request only: input goes on, a 
     assert.equal(await busy.whenIdle(() => false, 'r1'), true);
 });
 
-test('only the page that holds a request shows Draw now, and only while it waits for quiet', () => {
-    const renders = [{ id: 'a', status: 'waiting_idle', agent: 'Claude Code' }, { id: 'b', status: 'waiting_idle' }, { id: 'c', status: 'drawing', agent: 'Claude  Code', total: 3, current: { title: 'UMAP\nby type', index: 2 } }, { id: 'd', status: 'queued' }];
-    const rows = statusRows(renders, (id) => id === 'a');
-    assert.deepEqual(rows.map((r) => [r.id, r.drawNow]), [['a', true], ['b', false], ['c', false]], 'a second tab (holds nothing) has the text and no button');
-    assert.equal(rows[0].text, '1 plot for the agent “Claude Code” will be drawn when you pause.');
-    assert.equal(rows[2].text, 'Drawing for the agent “Claude Code”… Panel “UMAP by type” (2 of 3)', 'a current with no type and no panel list reads Panel');
-    const typed = statusRows([{ id: 'e', status: 'drawing', agent: 'A', total: 2, current: { panel: 'p2', title: 'Cells', index: 2 }, panels: [{ id: 'p2', type: 'cell-count' }] },
-        { id: 'f', status: 'drawing', agent: 'A', total: 1, current: { panel: 'p', type: 'cell-plot', title: 'UMAP', index: 1 } }], () => false);
-    assert.equal(typed[0].text, 'Drawing for the agent “A”… Cell Count Plot “Cells” (2 of 2)', 'the kind from the panel list when current has no type');
-    assert.equal(typed[1].text, 'Drawing for the agent “A”… Cell Plot “UMAP” (1 of 1)', 'current.type first (amendment 3)');
-    assert.equal(statusRows(renders, () => true).find((r) => r.id === 'c').drawNow, false, 'no button for a request that is already drawing');
+test('steady input holds a request for 30 seconds in all, a load for as long as it takes, and the next request anew', async () => {
+    let t = 0;
+    let loads = 0;
+    const target = new EventTarget();
+    const move = () => target.dispatchEvent(new Event('pointermove'));
+    const make = (extra) => createIdleGate({ target, loads: () => loads, now: () => t, setTimer: (fn) => { t += 500; move(); if (t === 100000) loads = 0; fn(); }, ...extra });
+    const gate = make({ longestMs: LONGEST_HELD_MS });
+    const waited = async (id) => { move(); const from = t; assert.equal(await gate.whenIdle(() => false, id), true); return t - from; };
+    assert.equal(await waited('r1'), 30000);
+    assert.equal(await waited('r1'), 0, 'its next plot does not wait again');
+    assert.equal(await waited('r2'), 30000, 'another request has its own');
+    gate.forget('r1');
+    assert.equal(await waited('r1'), 30000);
+    loads = 1;
+    assert.equal(await waited('r3'), 100000 - 90000 + 30000, 'the time of the load is not counted, and it is waited out');
+    let asked = 0;
+    const other = make();
+    move();
+    assert.equal(await other.whenIdle(() => (asked += 1) > 200, 'r1'), false, 'a gate with no longest wait, as the one for proposals, is held to the end');
 });
 
-test('the lane holds its request while it works, and a press opens the gate for it and nothing else', async () => {
-    const seen = [];
-    const gate = { whenIdle: async () => true, release: (id) => seen.push(['release', id]), forget: (id) => seen.push(['forget', id]), close() {} };
-    let during = null;
-    const api = { claim: async () => ({ claim: 't', dataset: 'a.zarr', purpose: 'figure', formats: ['png'], limits: { plot_s: 5 }, panels: [], document: { view: {} } }),
-        heartbeat: async () => { if (during === null) during = [heldRequests.holds('q1'), heldRequests.drawNow('q1'), heldRequests.drawNow('other')]; return { stop: false }; }, upload: async () => {}, done: async () => {} };
-    const host = { open: async () => ({ headless: () => ({ open: async () => ({ status: 'success' }) }), run: async () => ({}) }), close() {} };
-    const draw = createDrawer({ api, host, gate, guard: { admit: async () => ({ ok: true, release() {} }) }, visible: () => true, openDataset: () => 'a.zarr', openCells: () => 1, version: '', isStopped: () => false, isRefusal: () => false });
-    await draw({ id: 'q1', status: 'queued' });
-    assert.deepEqual(during, [true, true, false], 'held while it works; a press for it opens it, another id is not ours');
-    assert.deepEqual(seen, [['release', 'q1'], ['forget', 'q1']]);
-    assert.equal(heldRequests.holds('q1'), false, 'dropped at the end');
+test('the status is one line in every tab, waiting or drawing, for a check too, and asks nothing of the user', () => {
+    const current = { title: 'UMAP\nby type', index: 2 };
+    const renders = [{ id: 'a', status: 'waiting_idle', agent: 'Claude Code', purpose: 'check' }, { id: 'b', status: 'waiting_idle', agent: 'Claude Code', total: 3 },
+        { id: 'c', status: 'drawing', agent: 'Claude  Code', total: 3, current }, { id: 'd', status: 'queued' }, { id: 'e', status: 'waiting_for_user' }];
+    assert.deepEqual(statusRows(renders).map((r) => [r.id, r.text]), [['a', 'Drawing 1 plot for the agent \u201cClaude Code\u201d\u2026'], ['b', 'Drawing 3 plots for the agent \u201cClaude Code\u201d\u2026'],
+        ['c', 'Drawing 3 plots for the agent \u201cClaude Code\u201d\u2026 Panel \u201cUMAP by type\u201d (2 of 3)']], 'a current with no type and no panel list reads Panel');
+    const typed = statusRows([{ id: 'e', status: 'drawing', agent: 'A', total: 2, current: { panel: 'p2', title: 'Cells', index: 2 }, panels: [{ id: 'p2', type: 'cell-count' }] },
+        { id: 'f', status: 'drawing', agent: 'A', total: 1, current: { panel: 'p', type: 'cell-plot', title: 'UMAP', index: 1 } }]);
+    assert.equal(typed[0].text, 'Drawing 2 plots for the agent \u201cA\u201d\u2026 Cell Count Plot \u201cCells\u201d (2 of 2)', 'the kind from the panel list when current has no type');
+    assert.equal(typed[1].text, 'Drawing 1 plot for the agent \u201cA\u201d\u2026 Cell Plot \u201cUMAP\u201d (1 of 1)', 'current.type first (amendment 3)');
+});
+
+test('the press the server tells with the claim opens the gate before anything waits, whichever page draws; without a press it stays shut', async () => {
+    for (const pressed of [true, false]) {
+        const seen = [];
+        const gate = { whenIdle: async (stopped, id) => { seen.push(['wait', id]); return true; }, release: (id) => seen.push(['release', id]), forget: (id) => seen.push(['forget', id]), close() {} };
+        const api = { claim: async () => ({ claim: 't', dataset: 'a.zarr', purpose: 'figure', formats: ['png'], limits: { plot_s: 5 }, panels: [], document: { view: {} }, pressed }),
+            heartbeat: async () => ({ stop: false }), upload: async () => {}, done: async () => {} };
+        const host = { open: async () => ({ headless: () => ({ open: async () => ({ status: 'success' }) }), run: async () => ({}) }), close() {} };
+        const draw = createDrawer({ api, host, gate, guard: { admit: async () => ({ ok: true, release() {} }) }, visible: () => true, openDataset: () => 'a.zarr', openCells: () => 1, version: '', isStopped: () => false, isRefusal: () => false });
+        await draw({ id: 'q1', status: 'queued' });
+        assert.deepEqual(seen, [...(pressed ? [['release', 'q1']] : []), ['wait', 'q1'], ['forget', 'q1']]);
+    }
 });
 
 test('a panel kind is read from its type label, never the raw id, and an unknown type is "Panel"', () => {

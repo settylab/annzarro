@@ -783,8 +783,8 @@ def _wait_for_render(module, ctx, args):
 RETURNS_STATE = {
     "id": "The request's id: pass it to `get_render`, `wait_for_render` and `cancel_render`.", "grant": "The agent's grant.",
     "agent": "The agent's name.", "dataset": "The dataset drawn.",
-    "status": "`waiting_for_user`, `waiting_for_browser`, `queued`, `drawing`, or an end state (`done`, `partial`, `declined`, `cancelled`, `expired`, `failed`).",
-    "status_why": "AnnZarro's words for why it has this status.", "why": "The reason the agent gave.", "purpose": "`figure` or `check`.",
+    "status": "`waiting_for_user`, `waiting_for_browser`, `queued`, `waiting_idle` (a page has it and waits for a quiet moment), `drawing`, or an end state (`done`, `partial`, `declined`, `cancelled`, `expired`, `failed`).",
+    "status_why": "AnnZarro's words for why it has this status, or what it waits for.", "why": "The reason the agent gave.", "purpose": "`figure` or `check`.",
     "reason": "The reason the agent gave.", "panels": "Each plot of the request, with its state.", "done": "How many plots have a result.",
     "ok": "How many of them drew.", "total": "How many plots the request holds.", "current": "The plot being drawn now, if any.",
     "created": "When the request was made.", "formats": "The image formats asked for.",
@@ -795,7 +795,7 @@ RETURNS_RESULT = {**RETURNS_STATE, "results": "Once drawn: for each plot its tit
 DRAW_ERRORS = ("not_in_scope", "not_found")
 READ_ERRORS = ("images_off", "images_not_offered", "values_scope_needed", "values_not_offered")
 RENDER_ERRORS = ("no_page", "dataset_not_in_grant", "set_not_found", "source_refused", "bad_set", "not_available", "images_not_offered",
-                 "values_scope_needed", "values_not_offered", "too_many_requests", "too_many_plots", "no_plots", "unknown_panel", "not_a_plot", "bad_panels", "bad_purpose",
+                 "values_scope_needed", "values_not_offered", "too_many_requests", "drawing_waits", "too_many_plots", "no_plots", "unknown_panel", "not_a_plot", "bad_panels", "bad_purpose",
                  "bad_formats", "bad_width", "bad_height", "bad_scale")
 
 
