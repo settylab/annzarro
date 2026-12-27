@@ -6985,6 +6985,9 @@
   "test_a_size_settles_on_one_range_whatever_the_resize_history",
   "test_the_range_a_resize_settles_on_is_the_range_a_fit_gives"
  ],
+ "annzarro/tests/browser/test_resize_stretch_centre.py": [
+  "test_two_cells_stand_where_the_fit_will_draw_them"
+ ],
  "annzarro/tests/browser/test_resize_stretch_divider.py": [
   "test_two_plots_are_stretched_while_a_divider_is_dragged_and_fitted_once_after"
  ],
