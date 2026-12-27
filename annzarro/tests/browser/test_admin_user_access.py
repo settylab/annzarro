@@ -233,3 +233,63 @@ def test_an_administrator_has_no_restriction_to_switch_on(served):
             assert errors == [], errors
         finally:
             browser.close()
+
+
+#: the next answer from an address that ends as `path` says is kept back once it is there, until `letGo()`
+KEEP_BACK = """(path) => {
+  const real = window.fetch;
+  window.kept = false;
+  window.fetch = async (...asked) => {
+    const answer = await real(...asked);
+    if (!window.kept && (asked[1]?.method || 'GET') === 'GET' && new URL(asked[0]?.url || asked[0], location.href).pathname.endsWith(path)) {
+      window.kept = true;
+      await new Promise((go) => { window.letGo = go; });
+      window.fetch = real;
+    }
+    return answer;
+  };
+}"""
+SEND = """async ([method, path, body]) => (await fetch('/api/v1/admin/users/bob/' + path, {method, body: JSON.stringify(body), headers: {
+  'Content-Type': 'application/json', 'X-AnnZarro-CSRF': document.querySelector('meta[name="annzarro-csrf"]').content}})).status"""
+
+
+@pytest.mark.parametrize("where, path", [("row", "/admin/access"), ("panel", "/users/bob/access")])
+def test_an_answer_overtaken_by_a_newer_one_is_not_shown(served, where, path):
+    """Two changes, and the answer to the first comes last: what is shown stays that of the second."""
+    base, data = served
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            admin, errors = sign_in(browser, base, "alice", "/admin#users")
+            admin.wait_for_selector("#admin-main tbody tr")
+            for method, to, body in (("PUT", "access", {"restricted": True}), ("POST", "grants", {"kind": "store", "path": os.path.join(data, "in.zarr")}),
+                                     ("POST", "grants", {"kind": "store", "path": os.path.join(data, "out.zarr")})):
+                assert admin.evaluate(SEND, [method, to, body]) in (200, 201)
+            admin.reload()
+            user_row(admin, "bob").locator('button[data-action="access"]').click()
+            shown = user_row(admin, "bob") if where == "row" else admin.locator("#user-access")
+
+            def revoke(name):
+                admin.locator("#access-grants tr", has_text=name).locator("button[data-action=revoke]").click()
+
+            def lift():
+                admin.click("#access-restricted")
+                admin.click('button[data-action="confirm-access"]')
+
+            def overtaken(first, second, newer):
+                admin.evaluate(KEEP_BACK, path)
+                first()
+                admin.wait_for_function("() => window.kept")
+                second()
+                expect(shown).to_contain_text(newer)
+                admin.evaluate("() => window.letGo()")
+                admin.wait_for_timeout(500)          # an answer that is drawn is drawn at once
+                expect(shown).to_contain_text(newer)
+            overtaken(lambda: revoke("in.zarr"), lambda: revoke("out.zarr"), "reads nothing")
+            assert admin.evaluate(SEND, ["POST", "grants", {"kind": "store", "path": os.path.join(data, "in.zarr")}]) in (200, 201)
+            admin.reload()
+            user_row(admin, "bob").locator('button[data-action="access"]').click()
+            overtaken(lambda: revoke("in.zarr"), lift, "all" if where == "row" else "reads every dataset")
+            assert errors == [], errors
+        finally:
+            browser.close()

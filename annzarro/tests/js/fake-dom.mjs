@@ -53,6 +53,8 @@ class FakeElement {
     node.parentNode = null;
     return node;
   }
+  append(...nodes) { for (const n of nodes) this.appendChild(typeof n === "string" ? new FakeText(n) : n); }
+  replaceChildren(...nodes) { this.textContent = ""; this.append(...nodes); }
   get textContent() { return this.childNodes.map((n) => n.textContent).join(""); }
   set textContent(text) {
     for (const n of this.childNodes) n.parentNode = null;

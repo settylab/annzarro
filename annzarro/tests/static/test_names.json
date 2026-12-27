@@ -2507,6 +2507,7 @@
  ],
  "annzarro/tests/browser/test_admin_user_access.py": [
   "test_an_administrator_has_no_restriction_to_switch_on",
+  "test_an_answer_overtaken_by_a_newer_one_is_not_shown",
   "test_grant_a_collaborator_see_only_the_grants_then_revoke"
  ],
  "annzarro/tests/browser/test_admin_users_page.py": [
@@ -10178,6 +10179,9 @@
   "the Guide link opens the docs in a new tab, and is absent without a guide",
   "the mark also describes the control it is for",
   "the mark is a button named for the setting, with its text also in the page for screen readers"
+ ],
+ "annzarro/tests/js/admin-newest-answer.test.mjs": [
+  "${what}: an older answer that ${how} last changes nothing"
  ],
  "annzarro/tests/js/admin-remote-datasets.test.mjs": [
   "Off is shown selected by default, with no warning and Save disabled",
