@@ -93,9 +93,16 @@ def saved(tmp_path_factory):
                             assert page.get_by_text("The figure file holds more than the picture").count() == 0
                         assert download.value.suggested_filename == f"{pid}_plain.py"
                         out[pid] = {"page": page.evaluate(TRACES, pid), "script": Path(download.value.path()).read_text(encoding="utf-8")}
-                        # what Export draws at its own size: automatic point size and opacity are not those of the screen
+                        page.keyboard.press("Escape")
+                        page.locator(POPOVER).wait_for(state="detached")
+                    # what Export draws at its own size: automatic point size and opacity are not those of the screen. After every
+                    # plain save, for a figure file raises the notice that those must not
+                    for pid in PLOTS:
+                        tile = page.locator(f".tile[data-tile-id='{pid}']")
+                        tile.evaluate("(tile) => tile.scrollIntoView({ block: 'start' })")
+                        tile.get_by_role("button", name="Plot options").first.click()
                         with page.expect_download(timeout=120000):
-                            pop.locator(".az-pop-export-btn[data-format='png'][data-how='full']").click()
+                            page.locator(POPOVER).locator(".az-pop-export-btn[data-format='png'][data-how='full']").click()
                         out[pid]["export"] = page.evaluate("(id) => document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`).__azExportStyle", pid)
                         page.keyboard.press("Escape")
                         page.locator(POPOVER).wait_for(state="detached")
