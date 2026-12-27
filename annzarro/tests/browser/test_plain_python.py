@@ -202,6 +202,10 @@ SETTINGS = {
     "numbers as groups": ({"color": _obs("floats")}, None),
     "short numbers as groups": ({"color": _obs("floats32")}, None),
     "a group hidden": ({"color": _obs("few", hiddenLevels=["b"])}, None),
+    "a group with the ring's name": ({"color": _obs("ringname")}, None),
+    "a group with the ring's name, no ring": ({"color": _obs("ringname"), "highlightFocusedCell": False}, None),
+    "cells without a value hidden": ({"color": _obs("naword", hiddenLevels=["NA (no value)"])}, None),
+    "a group NA beside cells without a value": ({"color": _obs("naword")}, None),
     "axes taken away": ({"color": _obs("few"), "showAxisLines": False, "showAxisLabels": False, "showAxisTitles": False,
                          "showTickMarks": False, "showZeroLines": True}, None),
     "a title typed": ({"color": _obs("few"), "xaxisTitle": 'My <b>x</b> & $a$'}, None),
@@ -215,7 +219,7 @@ SETTINGS = {
 # all a figure holds, as the page's graph and drawing have it
 PAGE = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`), L = g._fullLayout;
     const s = g._fullData.find((t) => t.marker && t.marker.colorscale && t.x && t.x[0] !== null);
-    const ring = g.data.find((t) => t.name === 'Focused cell' && t.x && t.x.length);
+    const ring = g.data.find((t) => (t.meta === 'az-focus' || t.meta === 'focused-ring') && t.x && t.x.length);
     const text = (sel) => Array.from(g.querySelectorAll(sel), (t) => t.textContent);
     return { x: L.xaxis.range, y: L.yaxis.range, titles: [L.xaxis.title.text || '', L.yaxis.title.text || ''],
         reversed: !!(s && s.marker.reversescale),
@@ -227,7 +231,7 @@ PAGE = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"
         legendTitle: L.showlegend ? text('.legendtitletext').join('').replace(/\\u00a0/g, '').trim() : '',
         ring: ring ? [ring.x[0], ring.y[0]] : null,
         groups: g.data.filter((t, i) => g._fullData[i].visible === true && t._azName !== undefined && t.x.length && t.x[0] !== null)
-            .map((t) => [t._azMissing ? 'NA' : String(t._azName), t.x.length, t.marker.color]) }; }"""
+            .map((t) => [String(t._azName), t.x.length, t.marker.color]) }; }"""
 
 
 @pytest.fixture(scope="module")
@@ -242,9 +246,12 @@ def tried(tmp_path_factory):
                         "words": cat(["T", "nan", "B", "NaN", ""]), "floats": cat([1.0, 2.0, 2.5]), "ints": cat([1, 2, 10]),
                         "floats32": pd.Categorical(np.array([[1, 2, 2.5, 0.1][i % 4] for i in range(n)], dtype="float32")),
                         "tiny": cat([1e-7, 1e21, 1e16, 0.5]), "flags": cat([True, False]),
-                        "strings": [f"u{i % 4}" for i in range(n)]}, index=[f"c{i}" for i in range(n)])
+                        "strings": [f"u{i % 4}" for i in range(n)], "ringname": cat(["Focused cell", "Not in table", "z"]),
+                        "naword": pd.Categorical([("NA", "B", None)[i % 3] for i in range(n)])}, index=[f"c{i}" for i in range(n)])
     data = anndata.AnnData(X=rng.poisson(1, (n, 3)).astype("float32"), obs=obs, var=pd.DataFrame(index=["g0", "g1", "g2"]))
     data.obsm["X_umap"] = rng.normal(size=(n, 2)).astype("float32")
+    data.obsm["X_umap"][1] = 6, 6           # the frame's corners: a cell of the group "b" of "few" ...
+    data.obsm["X_umap"][2] = -6, -6         # ... and one without a value in "naword"
     data.strings_to_categoricals = lambda *a, **k: None       # keep the column of text as text
     with anndata.settings.override(allow_write_nullable_strings=True):
         data.write_zarr(folder / "s.zarr")
@@ -267,14 +274,13 @@ def tried(tmp_path_factory):
                 page.locator(".tile[data-tile-id='cell-plot-1']").get_by_role("button", name="Plot options").first.click()
                 pop = page.locator(POPOVER)
                 noted = "(s) => document.querySelector(s + ' .az-pop-python-note').textContent"
-                if why:       # refused: a sentence under the buttons, no file
-                    pop.locator("[data-plain-python='save']").click()
-                    until(page, noted, POPOVER, timeout=120)
-                else:
-                    with page.expect_download(timeout=120000) as download:
-                        pop.locator("[data-plain-python='save']").click()
-                    got["script"] = Path(download.value.path()).read_text(encoding="utf-8")
-                    until(page, noted, POPOVER, timeout=120)
+                downloads = []
+                page.on("download", lambda d: downloads.append(d))
+                pop.locator("[data-plain-python='save']").click()      # a sentence under the buttons, and a file unless refused
+                until(page, noted, POPOVER, timeout=120)
+                if not why and pop.locator(".az-pop-python-note").inner_text().startswith("Saved"):
+                    file = downloads[0] if downloads else page.wait_for_event("download", timeout=60000)
+                    got["script"] = Path(file.path()).read_text(encoding="utf-8")
                 got["said"] = pop.locator(".az-pop-python-note").inner_text()
                 out[case] = got
                 context.close()
@@ -319,6 +325,13 @@ def test_what_is_written_holds_all_the_figure_holds(tried, tmp_path, case):
         points, faces = points[:-1], faces[:-1]
     # the color bar and its title
     assert figure["bar"] == page["bar"]
+    if case == "a group NA beside cells without a value":
+        assert sorted(figure["legend"]) == ["B", "NA", "NA (no value)"]
+    if case.startswith("a group with the ring's name"):
+        assert sorted(figure["legend"]) == ["Focused cell", "Not in table", "z"], figure["legend"]
+        assert bool(page["ring"]) == ("no ring" not in case)
+    if case in ("a group hidden", "cells without a value hidden"):      # the page frames all cells, the hidden ones too
+        assert figure["xlim"] == pytest.approx(page["x"], abs=0.1) and figure["ylim"] == pytest.approx(page["y"], abs=0.1)
     # the legend, its title and its lines in the page's order
     hidden = SETTINGS[case][0]["color"].get("hiddenLevels", [])
     assert figure["legend"] == [name for name in page["legend"] if name not in hidden]

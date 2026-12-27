@@ -297,9 +297,10 @@ needs no AnnZarro and no browser: `anndata`, `zarr` (`h5py` for an `.h5ad` file)
 short and meant to be edited: its colours, titles, size and point size are written at the top. It reads only what the plot uses.
 
 Fonts, frame and the place of the legend are matplotlib's; everything else is as in the plot, or the page says why it cannot
-write it. Long group names make the figure wider rather than the plot smaller. Where the figure shows a sample of the cells, the script takes the same ones
-and says of how many. When the data has changed a little, it draws what it can and warns: another number of cells, a group or the
-focused cell that is gone, other groups than before.
+write it. Long group names make the figure wider rather than the plot smaller. Groups you have hidden are left out, their
+number noted. Where the figure shows a sample of the cells, the script takes the same ones and says of how many. When the
+data has changed a little, it draws what it can and warns: another number of cells, a group or the focused cell that is
+gone, other groups than before.
 
 The script holds the path of your dataset (its name alone where the path is not shown) in its first setting, `DATASET`, and the
 number of cells. It names the groups the figure shows; hidden ones are only counted. Where it draws the ring it also names the

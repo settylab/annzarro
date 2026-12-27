@@ -326,6 +326,8 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
             ("LEGEND", bool(drawn.get("legend", True))),
         ]
         body += GROUPS.format(read=_read(color), column="COLOR_TITLE").strip("\n").split("\n")
+        if drawn.get("someHidden"):      # the page's frame is that of all points, hidden ones too
+            body += ["ax.update_datalim(np.c_[x, y][np.isfinite(x) & np.isfinite(y)])", "ax.autoscale_view()"]
 
     ring, cell = drawn.get("ring"), constants.get("focusedCell")
     if ring is not None and isinstance(cell, str) and cell:      # only then does the file name the focused cell

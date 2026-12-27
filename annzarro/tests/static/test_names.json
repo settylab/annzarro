@@ -15743,7 +15743,8 @@
  ],
  "annzarro/tests/js/plain-python-settings.test.mjs": [
   "every setting of a Cell Plot is in exactly one of the four lists",
-  "the lists name no setting that is not one"
+  "the lists name no setting that is not one",
+  "the ring is known by its mark: a group may carry its name"
  ],
  "annzarro/tests/js/plane-zoom.test.mjs": [
   "a drawing takes the zoom made on its plane, with the axes it follows, and no other",

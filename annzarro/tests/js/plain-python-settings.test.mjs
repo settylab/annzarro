@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { quiet, descriptors } from './panel-schema-lib.mjs';
 
-const { SETTINGS } = await quiet('utils/plain-python.js');
+const { SETTINGS, focusRing } = await quiet('utils/plain-python.js');
 const { fieldsOf } = await quiet('panels/plot-utilities/options-schema.js');
 const { descriptor } = { descriptor: (await descriptors())['cell-plot'] };
 
@@ -23,4 +23,13 @@ test('every setting of a Cell Plot is in exactly one of the four lists', () => {
 
 test('the lists name no setting that is not one', () => {
     assert.deepEqual(listed.filter((key) => !held().has(key)), []);
+});
+
+test('the ring is known by its mark: a group may carry its name', () => {
+    const ring = { name: 'Focused cell', meta: 'az-focus', x: [1] };
+    const group = { name: 'Focused cell', x: [1, 2] };
+    assert.equal(focusRing({ data: [group] }), null);
+    assert.equal(focusRing({ data: [group, ring] }), ring);
+    const outside = { name: 'Focused cell', meta: 'focused-ring', x: [1] };
+    assert.equal(focusRing({ data: [group, outside] }), outside);
 });

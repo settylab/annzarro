@@ -6,6 +6,7 @@
 import { DIVERGING_SCALES } from './color-scales.js';
 import { colourTitleText } from './plot-titles.js';
 import { NO_FILL } from './focus-style.js';
+import { isFocusTrace } from './trace-marks.js';
 import { legendMaxOf, LEGEND_ALL } from './legend-length.js';
 
 /**
@@ -47,7 +48,7 @@ const plain = (title) => String((title && title.text !== undefined ? title.text 
     .replace(/%\u200b\{/g, '%{').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
 
 /** The trace that rings the focused cell (panels/plot-utilities/plot-update.js), or nothing. */
-export const focusRing = (gd) => (gd.data || []).find((t) => t.name === 'Focused cell' && t.x && t.x.length) || null;
+export const focusRing = (gd) => (gd.data || []).find((t) => isFocusTrace(t) && t.x && t.x.length) || null;
 
 /**
  * @param {HTMLElement} gd - the drawn plot
@@ -88,6 +89,7 @@ export function drawnFacts(gd, settings, size) {
         const titled = String((layout.legend && layout.legend.title && layout.legend.title.text) || '').replace(/<[^>]*>|\u00a0/g, '').trim() !== '';
         facts.colorTitle = titled ? colourTitleText(settings.color) : '';
         facts.others = groups.filter(([t, i]) => !t._azMissing && !shown(i)).length;
+        facts.someHidden = groups.some(([, i]) => !shown(i));
         facts.groups = groups.filter(([, i]) => shown(i)).map(([t]) => ({ name: String(t._azName), color: t.marker.color, missing: !!t._azMissing }));
         return facts;
     }
