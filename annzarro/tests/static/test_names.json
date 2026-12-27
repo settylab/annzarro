@@ -6468,7 +6468,9 @@
  "annzarro/tests/browser/test_plain_python.py": [
   "test_a_gene_colour_is_the_pages_values_at_the_pages_points",
   "test_each_group_holds_the_pages_points_under_the_pages_name",
-  "test_the_page_of_a_share_guest_has_no_plain_python_buttons"
+  "test_the_legend_title_is_the_column_and_nothing_of_the_pages_markup",
+  "test_the_page_of_a_share_guest_has_no_plain_python_buttons",
+  "test_the_point_size_and_opacity_are_those_of_the_export"
  ],
  "annzarro/tests/browser/test_plot_behavior_parity.py": [
   "test_2d_3d_round_trip_leaves_nothing_behind",

@@ -9,6 +9,7 @@ Needs Playwright with Chromium and matplotlib; skipped otherwise, unless ANNZARR
 import base64
 import json
 import os
+import re
 import urllib.parse
 from pathlib import Path
 
@@ -92,6 +93,10 @@ def saved(tmp_path_factory):
                             assert page.get_by_text("The figure file holds more than the picture").count() == 0
                         assert download.value.suggested_filename == f"{pid}_plain.py"
                         out[pid] = {"page": page.evaluate(TRACES, pid), "script": Path(download.value.path()).read_text(encoding="utf-8")}
+                        # what Export draws at its own size: automatic point size and opacity are not those of the screen
+                        with page.expect_download(timeout=120000):
+                            pop.locator(".az-pop-export-btn[data-format='png'][data-how='full']").click()
+                        out[pid]["export"] = page.evaluate("(id) => document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`).__azExportStyle", pid)
                         page.keyboard.press("Escape")
                         page.locator(POPOVER).wait_for(state="detached")
                     context.close()
@@ -156,3 +161,14 @@ def test_the_page_of_a_share_guest_has_no_plain_python_buttons(world):
     assert pop.locator("[data-python='save']").count() == 1, "control: the guest has the Export options with the other pair"
     assert pop.locator("[data-plain-python]").count() == 0
     assert "matplotlib" not in pop.inner_text()
+
+
+@pytest.mark.parametrize("plot", list(PLOTS))
+def test_the_point_size_and_opacity_are_those_of_the_export(saved, plot):
+    got = saved[plot]
+    written = {name: float(re.search(rf"^{name} = (.+)$", got["script"], re.M)[1]) for name in ("POINT_SIZE", "OPACITY")}
+    assert written == pytest.approx({"POINT_SIZE": got["export"]["pointSize"], "OPACITY": got["export"]["pointOpacity"]}, abs=0.006)
+
+
+def test_the_legend_title_is_the_column_and_nothing_of_the_pages_markup(saved):
+    assert f"\nCOLOR_TITLE = {ascii(COLUMN)}\n" in saved["cell-plot-groups"]["script"]
