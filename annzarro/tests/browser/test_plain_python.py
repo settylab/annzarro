@@ -216,11 +216,17 @@ SETTINGS = {
     "seventy groups, twenty hidden": ({"color": _obs("many", hiddenLevels=[f"m{i:02d}" for i in range(20)])}, "more than 64 groups"),
     "an axis of groups": ({"color": _obs("few"), "x": _obs("few")}, "the x axis is a column of groups"),
     "a log scale": ({"color": {"type": "layer", "key": "X", "column": "g0", "locked": True, "log": True}}, "log scale"),
+    "axes taken away": ({"color": _obs("few"), "showAxisLines": False, "showAxisLabels": False, "showAxisTitles": False,
+                         "showTickMarks": False, "showZeroLines": True}, None),
+    "a title typed": ({"color": _obs("few"), "xaxisTitle": 'first "$" axis'}, None),
+    "a shortened legend": ({"color": _obs("few"), "legendMax": 2}, "the legend is shortened"),
 }
 PAGE = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`), L = g._fullLayout;
     const s = g._fullData.find((t) => t.marker && t.marker.colorscale && t.x && t.x[0] !== null);
     return { x: L.xaxis.range, y: L.yaxis.range, reversed: !!(s && s.marker.reversescale),
         stops: s ? [s.marker.colorscale[0][1], s.marker.colorscale[s.marker.colorscale.length - 1][1]] : null,
+        legend: Array.from(g.querySelectorAll('.legendtext'), (t) => t.textContent),
+        titles: [L.xaxis.title.text || '', L.yaxis.title.text || ''],
         counts: g.data.filter((t, i) => g._fullData[i].visible === true && t._azName !== undefined && t.x.length && t.x[0] !== null)
             .map((t) => [t._azMissing ? 'NA' : t._azName, t.x.length]) }; }"""
 
@@ -304,9 +310,12 @@ def test_what_is_written_shows_each_group_and_each_setting_as_the_page_does(trie
             assert sorted(drawn_counts) == sorted(n for _, n in page["counts"])
         else:
             assert dict(zip(figure["legend"], drawn_counts)) == dict(page["counts"])
+            assert figure["legend"] == page["legend"], "the legend's order is the page's"
     else:
         low, high = page["stops"][::-1] if page["reversed"] else page["stops"]
         assert figure["colors"] == [pytest.approx(_rgb(low), abs=3), pytest.approx(_rgb(high), abs=3)]
+    assert [figure["x"], figure["y"]] == page["titles"]
+    assert figure["axes"] == ([False, False, False, 2] if case == "axes taken away" else [True, True, True, 0]), figure["axes"]
     if case in ("flipped axes", "zoomed"):
         assert (figure["xlim"][0] > figure["xlim"][1]) == (page["x"][0] > page["x"][1])
         assert (figure["ylim"][0] > figure["ylim"][1]) == (page["y"][0] > page["y"][1])

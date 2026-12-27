@@ -56,6 +56,10 @@ def told(self, *args, **kwargs):
                "legend": [t.get_text() for g in self.legends for t in g.get_texts()],
                "legend_title": [g.get_title().get_text() for g in self.legends],
                "xlim": list(ax.get_xlim()), "ylim": list(ax.get_ylim()), "colors": ends(ax),
+               # shown: the left axis line, the x tick labels, the x tick marks; and the number of lines drawn (the zero lines)
+               "axes": [ax.spines["left"].get_visible(), ax.xaxis.get_major_ticks()[0].label1.get_visible(),
+                        ax.xaxis.get_major_ticks()[0].tick1line.get_visible() and ax.xaxis.get_major_ticks()[0].tick1line.get_markersize() > 0,
+                        len(ax.lines)],
                "points": [plain(c.get_offsets()) for c in ax.collections], "values": [plain(c.get_array()) for c in ax.collections],
                # a legend beside the plot: where the plot's right edge and the legend's left and right edges are, in figure widths
                "edges": [[ax.get_position().x1, g.get_window_extent().x0 / self.bbox.width, g.get_window_extent().x1 / self.bbox.width]
