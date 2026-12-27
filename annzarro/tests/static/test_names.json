@@ -15932,6 +15932,12 @@
  "annzarro/tests/js/place-facts.test.mjs": [
   "the desktop app says \"On this computer\" from the start, and other facts do not change that"
  ],
+ "annzarro/tests/js/plain-matrix-settings.test.mjs": [
+  "a shortened legend is refused",
+  "a small group is written, with the number under which a group is small",
+  "every setting of a Cell-Gene Plot is in exactly one of the four lists",
+  "tick labels switched off are off in the file too"
+ ],
  "annzarro/tests/js/plain-python-settings.test.mjs": [
   "every setting of a Cell Plot and of a Gene Plot is in exactly one of the four lists",
   "the line beside the buttons knows every name the file will hold",
@@ -21677,7 +21683,10 @@
  ],
  "annzarro/tests/server/test_plain_matrix.py": [
   "test_a_category_no_cell_has_is_no_change",
+  "test_a_gene_that_stands_twice_has_its_values_twice",
   "test_a_sample_is_the_same_cells_the_server_shows",
+  "test_a_small_group_is_marked_as_on_the_page",
+  "test_a_zoomed_matrix_is_refused",
   "test_data_that_changed_draws_and_says_what_changed",
   "test_every_name_stands_on_its_own_tick_and_does_nothing",
   "test_no_file_holds_names_the_line_beside_the_buttons_did_not_say",

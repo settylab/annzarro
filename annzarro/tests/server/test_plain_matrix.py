@@ -271,3 +271,45 @@ def test_no_file_holds_names_the_line_beside_the_buttons_did_not_say(served):
     path, _, _ = made(folder, "told.zarr")
     reply = ask(client, path, view(), drawn(told=[]))
     assert reply.status_code == 422 and "beside the buttons" in reply.get_json()["error"], reply.get_json()
+
+
+@pytest.mark.parametrize("matrix", ["csr", "csc", "dense"])
+def test_a_gene_that_stands_twice_has_its_values_twice(served, tmp_path, matrix):
+    folder, client = served
+    path, group, values = made(folder, "t.zarr", matrix)
+    genes = [GENES[0], GENES[1], GENES[0]]
+    figure, _ = run(script_of(client, path, view(), drawn("mean", "sum", genes=genes)), tmp_path / "run")
+    close(figure["color"], expected(values, group, "mean")[:, [0, 1, 0]])
+    close(figure["size"], expected(values, group, "sum")[:, [0, 1, 0]])
+
+
+def test_a_small_group_is_marked_as_on_the_page(served, tmp_path):
+    folder, client = served
+    counts = {"one": 1, "nine": 9, "ten": 10, "rest": 40}
+    obs = pd.DataFrame({COLUMN: pd.Categorical([n for n, c in counts.items() for _ in range(c)], categories=list(counts))},
+                       index=[f"c{i}" for i in range(sum(counts.values()))])
+    values = np.random.default_rng(1).poisson(2, size=(len(obs), 5)).astype("float32")
+    path = folder / "m.zarr"
+    with anndata.settings.override(zarr_write_format=2):
+        anndata.AnnData(X=sparse.csr_matrix(values), obs=obs, var=pd.DataFrame(index=GENES)).write_zarr(path)
+    d = drawn("sd", "count", names=list(counts), smallUnder=10)
+    d["groups"] = [{"name": n, "value": n, "color": "#112233"} for n in counts]
+    d["legendOrder"] = [0, 1, 2, 3]
+    figure, said = run(script_of(client, path, view(), d), tmp_path / "run")
+    assert "Warning" not in said, said
+    assert figure["y"] == ["one small", "nine small", "ten", "rest"]
+    assert [name for name, _ in figure["legend"]] == list(counts)          # the page's legend does not carry the mark
+    np.testing.assert_allclose(figure["color"][0], 0)                        # one cell has no spread
+    np.testing.assert_allclose(figure["size"], np.repeat([[c] for c in counts.values()], 5, axis=1))
+    d["smallUnder"] = 0
+    figure, _ = run(script_of(client, path, view(), d), tmp_path / "unmarked")
+    assert figure["y"] == list(counts)
+
+
+def test_a_zoomed_matrix_is_refused(served):
+    folder, client = served
+    path, _, _ = made(folder, "z.zarr")
+    v = view()
+    v["layout"]["panelConfigs"][PID]["viewport2D"] = {"x": [0, 1], "y": [0, 1]}
+    reply = ask(client, path, v, drawn())
+    assert reply.status_code == 422 and "zoomed" in reply.get_json()["error"], reply.get_json()
