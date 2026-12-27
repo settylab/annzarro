@@ -292,7 +292,8 @@ Python** then says that the code is ready, and a second press copies it.
 
 ### A short script with matplotlib
 
-A **Cell Plot**, a **Gene Plot** and the dots and heatmap of a **Cell-Gene Plot** have a second pair, **Copy plain
+A **Cell Plot**, a **Gene Plot**, the dots and heatmap of a **Cell-Gene Plot** and the bars, histogram and heatmap of a
+**Cell Count Plot** have a second pair, **Copy plain
 Python** and **Save plain Python**. The script draws
 the plot with matplotlib and needs no AnnZarro and no browser: `anndata`, `zarr` (`h5py` for an `.h5ad` file), `matplotlib`,
 `numpy` and `pandas`. It is short and meant to be edited: its colours, titles, size and point size are written at the top.
@@ -312,7 +313,7 @@ it.
 
 It is not written, and the page says why, for a 3D plot, a plot a table filters, a sample that is filtered or balanced,
 values from a gene signature, a grouping, a table, group statistics or a cell-by-cell matrix, an axis that holds groups, more
-than 64 groups, a scale bar, cells outside the colour range left out, a shortened legend, a zoomed Cell-Gene Plot, a dataset read from a web address,
+than 64 groups, a scale bar, cells outside the colour range left out, a shortened legend, a zoomed Cell-Gene or Cell Count Plot, a dataset read from a web address,
 and plots with very many points. Other plot types do not have it yet.
 
 For a **Cell-Gene Plot** the script computes each group's statistic from your data, with the genes and groups in the
@@ -321,7 +322,11 @@ groups. A group of few cells is marked “small” as in the plot. It is not wri
 z-score means, totals, dendrograms, extra colour strips, a row with a colour bar of its own, or a
 column of true/false or decimal numbers.
 
-Two things look different from the plot. The columns and rows fill the width and height set, so a few genes stand far
+For a **Cell Count Plot** the script counts the cells and computes the shares and the bins from your data. It is written
+for counts and shares of cell columns. It is not written for pies, densities, 2D histograms, Venn or UpSet plots, 3D,
+statistics of a column, groups gathered into “other”, log-spaced bins, or while a group is switched off in the legend.
+
+In a Cell-Gene Plot two things look different from the plot. The columns and rows fill the width and height set, so a few genes stand far
 apart, and long names make the picture larger than that size. The legend of the dot sizes names other values than the
 plot's, each drawn at its own size (reduced by one stated factor where the dots are large).
 
