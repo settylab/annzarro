@@ -46,8 +46,9 @@ found = ax.get_legend()
 def plain(a):
     return None if a is None else np.asarray(a, dtype=float).tolist()
 json.dump({"count": plain(g["count"]), "value": plain(g["value"]), "edges": plain(g.get("edges")),
-           "x": [t.get_text() for t in ax.get_xticklabels()], "y": [t.get_text() for t in ax.get_yticklabels()],
-           "titles": [ax.get_xlabel(), ax.get_ylabel()], "texts": [t.get_text() for t in ax.texts],
+           "x": [t.label1.get_text() for t in ax.xaxis.get_major_ticks() if t.label1.get_visible()],
+           "y": [t.label1.get_text() for t in ax.yaxis.get_major_ticks() if t.label1.get_visible()],
+           "title": ax.get_title(), "titles": [ax.get_xlabel(), ax.get_ylabel()], "texts": [t.get_text() for t in ax.texts],
            "legend": [] if found is None else [[t.get_text(), "#%02x%02x%02x" % tuple(round(255 * float(q)) for q in np.ravel(h.get_facecolor())[:3])]
                                                for t, h in zip(found.get_texts(), getattr(found, "legend_handles", None) or found.legendHandles)]},
           open("figure.json", "w"))
@@ -224,3 +225,19 @@ def test_what_the_file_cannot_draw_is_said_and_nothing_is_written(served, change
     reply = ask(client, path, v, d)
     assert reply.status_code == 422 and reason in reply.get_json()["error"], reply.get_json()
     assert "script" not in reply.get_json()
+
+
+def test_the_title_stands_and_bare_axes_stay_bare(served, tmp_path):
+    folder, client = served
+    path, _ = made(folder, "t.zarr")
+    figure, _ = run(script_of(client, path, view(), drawn(title='A "title" $', bare=True)), tmp_path / "bare")
+    assert figure["title"] == 'A "title" $' and figure["x"] == [] and figure["y"] == []
+    figure, _ = run(script_of(client, path, view(), drawn("heatmap", title="t", bare=True)), tmp_path / "tiles")
+    assert figure["title"] == "t" and figure["x"] == [] and figure["y"] == []
+
+
+def test_a_zoomed_plot_is_refused(served):
+    folder, client = served
+    path, _ = made(folder, "z.zarr")
+    reply = ask(client, path, view(viewport2D={"axes": "k", "xrange": [0, 1], "yrange": [0, 1]}), drawn())
+    assert reply.status_code == 422 and "zoomed" in reply.get_json()["error"], reply.get_json()
