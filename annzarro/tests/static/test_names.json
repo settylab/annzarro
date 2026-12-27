@@ -3359,6 +3359,9 @@
  "annzarro/tests/browser/test_cell_count_colourbar.py": [
   "test_the_count_plot_colour_bar_matches_the_cell_plots"
  ],
+ "annzarro/tests/browser/test_cell_count_controls_fit.py": [
+  "test_no_control_lies_over_another"
+ ],
  "annzarro/tests/browser/test_cell_count_coverage_bottom.py": [
   "test_the_banner_is_below_the_plot_box_as_in_the_cell_plot",
   "test_the_details_open_over_the_plot_without_resizing_the_panel_and_the_footer_does_not_repeat_them"
