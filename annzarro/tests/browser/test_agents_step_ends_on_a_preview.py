@@ -25,11 +25,17 @@ WHOSE = "async () => (await import('/static/js/app/preview-entry.js')).onUndecid
 #: the proposal's size on screen with the record free, both read in one turn of the page: between two questions the user's view may come
 FREE_WITH_IT = """async () => { const entry = await import('/static/js/app/preview-entry.js');
     return window.sessionManager.captureView().layout.panelConfigs['%s'].pointSize === 9.37 && !entry.onUndecidedPreview(); }""" % P1
+#: the entry of the opening has had its last write, which follows its load: a change made before that is part of the entry, and makes none of its own
+WRITTEN = """() => { const marker = window.sessionManager.restoreMarker();
+    if ((marker && marker.hold > 0) || window.__at !== location.href) { window.__at = location.href; window.__since = performance.now(); }
+    return performance.now() - window.__since > 1000; }"""
 BAR = "#agents-preview-bar"
 
 
 def _change(page, value, at):
     """A change of the user's to the plot of the preview, in an entry of its own at `at`."""
+    page.wait_for_selector(f"{BAR} button:has-text('Keep'):not([disabled])", timeout=60000)
+    page.wait_for_function(WRITTEN, timeout=20000)
     page.evaluate(OPACITY, value)
     page.wait_for_function(f"(at) => ({IDX})() === at && history.state.azPreview", arg=at, timeout=20000)
 
