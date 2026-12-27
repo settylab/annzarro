@@ -169,10 +169,13 @@ def _wait(page, condition, what, timeout=30.0):
 
 
 #: false while a view is being opened or applied; else the page writes what it still has to write of the view on screen, and says so once that is done
-WRITE_IT = """async () => { const { proposalHost } = await import('/static/js/app/proposal-host.js'), { viewOpening } = await import('/static/js/app/open-view.js');
+WRITE_IT = """async () => { const { proposalHost } = await import('/static/js/app/proposal-host.js'), { viewOpening } = await import('/static/js/app/open-view.js'),
+        { onUndecidedPreview } = await import('/static/js/app/preview-entry.js'), marked = () => !!(history.state || {}).azPreview;
     const idle = () => !viewOpening() && !proposalHost().busy();
     if (!idle()) return false;
+    const at = proposalHost().position(), leaves = marked() && !onUndecidedPreview();      // the user's view on a discarded proposal's entry gets its own
     await proposalHost().written();
+    if (idle() && proposalHost().position() !== at && !(leaves && !marked())) throw new Error(`an entry of its own was written: ${at}, now ${proposalHost().position()}`);
     return idle(); }"""
 
 

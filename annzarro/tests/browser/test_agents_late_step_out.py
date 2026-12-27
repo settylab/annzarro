@@ -522,6 +522,7 @@ def test_a_kept_view_is_the_users_whatever_the_tab_remembers(server, browser, th
     page.wait_for_function("() => !history.state.azPreview")
     if not then.startswith("storage"):
         page.evaluate(PUSH_OUT)
+    _entry_written(page)
     at = page.evaluate(IDX)
     if then.startswith("change"):
         page.click(f".tile[data-tile-id='{P1}'] .tile-close")

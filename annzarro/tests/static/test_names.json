@@ -2583,6 +2583,9 @@
  "annzarro/tests/browser/test_agent_svg_export.py": [
   "test_the_real_svg_export_is_accepted"
  ],
+ "annzarro/tests/browser/test_agents_a_change_before_the_entry_is_written.py": [
+  "test_a_change_before_the_last_write_of_the_previews_entry"
+ ],
  "annzarro/tests/browser/test_agents_a_write_that_waited.py": [
   "test_a_link_opened_while_a_change_of_the_proposal_is_being_encoded",
   "test_a_proposal_withdrawn_while_the_pages_step_is_out",
