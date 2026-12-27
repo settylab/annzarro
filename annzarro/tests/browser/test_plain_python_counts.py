@@ -73,7 +73,7 @@ def _said(page, button):
 
 def _script(page, button):
     got = []
-    page.on("download", got.append)
+    page.on("download", lambda d: got.append(d))
     said = _said(page, button)
     assert said.startswith("Saved"), said
     for _ in range(100):
