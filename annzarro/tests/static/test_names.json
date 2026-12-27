@@ -6952,6 +6952,7 @@
   "test_cell_plot_large_mode_risky_sequence",
   "test_cell_plot_random_walk",
   "test_cell_plot_risky_sequence",
+  "test_cell_plot_under_a_table_filter",
   "test_count_plot_histogram_link_of_categories_and_the_views",
   "test_count_plot_random_walk",
   "test_count_plot_risky_sequence",
@@ -6959,6 +6960,7 @@
   "test_count_plot_venn_controls",
   "test_gene_plot_random_walk",
   "test_gene_plot_risky_sequence",
+  "test_gene_plot_under_a_table_filter",
   "test_the_harness_sees_a_stale_key"
  ],
  "annzarro/tests/browser/test_reset_names.py": [
