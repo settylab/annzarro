@@ -260,7 +260,7 @@ def test_other_is_every_value_but_the_named_ones_and_names_none_of_them(served, 
         anndata.AnnData(X=np.zeros((80, 1), dtype="float32"), obs=obs).write_zarr(path)
     drawn_x = [{"value": "kept", "label": "kept"}, GATHERED, {"value": None, "label": "no value"}]
     two = [{"value": "u", "label": "u", "color": "#111111"}, {"value": "v", "label": "v", "color": "#222222"}]
-    d = {"bar": drawn(x=drawn_x), "split": drawn(split=True, x=drawn_x, **{"split": two}), "heatmap": drawn("heatmap", x=drawn_x, y=two)}[mode]
+    d = {"bar": drawn(x=drawn_x), "split": {**drawn(split=True, x=drawn_x), "split": two}, "heatmap": drawn("heatmap", x=drawn_x, y=two)}[mode]
     script = script_of(client, path, view(), d)
     assert "hidden" not in script
     figure, said = run(script, tmp_path / "run")
@@ -286,3 +286,38 @@ def test_a_value_new_to_the_data_is_counted_in_other_and_said(served, tmp_path):
         data.write_zarr(folder / "o3.zarr")
     figure, said = run(script.replace(str(path), str(folder / "o3.zarr")), tmp_path / "run")
     assert "counted in 'a other'" in said, said
+
+
+@pytest.mark.parametrize("mode", ["bar", "split", "heatmap"])
+def test_a_level_renamed_in_the_data_is_named_and_has_no_empty_bar(served, tmp_path, mode):
+    folder, client = served
+    path, obs = made(folder, "n1.zarr")
+    two = [{"value": b, "label": b, "color": f"#1122{i:02x}"} for i, b in enumerate(BATCHES)]
+    d = {"bar": drawn(), "split": drawn(split=True), "heatmap": drawn("heatmap", y=two)}[mode]
+    script = script_of(client, path, view(), d)
+    data = anndata.read_zarr(path)
+    renamed_x, renamed_b = HOSTILE[1], BATCHES[1]
+    data.obs[COLUMN] = data.obs[COLUMN].cat.rename_categories({renamed_x: "renamed one"})
+    if mode != "bar":
+        data.obs[SPLIT] = data.obs[SPLIT].cat.rename_categories({renamed_b: "renamed batch"})
+    with anndata.settings.override(zarr_write_format=2):
+        data.write_zarr(folder / "n2.zarr")
+    figure, said = run(script.replace(str(path), str(folder / "n2.zarr")), tmp_path / "run")
+    assert repr([renamed_x]) in said and "at least 1" in said, said
+    assert renamed_x not in figure["x"] and len(figure["x"]) == len(NAMES) - 1, figure["x"]
+    want = table((obs[COLUMN].astype(object), NAMES), (obs[SPLIT].astype(object), BATCHES))
+    want = np.delete(want, 1, axis=0)
+    if mode == "bar":
+        want = want.sum(axis=1, keepdims=True)
+    else:
+        assert repr([renamed_b]) in said, said
+        want = np.delete(want, 1, axis=1)
+    np.testing.assert_allclose(figure["count"], want)
+
+
+def test_a_column_of_whole_numbers_that_did_not_change_says_nothing(served, tmp_path):
+    folder, client = served
+    path, _ = made(folder, "n3.zarr")
+    d = drawn(x=[{"value": "1", "label": "1"}, GATHERED], had={"x": 40})
+    _, said = run(script_of(client, path, view("whole"), d), tmp_path / "run")
+    assert "Warning" not in said, said
