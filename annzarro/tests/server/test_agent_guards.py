@@ -416,17 +416,14 @@ def _behind_proxy(tmp_path, auth=False, **agent):
                           agent={"connections": True, **agent})
 
 
-_TOKENS = {}
-
-
 def _forwarded(app, forwarded, host="internal.example", path="/mcp/_probe", method="get", token=True, **extra):
     headers = {"Host": host, **extra}
     if forwarded is not None:
         headers["X-Forwarded-Host"] = forwarded
     if token:
-        if id(app) not in _TOKENS:
-            _TOKENS[id(app)] = make_token(app)[0]
-        headers["Authorization"] = f"Bearer {_TOKENS[id(app)]}"
+        if "test_token" not in app.extensions:          # kept with the app: another one may get its id later
+            app.extensions["test_token"] = make_token(app)[0]
+        headers["Authorization"] = f"Bearer {app.extensions['test_token']}"
     return getattr(app.test_client(), method)(path, headers=headers, environ_base=REMOTE_TLS, base_url="https://internal.example")
 
 
