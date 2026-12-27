@@ -3162,6 +3162,9 @@
   "test_the_autosave_keeps_the_view_while_back_is_on_its_way",
   "test_two_datasets_chosen_one_after_the_other_while_back_is_on_its_way"
  ],
+ "annzarro/tests/browser/test_back_while_a_change_is_written.py": [
+  "test_a_late_step_forward_writes_over_no_entry"
+ ],
  "annzarro/tests/browser/test_bare_preset.py": [
   "test_bare_in_3d",
   "test_bare_in_large_plot_mode",

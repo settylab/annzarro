@@ -1,0 +1,1 @@
+**Undo keeps every view when the browser is slow to step through the history.** Back pressed at the moment a change was being written could write that change over an older view if the browser took more than two seconds for the step; the change is now a step of its own.

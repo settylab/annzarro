@@ -66,6 +66,7 @@ export function createViewHistory(host) {
     let _revertGate = null;         // open while a revert's forward step is on its way: a write in flight waits
     let _revertOpen = null;
     let _revertEpoch = -1;          // the epoch the revert's Back made: a write begun before it is still wanted
+    let _revertLate = false;        // the revert's forward step did not come in time: the page stands on another entry than the view it shows
     let _revertedBack = false;      // the Back just taken was turned into a revert of an unrecorded change
     const _keys = createActionKeys();
     let _cancelledLink = null;      // the link a cancelled question left in the address: it stays there until something is opened
@@ -194,6 +195,7 @@ export function createViewHistory(host) {
             const index = event.state.azIdx || 0;
             const from = _historyIndex;
             _historyIndex = index;
+            _revertLate = false;
             // back from a step whose dataset did not open: the screen already shows this entry's view
             if (stepReturn.arrived(index)) {
                 _historyBusy = _begun = _labelFixed = false;
@@ -234,9 +236,9 @@ export function createViewHistory(host) {
                 // start): it waits for the revert to land and is then written on that entry, so Back shows it.
                 // Dropping it showed the entry before, under load.
                 _revertEpoch = _historyEpoch;
-                _revertGate = new Promise(resolve => { _revertOpen = resolve; });
-                // never left shut: if the forward step does not come, the write goes on
-                setTimeout(() => { if (_revertOpen) _revertOpen(); }, 2000);
+                const gate = _revertGate = new Promise(resolve => { _revertOpen = resolve; });
+                // never left shut: if the forward step does not come, the write goes on, into an entry of its own
+                setTimeout(() => { if (_revertGate === gate) { _revertLate = true; _revertedBack = false; _revertGate = null; _revertOpen(); } }, 2000);
                 history.forward();
                 return;
             }
@@ -377,7 +379,7 @@ export function createViewHistory(host) {
             if (next && new URL(next, window.location.href).href === window.location.href) {
                 // the address holds this view already: an entry for it would be a Back that does nothing
                 _historyPolicy.baseline({ path });
-            } else if (next && _urlSyncView !== null && sameButFilledIn(key, _urlSyncView)) {
+            } else if (next && !_revertLate && _urlSyncView !== null && sameButFilledIn(key, _urlSyncView)) {
                 _writeEntry('replace', next);      // the store's fingerprint came, or an automatic size: the address takes it, no entry of its own
             } else if (next) {
                 // A settled change starts a history entry, or rewrites the one it continues (utils/url-history.js)
@@ -389,7 +391,7 @@ export function createViewHistory(host) {
                     _historyPolicy.written({ now, path: opening.path, key: null });
                 }
                 // what the user changes while a long change's load runs is part of its entry: the write after the load rewrites it
-                if (!_begun && _historyPolicy.decide({ now, path, key: action, acted: _actionAt > _landedAt }) === 'push') {
+                if (_revertLate || !_begun && _historyPolicy.decide({ now, path, key: action, acted: _actionAt > _landedAt }) === 'push') {
                     // named from the view the address held until now; the changes of the same action rewrite the name from there
                     _entryBase = _urlSyncView !== null ? _urlSyncView : _openedViewKey;
                     _writeEntry('push', next, { label: describeFrom(_entryBase, view, path) });
@@ -402,7 +404,7 @@ export function createViewHistory(host) {
                 _historyPolicy.baseline({ path });
             }
             _urlSyncView = key;
-            _begun = false;
+            _revertLate = _begun = false;
             _labelFixed = false;
             if (_historyPolicy.seen()) _openingSnap = null;
         } catch (e) {
