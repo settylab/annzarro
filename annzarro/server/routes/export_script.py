@@ -97,7 +97,7 @@ def register_export_script_routes(app, api_version):
             text = plain.plain_script(view, panel, drawn, structure=structure,
                                       dataset=path or os.path.basename(dataset.rstrip("/\\")),
                                       hdf5=dataset.endswith(".h5ad"), version=__version__)
-            note = plain.sample_note(view, structure["n_obs"]) if panel.startswith(("cell-plot", "cell-gene")) else ""
+            note = plain.sample_note(view, structure["n_obs"]) if panel.startswith(("cell-plot", "cell-gene", "cell-count")) else ""
             if not path:
                 note = f"The script holds the dataset's name alone: put its path in the line DATASET. {note}".strip()
         except plain.NoPlainScript as exc:

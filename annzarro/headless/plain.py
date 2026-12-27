@@ -303,6 +303,9 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
     if P.panel_type(panel) == "cell-gene":      # dots and heatmap: a module of their own (it takes the helpers from here)
         from annzarro.headless.plain_matrix import matrix_script
         return matrix_script(view, panel, settings, drawn, structure=structure, dataset=dataset, hdf5=hdf5, version=version)
+    if P.panel_type(panel) == "cell-count":
+        from annzarro.headless.plain_counts import counts_script
+        return counts_script(view, panel, settings, drawn, structure=structure, dataset=dataset, hdf5=hdf5, version=version)
     plot = PLOTS.get(P.panel_type(panel))
     if plot is None:
         raise NoPlainScript("only a Cell Plot or a Gene Plot can be written so far")

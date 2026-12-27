@@ -44,7 +44,7 @@ function requestOf(gd, plain) {
  * plot's area. Export's own off-screen copy sets them (`gd.__azExportStyle`); the drawn image is thrown away.
  */
 async function atExportSize(gd, request) {
-    if (JSON.parse(request.body).drawn.kind === 'matrix') return request;      // the script fits a matrix's dots to its figure
+    if (['matrix', 'counts'].includes(JSON.parse(request.body).drawn.kind)) return request;      // the script lays these out in its own figure
     const { width, height } = gd.__exportOptions();
     await fullImage(gd, { format: 'svg', width, height });
     const style = gd.__azExportStyle;
