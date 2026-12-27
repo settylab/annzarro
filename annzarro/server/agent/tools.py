@@ -474,7 +474,9 @@ def get_view(ctx, args):
                       of=page and (page, *pages.loads(ctx.config, ctx.user, page)))
     _log(ctx, "looked at your view", None)
     if found is None:
-        return {"dataset": None, "age_s": None, "view": None, "panels": None, "dormant": 0, "note": NO_VIEW_NOTE}
+        opens = pages.open_datasets(ctx.config, ctx.user, page)
+        opening = any(datasets.named_in_grant(ctx.config, ctx.user_name, ctx.grant, path, kept=True) is not None for path in opens)
+        return {"dataset": None, "age_s": None, "view": None, "panels": None, "dormant": 0, "note": OPENING_NOTE if opening else NO_VIEW_NOTE}
     ctx.about.add(found["dataset"])
     filtered, (load, filters) = found.pop("filtered"), found.pop("filters")
     ctx.after.append(lambda: views.handed(ctx.config, ctx.user, load, ctx.grant["id"], filters))      # once the answer goes
@@ -503,8 +505,11 @@ def _log(ctx, what, dataset, after=""):
                     action="agent.tool", grant=ctx.grant["id"], agent=ctx.grant["name"], via="agent", address=ctx.address, detail={"what": what, "dataset": (dataset or "")[:100]}))
 
 
-NO_VIEW_NOTE = ("The page has not sent a view that you may see. It sends one within seconds of opening one of your datasets: call get_view again in "
-                "5 seconds. If there is still none, ask the user which dataset is open and whether AnnZarro is asking them something.")
+#: the same with no dataset open and with one this agent may not use: which of the two it is, is not told
+NO_VIEW_NOTE = ("No dataset you may use is open. If the user is opening one now, call get_view again in 10 seconds. Else ask them to open the one you "
+                "work with.")
+OPENING_NOTE = ("A dataset you may use is open, but the page has not sent its view yet: it is still opening, or AnnZarro is asking the user something. "
+                "Call get_view again in 5 seconds.")
 VIEW_NOTE = ("`view.subset` is what this dataset applies. The user's filter may keep more for other datasets (`dormant` counts them). "
              "You cannot see or change those, and a proposal never removes them. Leave `subset` out of a set unless changing the cells "
              "shown is the point.")
@@ -617,11 +622,11 @@ TOOLS = {
                       "The specification `annzarro panel-sets spec` prints: elements, edges, order, rules, `numbers` and the check's findings."),
     "get_view": Tool(get_view, "The view the user has open right now (only when they ticked that agents may see it). " + VIEW_DATA_NOTE + " "
                      + VIEW_NOTE, {}, (), "read",
-                     {"dataset": "The dataset of the view; null until the page has sent one.", "age_s": "Seconds since the page sent it.",
+                     {"dataset": "The dataset of the view; null where there is no view to give: `note` says why.", "age_s": "Seconds since the page sent it.",
                       "view": "The view as the page keeps it.", "panels": "What the page reports of each open panel.",
                       "dormant": "How many filter conditions of other datasets are kept and not applied here.", "added": "The panels the user added from a drawing of yours: panel id to drawing id. Only when there are any, while the drawing is kept.",
                       "note": "How to read the answer."},
-                     (*_SCOPE, "no_page"), "The newest view of a dataset this agent holds; `dataset` is null until the page has sent one."),
+                     (*_SCOPE, "no_page"), "The view of a dataset this agent holds that is open now; `dataset` is null where there is none."),
 }
 
 

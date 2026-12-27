@@ -542,6 +542,7 @@ export function createController(env) {
     if (env.onDataset) env.onDataset(() => {
         if (openDataset() === openThen) return;
         openThen = openDataset();
+        uploader.forget();
         if (mode !== 'locked') poller.kick();
     });
 

@@ -312,3 +312,14 @@ test('the body names the open plots that came from a drawing, and has no such ke
     assert.deepEqual(viewBody(view, ['cell-plot-a', 'cell-plot-new'], null, 0, PAGE, DATASET, drawn).drawn, { 'cell-plot-new': '0123456789abcdef' });
     assert.equal('drawn' in viewBody(view, ['cell-plot-a'], null, 0, PAGE, DATASET, drawn), false);
 });
+
+test("after another dataset was open the view goes again, also where it is the same as before", async () => {
+    const sent = [];
+    const { u } = held(sent);
+    const on = answer({ view_held: true });      // another tab's view is held: the server's word alone would not ask for this one
+    assert.equal(await u.onState(on), true);
+    assert.equal(await u.onState(on), false);
+    u.forget();
+    assert.equal(await u.onState(on), true);
+    assert.equal(sent.length, 2);
+});

@@ -208,7 +208,7 @@ def _against_open(rows, ones) -> list:
 def get_state():
     token, page, load, opened = request.headers.get(owner.HEADER), _asked(), _asked("load"), request.args.get("open")
     if page and load:
-        pages.heard(_config(), _user(), page, load)
+        pages.heard(_config(), _user(), page, load, opened if opened and len(opened) <= MAX_DATASET_PATH else None)
     grants.make_mark_keys(_config(), _user())
     ones = _open_ones(opened)
     tag = state_module.etag(_config(), _user(), _instance(), token, page, [opened, ones, _folders()])
@@ -650,8 +650,10 @@ def put_view():
     dataset = datasets.whole(_config(), g.agent_user, upload["dataset"])
     with datasets.telling(_config(), g.agent_user, {"datasets": [dataset]}):          # what is kept is told to agents
         view, panels = views.normal(upload["view"], upload["panels"])
+    said = pages.said_of(_config(), _user(), upload["page"])
+    late = said is not None and not datasets.is_open(_config(), g.agent_user, dataset, said.get("open"))      # sent before the page went elsewhere
     if not views.put(_config(), _user(), upload["page"], dataset, view, panels, upload["dormant"], told.has_condition(upload["view"]),
-                     view_form.added_plots(upload["drawn"]), table_filters.of_document({"view": upload["view"]})):
+                     view_form.added_plots(upload["drawn"]), table_filters.of_document({"view": upload["view"]}), late):
         return guard.refuse("view_too_large", 413)
     return jsonify({"kept": True})
 

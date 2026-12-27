@@ -18,7 +18,7 @@ import time
 
 from annzarro.server import atomic_store
 
-from . import owner, tokens
+from . import owner, pages, tokens
 from .view_form import VIEW_KEYS, normal      # noqa: F401  (the normal form is part of this module's surface)
 
 MAX_BYTES = 1 << 20
@@ -50,6 +50,13 @@ def _read(config, user) -> dict:
         return {}                       # a damaged file is no view
 
 
+def _shown_now(config, user, load, entry) -> bool:
+    """Whether the page still shows the dataset it sent this view of: not once it was closed, or said since that another one or none is open. It
+    counts again when the page comes back. Of a load nothing was heard of, the view is taken as sent."""
+    said = pages.said_of(config, user, load)
+    return said is None or not said["bye"] and bool(said.get("open")) and said.get("turn") == entry.get("turn")
+
+
 def _change(config, user, mutate) -> None:
     """``mutate(pages)`` under the file's lock; a file that would hold no view is removed."""
     path = _path(config, user)
@@ -66,10 +73,11 @@ def _change(config, user, mutate) -> None:
                 pass
 
 
-def put(config, user, page, dataset, view, panels, dormant=0, filtered=True, drawn=None, filters=None) -> bool:
+def put(config, user, page, dataset, view, panels, dormant=0, filtered=True, drawn=None, filters=None, late=False) -> bool:
     """Keep the page's view (already in normal form); False when it is too large. ``filtered``: it chooses cells or genes by a condition
     (``told.has_condition``, of the upload: the normal form does not hold a table's conditions). ``drawn``: ``{panel id: drawing id}`` of the plots the user added from a drawing.
-    ``filters``: the digests of its tables' filters (:mod:`.table_filters`). What an agent has seen of this page stays."""
+    ``filters``: the digests of its tables' filters (:mod:`.table_filters`). What an agent has seen of this page stays.
+    ``late``: the page has said since that it has another dataset open, or none, so no agent is given this view (:func:`_shown_now`)."""
     try:
         size = len(json.dumps({"view": view, "panels": panels}, separators=(",", ":")))
     except (TypeError, ValueError):
@@ -77,7 +85,7 @@ def put(config, user, page, dataset, view, panels, dormant=0, filtered=True, dra
     if size > MAX_BYTES:
         return False
     entry = {"dataset": dataset, "view": view, "panels": panels, "dormant": dormant, "filtered": bool(filtered), "drawn": drawn or {}, "at": time.time(),
-             "account": tokens.account_of(config, user), "filters": filters or {}}
+             "account": tokens.account_of(config, user), "filters": filters or {}, "turn": None if late else (pages.said_of(config, user, page) or {}).get("turn")}
 
     def keep(pages):
         old = pages.get(page)
@@ -87,10 +95,10 @@ def put(config, user, page, dataset, view, panels, dormant=0, filtered=True, dra
 
 
 def get(config, user, name_of, of=None):
-    """The newest kept view whose dataset ``name_of(dataset)`` knows (the grant's own name for it, else None), as ``get_view`` answers
+    """The newest kept view of what a page shows now, whose dataset ``name_of(dataset)`` knows (the grant's own name for it, else None), as ``get_view`` answers
     it: ``{"dataset", "age_s", "view", "panels", "dormant", "filtered", "drawn", "filters"}`` (the last as ``(page, digests)``); None when there is none. ``of``: only the views these page loads sent."""
     kept = _read(config, user)
-    for load, entry in sorted(((k, v) for k, v in kept.items() if of is None or k in of), key=lambda kv: kv[1]["at"], reverse=True):
+    for load, entry in sorted(((k, v) for k, v in kept.items() if (of is None or k in of) and _shown_now(config, user, k, v)), key=lambda kv: kv[1]["at"], reverse=True):
         name = name_of(entry["dataset"])
         if name is not None:
             return {"dataset": name, "age_s": max(0, int(time.time() - entry["at"])), "view": entry["view"],
@@ -118,8 +126,8 @@ def seen(config, user, page, gid, stored) -> dict:
 
 
 def held(config, user) -> bool:
-    """Whether the server holds an uploaded view of ``user`` now (from any page, younger than its 30 minutes)."""
-    return bool(_read(config, user))
+    """Whether the server holds a view of what a page of ``user`` shows now (from any page, younger than its 30 minutes)."""
+    return any(_shown_now(config, user, load, entry) for load, entry in _read(config, user).items())
 
 
 def drop_page(config, user, page) -> None:

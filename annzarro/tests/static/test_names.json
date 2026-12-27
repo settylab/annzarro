@@ -10939,6 +10939,7 @@
   "a view is sent only while the dataset it was read on is the open one",
   "a view that could not go yet asks to be offered again soon; a locked page and one that shares nothing do not",
   "a view the server refused (409: no grant holds its dataset) is not sent again until it changes, whatever the answers say",
+  "after another dataset was open the view goes again, also where it is the same as before",
   "an unchanged view is sent again before the server forgets it (30 minutes, C5)",
   "nothing is read or sent while a link card or a set card is showing, or where no dataset is open and restored",
   "sharing needs an allowed, unpaused grant with the tick, and agents not paused",
@@ -20024,6 +20025,14 @@
   "test_the_server_keeps_the_normal_form_never_the_upload",
   "test_the_view_keys_are_the_ones_the_page_knows",
   "test_where_the_store_is_is_never_kept_whatever_shape_it_has"
+ ],
+ "annzarro/tests/server/test_agent_view_now.py": [
+  "test_a_dataset_it_may_use_is_said_to_be_opening_until_its_view_comes_and_no_old_view_is_given",
+  "test_a_dataset_the_agent_may_not_use_is_answered_as_none_open",
+  "test_a_view_that_arrives_after_the_switch_is_not_told_as_the_one_open_now",
+  "test_a_view_that_stays_is_given_as_before_however_often_the_page_asks",
+  "test_after_the_dataset_is_closed_no_old_view_is_given",
+  "test_the_view_of_a_closed_tab_is_not_given_and_counts_again_when_the_tab_comes_back"
  ],
  "annzarro/tests/server/test_agent_visitors.py": [
   "test_a_code_made_with_anothers_invitation_collects_nothing",

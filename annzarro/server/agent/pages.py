@@ -95,6 +95,18 @@ def loads(config, user, page) -> tuple:
     return tuple(_entry(config, user, page).get("loads", {}))
 
 
+def said_of(config, user, load):
+    """What the load ``load`` last said, under whichever id its page had then, or None: nothing was heard of it."""
+    return max((entry["loads"][load] for entry in _all(config).get(user, {}).values() if load in entry["loads"]), key=lambda held: held["seen"], default=None)
+
+
+def open_datasets(config, user, page=None) -> list:
+    """The datasets that the open pages of the user have open, as the pages name them; with ``page`` that one's."""
+    now = grants.clock()
+    return [held["open"] for one in ([page] if page else of_user(config, user)) if is_open(config, user, one)
+            for held in _entry(config, user, one)["loads"].values() if not held["bye"] and held.get("open") and now - held["seen"] < OPEN_S]
+
+
 def _change(config, user, page, mutate, make=True):
     """``mutate(entry, now)`` on the page's entry, under the file's lock; None where there is no such page and none is to be made."""
     path = _path(config)
@@ -125,15 +137,18 @@ def _change(config, user, page, mutate, make=True):
         return answer
 
 
-def heard(config, user, page, load) -> None:
-    """The page asked for its state. A file that cannot be written does not keep the page from its answer."""
+def heard(config, user, page, load, opened=None) -> None:
+    """The page asked for its state, with the dataset ``opened`` open. ``turn`` counts how often that changed: a view sent before the last change is
+    none of what the page shows now. A file that cannot be written does not keep the page from its answer."""
     entry, now = _entry(config, user, page), grants.clock()
     known = entry.get("loads", {}).get(load)
-    if known and not known["bye"] and not entry.get("before") and 0 <= now - known["seen"] < ASK_S:
+    if known and known.get("open") == opened and not known["bye"] and not entry.get("before") and 0 <= now - known["seen"] < ASK_S:
         return
 
     def note(entry, now):
-        entry["loads"][load] = {"seen": now, "bye": None, "byes": entry["loads"].get(load, {}).get("byes", 0)}
+        before = entry["loads"].get(load, {})
+        entry["loads"][load] = {"seen": now, "bye": None, "byes": before.get("byes", 0), "open": opened,
+                                "turn": before.get("turn", 0) + (before.get("open") != opened)}
     try:
         _change(config, user, page, note)
     except (OSError, atomic_store.LockTimeout) as error:

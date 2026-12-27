@@ -99,6 +99,8 @@ export function createViewUploader({ send, readDormant, readView, readDataset, c
     // only a settled, applied, decided view is read, and nothing while a card waits (3h item 2): asked on every path, by the uploader itself
     const waits = () => isLocked() || cardShowing() || !settled();
     return {
+        /** Another dataset is open, or none: the server no longer gives the view it has, so the next one goes also where it is the same. */
+        forget() { last = null; },
         /**
          * Called with each state answer: sends when sharing is on and the view changed, the last send is old, or the server says it holds
          * none (`view_held` false: Lock elsewhere, Pause all, a restart); forgets what it sent when sharing is off. One send per answer.

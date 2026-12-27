@@ -5,6 +5,7 @@ tests in ``test_agent_entrance.py``."""
 import base64
 import hashlib
 import ssl
+from urllib.parse import quote
 
 import pytest
 
@@ -30,13 +31,21 @@ class Clock:
 
 class Tab(Page):
     """A page with its id and its load, which asks for its state as a page does."""
+    opened = None      # the dataset it has open, which it says with every request for its state
 
     def __init__(self, app, page, user=None, load=None):
         super().__init__(app, user)
         self.page, self.load = page * 16, (load or page) * 16
 
     def state(self, **kw):
-        return self.get(f"state?page={self.page}&load={self.load}", **kw)
+        return self.get(f"state?page={self.page}&load={self.load}{f'&open={quote(self.opened)}' if self.opened else ''}", **kw)
+
+    def put(self, path, body, **kw):
+        """A page sends a view of what it has open, and has said so before."""
+        if path == "view" and body.get("page") == self.load and body["dataset"] != self.opened:
+            self.opened = body["dataset"]
+            self.state()
+        return super().put(path, body, **kw)
 
     def poll(self):
         return self.state().get_json()
