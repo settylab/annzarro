@@ -437,6 +437,19 @@ def test_who_came_by_a_share_link_gets_no_file(site):  # noqa: F811
 CELL = 'cell "2\'\'\' \\ # $x$'       # a cell's name goes into a Gene Plot's file
 
 
+@pytest.mark.parametrize("hide", [False, True])
+def test_a_log_color_with_no_value_above_zero_has_no_value_as_on_the_page(served, tmp_path, hide):
+    folder, client = served
+    path, data = made(folder, "v.zarr")
+    data.obs["zeros"] = np.where(np.arange(CELLS) % 5, 0.0, -1.0)
+    with anndata.settings.override(zarr_write_format=2):
+        data.write_zarr(folder / "zeros.zarr")
+    v = view({"type": "obs", "key": "zeros", "column": "", "log": True}, hideNaN=hide)
+    figure, said = run(script_of(client, folder / "zeros.zarr", v, drawn(groups=None, others=0, numeric=NUMBERS)), tmp_path / "run")
+    assert "Warning" not in said, said
+    assert figure["blanks"] == ([0, []] if hide else [CELLS, [[68, 68, 68]]])
+
+
 def made_genes(folder, name, fmt):
     """30 genes, one with a hostile name, a cell with one too, and the matrices a Gene Plot reads."""
     rng = np.random.default_rng(1)
