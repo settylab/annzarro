@@ -63,7 +63,8 @@ export function matrixFacts(gd, drawn, size) {
     const labels = model.groups.map((g) => g.label);
     const strip = strips.length === 1 && JSON.stringify(strips[0].levels) === JSON.stringify(labels) ? strips[0] : null;
     if (strips.length && !strip) refuse('it has color strips of its own columns');
-    if (strip && strip.legend && strip.legend.length > drawn.legendMax) refuse('the legend is shortened');
+    const legend = model.legend || {};
+    if (legend.strips !== false && strip && strip.legend && strip.legend.length > drawn.legendMax) refuse('the legend is shortened');
     const axis = (gd._fullLayout || {}).xaxis;
     const bare = !!axis && axis.showticklabels === false;               // Tick labels off takes the names of both axes
     const trace = (gd._fullData || []).find((t) => (t.type === 'heatmap' ? t.colorscale : t.marker && t.marker.colorscale));
@@ -71,7 +72,6 @@ export function matrixFacts(gd, drawn, size) {
     const heat = trace.type === 'heatmap', scale = heat ? trace : trace.marker;
     let stops = scale.colorscale.map(([t, c]) => [t, c]);
     if (scale.reversescale) stops = stops.map(([t, c]) => [1 - t, c]).reverse();
-    const legend = model.legend || {};
     const { color, size: dots } = model;
     const sized = model.mode === 'dots' && dots && !dots.none;
     return {
