@@ -10,7 +10,7 @@
  */
 import { appUrl } from './app-url.js';
 import { csrfFetch } from './csrf.js';
-import { figureRecipe } from './plot-export.js';
+import { figureRecipe, fullImage } from './plot-export.js';
 import { copyMade } from './clipboard.js';
 import { saveTextFile } from './download-file.js';
 import { notFinal } from './load-scope.js';
@@ -37,6 +37,20 @@ function requestOf(gd, plain) {
         : { width: size.width, height: size.height, scale: size.scale, background: size.transparent ? 'transparent' : 'opaque' };
     return { proof: ownerProof(), url: `${appUrl(`/api/v1/export/${plain ? 'plain-python' : 'python'}`)}?dataset_path=${encodeURIComponent(dataset)}`,
         body: JSON.stringify({ view, panel: recipe.panel, ...asked }) };
+}
+
+/**
+ * The short file's point size and opacity are those Export draws at its own size, not the screen's: the automatic values follow the
+ * plot's area. Export's own off-screen copy sets them (`gd.__azExportStyle`); the drawn image is thrown away.
+ */
+async function atExportSize(gd, request) {
+    const { width, height } = gd.__exportOptions();
+    await fullImage(gd, { format: 'svg', width, height });
+    const style = gd.__azExportStyle;
+    if (!style) return request;
+    const body = JSON.parse(request.body);
+    Object.assign(body.drawn, { size: style.pointSize, opacity: style.pointOpacity });
+    return { ...request, body: JSON.stringify(body) };
 }
 
 /** `{script, name}` as the server writes it for `request`. */
@@ -75,7 +89,7 @@ export async function pythonFile(gd, how, plain = false) {
     try {
         const request = requestOf(gd, plain);
         let note = '';          // what the server says about the file, as that the figure shows a sample
-        const made = async () => { const file = await fileOf(request); note = file.note ? ` ${file.note}` : ''; return file; };
+        const made = async () => { const file = await fileOf(plain ? await atExportSize(gd, request) : request); note = file.note ? ` ${file.note}` : ''; return file; };
         if (how === 'copy') {
             const said = await copyPython(`${request.url} ${JSON.stringify(request.proof)} ${request.body}`, async () => (await made()).script,
                 `Could not copy: try Save ${plain ? 'plain ' : ''}Python.`);

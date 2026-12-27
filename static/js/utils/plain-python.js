@@ -4,6 +4,7 @@
  * The page is the one that knows the colors, the point size and the titles it drew. A group the user has hidden is not named: it is counted.
  */
 import { DIVERGING_SCALES } from './color-scales.js';
+import { colourTitleText } from './plot-titles.js';
 
 /** A title as the user reads it: the plot holds it escaped for Plotly (utils/escape-html.js plotlyText). */
 const plain = (title) => String((title && title.text !== undefined ? title.text : title) || '')
@@ -30,7 +31,9 @@ export function drawnFacts(gd, settings, size) {
     facts.size = data[points].marker.size;
     facts.opacity = data[points].marker.opacity;
     if (groups.length) {
-        facts.colorTitle = plain(layout.legend && layout.legend.title);
+        // the drawn legend title is padded with markup (utils/legend-options.js): only whether there is one is read from it
+        const titled = String((layout.legend && layout.legend.title && layout.legend.title.text) || '').replace(/<[^>]*>|\u00a0/g, '').trim() !== '';
+        facts.colorTitle = titled ? colourTitleText(settings.color) : '';
         facts.others = groups.filter(([t, i]) => !t._azMissing && !shown(i)).length;
         facts.groups = groups.filter(([, i]) => shown(i)).map(([t]) => ({ name: String(t._azName), color: t.marker.color, missing: !!t._azMissing }));
         return facts;
