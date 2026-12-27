@@ -40,7 +40,7 @@ CASES = {
     "unticked": {"mode": "bar", "x": X, "split": _obs(SPLIT, unticked=[f"c:{BATCHES[1]}"], rest="exclude"), "value": {"kind": "share", "of": "all"}},
     "bins": {"mode": "histogram", "x": _obs(NUMBER, binning={"method": "equal_count", "bins": 9}), "split": B},
     "tiles": {"mode": "heatmap", "x": X, "y": B, "value": {"kind": "share", "of": "column"}},
-    "titled": {"mode": "bar", "x": X, "look": {"plotTitle": 'Cells <b> & "more"', "tickLabels": False}},
+    "titled": {"mode": "bar", "x": X, "titles": {"plot": 'Cells <b> & "more"'}, "look": {"tickLabels": False}},
 }
 REFUSED = {"pie": ({"mode": "pie", "x": X}, "only bars")}
 # each bar's height (its width when the bars lie) or each tile's value
