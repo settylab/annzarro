@@ -342,7 +342,7 @@ export function createViewHistory(host) {
     }
     async function _syncUrlWrite({ force = false, capped = false, key: action = null, valueEvent = false } = {}, before = Promise.resolve()) {
         if (!_urlSyncOn) return;
-        const epoch = _historyEpoch, from = proposalOnScreen();
+        const epoch = _historyEpoch, from = proposalOnScreen(), undone = !!_revertGate && _actionAt <= _revertAt;      // `undone`: begun after a Back that is being turned, by no act of the user's since: it holds what that Back takes away
         // An entry of the history being applied (Back, Forward) is not a change to record
         if (_historyBusy) return;
         // A load in flight, a restore drawing its panels, or a layout shown without data is not a view to keep (`force`: Close all, whose empty view is settled)
@@ -363,9 +363,9 @@ export function createViewHistory(host) {
             // a change the user made before the first write: the view the page opened with is the entry before it
             const opening = openingEntry({ written: _historyPolicy.seen(), snap: _openingSnap, path, view });
             const openingPayload = opening && opening.json ? await encodeViewPayload(JSON.parse(opening.json)) : null;
-            await before;
+            await before; if (_revertGate) await _revertGate;
             // a Back or Forward came meanwhile: this view is not the one to write
-            if (_revertGate) { await _revertGate; if (epoch === _revertEpoch && _actionAt <= _revertAt && !_revertLate) return; }      // begun after that Back, by no act of the user's: it holds what Back has taken away
+            if (undone && !(_revertLate && epoch === _revertEpoch)) return;      // asked of the write, not of the gate: one that waited behind another finds it gone. Where that step stayed out, the change stands
             if (_historyBusy || !_urlSyncOn) return;
             if (epoch !== _historyEpoch && !(epoch + 1 === _historyEpoch && _revertEpoch === _historyEpoch)) return;
             // taken from a proposal that has gone since: the next tick takes what is on screen now (and a revert that waited for its step is over)

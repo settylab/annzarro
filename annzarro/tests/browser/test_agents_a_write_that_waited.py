@@ -19,6 +19,7 @@ from annzarro.tests.browser.test_agents_late_step_out import HELD_STEP, LEAVES, 
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the fixtures)
     CHANGED, IDX, ONE, P1, P2, P3, SETTLED, STORAGE_KEY, STUCK, _card, _discard, _doc, _entry_written, _open, _reloaded, _sharing, _tiles, _wait, browser, server)
 from annzarro.tests.browser.test_agents_stuck_proposal import P4, _open_mine
+from annzarro.tests.browser.test_back_while_a_change_is_written import SAVES
 from annzarro.tests.browser.test_what_will_change import plot, view_of
 from annzarro.tests.browser.waits import expect_stays
 
@@ -149,6 +150,25 @@ def test_discard_while_the_pages_step_is_out(server, browser, kind, ms, press): 
     _gone(page)
     if ms is not None:
         page.wait_for_function("() => window.landed")
+    _is_the_users(page, mock, since)
+    ctx.close()
+
+
+@pytest.mark.parametrize("saves", [1, 2])
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_save_while_the_pages_step_is_out_does_not_bring_back_what_back_took(server, browser, kind, saves):  # noqa: F811
+    """The change goes, the proposal stays previewed on its own entry, and Discard brings the user's view."""
+    ctx, page, mock = _previewed(server, browser, kind)
+    since, entries = len(mock.views), "() => [navigation.entries().map((e) => e.url), navigation.currentEntry.index]"
+    size = f"() => window.sessionManager.captureView().layout.panelConfigs['{P1}'].pointSize"
+    before, was = page.evaluate(entries), page.evaluate(size)
+    page.evaluate(SAVES, [saves, "lands", P1])
+    page.wait_for_function("() => window.__forward === 'taken'")
+    _wait(page, lambda: page.evaluate("() => navigation.currentEntry.index") == before[1] and page.evaluate(size) == was and page.evaluate(SETTLED), "Back took the change")
+    expect_stays(lambda: page.evaluate(entries) == before and page.evaluate(MARK) and page.is_enabled(f"{BAR} button:has-text('Discard')"),
+                 "the change is in no entry, and the proposal is previewed", page=page, seconds=3.0)
+    _discard(page)
+    _gone(page)
     _is_the_users(page, mock, since)
     ctx.close()
 

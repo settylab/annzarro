@@ -2586,6 +2586,7 @@
  "annzarro/tests/browser/test_agents_a_write_that_waited.py": [
   "test_a_link_opened_while_a_change_of_the_proposal_is_being_encoded",
   "test_a_proposal_withdrawn_while_the_pages_step_is_out",
+  "test_a_save_while_the_pages_step_is_out_does_not_bring_back_what_back_took",
   "test_a_second_back_while_the_pages_step_is_out_keeps_the_users_own_steps",
   "test_a_second_change_does_not_leave_the_proposal",
   "test_a_set_saved_as_a_proposal_comes_does_not_hold_it",

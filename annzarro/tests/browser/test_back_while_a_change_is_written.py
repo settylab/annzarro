@@ -3,6 +3,7 @@
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import os
+import time
 
 import pytest
 
@@ -29,6 +30,20 @@ HELD = """(ms) => { const real = history.forward.bind(history);
     const Own = window.CompressionStream, gate = new Promise((r) => { window.__open = r; });
     window.CompressionStream = function (f) { window.__writing = true; const c = new Own(f);
         return { writable: c.writable, readable: c.readable.pipeThrough(new TransformStream({ async transform(chunk, to) { await gate; to.enqueue(chunk); } })) }; }; }"""
+
+
+#: a change that is not written yet, Back, and `saves` looks at the view, each with a write of its own, before the page's step forward goes. `then`: it "lands";
+#: a "click" of the user's or a "change" comes before it; or it goes "never". The page's limit of two seconds for it is put off otherwise: no clock decides
+SAVES = """async ([saves, then, id]) => { const { Config } = await import('/static/js/config.js'), { SessionManager } = await import('/static/js/session-manager.js');
+    const real = history.forward.bind(history), later = window.setTimeout.bind(window), Own = window.CompressionStream; let begun = 0;
+    const set = (config) => { window.PanelManager.getPanel(id).updateConfig(config); document.dispatchEvent(new Event('change', { bubbles: true })); };
+    const land = () => { real(); window.__forward = 'taken'; };
+    const next = { lands: land, never() {}, click() { document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); land(); },
+        change() { set({ pointOpacity: 0.37, autoPointOpacity: false }); later(land, 1500); } }[then];
+    if (then !== 'never') window.setTimeout = (run, ms, ...more) => later(run, ms === 2000 ? 60000 : ms, ...more);
+    history.forward = () => { history.forward = real; Config.AUTOSAVE.INTERVAL = 500; SessionManager.startAutosave(); if (then === 'never') window.__forward = 'taken';
+        window.CompressionStream = function (format) { begun += 1; if (begun === saves) later(next, 50); return new Own(format); }; };
+    set({ pointSize: 12, autoPointSize: false }); history.back(); }"""
 
 
 @pytest.fixture(scope="module")
@@ -78,25 +93,35 @@ def test_a_late_step_forward_writes_over_no_entry(browser, server, ms):  # noqa:
     assert page.evaluate(ENTRIES)[0][:len(before)] == before
 
 
-def test_a_save_while_the_step_forward_is_on_its_way_does_not_bring_the_change_back(browser, server):  # noqa: F811
-    """The view is looked at every few seconds, also between the two steps, when the change Back takes away is still on screen."""
+@pytest.mark.parametrize("saves, then", [(1, "lands"), (2, "lands"), (3, "lands"), (2, "click"), (2, "change"), (2, "never")])
+def test_a_save_while_the_step_forward_is_on_its_way_does_not_bring_the_change_back(browser, server, saves, then):  # noqa: F811
+    """The view is looked at every few seconds, also between the two steps, when the change Back takes away is still on screen; each further write waits
+    behind the one before. A click just before the step lands makes none of them the user's. What the user changes meanwhile is kept, and where the step
+    never comes, the change is."""
     root, data = server
     page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
     page.goto(make_link(root, data / "fixture_small.zarr"))
     wait_for_open(page)
     until(page, "() => location.hash.startsWith('#view=z1.')", timeout=30)
     _set(page, SIZE, "8")
-    before = page.evaluate(ENTRIES)
-    eight = before[0][-1][0]
-    # the look comes half a second after Back, the step forward after 1.4 s: within the two seconds the page waits for it
-    page.evaluate("""async () => { const { Config } = await import('/static/js/config.js'), { SessionManager } = await import('/static/js/session-manager.js');
-        Config.AUTOSAVE.INTERVAL = 500; const real = history.forward.bind(history);
-        history.forward = () => { history.forward = real; SessionManager.startAutosave(); setTimeout(() => { real(); window.__forward = 'taken'; }, 1400); };
-        window.PanelManager.getPanel('cell-plot-A').updateConfig({ pointSize: 12, autoPointSize: false });
-        document.dispatchEvent(new Event('change', { bubbles: true })); history.back(); }""")
+    before, at = page.evaluate(ENTRIES)
+    page.evaluate(SAVES, [saves, then, "cell-plot-A"])
     until(page, "() => window.__forward === 'taken'", timeout=20)
-    until(page, "([at, size]) => navigation.currentEntry.index === at && window.PanelManager.getPanel('cell-plot-A').getConfig().pointSize === size", [before[1], eight], timeout=20)
-    expect_stays(lambda: page.evaluate(ENTRIES) == before, "the change is in no entry", page=page, seconds=3.0)
+    shown = "() => { const c = window.PanelManager.getPanel('cell-plot-A').getConfig(); return [c.pointSize ?? null, c.pointOpacity ?? null]; }"
+    if then in ("lands", "click"):
+        until(page, "([at, size]) => navigation.currentEntry.index === at && window.PanelManager.getPanel('cell-plot-A').getConfig().pointSize === size", [at, before[at][0]], timeout=20)
+        expect_stays(lambda: page.evaluate(ENTRIES) == [before, at], "the change is in no entry", page=page, seconds=3.0)
+        return
+
+    def kept():
+        views, on = page.evaluate(ENTRIES)
+        return views[on] == page.evaluate(shown) and (views[on][1] == 0.37 if then == "change" else [views[:on], on] == [before[:at], at] and views[on][0] == 12)
+    until(page, "([field, value]) => { const c = window.PanelManager.getPanel('cell-plot-A').getConfig(); return c[field] === value; }",
+          ["pointOpacity", 0.37] if then == "change" else ["pointSize", 12], timeout=20)
+    end = time.time() + 20
+    while not kept() and time.time() < end:
+        page.wait_for_timeout(100)
+    expect_stays(kept, "on screen and in the entry", page=page, seconds=3.0)
 
 
 def test_what_the_user_changes_while_the_step_forward_is_on_its_way_is_kept(browser, server):  # noqa: F811
