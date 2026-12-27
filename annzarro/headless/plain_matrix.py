@@ -21,7 +21,7 @@ MAX_GENES, MAX_GROUPS = 200, 100
 STATISTICS = {
     "mean": "np.nanmean(v[group], axis=0)",
     "sum": "np.nansum(v[group], axis=0)",
-    "sd": "np.nanstd(v[group], axis=0)",
+    "sd": "np.where(np.nanvar(v[group], axis=0) > 1e-12 * np.nanmean(v[group] ** 2, axis=0), np.nanstd(v[group], axis=0), 0)",
     "fraction_of_cells": "(v[group] > {above}).sum(axis=0) / np.isfinite(v[group]).sum(axis=0)",
     "mean_expressing": "np.where(v[group] > {above}, v[group], 0).sum(axis=0) / np.maximum((v[group] > {above}).sum(axis=0), 1)",
     "mean_vs_rest": "np.nanmean(v[group], axis=0) - np.nanmean(v[grouped & ~group], axis=0)",
@@ -92,15 +92,18 @@ if found != N_VALUES:
 grouped = np.any([cells for _, _, cells in drawn], axis=0)
 '''
 
+# a row or column whose values differ only by rounding is flat, by the page's rule, and drawn as 0
+WIDE = "wide = high - low > 1e-12 * np.maximum(np.abs(low), np.abs(high))"
 SCALINGS = {
-    "var": ["low, high = np.nanmin(color, axis=0), np.nanmax(color, axis=0)                  # each gene from 0 to 1",
-            "color = np.where(high > low, (color - low) / np.where(high > low, high - low, 1), 0 * color)"],
-    "group": ["low, high = np.nanmin(color, axis=1, keepdims=True), np.nanmax(color, axis=1, keepdims=True)      # each group from 0 to 1",
-              "color = np.where(high > low, (color - low) / np.where(high > low, high - low, 1), 0 * color)"],
-    "z_groups": ["mean, sd = np.nanmean(color, axis=0), np.nanstd(color, axis=0)                  # z-scores of each gene's groups",
-                 "color = np.where(sd > 1e-12 * np.abs(mean), (color - mean) / np.where(sd > 0, sd, 1), 0 * color)"],
+    "var": ["low, high = np.nanmin(color, axis=0), np.nanmax(color, axis=0)                  # each gene from 0 to 1", WIDE,
+            "color = np.where(wide, (color - low) / np.where(wide, high - low, 1), 0 * color)"],
+    "group": ["low, high = np.nanmin(color, axis=1, keepdims=True), np.nanmax(color, axis=1, keepdims=True)      # each group from 0 to 1", WIDE,
+              "color = np.where(wide, (color - low) / np.where(wide, high - low, 1), 0 * color)"],
+    "z_groups": ["low, high = np.nanmin(color, axis=0), np.nanmax(color, axis=0)                  # z-scores of each gene's groups", WIDE,
+                 "color = np.where(wide, (color - np.nanmean(color, axis=0)) / np.where(wide, np.nanstd(color, axis=0), 1), 0 * color)"],
     "z_pooled": ["mean, sd = np.nanmean(v[grouped], axis=0), np.nanstd(v[grouped], axis=0)       # z-scores against all grouped cells",
-                 "color = np.where(sd > 1e-12 * np.abs(mean), (color - mean) / np.where(sd > 0, sd, 1), 0 * color)"],
+                 "wide = sd ** 2 > 1e-12 * np.nanmean(v[grouped] ** 2, axis=0)",
+                 "color = np.where(wide, (color - mean) / np.where(wide, sd, 1), 0 * color)"],
 }
 
 RANGE = '''
@@ -116,9 +119,9 @@ scale = LinearSegmentedColormap.from_list("page", COLOR_SCALE).with_extremes(bad
 
 FIGURE = '''
 plt.rcParams.update({"text.parse_math": False, "font.size": 9})       # a name with $ in it is not a formula
-fig = plt.figure(figsize=(WIDTH / 100, HEIGHT / 100), layout="constrained")
-grid = fig.add_gridspec(3, 2, width_ratios=[WIDTH - 180, 180], height_ratios=[1, 1.2, 1.8])
-ax, side = fig.add_subplot(grid[:, 0]), [fig.add_subplot(grid[k, 1]) for k in range(3)]
+fig = plt.figure(figsize=(WIDTH / 100, HEIGHT / 100))                # long names make the saved picture larger, not the plot smaller
+ax = fig.add_axes([0.08, 0.04, 0.7, 0.84])
+side = [fig.add_axes([0.82, bottom, 0.16, height]) for bottom, height in ((0.68, 0.2), (0.4, 0.24), (0.04, 0.32))]
 for panel in side:
     panel.axis("off")
 '''
@@ -132,8 +135,7 @@ ax.set(xlim=(-0.5, len(across) - 0.5), ylim=(len(down) - 0.5, -0.5))
 '''
 
 SIZES = '''
-fig.draw_without_rendering()                                          # lay out once, then fit the dots to a cell of the matrix
-box = ax.get_window_extent()
+box = ax.get_window_extent()                                          # fit the dots to a cell of the matrix
 cell = min(box.width / len(across), box.height / len(down))          # pixels
 largest = max(4, DOT_SCALE * (cell - 2)) if LARGEST_DOT is None else LARGEST_DOT
 smallest = min(SMALLEST_DOT, largest)
@@ -149,7 +151,7 @@ dots.set_sizes(diameter(size[keep]) ** 2)
 '''
 
 SIZE_LEGEND = '''
-values = np.unique([small, (small + big) / 2, big])
+values = np.unique(small + (big - small) * np.array([0.25, 0.6, 1]))          # the smallest dot itself is hardly to be seen
 shrink = max(1, int(np.ceil(diameter(big) / 16)))                      # the legend's dots, smaller where they are large
 handles = [plt.scatter([], [], s=(diameter(value) / shrink) ** 2, color="#777777", edgecolors=OUTLINE, linewidths=OUTLINE_WIDTH)
            for value in values]
@@ -347,5 +349,5 @@ def matrix_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
             lines.append("dots.set_sizes(np.full(keep.sum(), (9 * 72 / fig.dpi) ** 2))")
     if strip and drawn.get("stripLegend", True):
         lines += _block(STRIP_LEGEND)
-    lines += ["", "fig.savefig(OUTPUT, dpi=100 * SCALE)", ""]
+    lines += ["", 'fig.savefig(OUTPUT, dpi=100 * SCALE, bbox_inches="tight")', ""]
     return "\n".join(lines)
