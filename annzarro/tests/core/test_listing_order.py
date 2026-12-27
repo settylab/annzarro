@@ -10,6 +10,7 @@ import shutil
 
 import anndata
 import numpy as np
+import pandas
 import pytest
 import zarr
 
@@ -28,21 +29,28 @@ SET = {"view": {"v": 1, "layout": []}}
 @pytest.fixture(scope="module")
 def written(tmp_path_factory):
     """What AnnData writes, by format and kind of ``uns``."""
-    base, before = tmp_path_factory.mktemp("written"), getattr(anndata.settings, "zarr_write_format", None)
+    base = tmp_path_factory.mktemp("written")
+    for fmt in FORMATS:
+        for kind, uns in UNS.items():
+            write(str(base / f"{kind}{fmt}.zarr"), fmt, uns)
+    return base
+
+
+def write(path, fmt, uns, columns=()):
+    """The small dataset as AnnData writes it, with this ``uns`` and these columns of groups in ``obs``, its listing by zarr itself."""
+    before = getattr(anndata.settings, "zarr_write_format", None)
+    whole = anndata.read_zarr(FIXTURE)
+    whole.uns = uns
+    for n, name in enumerate(columns):
+        whole.obs[name] = pandas.Categorical([f"{n}{i % 3}" for i in range(whole.n_obs)])
     try:
-        for fmt in FORMATS:
-            if before is not None:
-                anndata.settings.zarr_write_format = fmt
-            for kind, uns in UNS.items():
-                whole = anndata.read_zarr(FIXTURE)
-                whole.uns = uns
-                path = str(base / f"{kind}{fmt}.zarr")
-                whole.write_zarr(path)
-                zarr.consolidate_metadata(path, **({"zarr_format": fmt} if zarr_compat.ZARR_V3 else {}))
+        if before is not None:
+            anndata.settings.zarr_write_format = fmt
+        whole.write_zarr(path)
     finally:
         if before is not None:
             anndata.settings.zarr_write_format = before
-    return base
+    zarr.consolidate_metadata(path, **({"zarr_format": fmt} if zarr_compat.ZARR_V3 else {}))
 
 
 @pytest.fixture(params=FORMATS)
@@ -216,6 +224,41 @@ def test_a_dataset_consolidated_anew_by_zarr_stays_readable_after_the_next_set(s
     put(store, _uns_at("first"))
     dps.save_set(store, "two", SET)
     everybody_reads(store)
+
+
+#: Names that a sort without regard to case, or to signs that look alike, takes for one: the second pair is the micro sign and the Greek letter.
+ALIKE = {"case": ("Aging_Time", "Aging_time"), "signs": ("\u00b5g", "\u03bcg")}
+
+
+def _by_turns(names):
+    """The members of the two columns by turns, as such a sort leaves them."""
+    def order(nodes):
+        ours = [n for n in nodes if n.startswith(tuple(f"obs/{name}/" for name in names))]
+        return [n for n in nodes if n not in ours] + sorted(ours, key=lambda n: (n.rsplit("/", 1)[1], n))
+    return order
+
+
+@pytest.mark.parametrize("names", ALIKE.values(), ids=ALIKE)
+@pytest.mark.parametrize("order", ["zarr", "by turns"])
+def test_two_names_that_are_nearly_alike_keep_their_members(tmp_path, fmt, order, names):
+    """Whether zarr itself writes such a listing in a hard order is its own matter and differs by version; by turns it is hard for certain."""
+    (tmp_path / names[0]).mkdir()
+    if (tmp_path / names[1]).exists():
+        pytest.skip("this disk does not tell the two names apart")
+    path = str(tmp_path / "a.zarr")
+    write(path, fmt, UNS["groups"], names)
+    if order == "by turns":
+        put(path, _by_turns(names))
+        assert zarr_open.listing_scrambled(listing(path))
+    nodes, before, files = _on_disk(path), others(path), _contents(path)
+    assert {f"obs/{name}/{part}" for name in names for part in ("categories", "codes")} <= nodes
+    assert _tree(zarr_open.open_group(path)) == nodes
+    assert _contents(path) == files
+    dps.save_set(path, "one", SET)
+    everybody_reads(path)
+    assert others(path) == before
+    read = anndata.read_zarr(path).obs
+    assert [str(read[name].iloc[1]) for name in names] == ["01", "11"]
 
 
 @pytest.mark.parametrize("place", ["first", "hard"])
