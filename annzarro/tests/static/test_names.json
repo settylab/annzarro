@@ -2586,6 +2586,7 @@
  "annzarro/tests/browser/test_agents_a_write_that_waited.py": [
   "test_a_link_opened_while_a_change_of_the_proposal_is_being_encoded",
   "test_a_proposal_withdrawn_while_the_pages_step_is_out",
+  "test_a_second_back_while_the_pages_step_is_out_keeps_the_users_own_steps",
   "test_a_second_change_does_not_leave_the_proposal",
   "test_a_set_saved_as_a_proposal_comes_does_not_hold_it",
   "test_a_step_that_lands_after_the_page_gave_it_up",
@@ -2596,6 +2597,7 @@
   "test_discard_before_a_step_that_lands_after_the_page_gave_it_up",
   "test_discard_while_the_pages_step_is_out",
   "test_keep_while_the_pages_step_is_out",
+  "test_the_pages_step_after_a_second_back_ends_on_a_discarded_preview",
   "test_undo_after_a_lock_never_reaches_the_proposal"
  ],
  "annzarro/tests/browser/test_agents_cannot_start.py": [
@@ -3239,6 +3241,7 @@
  "annzarro/tests/browser/test_back_while_a_change_is_written.py": [
   "test_a_late_step_forward_writes_over_no_entry",
   "test_a_save_while_the_step_forward_is_on_its_way_does_not_bring_the_change_back",
+  "test_a_second_back_while_the_step_forward_is_on_its_way_keeps_every_entry",
   "test_what_the_user_changes_while_the_step_forward_is_on_its_way_is_kept"
  ],
  "annzarro/tests/browser/test_bare_preset.py": [

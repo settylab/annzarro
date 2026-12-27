@@ -118,3 +118,34 @@ def test_what_the_user_changes_while_the_step_forward_is_on_its_way_is_kept(brow
     page.reload()
     wait_for_open(page)
     until(page, "() => window.PanelManager.getPanel('cell-plot-A').getConfig().pointOpacity === 0.37", timeout=30)
+
+
+@pytest.mark.parametrize("ms", [1000, None], ids=["late", "never"])
+def test_a_second_back_while_the_step_forward_is_on_its_way_keeps_every_entry(browser, server, ms):  # noqa: F811
+    """The second Back lands where the page asked for no step: it is the user's own, and the change the first took away is written nowhere."""
+    root, data = server
+    page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
+    page.goto(make_link(root, data / "fixture_small.zarr"))
+    wait_for_open(page)
+    until(page, "() => location.hash.startsWith('#view=z1.')", timeout=30)
+    _set(page, OPACITY, "0.5")
+    _set(page, SIZE, "8")
+    before, at = page.evaluate(ENTRIES)
+    page.evaluate(HELD, ms)
+    page.locator(SIZE).fill("12")
+    page.locator(SIZE).press("Enter")
+    until(page, "() => window.__writing", timeout=20)
+    page.evaluate("() => { history.back(); }")
+    until(page, "() => window.__forward === 'asked'", timeout=20)
+    page.evaluate("() => { history.back(); }")
+    until(page, "(at) => navigation.currentEntry.index === at", at - 2, timeout=20)
+    page.evaluate("() => window.__open()")
+    # where the step comes after all, the page stands one entry on: at the view before the change, less one, as two Backs mean it
+    ends = at - 2 if ms is None else at - 1
+    shown = "([size, opacity]) => { const c = window.PanelManager.getPanel('cell-plot-A').getConfig(); return (c.pointSize ?? null) === size && (c.pointOpacity ?? null) === opacity; }"
+    until(page, "(at) => navigation.currentEntry.index === at", ends, timeout=20)
+    until(page, shown, before[ends], timeout=20)
+    expect_stays(lambda: page.evaluate(ENTRIES) == [before, ends], "every entry is as it was", page=page, seconds=3.0)
+    page.locator("#view-redo").click()
+    until(page, shown, before[ends + 1], timeout=20)
+    assert page.evaluate(ENTRIES) == [before, ends + 1]

@@ -15,9 +15,9 @@ import pytest
 
 from annzarro.tests.browser.agents_mock import grant
 from annzarro.tests.browser.subset_menu_helpers import tick_levels
-from annzarro.tests.browser.test_agents_late_step_out import LEAVES, _resize, _saved_by_itself
+from annzarro.tests.browser.test_agents_late_step_out import HELD_STEP, LEAVES, _resize, _saved_by_itself
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the fixtures)
-    CHANGED, ONE, P1, P3, SETTLED, STORAGE_KEY, STUCK, _card, _discard, _doc, _open, _reloaded, _sharing, _wait, browser, server)
+    CHANGED, IDX, ONE, P1, P2, P3, SETTLED, STORAGE_KEY, STUCK, _card, _discard, _doc, _open, _reloaded, _sharing, _tiles, _wait, browser, server)
 from annzarro.tests.browser.test_agents_stuck_proposal import P4, _open_mine
 from annzarro.tests.browser.test_what_will_change import plot, view_of
 from annzarro.tests.browser.waits import expect_stays
@@ -64,11 +64,15 @@ WRITTEN = """async () => { const deep = await import('/static/js/utils/deeplink.
 SOON = 8
 
 
-def _previewed(server, browser, kind):  # noqa: F811
+def _previewed(server, browser, kind, closed=None):  # noqa: F811
+    """`closed`: a plot the user closed before, a step of their own."""
     _, a, b = server
     mock = _sharing(a)
     mock.grants = [grant(datasets=[a, b], see_view=True)]
-    ctx, page = _open(browser, server, mock)
+    ctx, page = _open(browser, server, mock, ONE if closed is None else {**ONE, closed: plot(closed)})
+    if closed is not None:
+        page.click(f".tile[data-tile-id='{closed}'] .tile-close")
+        page.wait_for_function(f"() => ({IDX})() === 1", timeout=20000)
     _wait(page, lambda: len(mock.views) > 0, "the user's own view is uploaded first")
     page.evaluate("async () => { await window.sessionManager.saveToLocalStorage(); }")
     row = mock.propose(_doc(KINDS[kind]), dataset=a)
@@ -407,4 +411,79 @@ def test_a_set_saved_as_a_proposal_comes_does_not_hold_it(server, browser):  # n
     held[0].continue_()
     page.wait_for_function("() => window.saved", timeout=30000)
     assert page.evaluate("() => window.saved.status") == "error" and "Keep or discard" in page.evaluate("() => window.saved.message")
+    ctx.close()
+
+
+@LANDS
+@pytest.mark.parametrize("begun", [True, False], ids=["a write waits", "no write"])
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_second_back_while_the_pages_step_is_out_keeps_the_users_own_steps(server, browser, kind, begun, ms):  # noqa: F811
+    """It leaves the proposal, with nothing pressed, and what the user did before the proposal is still an entry: on screen, or one Redo away."""
+    ctx, page, mock = _previewed(server, browser, kind, closed=P2)
+    since = len(mock.views)
+    _back(page, ms, begun=begun)
+    page.evaluate("() => { history.back(); }")
+    page.wait_for_function(f"() => ({IDX})() === 0", timeout=20000)
+    if ms is not None:
+        page.wait_for_function("() => window.landed", timeout=20000)
+    _gone(page)
+    _wait(page, lambda: page.evaluate(SETTLED), "nothing is on its way")
+    _nothing_of_it(page, mock, since)
+    if ms is None:
+        assert _tiles(page) == sorted([P1, P2])
+        page.click("#view-redo")
+    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(IDX) == 1, "the plot is closed again")
+    _reloaded(page)
+    _wait(page, lambda: page.evaluate(SETTLED), "the page is open again")
+    assert _tiles(page) == [P1] and _of_the_proposal(page, mock, since) == []
+    ctx.close()
+
+
+#: every address written without a mark is noted, and the page's step over a discarded preview waits for `landTheStep`
+STEP_OVER = """() => { window.written = [];
+    for (const name of ['pushState', 'replaceState']) { const write = history[name].bind(history);
+        history[name] = (state, title, url) => { if (url && !(state && state.azPreview)) window.written.push(new URL(url, location.href).href); return write(state, title, url); }; }
+    const go = history.go.bind(history);
+    history.go = (n) => { if (n < 2) return go(n); window.asked = n; window.landTheStep = () => { history.go = go; go(n); }; }; }"""
+
+
+@pytest.mark.parametrize("begun", [True, False], ids=["a write waits", "no write"])
+@pytest.mark.parametrize("kind", KINDS)
+def test_the_pages_step_after_a_second_back_ends_on_a_discarded_preview(server, browser, kind, begun):  # noqa: F811
+    """The step over the preview was reckoned from the entry before it, and a second Back came first: it ends on the preview's own entry. It is stepped out of."""
+    ctx, page, mock = _previewed(server, browser, kind, closed=P2)
+    page.evaluate("() => { " + HELD_STEP + " }")
+    _discard(page)
+    page.wait_for_selector(STUCK, timeout=20000)
+    _discard(page)
+    _gone(page)
+    _wait(page, lambda: page.evaluate(IDX) == 3 and not page.evaluate(MARK) and page.evaluate(SETTLED), "the user's view has an entry behind the preview's")
+    since = len(mock.views)
+    page.evaluate(STEP_OVER)
+    if begun:
+        page.evaluate(SLOW_WRITE)
+    page.evaluate(CHANGE, 0.41)
+    if begun:
+        page.wait_for_function("() => window.writing")
+    page.evaluate("() => { history.back(); }")
+    page.wait_for_function("() => window.asked === 2", timeout=20000)
+    page.evaluate("() => { history.back(); }")
+    page.wait_for_function(f"() => ({IDX})() === 0", timeout=20000)
+    if begun:
+        page.evaluate("() => window.letItWrite()")
+    # asked of the browser: the page steps out before anything else hears of it
+    page.evaluate("""() => { window.reached = []; navigation.addEventListener('currententrychange', () => window.reached.push([history.state.azIdx, !!history.state.azPreview]));
+        window.landTheStep(); }""")
+    page.wait_for_function("() => window.reached.length > 1", timeout=20000)
+    assert page.evaluate("() => window.reached[0]") == [2, True], "the step ended on the preview's entry"
+    _wait(page, lambda: not page.evaluate(MARK) and page.evaluate(SETTLED), "it is stepped out of")
+    _nothing_of_it(page, mock, since)
+    assert not page.evaluate(WHOSE) and P3 not in _tiles(page) and page.evaluate(OPACITY) != 0.41
+    while page.get_attribute("#view-redo", "aria-disabled") != "true":
+        at = page.evaluate(IDX)
+        page.click("#view-redo")
+        page.wait_for_function(f"(at) => ({IDX})() > at", arg=at, timeout=20000)
+        _wait(page, lambda: page.evaluate(SETTLED), "the step is over")
+        assert not page.evaluate(MARK) and _of_the_proposal(page, mock, since) == []
+    assert page.evaluate(IDX) == 3 and _tiles(page) == [P1], "the user's last entry is there"
     ctx.close()
