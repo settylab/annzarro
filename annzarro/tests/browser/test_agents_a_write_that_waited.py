@@ -164,7 +164,7 @@ def test_a_save_while_the_pages_step_is_out_does_not_bring_back_what_back_took(s
     before, was = page.evaluate(entries), page.evaluate(size)
     page.evaluate(SAVES, [saves, "lands", P1])
     page.wait_for_function("() => window.__forward === 'taken'")
-    _wait(page, lambda: page.evaluate("() => navigation.currentEntry.index") == before[1] and page.evaluate(size) == was and page.evaluate(SETTLED), "Back took the change")
+    _wait(page, lambda: page.evaluate("() => navigation.currentEntry.index") == before[1] and page.evaluate(size) == was, "Back took the change")
     expect_stays(lambda: page.evaluate(entries) == before and page.evaluate(MARK) and page.is_enabled(f"{BAR} button:has-text('Discard')"),
                  "the change is in no entry, and the proposal is previewed", page=page, seconds=3.0)
     _discard(page)

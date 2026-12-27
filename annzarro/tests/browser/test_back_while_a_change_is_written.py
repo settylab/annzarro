@@ -3,7 +3,6 @@
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import os
-import time
 
 import pytest
 
@@ -42,7 +41,8 @@ SAVES = """async ([saves, then, id]) => { const { Config } = await import('/stat
         change() { set({ pointOpacity: 0.37, autoPointOpacity: false }); later(land, 1500); } }[then];
     if (then !== 'never') window.setTimeout = (run, ms, ...more) => later(run, ms === 2000 ? 60000 : ms, ...more);
     history.forward = () => { history.forward = real; Config.AUTOSAVE.INTERVAL = 500; SessionManager.startAutosave(); if (then === 'never') window.__forward = 'taken';
-        window.CompressionStream = function (format) { begun += 1; if (begun === saves) later(next, 50); return new Own(format); }; };
+        window.CompressionStream = function (format) { const own = new Own(format);      // a write makes one more than it uses, to see whether it can
+            return { writable: own.writable, get readable() { begun += 1; if (begun === saves) later(() => { window.__begun = begun; next(); }, 50); return own.readable; } }; }; };
     set({ pointSize: 12, autoPointSize: false }); history.back(); }"""
 
 
@@ -116,11 +116,7 @@ def test_a_save_while_the_step_forward_is_on_its_way_does_not_bring_the_change_b
     def kept():
         views, on = page.evaluate(ENTRIES)
         return views[on] == page.evaluate(shown) and (views[on][1] == 0.37 if then == "change" else [views[:on], on] == [before[:at], at] and views[on][0] == 12)
-    until(page, "([field, value]) => { const c = window.PanelManager.getPanel('cell-plot-A').getConfig(); return c[field] === value; }",
-          ["pointOpacity", 0.37] if then == "change" else ["pointSize", 12], timeout=20)
-    end = time.time() + 20
-    while not kept() and time.time() < end:
-        page.wait_for_timeout(100)
+    until(page, f"([field, value]) => ({ENTRIES})().then(([views, on]) => views[on][field] === value)", [1, 0.37] if then == "change" else [0, 12], timeout=20)
     expect_stays(kept, "on screen and in the entry", page=page, seconds=3.0)
 
 
