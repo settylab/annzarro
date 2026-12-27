@@ -209,6 +209,14 @@ def test_the_use_of_a_link_on_hold_has_its_own_line_and_no_date_or_size_is_broke
     assert broken == []
 
 
+def test_a_long_name_without_a_space_stays_beside_the_button(world):
+    page = _owner(world, (390, 800), prepare=_list([_row("n" * 80)]))
+    _open(page)
+    row = page.locator(".share-link-row")
+    assert row.locator("strong").evaluate("(el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().right; }") \
+        <= row.locator(".share-link-about").evaluate("(el) => el.getBoundingClientRect().right") + 1
+
+
 def test_admin_leads_to_the_setting_of_who_may_make_links(world):
     page = world._signed_in().new_page()
     _list([])(page)
