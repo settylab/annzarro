@@ -682,18 +682,27 @@ def test_silent_connections_do_not_keep_an_agent_out(serve):
         sock.close()
 
 
-def test_a_request_with_a_certificate_goes_on_while_strangers_hold_every_place_they_can_get(serve, quick, tmp_path):
-    """Its body comes slowly, past the deadline; its place is none of the strangers'."""
+def test_a_request_with_a_certificate_goes_on_while_strangers_hold_every_place_they_can_get(serve, quick, monkeypatch, tmp_path):
+    """Its body comes slowly, past the deadline; its place is none of the strangers', who have a longer one here and hold theirs to the end."""
     served = serve()
+    places = served.entrance._servers[0].places
+
+    def held(agent):
+        return sum((p.agent is not None) is agent for p in list(places._held))
     with served.connect(allowed_agent(served, tmp_path)[0]) as sock:
         sock.sendall(b"POST /mcp HTTP/1.1\r\nHost: x\r\nContent-Length: 4\r\n\r\n{")
-        time.sleep(0.3)
+        until = time.monotonic() + 10
+        while not held(agent=True) and time.monotonic() < until:
+            time.sleep(0.01)
+        monkeypatch.setattr(entrance, "HEADER_DEADLINE_S", 60)
         strangers = [socket.create_connection(("127.0.0.1", served.port)) for _ in range(49)]
-        assert ended(strangers[-1], 2) < 1, "48 are in"
+        ended(strangers[-1], 20)            # turned away, however late a busy machine comes to it: one that is let in stays for a minute
+        assert (held(agent=False), held(agent=True)) == (48, 1)
         for _ in range(3):
             time.sleep((DEADLINE + 1) / 3)
             sock.sendall(b" ")
         assert sock.recv(100).startswith(b"HTTP/1.1 400 ")          # its key is known, its body is no JSON
+        assert held(agent=False) == 48
     for stranger in strangers:
         stranger.close()
 
