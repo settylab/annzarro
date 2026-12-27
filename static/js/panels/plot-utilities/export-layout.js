@@ -37,7 +37,7 @@ export function equalAspectRanges(xrange, yrange, w, h) { // export-unused-ok: t
 }
 
 /** The axes' ranges the saved view asks for: keys of a layout (or of a relayout, with `prefix`), or null when the view is fitted. */
-function savedRanges(settings) {
+export function savedRanges(settings) {
     if (!settings || settings.z || !viewportFitsAxes(settings)) return null;
     const v = settings.viewport2D;
     const out = {};

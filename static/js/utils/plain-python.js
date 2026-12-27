@@ -49,14 +49,6 @@ const plain = (title) => String((title && title.text !== undefined ? title.text 
 /** The trace that rings the focused cell (panels/plot-utilities/plot-update.js), or nothing. */
 export const focusRing = (gd) => (gd.data || []).find((t) => t.name === 'Focused cell' && t.x && t.x.length) || null;
 
-/** The zoom the view records, each range in the order its axis runs (high first when flipped), as Export draws it. */
-function zoomOf(settings) {
-    const v = settings.viewport2D;
-    if (!v) return null;
-    const ordered = (range, flipped) => (Array.isArray(range) ? [...range].sort((a, b) => (flipped ? b - a : a - b)) : undefined);
-    return { x: ordered(v.xrange, settings.flipX === true), y: ordered(v.yrange, settings.flipY === true) };
-}
-
 /**
  * @param {HTMLElement} gd - the drawn plot
  * @param {object} settings - the panel's settings, as the figure's view records them
@@ -73,7 +65,7 @@ export function drawnFacts(gd, settings, size) {
         xTitle: plain(layout.xaxis && layout.xaxis.title), yTitle: plain(layout.yaxis && layout.yaxis.title),
         equal: !!(layout.yaxis && layout.yaxis.scaleanchor), legend: layout.showlegend !== false,
         threeD: data.some((t) => t.type === 'scatter3d'), grid: settings.showGrid !== false, transparent: !!size.transparent,
-        flipX: settings.flipX === true, flipY: settings.flipY === true, ranges: zoomOf(settings),
+        flipX: settings.flipX === true, flipY: settings.flipY === true, ranges: gd.__azSavedRanges ? gd.__azSavedRanges() : null,     // the zoom as Export draws it, a stale one dropped
         axisLines: !(layout.xaxis && layout.xaxis.showline === false), tickLabels: !(layout.xaxis && layout.xaxis.showticklabels === false),
         tickMarks: !(layout.xaxis && layout.xaxis.ticks === ''), zeroLines: settings.showZeroLines === true };
     const ring = focusRing(gd);
@@ -110,6 +102,7 @@ export function drawnFacts(gd, settings, size) {
     const strongOnTop = settings.sortByColor !== false;
     // Plotly takes a reversed scale as a switch beside the stops; matplotlib gets the stops turned round
     const scale = m.reversescale ? m.colorscale.map(([at, color]) => [1 - at, color]).reverse() : m.colorscale;
+    facts.colorbar = m.showscale !== false;      // layout.showlegend is about the legend: false where no trace has an entry
     facts.numeric = { scale, min: m.cmin, max: m.cmax,
         order: strongOnTop ? (settings.centeringActive || DIVERGING_SCALES.has(settings.colorScale) ? 'abs' : 'value') : null };
     return facts;

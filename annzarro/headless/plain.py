@@ -93,6 +93,15 @@ def _ring(ring: Any, cell: str) -> List:
     return [("FOCUS", _text(cell)), ("RING_SIZE", round(_number(ring.get("size"), 0, 4000), 3)), ("RING", style)]
 
 
+def _plain_number(name: str) -> bool:
+    """Whether the number a group is named after is written the same by the page and by Python."""
+    try:
+        value = float(name)
+    except ValueError:
+        return True
+    return value == 0 or 1e-4 <= abs(value) < 1e16
+
+
 def _text(value: Any) -> str:
     if value is None:
         return ""
@@ -292,7 +301,7 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
                  'scale = LinearSegmentedColormap.from_list("page", COLOR_SCALE).with_extremes(bad="#c8c8c8")',
                  "points = ax.scatter(x, y, s=(POINT_SIZE * 0.72) ** 2, c=c, cmap=scale, vmin=COLOR_MIN, vmax=COLOR_MAX,",
                  "                    alpha=OPACITY, linewidths=0, plotnonfinite=True)",
-                 *(["fig.colorbar(points, ax=ax, label=COLOR_TITLE)"] if drawn.get("legend", True) else [])]
+                 *(["fig.colorbar(points, ax=ax, label=COLOR_TITLE)"] if drawn.get("colorbar", True) else [])]
     else:
         if color["kind"] != "obs" or not isinstance(groups, list):
             raise NoPlainScript("its colors are not ones the file can draw")
@@ -304,6 +313,9 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
         if column.get("kind") == "categorical" and column.get("categories", 0) > MAX_GROUPS:     # the page joins them into colors
             raise NoPlainScript(f"it has more than {MAX_GROUPS} groups")
         named = {_text(g.get("name")): _color(g.get("color")) for g in groups if not g.get("hidden") and not g.get("missing")}
+        if str(column.get("dtype", "")).startswith(("float", "int", "uint")):     # the page and Python spell such numbers apart
+            if any(not _plain_number(name) for name in named):
+                raise NoPlainScript("a group's name is a very large or very small number")
         missing = next((g for g in groups if g.get("missing")), None)
         others = int(_number(drawn.get("others"), 0, 1e12))
         settings_lines += [
@@ -390,7 +402,8 @@ def figure():
 GROUPS = '''
 values = pd.Categorical({read})[shown]
 # names as the page writes them: 1.0 is "1"; a category that is empty or "nan" is no value there
-names = [str(int(c)) if isinstance(c, float) and c.is_integer() else str(c) for c in values.categories]
+names = [str(c).lower() if isinstance(c, (bool, np.bool_)) else str(int(c)) if isinstance(c, (float, np.floating)) and float(c).is_integer()
+         else str(c) for c in values.categories]
 blank = [code for code, name in enumerate(names) if name == "" or name.lower() == "nan"]
 codes = np.where(np.isin(values.codes, blank), -1, values.codes)
 present = [name for code, name in enumerate(names) if (codes == code).any()]

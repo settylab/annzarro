@@ -113,6 +113,7 @@
   "__azExportMarkers",
   "__azExportPath",
   "__azExportRanges",
+  "__azSavedRanges",
   "__azExportScaleBar",
   "__azExportStyle",
   "__azFlatSeen",

@@ -7,7 +7,7 @@ import { axisTitle, refreshScaleBar, flipRelayout } from './plot-make-helper.js'
 import { hasLegendEntries } from '../../utils/legend-entries.js';
 import { applyLegendOptions, legendOrientation, legendTitleText, legendTitleFontSize, legendTitleKeys } from '../../utils/legend-options.js';
 import { restyleMarkers, restyleFocus } from './plot-update.js';
-import { exportFigure, exportRanges } from './export-layout.js';
+import { exportFigure, exportRanges, savedRanges } from './export-layout.js';
 import { FOCUS_DEFAULTS } from '../../utils/focus-style.js';
 import {
   plotColour, isFollowing, modebarColours, THEMED_COLOURS, hoverLabel
@@ -215,7 +215,8 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
   // the settings have the defaults the plot stores, and the modebar camera exports at the size and scale set in Export
   initializeAestheticsSettings(settings);
   if (plotContainer) Object.assign(plotContainer, { __exportOptions: () => exportOptions(settings),   // an export is the first draw of the saved view at its own size (export-layout.js), not the tile as it is
-    __azExportFigure: () => exportFigure(plotContainer, settings), __azExportRanges: (copy) => exportRanges(copy, settings) });
+    __azExportFigure: () => exportFigure(plotContainer, settings), __azExportRanges: (copy) => exportRanges(copy, settings),
+    __azSavedRanges: () => savedRanges(settings) });     // the zoom Export draws, for the plain Python file (utils/plain-python.js)
 
   // Return cleanup function
   return function cleanup() {
