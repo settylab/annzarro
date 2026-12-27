@@ -11,6 +11,7 @@ import zarr
 
 from annzarro.core import freshness, h5ad_gate, h5ad_reader
 from annzarro.server import csrf, share_links, share_stamp
+from annzarro.tests import zarr_compat
 from annzarro.tests.server.rich_store import make_rich_store
 from annzarro.tests.server.share_browser import Browser
 from annzarro.tests.server.test_share_guest import site     # noqa: F401
@@ -33,7 +34,8 @@ def shared(site, monkeypatch):     # noqa: F811
 def replace(own):
     """Another dataset of the same shape under the same name: one cell is another."""
     shutil.copytree(own, own + ".new")
-    zarr.open_group(own + ".new", mode="a", use_consolidated=False)["obs"]["_index"][:1] = "another_cell"
+    files = {"use_consolidated": False} if zarr_compat.ZARR_V3 else {}
+    zarr.open_group(own + ".new", mode="a", **files)["obs"]["_index"][:1] = "another_cell"
     shutil.rmtree(own)
     os.rename(own + ".new", own)
 
@@ -267,7 +269,9 @@ def test_a_calculation_that_read_outside_sends_the_guest_nothing_of_it(shared, t
     reply = jane.post("/api/v1/data/cell_groups?" + urlencode({"dataset_path": own}),
                       {"shape": "grouping", "partitionings": [{"source": {"type": "obs", "key": "leiden"}}]},
                       headers={csrf.CSRF_HEADER: token})
-    assert reply.status_code == 200                         # the answer had begun
+    # whether the column is there: zarr 3 answers from the listing, so the link is met while reading and the answer had begun; zarr 2 asks
+    # the files and meets it before the answer begins
+    assert reply.status_code == (200 if zarr_compat.ZARR_V3 else 401)
     assert b'"result"' not in reply.get_data()
     assert state(app, lid) == share_links.WAITS
 
