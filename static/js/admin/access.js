@@ -237,11 +237,15 @@ export async function mountAccessPanel(target, api, username, ctx = {}) {
         draw();
     }
 
+    const askCheck = newestOnly();
+
     async function runCheck() {
         const path = checkPath.trim();
         if (!path) return;
         try {
-            checked = { result: await api.access.check(username, path) };
+            const got = await askCheck(() => api.access.check(username, path));
+            if (!got) return;
+            checked = { result: got.answer };
         } catch (e) {
             checked = { error: (e && e.message) || 'The check failed.' };
         }

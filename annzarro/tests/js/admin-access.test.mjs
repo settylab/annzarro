@@ -288,6 +288,25 @@ test("the effective stores are listed on demand and paged", async () => {
   assert.equal(action(el, "more-stores").length, 0, "nothing more to load");
 });
 
+for (const how of ["comes", "fails"]) {
+  test(`the check tool: the answer for the path before that ${how} last is not shown beside the new one`, async () => {
+    const { el, state } = await mount();
+    const asked = [];
+    state.api.access.check = () => new Promise((resolve, reject) => { asked.push({ resolve, reject }); });
+    const presses = [];
+    for (const path of ["/srv/pbmc/a.zarr", "/elsewhere"]) {
+      await byId(el, "access-check-path").dispatch("input", { target: { value: path } });
+      presses.push(byId(el, "access-check-button").dispatch("click"));
+    }
+    asked[1].resolve({ allowed: false, reason: "No active grant covers it." });
+    await presses[1];
+    if (how === "comes") asked[0].resolve({ allowed: true, reason: "Covered." });
+    else asked[0].reject(new AdminError("no answer", { status: 500 }));
+    await presses[0];
+    assert.equal(byId(el, "access-check-result").textContent, "Not allowed: No active grant covers it.");
+  });
+}
+
 test("the check tool shows the verdict and the reason, and a failure", async () => {
   const { el, state } = await mount();
   await byId(el, "access-check-path").dispatch("input", { target: { value: "/srv/pbmc/a.zarr" } });

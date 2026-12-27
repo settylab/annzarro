@@ -10120,6 +10120,7 @@
   "the Users section works when the summary cannot be loaded",
   "the Users table gains an Access column only when the summary is known",
   "the check tool shows the verdict and the reason, and a failure",
+  "the check tool: the answer for the path before that ${how} last is not shown beside the new one",
   "the effective stores are listed on demand and paged",
   "the grant mode decides the kind: every store in a folder, a store, a remote prefix",
   "the helpers read the server's words",
