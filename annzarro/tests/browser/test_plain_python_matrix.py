@@ -86,11 +86,13 @@ def saved(tmp_path_factory):
                       " && JSON.parse(window.annzarroPlotState()).pending === 0 && !JSON.parse(window.annzarroPlotState()).loading", PID, timeout=180)
                 area = page.locator(f".tile[data-tile-id='{PID}'] .js-plotly-plot .nsewdrag").first
                 box = area.bounding_box()
+                span = "(id) => JSON.stringify(document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`)._fullLayout.xaxis.range)"
+                whole = page.evaluate(span, PID)
                 page.mouse.move(box["x"] + box["width"] * 0.1, box["y"] + box["height"] * 0.1)
                 page.mouse.down()
                 page.mouse.move(box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.6, steps=8)
                 page.mouse.up()
-                page.wait_for_timeout(1000)
+                until(page, f"([id, whole]) => ({span})(id) !== whole", [PID, whole])
                 page.locator(f".tile[data-tile-id='{PID}']").get_by_role("button", name="Plot options").first.click()
                 button, note = page.locator(POPOVER).locator("[data-plain-python='save']"), page.locator(POPOVER).locator(".az-pop-python-note")
                 button.click()
@@ -98,7 +100,7 @@ def saved(tmp_path_factory):
                 out["zoomed"] = {"said": note.inner_text()}
                 page.keyboard.press("Escape")
                 area.dblclick()
-                page.wait_for_timeout(1000)
+                until(page, f"([id, whole]) => ({span})(id) === whole", [PID, whole])
                 page.locator(f".tile[data-tile-id='{PID}']").get_by_role("button", name="Plot options").first.click()
                 with page.expect_download() as download:
                     button.click()
