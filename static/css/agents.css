@@ -45,13 +45,15 @@
 .agents-prompt { white-space: pre-wrap; word-break: break-word; font-size: 0.78rem; padding: 0.5rem; background: var(--az-page-bg); border: 1px solid var(--az-border); border-radius: 0.25rem; max-height: 16rem; overflow: auto; }
 .agents-activity-list li { padding: 0.1rem 0; }
 
-/* Text an agent wrote: a frame no AnnZarro message uses (dashed, tinted, monospace, tagged), with no links or markup inside. A name in a
+/* Text an agent wrote: a frame no AnnZarro message uses (dashed on all four sides, tinted, tagged), with no links or markup inside. A name in a
    sentence is quoted and tagged in the sentence's own type, so that a list of them stays readable. */
-.agents-frame { margin: 0.25rem 0; padding: 0.3rem 0.5rem; border: 2px dashed var(--az-purple-accent); border-radius: 0.25rem; background: var(--az-purple-bg); color: var(--az-purple-text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; }
-.agents-frame-label { font-size: 0.75rem; opacity: 0.85; }
+.agents-frame { margin: 0.25rem 0; padding: 0.15rem 0.4rem; border: 1px dashed var(--az-purple-accent); border-radius: 0.25rem; background: var(--az-purple-bg); color: var(--az-purple-text); font-size: 0.85rem; }
+@media (forced-colors: active) { .agents-frame:not(.agents-frame-inline) { border-width: 2px; } }      /* no tint there: the dashes alone tell it */
+.agents-frame-label { font-size: 0.75rem; }
+.agents-panel .agents-frame-block > .agents-frame-label { position: sticky; top: 4.5rem; background: var(--az-purple-bg); }      /* stays below the parts' names while its text is in sight */
 .agents-frame-tag { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0 0.3rem; border-radius: 0.5rem; background: var(--az-purple-bg); color: var(--az-purple-text); border: 1px solid var(--az-purple-accent); }
 .agents-frame-text { white-space: pre-wrap; word-break: break-word; }
-.agents-frame-inline { display: inline-flex; gap: 0.25rem; align-items: baseline; margin: 0; padding: 0; border: 0; background: none; color: inherit; font-family: inherit; font-size: inherit; }
+.agents-frame-inline { display: inline-flex; gap: 0.25rem; align-items: baseline; margin: 0; padding: 0; border: 0; background: none; color: inherit; font-size: inherit; }
 .agents-dataset { font-weight: 600; overflow-wrap: anywhere; }
 .agents-calls, .agents-dialog .form-check-label { overflow-wrap: anywhere; }
 
