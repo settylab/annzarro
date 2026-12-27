@@ -1,4 +1,4 @@
-"""The short Python file that draws one Cell Plot with matplotlib, without AnnZarro ("Save plain Python").
+"""The short Python file that draws one Cell Plot or Gene Plot with matplotlib, without AnnZarro ("Save plain Python").
 
 The page sends what it drew (colors, names, sizes, titles); the settings of the panel say where the values are; the store's
 metadata says how they are stored. The file reads only what the plot uses.
@@ -110,79 +110,132 @@ def _text(value: Any) -> str:
     return value
 
 
-def _source(ref: Any, what: str, structure: Mapping, focused_gene: Optional[str]) -> Dict[str, Any]:
-    """Where the values of ``ref`` (the panel's x, y or color) are: ``{"kind": "obs"|"obsm"|"gene", ...}``."""
+#: The two plots this file can write: what a point is, its table, embeddings and pairs, and what a layer is read along.
+PLOTS = {
+    "cell-plot": {"title": "Cell Plot", "one": "cell", "table": "obs", "embed": "obsm", "pairs": "obsp", "count": "n_obs",
+                  "across": "gene", "focus": "focusedCell", "along": "focusedGene"},
+    "gene-plot": {"title": "Gene Plot", "one": "gene", "table": "var", "embed": "varm", "pairs": "varp", "count": "n_vars",
+                  "across": "cell", "focus": "focusedGene", "along": "focusedCell"},
+}
+_WORDS = {"obsp": "a cell-by-cell matrix", "gene-score": "a gene signature", "cell-group": "a cell grouping", "table": "a table",
+          "group-stat": "group statistics", "table-stat": "statistics of a table"}
+
+
+def _source(ref: Any, what: str, structure: Mapping, plot: Mapping, constants: Mapping) -> Dict[str, Any]:
+    """Where the values of ``ref`` (the panel's x, y or color) are: ``{"kind": "table"|"embed"|"layer"|"pairs", ...}``."""
     kind, key, column = ((ref.get(name) for name in ("type", "key", "column")) if isinstance(ref, dict) else (None, None, None))
-    if kind == "obs":
-        found = next((c for c in structure["obs"]["columns"] if c.get("name") == key), None)
+    noun = "cell" if plot["one"] == "cell" else "gene"
+    if kind == plot["table"]:
+        found = next((c for c in structure[kind]["columns"] if c.get("name") == key), None)
         if found is None:
-            raise NoPlainScript(f"the {what} is a cell column the file cannot read")
+            raise NoPlainScript(f"the {what} is a {noun} column the file cannot read")
         if found.get("kind") == "bool":
             raise NoPlainScript(f"the {what} is a true/false column")
         if what.endswith("axis") and found.get("kind") not in ("integer", "float"):
             raise NoPlainScript(f"the {what} is a column of groups")
-        return {"kind": "obs", "key": key}
-    if kind == "obsm":
-        slot = next((s for s in structure["obsm"]["items"] if s.get("name") == key), None)
+        return {"kind": "table", "table": kind, "key": key, "found": found}
+    if kind == plot["embed"]:
+        slot = next((s for s in structure[kind]["items"] if s.get("name") == key), None)
         index = str(column)
         if slot is None or slot.get("encoding") != "array" or not index.isdigit():
             raise NoPlainScript(f"the {what} is an embedding that is not stored as a plain array")
-        return {"kind": "obsm", "key": key, "column": int(index)}
-    if kind == "layer":
-        entry = structure["X"] if key == "X" else next((s for s in structure["layers"]["items"] if s.get("name") == key), None)
+        return {"kind": "embed", "slot": kind, "key": key, "column": int(index)}
+    # an unlocked source follows the focused gene or cell, whatever column the panel last stored
+    if kind == "layer" or kind == plot["pairs"] == "varp":
+        if kind == "layer":
+            entry = structure["X"] if key == "X" else next((s for s in structure["layers"]["items"] if s.get("name") == key), None)
+            focus = constants.get(plot["along"])
+        else:       # a gene-by-gene matrix: the row of the focused gene, which is a point of this plot
+            entry = next((s for s in structure[kind]["items"] if s.get("name") == key), None)
+            focus = constants.get(plot["focus"])
         stored = (entry or {}).get("encoding")
-        # an unlocked source follows the focused gene, whatever column the panel last stored
-        gene = column if ref.get("locked") else focused_gene or column
-        if stored not in ("array", "csr_matrix", "csc_matrix") or not gene:
+        name = column if ref.get("locked") else focus or column
+        if stored not in ("array", "csr_matrix", "csc_matrix") or not name:
             raise NoPlainScript(f"the {what} is a matrix the file cannot read")
-        return {"kind": "gene", "layer": key, "stored": stored, "gene": str(gene)}
-    words = {"obsp": "a cell-by-cell matrix", "gene-score": "a gene signature", "cell-group": "a cell grouping", "table": "a table"}
-    raise NoPlainScript(f"the {what} comes from {words.get(kind, 'a source the file does not know')}")
+        return {"kind": "layer" if kind == "layer" else "pairs", "key": key, "stored": stored, "name": str(name)}
+    raise NoPlainScript(f"the {what} comes from {_WORDS.get(kind, 'a source the file does not know')}")
 
 
-def _read(source: Dict[str, Any]) -> str:
-    """The expression that reads the values of ``source`` for every cell."""
-    if source["kind"] == "obs":
-        return f'read_elem(data["obs"][{literal(source["key"])}])'
-    if source["kind"] == "obsm":
-        return f'data["obsm"][{literal(source["key"])}][:, {literal(source["column"])}]'
-    where = 'data["X"]' if source["layer"] == "X" else f'data["layers"][{literal(source["layer"])}]'
-    return f"gene_values({where}, {literal(source['gene'])})"
+def _read(source: Dict[str, Any], plot: Mapping) -> str:
+    """The expression that reads the values of ``source`` for every point."""
+    if source["kind"] == "table":
+        return f'read_elem(data[{literal(source["table"])}][{literal(source["key"])}])'
+    if source["kind"] == "embed":
+        return f'data[{literal(source["slot"])}][{literal(source["key"])}][:, {literal(source["column"])}]'
+    if source["kind"] == "pairs":
+        return f'{source["function"]}(data["varp"][{literal(source["key"])}], {literal(source["name"])})'
+    where = 'data["X"]' if source["key"] == "X" else f'data["layers"][{literal(source["key"])}]'
+    return f"{source['function']}({where}, {literal(source['name'])})"
 
 
-GENE_READERS = {
-    "array": '''
-def gene_values(x, gene):
-    """One gene of a matrix that is stored whole."""
-    return np.asarray(x[:, gene_number(gene)], dtype=float)
-''',
-    "csc_matrix": '''
-def gene_values(x, gene):
-    """One gene of a sparse matrix stored by genes: only that gene is read."""
-    j = gene_number(gene)
-    values = np.zeros(x.attrs["shape"][0])
+def _readers(sources: List[Dict[str, Any]], plot: Mapping) -> Dict[str, str]:
+    """The reader functions the sources need, by name; each source is told the name of its own.
+
+    Matrices stored in different ways are read differently: the second such function is ``..._2``.
+    """
+    out: Dict[str, str] = {}
+    for source in sources:
+        text = _reader(source, plot)
+        base = name = text.split("def ", 1)[1].split("(", 1)[0]
+        number = 1
+        while name in out and out[name] != text.replace(f"def {base}(", f"def {name}("):
+            number += 1
+            name = f"{base}_{number}"
+        out[name] = text.replace(f"def {base}(", f"def {name}(")
+        source["function"] = name
+    return out
+
+
+#: One line of a matrix. ``{along}`` is what is returned (the points), ``{pick}`` the one that is picked.
+WHOLE = '''
+def {function}(x, {pick}):
+    \"\"\"One {pick} of a matrix that is stored whole.\"\"\"
+    return np.asarray(x[{index}], dtype=float)
+'''
+ONE_RUN = '''
+def {function}(x, {pick}):
+    \"\"\"One {pick} of a sparse matrix stored by {pick}s: only that {pick} is read.\"\"\"
+    j = {pick}_number({pick})
+    values = np.zeros(x.attrs["shape"][{axis}])
     part = slice(x["indptr"][j], x["indptr"][j + 1])
     values[x["indices"][part]] = x["data"][part]
     return values
-''',
-    "csr_matrix": '''
-def gene_values(x, gene):
-    """One gene of a sparse matrix stored by cells, read 20,000 cells at a time."""
-    j, ends = gene_number(gene), x["indptr"][:]
+'''
+SCAN = '''
+def {function}(x, {pick}):
+    \"\"\"One {pick} of a sparse matrix stored by {other}s, read 20,000 {other}s at a time.\"\"\"
+    j, ends = {pick}_number({pick}), x["indptr"][:]
     values = np.zeros(len(ends) - 1)
     for first in range(0, len(values), 20000):
         low, high = ends[first], ends[min(first + 20000, len(values))]
         here = np.flatnonzero(x["indices"][low:high] == j)
         values[np.searchsorted(ends, low + here, side="right") - 1] = x["data"][low:high][here]
     return values
-''',
-}
-GENE_NUMBER = '''
-def gene_number(gene):
-    genes = read_elem(data["var"][data["var"].attrs["_index"]])
-    found = np.flatnonzero(np.asarray(genes, dtype=object) == gene)
+'''
+
+
+def _reader(source: Dict[str, Any], plot: Mapping) -> str:
+    """The function that reads ``source`` out of a matrix, for the way it is stored."""
+    if source["kind"] == "pairs":       # a row of a gene-by-gene matrix
+        function, pick, other, row = "pair_values", "gene", "gene", True
+    else:                               # cells are the rows of X and of a layer
+        pick = plot["across"]
+        function, other, row = f"{pick}_values", plot["one"], pick == "cell"
+    words = {"function": function, "pick": pick, "other": other}
+    if source["stored"] == "array":
+        index = f"{pick}_number({pick}), :" if row else f":, {pick}_number({pick})"
+        return WHOLE.format(index=index, **words)
+    if (source["stored"] == "csr_matrix") == row:       # stored along what is picked
+        return ONE_RUN.format(axis=1 if row else 0, **words)
+    return SCAN.format(**words)
+
+
+NUMBER = '''
+def {name}_number({name}):
+    names = read_elem(data["{table}"][data["{table}"].attrs["_index"]])
+    found = np.flatnonzero(np.asarray(names, dtype=object) == {name})
     if not len(found):
-        raise SystemExit(f"The data has no gene {gene!r}.")
+        raise SystemExit(f"The data has no {name} {{{name}!r}}.")
     return found[0]
 '''
 SAMPLE = '''
@@ -219,7 +272,7 @@ def sample_note(view: Mapping, cells: int) -> str:
 
 def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, structure: Mapping, dataset: str, hdf5: bool,
                  version: str) -> str:
-    """The file for the Cell Plot ``panel``.
+    """The file for the Cell Plot or Gene Plot ``panel``.
 
     Args:
         view: The view the plot's figure records.
@@ -239,26 +292,25 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
     settings = configs.get(panel) if isinstance(configs, dict) else None
     if not isinstance(settings, dict) or not _PANEL.fullmatch(panel):
         raise InputError("the view has no such panel")
-    if P.panel_type(panel) != "cell-plot":
-        raise NoPlainScript("only a Cell Plot can be written so far")
+    plot = PLOTS.get(P.panel_type(panel))
+    if plot is None:
+        raise NoPlainScript("only a Cell Plot or a Gene Plot can be written so far")
     if drawn.get("threeD"):
         raise NoPlainScript("this is a 3D plot")
     if settings.get("tableFilter") not in (None, "", "none"):
-        raise NoPlainScript("a table filters the cells")
+        raise NoPlainScript(f"a table filters the {plot['one']}s")
     if settings.get("hideOutliers"):
         raise NoPlainScript("cells outside the color range are left out")
 
     constants = view.get("constants") if isinstance(view.get("constants"), dict) else {}
     color_ref = settings.get("color") if isinstance(settings.get("color"), dict) else {}
-    if color_ref.get("log"):
-        raise NoPlainScript("the colors are on a log scale")
-    cells = structure["n_obs"]
-    gene = constants.get("focusedGene")
-    x = _source(settings.get("x"), "x axis", structure, gene)
-    y = _source(settings.get("y"), "y axis", structure, gene)
-    color = None if color_ref.get("type") in (None, "", "none") else _source(color_ref, "color", structure, gene)
-    shown = _subset(view, cells)
-
+    count = structure[plot["count"]]
+    x = _source(settings.get("x"), "x axis", structure, plot, constants)
+    y = _source(settings.get("y"), "y axis", structure, plot, constants)
+    color = None if color_ref.get("type") in (None, "", "none") else _source(color_ref, "color", structure, plot, constants)
+    shown = _subset(view, count) if plot["one"] == "cell" else None      # a sample is one of cells: a Gene Plot draws every gene
+    matrices = [s for s in (x, y, color) if s and s["kind"] in ("layer", "pairs")]
+    readers = _readers(matrices, plot)
     groups, numeric = drawn.get("groups"), drawn.get("numeric")
     size = _number(drawn.get("size"), 0, 1000)
     width, height = int(_number(drawn.get("width"), 50, 20000)), int(_number(drawn.get("height"), 50, 20000))
@@ -269,15 +321,15 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
         ("OPACITY", round(_number(drawn.get("opacity"), 0, 1), 3)),
         ("WIDTH", width), ("HEIGHT", height),
         ("SCALE", _number(drawn.get("scale"), 0.1, 20)),
-        ("N_CELLS", cells),
+        (f"N_{plot['one'].upper()}S", count),
     ]
     body: List[str] = []
     if shown:
         body.append(f"shown = sample(n_cells, {literal(shown['size'])}, {literal(shown['seed'])}, {literal(shown['part'])})")
     else:
-        body.append("shown = np.arange(n_cells)")
+        body.append(f"shown = np.arange(n_{plot['one']}s)")
     for name, source in (("x", x), ("y", y)):
-        body.append(f"{name} = np.asarray(pd.Series({_read(source)}), dtype=float)[shown]")
+        body.append(f"{name} = np.asarray(pd.Series({_read(source, plot)}), dtype=float)[shown]")
 
     if color is None:
         settings_lines.append(("COLOR", _color(drawn.get("color"))))
@@ -290,7 +342,13 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
         settings_lines += [("COLOR_TITLE", _text(drawn.get("colorTitle"))), ("COLOR_SCALE", stops),
                            ("COLOR_MIN", _number(numeric.get("min"), -1e308, 1e308)),
                            ("COLOR_MAX", _number(numeric.get("max"), -1e308, 1e308))]
-        body.append(f"c = np.asarray(pd.Series({_read(color)}), dtype=float)[shown]")
+        body.append(f"c = np.asarray(pd.Series({_read(color, plot)}), dtype=float)[shown]")
+        log = color_ref.get("log")
+        if log:       # as on the page: log10, a value at or below the floor at the floor
+            floor = color_ref.get("logFloor")
+            body.append(f"floor = {literal(_number(floor, 0, 1e308))}" if isinstance(floor, (int, float)) and floor > 0
+                        else "floor = c[c > 0].min() if (c > 0).any() else np.nan")
+            body.append("c = np.where(np.isfinite(c), np.log10(np.fmax(c, floor)), np.nan)")
         if settings.get("hideNaN"):
             body.append("x, y, c = x[~np.isnan(c)], y[~np.isnan(c)], c[~np.isnan(c)]")
         if numeric.get("order") in ("abs", "value"):     # the strongest colors on top, as on the page
@@ -301,15 +359,21 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
                  'scale = LinearSegmentedColormap.from_list("page", COLOR_SCALE).with_extremes(bad="#c8c8c8")',
                  "points = ax.scatter(x, y, s=(POINT_SIZE * 0.72) ** 2, c=c, cmap=scale, vmin=COLOR_MIN, vmax=COLOR_MAX,",
                  "                    alpha=OPACITY, linewidths=0, plotnonfinite=True)",
-                 *(["fig.colorbar(points, ax=ax, label=COLOR_TITLE)"] if drawn.get("colorbar", True) else [])]
+                 *(["bar = fig.colorbar(points, ax=ax, label=COLOR_TITLE)"] if drawn.get("colorbar", True) else []),
+                 *(["bar.set_ticks(TICKS, labels=TICK_LABELS)"] if log and drawn.get("colorbar", True) and numeric.get("ticks") else [])]
+        if log and numeric.get("ticks"):
+            ticks = numeric["ticks"]
+            if not isinstance(ticks, list) or not all(isinstance(t, list) and len(t) == 2 for t in ticks) or len(ticks) > 100:
+                raise InputError("the ticks of the color bar are not ticks")
+            settings_lines += [("TICKS", [_number(at, -1e308, 1e308) for at, _ in ticks]), ("TICK_LABELS", [_text(t) for _, t in ticks])]
     else:
-        if color["kind"] != "obs" or not isinstance(groups, list):
+        if color["kind"] != "table" or not isinstance(groups, list):
             raise NoPlainScript("its colors are not ones the file can draw")
         if len(groups) > MAX_GROUPS:
             raise NoPlainScript(f"it has more than {MAX_GROUPS} groups")
         if not all(isinstance(g, dict) for g in groups):
             raise InputError("the groups of the drawn plot are not groups")
-        column = next(c for c in structure["obs"]["columns"] if c.get("name") == color["key"])
+        column = color["found"]
         if column.get("kind") == "categorical" and column.get("categories", 0) > MAX_GROUPS:     # the page joins them into colors
             raise NoPlainScript(f"it has more than {MAX_GROUPS} groups")
         named = {_text(g.get("name")): _color(g.get("color")) for g in groups if not g.get("hidden") and not g.get("missing")}
@@ -325,24 +389,24 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
             ("NO_VALUE", None if missing is None or missing.get("hidden") else (_text(missing.get("name")), _color(missing.get("color")))),
             ("LEGEND", bool(drawn.get("legend", True))),
         ]
-        body += GROUPS.format(read=_read(color), column="COLOR_TITLE").strip("\n").split("\n")
+        body += GROUPS.format(read=_read(color, plot), column="COLOR_TITLE").strip("\n").split("\n")
         if drawn.get("someHidden"):      # the page's frame is that of all points, hidden ones too
             body += ["ax.update_datalim(np.c_[x, y][np.isfinite(x) & np.isfinite(y)])", "ax.autoscale_view()"]
 
-    ring, cell = drawn.get("ring"), constants.get("focusedCell")
-    if ring is not None and isinstance(cell, str) and cell:      # only then does the file name the focused cell
-        settings_lines += _ring(ring, cell)
+    ring, focus = drawn.get("ring"), constants.get(plot["focus"])
+    if ring is not None and isinstance(focus, str) and focus:      # only then does the file name the focused cell or gene
+        settings_lines += _ring(ring, focus)
         at = next(i for i, line in enumerate(body) if line.startswith("y = ")) + 1
         body[at - 2:at] = [line.removesuffix("[shown]") for line in body[at - 2:at]]
-        body[at:at] = RING_FIND.strip("\n").split("\n")
+        body[at:at] = RING_FIND.format(one=plot["one"], table=plot["table"]).strip("\n").split("\n")
         body.append("ax.scatter(*ring, s=(RING_SIZE * 0.72) ** 2, zorder=3, **RING)")
     else:
         ring = None
 
-    lines = [f'"""Cell Plot, made by AnnZarro {version}. Needs no AnnZarro; edit freely."""',
+    lines = [f'"""{plot["title"]}, made by AnnZarro {version}. Needs no AnnZarro; edit freely."""',
              f"# Tried with {TRIED}."]
     if shown:
-        lines.append(f"# The figure shows a sample: {shown['size']:,} of {cells:,} cells. The same cells are taken only while the count is the same.")
+        lines.append(f"# The figure shows a sample: {shown['size']:,} of {count:,} cells. The same cells are taken only while the count is the same.")
     lines += ["import os", "import warnings", "",
               *(["import h5py"] if hdf5 else []), "import matplotlib.pyplot as plt", "import numpy as np", "import pandas as pd",
               *([] if hdf5 else ["import zarr"]), "from anndata.io import read_elem"]
@@ -352,19 +416,17 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
     lines += [f"{name} = {literal(value)}" for name, value in top + settings_lines]
     lines += ["", "if not os.path.exists(DATASET):", f"    raise SystemExit({literal(MISSING_FILE)})",
               'data = h5py.File(DATASET, "r")' if hdf5 else 'data = zarr.open(DATASET, mode="r")']
-    genes = [s for s in (x, y, color) if s and s["kind"] == "gene"]
-    if genes:
-        lines += ["", GENE_NUMBER.rstrip("\n")]
-        for stored in sorted({s["stored"] for s in genes}):
-            if len({s["stored"] for s in genes}) > 1:
-                raise NoPlainScript("its genes come from matrices that are stored in different ways")
-            lines += ["", GENE_READERS[stored].rstrip("\n")]
+    for name in sorted({"gene" if s["kind"] == "pairs" else plot["across"] for s in matrices}):
+        lines += ["", NUMBER.format(name=name, table="var" if name == "gene" else "obs").rstrip("\n")]
+    for function in sorted(readers):
+        lines += ["", readers[function].rstrip("\n")]
     if shown:
         lines += ["", SAMPLE.rstrip("\n")]
     lines += ["", FIGURE.rstrip("\n"), "",
-              'n_cells = len(read_elem(data["obs"][data["obs"].attrs["_index"]]))',
-              "if n_cells != N_CELLS:",
-              '    warnings.warn(f"The data has {n_cells:,} cells, {N_CELLS:,} when this was written."'
+              'n_ITEMS = len(read_elem(data["TABLE"][data["TABLE"].attrs["_index"]]))'.replace("ITEMS", plot["one"] + "s").replace("TABLE", plot["table"]),
+              f"if n_{plot['one']}s != N_{plot['one'].upper()}S:",
+              '    warnings.warn(f"The data has {n_ITEMS:,} ITEMS, {N_UPPER:,} when this was written."'
+              .replace("ITEMS", plot["one"] + "s").replace("N_UPPER", f"N_{plot['one'].upper()}S")
               + (' " The sample is not the cells the figure showed."' if shown else "") + ")"]
     lines += body
     equal = ['ax.set_aspect("equal", adjustable="datalim")'] if drawn.get("equal") else []
@@ -384,10 +446,10 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
 
 
 RING_FIND = '''
-focus = np.flatnonzero(np.asarray(read_elem(data["obs"][data["obs"].attrs["_index"]]), dtype=object) == FOCUS)
+focus = np.flatnonzero(np.asarray(read_elem(data["{table}"][data["{table}"].attrs["_index"]]), dtype=object) == FOCUS)
 if not len(focus):
-    warnings.warn(f"The data has no cell {FOCUS!r}: no ring.")
-ring = x[focus], y[focus]       # taken from all cells: the focused one is ringed also when the sample leaves it out
+    warnings.warn(f"The data has no {one} {{FOCUS!r}}: no ring.")
+ring = x[focus], y[focus]       # taken from all {one}s: the focused one is ringed also when a sample leaves it out
 x, y = x[shown], y[shown]
 '''
 

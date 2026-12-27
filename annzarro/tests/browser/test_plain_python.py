@@ -26,6 +26,7 @@ pytest.importorskip("matplotlib", reason="the file that is written draws with ma
 import anndata  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
+from scipy import sparse  # noqa: E402
 
 from annzarro import export  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import _serve, until  # noqa: E402
@@ -213,9 +214,32 @@ SETTINGS = {
     "seventy groups": ({"color": _obs("many")}, "more than 64 groups"),
     "seventy groups, twenty hidden": ({"color": _obs("many", hiddenLevels=[f"m{i:02d}" for i in range(20)])}, "more than 64 groups"),
     "an axis of groups": ({"color": _obs("few"), "x": _obs("few")}, "the x axis is a column of groups"),
-    "a log scale": ({"color": _gene(log=True)}, "log scale"),
+    "a log scale": ({"color": _gene(log=True)}, None),
+    "a log scale of a column": ({"color": _obs("depth", log=True)}, None),
+    "a log scale with a floor": ({"color": _obs("count", log=True, logFloor=2)}, None),
     "a shortened legend": ({"color": _obs("few"), "legendMax": 2}, "the legend is shortened"),
 }
+def _for_genes(value):
+    """The same settings on a Gene Plot: the genes' columns for the cells', one cell across the genes for one gene across the cells."""
+    if not isinstance(value, dict):
+        return value
+    if value.get("type") == "obs":
+        return {**value, "type": "var"}
+    if value.get("type") == "layer":
+        return {**value, "column": "c1"}
+    return {("highlightFocusedGene" if k == "highlightFocusedCell" else k): _for_genes(v) for k, v in value.items()}
+
+
+# every setting once more on a Gene Plot, and what only a Gene Plot has
+SETTINGS.update({f"genes: {case}": (_for_genes(more), why) for case, (more, why) in list(SETTINGS.items())})
+SETTINGS.update({
+    "genes: two matrices stored in different ways": ({"x": {"type": "layer", "key": "X", "column": "c1", "locked": True},
+                                                      "y": {"type": "layer", "key": "sparse", "column": "c2", "locked": True},
+                                                      "color": {"type": "var", "key": "few", "column": ""}}, None),
+    "genes: a row of gene pairs": ({"color": {"type": "varp", "key": "pairs", "column": "g3", "locked": True}}, None),
+})
+
+
 # all a figure holds, as the page's graph and drawing have it
 PAGE = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`), L = g._fullLayout;
     const s = g._fullData.find((t) => t.marker && t.marker.colorscale && t.x && t.x[0] !== null);
@@ -226,7 +250,7 @@ PAGE = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"
         stops: s ? s.marker.colorscale : null,
         at: s ? (() => { const v = s.marker.color.filter((q) => typeof q === 'number' && isFinite(q)); const lo = s.marker.cmin, hi = s.marker.cmax;
             const f = (q) => Math.min(1, Math.max(0, (q - lo) / (hi - lo))); return [f(v.reduce((a, q) => Math.min(a, q))), f(v.reduce((a, q) => Math.max(a, q)))]; })() : null,
-        bar: s && s.marker.showscale !== false ? [s.marker.colorbar.title.text || ''] : [],
+        bar: s && s.marker.showscale !== false ? [s.marker.colorbar.title.text || ''] : [],\n        ticks: s && s.marker.showscale !== false && s.marker.colorbar.tickvals ? Array.from(s.marker.colorbar.ticktext, String) : null,
         legend: L.showlegend ? text('.legendtext') : [],
         legendTitle: L.showlegend ? text('.legendtitletext').join('').replace(/\\u00a0/g, '').trim() : '',
         ring: ring ? [ring.x[0], ring.y[0]] : null,
@@ -248,10 +272,15 @@ def tried(tmp_path_factory):
                         "tiny": cat([1e-7, 1e21, 1e16, 0.5]), "flags": cat([True, False]),
                         "strings": [f"u{i % 4}" for i in range(n)], "ringname": cat(["Focused cell", "Not in table", "z"]),
                         "naword": pd.Categorical([("NA", "B", None)[i % 3] for i in range(n)])}, index=[f"c{i}" for i in range(n)])
-    data = anndata.AnnData(X=rng.poisson(1, (n, 3)).astype("float32"), obs=obs, var=pd.DataFrame(index=["g0", "g1", "g2"]))
+    data = anndata.AnnData(X=rng.poisson(1, (n, n)).astype("float32"), obs=obs, var=pd.DataFrame(index=[f"g{i}" for i in range(n)]))
     data.obsm["X_umap"] = rng.normal(size=(n, 2)).astype("float32")
     data.obsm["X_umap"][1] = 6, 6           # the frame's corners: a cell of the group "b" of "few" ...
     data.obsm["X_umap"][2] = -6, -6         # ... and one without a value in "naword"
+    # the genes hold the same columns, for the same settings on a Gene Plot
+    data.var = obs.set_axis([f"g{i}" for i in range(n)])
+    data.varm["PCs"] = data.obsm["X_umap"][::-1].copy()
+    data.varp["pairs"] = rng.normal(size=(n, n)).astype("float32")
+    data.layers["sparse"] = sparse.csr_matrix(data.X)
     data.strings_to_categoricals = lambda *a, **k: None       # keep the column of text as text
     with anndata.settings.override(allow_write_nullable_strings=True):
         data.write_zarr(folder / "s.zarr")
@@ -263,15 +292,21 @@ def tried(tmp_path_factory):
             for case, (more, why) in SETTINGS.items():
                 context = browser.new_context(viewport={"width": 1300, "height": 900}, accept_downloads=True)
                 page = context.new_page()
-                config = {"id": "cell-plot-1", "x": {"type": "obsm", "key": "X_umap", "column": "0"},
-                          "y": {"type": "obsm", "key": "X_umap", "column": "1"}, "z": None, **more}
-                view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": "cell-plot-1", "controlsVisible": True}],
-                                           "controlState": {"cell-plot-1": True}, "panelConfigs": {"cell-plot-1": config}}}
+                pid = _panel(case)
+                slot, key = ("varm", "PCs") if pid.startswith("gene") else ("obsm", "X_umap")
+                config = {"id": pid, "x": {"type": slot, "key": key, "column": "0"}, "y": {"type": slot, "key": key, "column": "1"}, "z": None, **more}
+                view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": pid, "controlsVisible": True}],
+                                           "controlState": {pid: True}, "panelConfigs": {pid: config}}}
                 enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
                 page.goto(f"{root}/?dataset_path={urllib.parse.quote(str(folder / 's.zarr'), safe='/')}#view={enc}")
-                until(page, DRAWN, ["cell-plot-1"], timeout=120)
-                got = {"page": page.evaluate(PAGE, "cell-plot-1")}
-                page.locator(".tile[data-tile-id='cell-plot-1']").get_by_role("button", name="Plot options").first.click()
+                until(page, DRAWN, [pid], timeout=120)
+                hide = more.get("color", {}).get("hiddenLevels", []) if pid.startswith("gene") else []
+                for name in hide if not why else []:      # a Gene Plot stores no hidden groups: they are hidden by a click in its legend
+                    page.locator(f".tile[data-tile-id='{pid}'] .legend .traces", has_text=name).locator(".legendtoggle").click()
+                    until(page, "([id, n]) => document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`)._fullData.some((t) => t.name === n && t.visible === 'legendonly')",
+                          [pid, name])
+                got = {"page": page.evaluate(PAGE, pid)}
+                page.locator(f".tile[data-tile-id='{pid}']").get_by_role("button", name="Plot options").first.click()
                 pop = page.locator(POPOVER)
                 noted = "(s) => document.querySelector(s + ' .az-pop-python-note').textContent"
                 downloads = []
@@ -289,6 +324,10 @@ def tried(tmp_path_factory):
         proc.terminate()
         proc.wait(10)
     return out
+
+
+def _panel(case):
+    return "gene-plot-1" if case.startswith("genes: ") else "cell-plot-1"
 
 
 def _rgb(color):
@@ -315,7 +354,7 @@ def test_a_plot_the_file_cannot_draw_is_refused_with_the_reason(tried, case):
 def test_what_is_written_holds_all_the_figure_holds(tried, tmp_path, case):
     got = tried[case]
     assert "script" in got, got["said"]
-    figure, said = run(got["script"], tmp_path / "run", name="cell-plot-1")
+    figure, said = run(got["script"], tmp_path / "run", name=_panel(case))
     assert "Warning" not in said, said
     page = got["page"]
     # the ring, where the page has one: the last thing drawn
@@ -325,14 +364,17 @@ def test_what_is_written_holds_all_the_figure_holds(tried, tmp_path, case):
         points, faces = points[:-1], faces[:-1]
     # the color bar and its title
     assert figure["bar"] == page["bar"]
-    if case == "a group NA beside cells without a value":
+    if page["ticks"]:
+        assert figure["ticks"] == page["ticks"]
+    if plain_case == "a group NA beside cells without a value":
         assert sorted(figure["legend"]) == ["B", "NA", "NA (no value)"]
-    if case.startswith("a group with the ring's name"):
+    if plain_case.startswith("a group with the ring's name"):
         assert sorted(figure["legend"]) == ["Focused cell", "Not in table", "z"], figure["legend"]
-        assert bool(page["ring"]) == ("no ring" not in case)
-    if case in ("a group hidden", "cells without a value hidden"):      # the page frames all cells, the hidden ones too
+        assert bool(page["ring"]) == ("no ring" not in plain_case)
+    if plain_case in ("a group hidden", "cells without a value hidden"):      # the page frames all cells, the hidden ones too
         assert figure["xlim"] == pytest.approx(page["x"], abs=0.1) and figure["ylim"] == pytest.approx(page["y"], abs=0.1)
     # the legend, its title and its lines in the page's order
+    plain_case = case.removeprefix("genes: ")
     hidden = SETTINGS[case][0]["color"].get("hiddenLevels", [])
     assert figure["legend"] == [name for name in page["legend"] if name not in hidden]
     assert "".join(figure["legend_title"]) == page["legendTitle"]
@@ -354,13 +396,16 @@ def test_what_is_written_holds_all_the_figure_holds(tried, tmp_path, case):
         assert len(points[0]) > 600
     # axis titles, frame and ranges
     assert [figure["x"], figure["y"]] == [html.unescape(t) for t in page["titles"]]
-    assert figure["axes"] == ([False, False, False, 2] if case == "axes taken away" else [True, True, True, 0]), figure["axes"]
+    assert figure["axes"] == ([False, False, False, 2] if plain_case == "axes taken away" else [True, True, True, 0]), figure["axes"]
     assert (figure["xlim"][0] > figure["xlim"][1]) == (page["x"][0] > page["x"][1])
     assert (figure["ylim"][0] > figure["ylim"][1]) == (page["y"][0] > page["y"][1])
-    if case.startswith("zoomed"):
+    if plain_case.startswith("zoomed"):
         assert figure["xlim"] == pytest.approx(page["x"], abs=0.02) and figure["ylim"] == pytest.approx(page["y"], abs=0.02)
-    if case == "a zoom of other axes":
+    if plain_case == "a zoom of other axes":
         assert figure["xlim"][1] < 50, "the page dropped that zoom, so does the file"
+    if hidden:      # the frame is that of all points, hidden ones too, as on the page
+        shown_all, _ = run(tried[case.replace("a group hidden", "no legend title")]["script"], tmp_path / "all", name=_panel(case))
+        assert figure["xlim"] == pytest.approx(shown_all["xlim"]) and figure["ylim"] == pytest.approx(shown_all["ylim"])
 
 
 # last in the file: its browser is the module's, and a second Playwright cannot start while it runs

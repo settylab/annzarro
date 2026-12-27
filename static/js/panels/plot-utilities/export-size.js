@@ -99,14 +99,14 @@ export function exportSizeActions({ el, ctx, panelId, config, style, write, limi
             data: plain ? { plainPython: how } : { python: how },
             on: { click: async () => { pythonNote.textContent = ''; pythonNote.textContent = await pythonFile(ctx.plot(), how, plain); } } }, text));
     const same = ctx.plot ? pythonPair(false, { copy: ['Copy Python', 'Copy Python code that draws this plot again'], save: ['Save Python', 'Save that code as a .py file'] }) : [];
-    // the short file is written for a Cell Plot so far, and not for who came by a share link (the server refuses them too)
-    const short = ctx.plot && panelId.startsWith('cell-plot') && !isGuest()
+    // the short file is written for a Cell Plot and a Gene Plot so far, and not for who came by a share link (the server refuses them too)
+    const short = ctx.plot && /^(cell|gene)-plot/.test(panelId) && !isGuest()
         ? pythonPair(true, { copy: ['Copy plain Python', 'Copy a short matplotlib script of this plot'], save: ['Save plain Python', 'Save that script as a .py file'] }) : [];
     const pythonBtns = [...same, ...short];
     const shortWhat = 'Short script with matplotlib, without AnnZarro. It holds the path of your dataset (its name alone where the path is not shown)';
     const shortWords = el('span', {}, `${shortWhat}:`);
     // with a ring drawn the file names the focused cell, which the picture does not: asked at each paint, the plot being drawn by then
-    const paintPython = () => { shortWords.textContent = `${shortWhat}${graph() && focusRing(graph()) ? ' and the name of the focused cell' : ''}:`; };
+    const paintPython = () => { shortWords.textContent = `${shortWhat}${graph() && focusRing(graph()) ? ` and the name of the focused ${panelId.startsWith('gene') ? 'gene' : 'cell'}` : ''}:`; };
     const row = (words, buttons) => [el('div', { class: 'az-pop-help az-pop-python-what' }, words), el('div', { class: 'az-pop-buttons az-pop-python' }, buttons)];
     const pythonRows = !same.length ? [] : !short.length ? [el('div', { class: 'az-pop-buttons az-pop-python' }, same), pythonNote]
         : [...row('Same figure, needs AnnZarro:', same), ...row(shortWords, short), pythonNote];

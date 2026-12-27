@@ -58,6 +58,7 @@ def told(self, *args, **kwargs):
                "faces": [[round(float(q) * 255) for q in c.get_facecolors()[0][:3]] if len(c.get_facecolors()) and c.get_array() is None
                          else None for c in ax.collections],
                "xlim": list(ax.get_xlim()), "ylim": list(ax.get_ylim()), "colors": ends(ax),
+               "ticks": [t.get_text() for a in self.axes[1:] for t in a.get_yticklabels()],
                # shown: the left axis line, the x tick labels, the x tick marks; and the number of lines drawn (the zero lines)
                "axes": [ax.spines["left"].get_visible(), ax.xaxis.get_major_ticks()[0].label1.get_visible(),
                         ax.xaxis.get_major_ticks()[0].tick1line.get_visible() and ax.xaxis.get_major_ticks()[0].tick1line.get_markersize() > 0,
@@ -339,3 +340,60 @@ def test_who_came_by_a_share_link_gets_no_file(site):  # noqa: F811
                         json={"view": view(GROUPS), "panel": "cell-plot-1", "drawn": drawn()})
     assert reply.status_code in (401, 403, 404), reply.status_code
     assert "script" not in (reply.get_json(silent=True) or {})
+
+
+CELL = 'cell "2\'\'\' \\ # $x$'       # a cell's name goes into a Gene Plot's file
+
+
+def made_genes(folder, name, fmt):
+    """30 genes, one with a hostile name, a cell with one too, and the matrices a Gene Plot reads."""
+    rng = np.random.default_rng(1)
+    genes = [GENE if i == 7 else f"g{i}" for i in range(30)]
+    cells = [CELL if i == 2 else f"c{i}" for i in range(12)]
+    counts = rng.poisson(1.0, size=(12, 30)).astype("float32")
+    data = anndata.AnnData(X=sparse.csr_matrix(counts), obs=pd.DataFrame(index=cells), var=pd.DataFrame(index=genes))
+    data.layers["dense"] = rng.normal(size=(12, 30)).astype("float32")
+    data.layers["by gene"] = sparse.csc_matrix(counts * 3)
+    data.varm[EMBEDDING] = rng.normal(size=(30, 2)).astype("float32")
+    data.varp["pairs"] = rng.normal(size=(30, 30)).astype("float32")      # not symmetric: a row is not a column
+    path = folder / name
+    if name.endswith(".h5ad"):
+        data.write_h5ad(path)
+    else:
+        with anndata.settings.override(zarr_write_format=fmt):
+            data.write_zarr(path)
+    return path, data
+
+
+def gene_view(x, y, color):
+    config = {"x": x, "y": y, "z": None, "color": color}
+    return {"v": 1, "constants": {"focusedCell": CELL, "focusedGene": GENE}, "layout": {"panelConfigs": {"gene-plot-1": config}}}
+
+
+def row(key):
+    return {"type": "layer", "key": key, "column": ""}
+
+
+@pytest.mark.parametrize("name,fmt", [("r.zarr", 2), ("r3.zarr", 3), ("r.h5ad", 0)])
+def test_a_gene_plot_holds_the_cells_values_and_the_genes_row_of_pairs(served, tmp_path, name, fmt):
+    folder, client = served
+    path, data = made_genes(folder, name, fmt)
+    at = data.obs_names.get_loc(CELL)
+    values = {"X": data.X.toarray()[at], "dense": data.layers["dense"][at], "by gene": data.layers["by gene"].toarray()[at],
+              "pairs": data.varp["pairs"][data.var_names.get_loc(GENE)]}
+    pairs = {"type": "varp", "key": "pairs", "column": ""}
+    for number, (x, y, color) in enumerate((("X", "dense", "by gene"), ("by gene", "X", "pairs"))):
+        v = gene_view(row(x), row(y), pairs if color == "pairs" else row(color))
+        d = drawn(groups=None, others=0, numeric={"scale": [[0, "#000000"], [1, "#ff0000"]], "min": -3, "max": 9, "order": None}, ring=RING)
+        reply = client.post("/api/v1/export/plain-python", query_string={"dataset_path": path.name},
+                            json={"view": v, "panel": "gene-plot-1", "drawn": d})
+        assert reply.status_code == 200, reply.get_json()
+        script = reply.get_json()["script"]
+        assert script.isascii() and reply.get_json()["note"].count("sample") == 0
+        figure, said = run(script, tmp_path / str(number), name="gene-plot-1")
+        assert "Warning" not in said, said
+        points = np.asarray(figure["points"][0])
+        assert points[:, 0] == pytest.approx(values[x].astype(float)) and points[:, 1] == pytest.approx(values[y].astype(float))
+        assert figure["values"][0] == pytest.approx(values[color].astype(float).tolist())
+        g = data.var_names.get_loc(GENE)
+        assert figure["points"][-1] == [pytest.approx([values[x][g], values[y][g]])], "the focused gene is ringed"

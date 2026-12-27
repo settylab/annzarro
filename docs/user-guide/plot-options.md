@@ -292,24 +292,26 @@ Python** then says that the code is ready, and a second press copies it.
 
 ### A short script with matplotlib
 
-A **Cell Plot** has a second pair, **Copy plain Python** and **Save plain Python**. The script draws the plot with matplotlib and
-needs no AnnZarro and no browser: `anndata`, `zarr` (`h5py` for an `.h5ad` file), `matplotlib`, `numpy` and `pandas`. It is
-short and meant to be edited: its colours, titles, size and point size are written at the top. It reads only what the plot uses.
+A **Cell Plot** and a **Gene Plot** have a second pair, **Copy plain Python** and **Save plain Python**. The script draws
+the plot with matplotlib and needs no AnnZarro and no browser: `anndata`, `zarr` (`h5py` for an `.h5ad` file), `matplotlib`,
+`numpy` and `pandas`. It is short and meant to be edited: its colours, titles, size and point size are written at the top.
+It reads only what the plot uses.
 
 Fonts, frame and the place of the legend are matplotlib's; everything else is as in the plot, or the page says why it cannot
 write it. Long group names make the figure wider rather than the plot smaller. Groups you have hidden are left out, their
-number noted. Where the figure shows a sample of the cells, the script takes the same ones and says of how many. When the
-data has changed a little, it draws what it can and warns: another number of cells, a group or the focused cell that is
-gone, other groups than before.
+number is noted. Where the figure shows a sample of the cells, the script takes the same ones and says of how many. When the
+data has changed a little, it draws what it can and warns: another number of cells or genes, a group or the focused cell or
+gene that is gone, other groups than before.
 
-The script holds the path of your dataset (its name alone where the path is not shown) in its first setting, `DATASET`, and the
-number of cells. It names the groups the figure shows; hidden ones are only counted. Where it draws the ring it also names the
-focused cell. Somebody who came by a share link does not get it.
+The script holds the path of your dataset (its name alone where the path is not shown) in its first setting, `DATASET`, and
+the number of cells or genes. It names the groups the figure shows; hidden ones are only counted. It names the genes and
+cells whose values it reads, and, where it draws the ring, the focused one. Somebody who came by a share link does not get
+it.
 
-It is not written, and the page says why, for a 3D plot, a plot a table filters, a sample that is filtered or balanced, colours on
-a log scale or from a signature, a grouping or a cell-by-cell matrix, an axis that holds groups, more than 64 groups, a scale bar,
-cells outside the colour range left out, a shortened legend, a dataset read from a web address, and plots with very many points. Other plot types do
-not have it yet.
+It is not written, and the page says why, for a 3D plot, a plot a table filters, a sample that is filtered or balanced,
+values from a gene signature, a grouping, a table, group statistics or a cell-by-cell matrix, an axis that holds groups, more
+than 64 groups, a scale bar, cells outside the colour range left out, a shortened legend, a dataset read from a web address,
+and plots with very many points. Other plot types do not have it yet.
 
 The **JPEG**, **SVG**, **WEBP** and **PNG** buttons, and **Width (px)** and **Height (px)** (100
 to 5000, or to 8000 in the Cell-Gene and Cell Count Plots; 1200 by 800 by default), as in {doc}`export`. **2x resolution** is on by default: PNG, JPEG

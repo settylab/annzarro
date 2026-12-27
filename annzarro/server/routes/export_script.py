@@ -8,7 +8,7 @@ computer, without sign-in, or with sign-in where :func:`annzarro.server.one_pers
 Not through a proxy, and never for a restricted user. Where visitors may connect agents, only the page that holds the owner
 token is the owner's: a visitor is served the same routes.
 
-``POST /api/<version>/export/plain-python`` writes the short matplotlib file of a Cell Plot (:mod:`annzarro.headless.plain`)
+``POST /api/<version>/export/plain-python`` writes the short matplotlib file of a Cell Plot or Gene Plot (:mod:`annzarro.headless.plain`)
 from the view and what the page drew. A share guest is refused. That file always names the dataset: the path where the rule
 above gives it, else the file's name alone.
 """
@@ -97,7 +97,7 @@ def register_export_script_routes(app, api_version):
             text = plain.plain_script(view, panel, drawn, structure=structure,
                                       dataset=path or os.path.basename(dataset.rstrip("/\\")),
                                       hdf5=dataset.endswith(".h5ad"), version=__version__)
-            note = plain.sample_note(view, structure["n_obs"])
+            note = plain.sample_note(view, structure["n_obs"]) if panel.startswith("cell-plot") else ""
             if not path:
                 note = f"The script holds the dataset's name alone: put its path in the line DATASET. {note}".strip()
         except plain.NoPlainScript as exc:

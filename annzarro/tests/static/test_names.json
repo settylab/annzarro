@@ -15927,7 +15927,7 @@
   "the desktop app says \"On this computer\" from the start, and other facts do not change that"
  ],
  "annzarro/tests/js/plain-python-settings.test.mjs": [
-  "every setting of a Cell Plot is in exactly one of the four lists",
+  "every setting of a Cell Plot and of a Gene Plot is in exactly one of the four lists",
   "the lists name no setting that is not one",
   "the ring is known by its mark: a group may carry its name"
  ],
@@ -21672,6 +21672,7 @@
   "test_a_dataset_at_a_web_address_is_refused_with_the_reason",
   "test_a_focused_cell_that_is_gone_is_not_ringed_and_is_named",
   "test_a_gene_colour_and_a_gene_axis_hold_that_gene",
+  "test_a_gene_plot_holds_the_cells_values_and_the_genes_row_of_pairs",
   "test_a_long_group_name_stands_whole_beside_the_plot_not_over_it",
   "test_a_missing_dataset_stops_with_a_sentence_that_names_the_line",
   "test_a_panel_name_beyond_ascii_writes_no_file",

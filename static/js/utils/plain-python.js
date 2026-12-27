@@ -1,5 +1,5 @@
 /**
- * What a drawn Cell Plot shows, for the short matplotlib file of "Copy plain Python" and "Save plain Python" (annzarro/headless/plain.py writes it).
+ * What a drawn Cell Plot or Gene Plot shows, for the short matplotlib file of "Copy plain Python" and "Save plain Python" (annzarro/headless/plain.py writes it).
  *
  * The page is the one that knows the colors, the point size and the titles it drew. A group the user has hidden is not named: it is counted.
  */
@@ -22,7 +22,7 @@ export const SETTINGS = Object.freeze({
     drawn: [
         'x', 'y', 'xaxisTitle', 'yaxisTitle', 'color', 'pointSize', 'pointOpacity', 'autoPointSize', 'autoPointOpacity', 'colorScale',
         'categoryPalette', 'colorMin', 'colorMax', 'colorRangeUnits', 'colorReversed', 'lockColorRange', 'colorLockedLimits',
-        'centeringActive', 'signedColourDefault', 'hideNaN', 'sortByColor', 'highlightFocusedCell', 'equalAspect', 'viewport2D',
+        'centeringActive', 'signedColourDefault', 'hideNaN', 'sortByColor', 'highlightFocusedCell', 'highlightFocusedGene', 'equalAspect', 'viewport2D',
         'showAxisTitles', 'showAxisLines', 'showAxisLabels', 'showTickMarks', 'showZeroLines', 'showGrid', 'flipX', 'flipY',
         'focusedScale', 'focusedOpacity', 'focusedEdgeWidth', 'focusedColor', 'focusedNoFill', 'focusedEdgeColor', 'showLegend',
         'showLegendTitle', 'colorsPast', 'exportWidth', 'exportHeight', 'scaleExport', 'exportTransparent',
@@ -38,7 +38,7 @@ export const SETTINGS = Object.freeze({
         'legendColumnGap', 'colorbarPosition', 'colorbarLength', 'colorbarTicks', 'margins',
     ],
     none: [
-        'title', 'id', 'hoverInfo', 'hoverOff', 'showHoverInfo', 'enableZoom', 'enablePan', 'removeNonTableEntries', 'subsettedCells',
+        'title', 'id', 'subsettedGenes', 'hoverInfo', 'hoverOff', 'showHoverInfo', 'enableZoom', 'enablePan', 'removeNonTableEntries', 'subsettedCells',
         'hideNonSubset', 'drawMode', 'notInTableScale', 'notInTableOpacity', 'notInTableColor',
     ],
 });
@@ -47,7 +47,7 @@ export const SETTINGS = Object.freeze({
 const plain = (title) => String((title && title.text !== undefined ? title.text : title) || '')
     .replace(/%\u200b\{/g, '%{').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
 
-/** The trace that rings the focused cell (panels/plot-utilities/plot-update.js), or nothing. */
+/** The trace that rings the focused cell or gene (panels/plot-utilities/plot-update.js), or nothing. */
 export const focusRing = (gd) => (gd.data || []).find((t) => isFocusTrace(t) && t.x && t.x.length) || null;
 
 /**
@@ -106,6 +106,8 @@ export function drawnFacts(gd, settings, size) {
     const scale = m.reversescale ? m.colorscale.map(([at, color]) => [1 - at, color]).reverse() : m.colorscale;
     facts.colorbar = m.showscale !== false;      // layout.showlegend is about the legend: false where no trace has an entry
     facts.numeric = { scale, min: m.cmin, max: m.cmax,
+        // a log color scale: the bar's ticks as the page labels them, in original units
+        ticks: settings.color.log && bar && bar.tickvals ? Array.from(bar.tickvals, (at, i) => [at, String(bar.ticktext[i])]) : null,
         order: strongOnTop ? (settings.centeringActive || DIVERGING_SCALES.has(settings.colorScale) ? 'abs' : 'value') : null };
     return facts;
 }
