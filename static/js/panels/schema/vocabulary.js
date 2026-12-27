@@ -134,7 +134,7 @@ export const DATA_REF_KEYS = Object.freeze({
     locked: boolean('true pins `column`: the axis keeps that cell or gene instead of following the focus.'),
     log: boolean('Draw the values on a log scale (obsp, varp).', { rule: 'color.log10', param: 'on' }),
     logFloor: number('The value zeros are drawn at on a log scale.', { min: 0, rule: 'color.log10', param: 'floor' }),
-    hiddenLevels: list('Color of a Cell Plot by groups or categories: the ids of the levels that are not drawn (hidden in the legend). A level that comes later is drawn.', string('A level id.')),
+    hiddenLevels: list('Color of a Cell Plot by groups or categories: the ids of the levels that are not drawn (hidden in the legend). A level that comes later is drawn. A column level\'s id is its name, and `NA` is the cells without a value; beside a level named NA it is both, `c:NA` that level alone.', string('A level id.')),
     layer: string('A provider\'s layer.'),
     stat: string('A group statistic\'s name.'),
     label: string('A provider\'s label.'),

@@ -54,7 +54,7 @@ import { focusMarker, focusRestyle, focusSize, focusParams } from '../../utils/f
 
 import { isList } from '../../utils/take-at.js';
 import { maskDrops, maskSignature, noteMask, drawnMask, misalignedReport, countMismatch } from './point-arrays.js';
-const FOCUS_RING = 'focused-ring';   // trace.meta of the ring of a cell outside the subset: a no-fill dot is hollow too
+import { FOCUS, FOCUS_RING, GREY, isFocusTrace, isRingTrace, isGreyTrace } from '../../utils/trace-marks.js';
 
 
 
@@ -275,7 +275,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 // but only for the trace that is named "In table"
                 if (hasTableMask && plotContainer.data && plotContainer.data.length > 1) {
                     // Find index of trace named "In table"
-                    const tableTraceIndex = plotContainer.data.findIndex(trace => trace && trace.name != "Not in table");
+                    const tableTraceIndex = plotContainer.data.findIndex(trace => trace && !isGreyTrace(trace));
                     
                     if (tableTraceIndex >= 0) {
                         // Apply both indexMask and tableFilterMask
@@ -285,7 +285,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                         restyleWhole(plotContainer, filteredData, entityType, shouldBe3D, tableTraceIndex);
                     } else {
                         // If no "In table" trace found, try to find any trace that's not "Not in table"
-                        const alternativeTraceIndex = plotContainer.data.findIndex(trace => trace && trace.name !== "Not in table");
+                        const alternativeTraceIndex = plotContainer.data.findIndex(trace => trace && !isGreyTrace(trace));
                         
                         if (alternativeTraceIndex >= 0) {
                             // Apply both indexMask and tableFilterMask
@@ -512,7 +512,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 // else is rebuilt, an empty group included: restyling trace 0 handed the "Not in table" trace
                 // the colours of every point (and left the points that had just left the table out of the
                 // plot), and a filter that matches nothing must grey every point, not only the old rest
-                const drawnAsGroups = plotContainer.data.some(t => t && (t.name === NOT_IN_TABLE || t._azTable));
+                const drawnAsGroups = plotContainer.data.some(t => t && (isGreyTrace(t) || t._azTable));
                 if (nonTableIndices.length === 0 && !settings.removeNonTableEntries && !drawnAsGroups) {
                   // Fall back to standard numerical update
                   const update = {};
@@ -569,7 +569,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                     const nonTableTrace = {
                       type: settings.z ? 'scatter3d' : 'scattergl',
                       mode: 'markers',
-                      name: 'Not in table',
+                      name: NOT_IN_TABLE, meta: GREY,
                       text: DataManager.cellLabels(nonTableIndices.map(i => entities[i])),
                       customdata: nonTableIndices.map(i => entities[i]),
                       hovertemplate: `%{text}<br>x: %{x}<br>y: %{y}` + 
@@ -642,7 +642,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 // Standard numerical update (no table filter or removing non-table entries). A plot still drawn as
                 // "In table" and "Not in table" (the filter just went) is drawn again: restyling trace 0 kept the
                 // table's grouping and names, which a fresh draw of the same settings does not have (render drift)
-                if (plotContainer.data.some(t => t && (t.name === NOT_IN_TABLE || t._azTable))) refreshPlot();
+                if (plotContainer.data.some(t => t && (isGreyTrace(t) || t._azTable))) refreshPlot();
                 const update = {};
                 const applyMask = idx => !indexMask || indexMask[idx];
 
@@ -687,7 +687,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                     // If one of the groups is empty, handle with standard approach
                     if (tableIndices.length === 0 || (nonTableIndices.length === 0 && !settings.removeNonTableEntries)) {
                         // Fall back to standard constant color update; a plot drawn as the table's groups is drawn again
-                        if (plotContainer.data.some(t => t && (t.name === NOT_IN_TABLE || t._azTable))) refreshPlot();
+                        if (plotContainer.data.some(t => t && (isGreyTrace(t) || t._azTable))) refreshPlot();
                         const update = {};
                         update['marker.color'] = constantColour(settings);
                         update['marker.showscale'] = false;
@@ -705,7 +705,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                             const nonTableTrace = {
                                 type: settings.z ? 'scatter3d' : 'scattergl',
                                 mode: 'markers',
-                                name: 'Not in table',
+                                name: NOT_IN_TABLE, meta: GREY,
                                 text: DataManager.cellLabels(nonTableIndices.map(i => entities[i])),
                                 customdata: nonTableIndices.map(i => entities[i]),
                                 hovertemplate: `%{text}<br>x: %{x}<br>y: %{y}` + 
@@ -771,7 +771,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 } else {
                     // Standard constant color update (no table filter or removing non-table entries); a plot drawn
                     // as the table's groups is drawn again, as for a number colour
-                    if (plotContainer.data.some(t => t && (t.name === NOT_IN_TABLE || t._azTable))) refreshPlot();
+                    if (plotContainer.data.some(t => t && (isGreyTrace(t) || t._azTable))) refreshPlot();
                     const update = {};
                     update['marker.color'] = constantColour(settings);
                     update['marker.showscale'] = false;
@@ -787,7 +787,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
             }
         } else if (updateOptions.colorRange && isNumerical && drawnRange) {
             // the range alone: the coloured trace takes it (under a table link, the cells in the table)
-            const coloured = plotContainer.data.findIndex(t => t && t.marker && t.marker.colorbar && t.name !== NOT_IN_TABLE);
+            const coloured = plotContainer.data.findIndex(t => t && t.marker && t.marker.colorbar && !isGreyTrace(t));
             if (coloured >= 0) Plotly.restyle(plotContainer, { 'marker.cmin': drawnRange[0], 'marker.cmax': drawnRange[1] }, [coloured]);
         }
 
@@ -852,15 +852,14 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
             };
             
             const dataTraceIndices = plotContainer.data
-                .map((trace, i) => (trace && !isLegendProxy(trace) && trace.name !== NOT_IN_TABLE
-                    && trace.name !== `Focused ${entityType === 'cells' ? 'cell' : 'gene'}` ? i : -1))
+                .map((trace, i) => (trace && !isLegendProxy(trace) && !isGreyTrace(trace) && !isFocusTrace(trace) ? i : -1))
                 .filter(i => i !== -1);
             
             if (dataTraceIndices.length > 0) {
                 Plotly.restyle(plotContainer, update, dataTraceIndices);
             }
             
-            const highlightIndex = plotContainer.data.findIndex(trace => trace && trace.name === `Focused ${entityType === 'cells' ? 'cell' : 'gene'}`);
+            const highlightIndex = plotContainer.data.findIndex(isFocusTrace);
             if (highlightIndex >= 0) {
                 // the focused marker's own style (utils/focus-style.js)
                 Plotly.restyle(plotContainer, focusWant(plotContainer.data[highlightIndex], settings), [highlightIndex]);
@@ -1185,8 +1184,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
 
   // Check if the data is categorical with multiple traces.
   const isCategorical = data.colorType === 'categorical';
-  const dataTraces = plotContainer.data.filter(trace => trace && 
-    trace.name !== `Focused ${entityType === 'cells' ? 'cell' : 'gene'}`);
+  const dataTraces = plotContainer.data.filter(trace => trace && !isFocusTrace(trace));
   const hasMultipleTraces = dataTraces.length > 1;
 
   if (isCategorical && hasMultipleTraces) {
@@ -1256,7 +1254,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
     // the panel's Focused style (utils/focus-style.js); by default a red dot twice the point size
     marker: focusMarker(settings),
     hoverinfo: 'skip',
-    name: `Focused ${entityType === 'cells' ? 'cell' : 'gene'}`,
+    name: `Focused ${entityType === 'cells' ? 'cell' : 'gene'}`, meta: FOCUS,
     showlegend: false  // Prevent the trace from appearing in the legend.
   };
   // in 3D the dot is drawn last without a depth test (the bundle's scatter3d `alwaysontop`), so translucent points in front never hide it
@@ -1273,8 +1271,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
   }
 
   // Update existing highlight trace if one exists; otherwise add a new one.
-  const existingIdx = plotContainer.data.findIndex(trace => trace && 
-    trace.name === `Focused ${entityType === 'cells' ? 'cell' : 'gene'}`);
+  const existingIdx = plotContainer.data.findIndex(isFocusTrace);
   
   // Plotly reports a degenerate plot area (a panel squeezed to nothing,
   // e.g. while a restored layout is still sizing itself) by THROWING from
@@ -1393,7 +1390,7 @@ export async function drawOutsideRing(plotContainer, data, settings, name) {
   if (is3D) { ring.z = [coords[2]]; ring.alwaysontop = true; }
   // a ring already drawn moves to the new cell, in 2D straight in the regl scene (as the dot does)
   const drawn = plotContainer.__focusRing && Array.isArray(plotContainer.data)
-    ? plotContainer.data.findIndex(t => isFocusTrace(t) && isRingTrace(t)) : -1;
+    ? plotContainer.data.findIndex(isRingTrace) : -1;
   if (!is3D && drawn >= 0 && setGlPoint(plotContainer, drawn, coords[0], coords[1])) {
     noteFocusPoint(plotContainer, coords[0], coords[1]); syncBounds(plotContainer, settings); return undefined;      // a ring outside the points is a point of the fit
   }
@@ -1438,12 +1435,11 @@ export async function restyleMarkers(plotContainer, settings, { paint = true } =
     // at 5M (utils/gl-markers.js). The axes keep their range.
     const is3D = plotContainer.data.some(t => t && t.type === 'scatter3d');
     // the greyed-out points: their own style, from their own count (greyMarker)
-    const isGrey = (trace) => !!trace && trace.name === NOT_IN_TABLE && !isLegendProxy(trace);
     const greyOf = (trace) => greyMarker(settings, (trace.x && trace.x.length) || 0);
     const greyIdx = [];
-    plotContainer.data.forEach((trace, i) => { if (isGrey(trace)) greyIdx.push(i); });
+    plotContainer.data.forEach((trace, i) => { if (isGreyTrace(trace)) greyIdx.push(i); });
     if (!is3D && setGlMarkers(plotContainer, (trace) => {
-        if (isGrey(trace)) { const m = greyOf(trace); return { size: m.size, opacity: m.opacity }; }
+        if (isGreyTrace(trace)) { const m = greyOf(trace); return { size: m.size, opacity: m.opacity }; }
         return keepsOwnMarker(trace) ? null
             : isHighlight(trace) ? { size: focusSize(settings), opacity: focusParams(settings).opacity }
             : { size: settings.pointSize, opacity: settings.pointOpacity };
@@ -1459,7 +1455,7 @@ export async function restyleMarkers(plotContainer, settings, { paint = true } =
         return;
     }
     plotContainer.data.forEach((trace, i) => {
-        if (isGrey(trace)) return;
+        if (isGreyTrace(trace)) return;
         if (keepsOwnMarker(trace)) return;   // legend entries stay at full opacity, the colour bar's point hidden
         (isHighlight(trace) ? highlightIdx : dataIdx).push(i);
     });
@@ -1496,8 +1492,7 @@ async function restyleNoneColour(plotContainer, settings) {
     const idx = [];
     plotContainer.data.forEach((trace, i) => {
         const color = trace && trace.marker && trace.marker.color;
-        if (typeof color === 'string' && color !== want && trace.name !== NOT_IN_TABLE
-                && !keepsOwnMarker(trace) && !isFocusTrace(trace)) idx.push(i);
+        if (typeof color === 'string' && color !== want && !keepsOwnMarker(trace) && !isFocusTrace(trace)) idx.push(i);
     });
     if (idx.length) await Plotly.restyle(plotContainer, { 'marker.color': want }, idx);
 }
@@ -1506,16 +1501,6 @@ async function restyleNoneColour(plotContainer, settings) {
 /** Whether the plot is a drawn large 3D plot (large-interact.js attachLarge3dInteraction). */
 function isLarge3d(gd) {
     return !!(gd && gd.__isLarge && gd.__largeState && gd.__largeState.kind === '3d');
-}
-
-/** The trace that marks the focused cell or gene (a filled dot, or the ring of a cell outside the subset). */
-function isFocusTrace(trace) {
-    return !!trace && typeof trace.name === 'string' && /^focused (cell|gene)$/i.test(trace.name.trim());
-}
-
-/** The ring drawn for a focused cell the subset does not show (drawOutsideRing). */
-function isRingTrace(trace) {
-    return !!trace && trace.meta === FOCUS_RING;
 }
 
 /** The restyle keys of the panel's Focused style for the highlight `trace` (a ring, a 3D or a 2D dot). */
@@ -1578,8 +1563,7 @@ export async function restyleFocus(plotContainer, settings) {
 /**
  * Removes any highlight trace for cells or genes from the Plotly plot.
  *
- * This function will look for any trace in plotContainer.data whose name (case-insensitive)
- * is either "Focused cell" or "Focused gene" and remove it.
+ * The marker's trace is known by its mark (utils/trace-marks.js): a group of the dataset may have its name.
  *
  * @param {HTMLElement} plotContainer - The DOM element containing the Plotly plot.
  */
@@ -1593,13 +1577,7 @@ export function removeHighlight(plotContainer) {
       const indicesToRemove = [];
       // Loop in reverse order to avoid index shifting while deleting traces.
       for (let i = plotContainer.data.length - 1; i >= 0; i--) {
-        const trace = plotContainer.data[i];
-        if (trace && typeof trace.name === 'string') {
-          const traceName = trace.name.trim().toLowerCase();
-          if (traceName === 'focused cell' || traceName === 'focused gene') {
-            indicesToRemove.push(i);
-          }
-        }
+        if (isFocusTrace(plotContainer.data[i])) indicesToRemove.push(i);
       }
       if (indicesToRemove.length > 0) {
         Plotly.deleteTraces(plotContainer, indicesToRemove);

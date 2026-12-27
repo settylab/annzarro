@@ -53,6 +53,7 @@ import { wait } from '../../utils/wait.js';
 import { WAIT } from '../../utils/wait-words.js';
 import { abortError, cancelLoads, check, commit as commitWrite, commitOrStop, isAbort, nextTask } from '../../utils/load-scope.js';
 import { takeAt, isList } from '../../utils/take-at.js';
+import { GREY, isFocusTrace, isGreyTrace } from '../../utils/trace-marks.js';
 import { landedAreDrawn } from './request-update.js';
 import { SORTED_ATTRS, pointAttr as _get, maskDrops, maskSignature, noteMask, misalignedArrays } from './point-arrays.js';
 import {
@@ -734,7 +735,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       const area = plotArea(plotContainer, settings);
       // the greyed-out points follow the area whatever the main points do
       const greysMoved = area !== styleArea(settings)
-        && (plotContainer.data || []).some(t => t && t.name === NOT_IN_TABLE);
+        && (plotContainer.data || []).some(isGreyTrace);
       if (!settings.autoPointSize && !settings.autoPointOpacity && !greysMoved) return;
       const changed = applyAutoPointStyle(settings, autoPointCount(plotContainer, settings, keepsOwnMarker),
         pointStyleBase(), area);
@@ -1536,7 +1537,7 @@ export async function applyHoverInfo(plotContainer, data, settings) {
   const rowOf = extra.length ? new Map(names.map((n, i) => [n, i])) : null;
   const templates = [], hovertexts = [], hoverinfos = [], indices = [];
   plotContainer.data.forEach((trace, i) => {
-    if (!trace || !Array.isArray(trace.text) || (typeof trace.name === 'string' && trace.name.includes('Focused'))) return;
+    if (!trace || !Array.isArray(trace.text) || isFocusTrace(trace)) return;
     // "No hover" (settings.hoverOff): no label, the click still focuses. A
     // hovertemplate overrides hoverinfo, so it is emptied too.
     const off = hoverIsOff(settings.hoverOff);
@@ -2892,7 +2893,7 @@ export async function createPlot(container, plotContainer, settings, data, id, s
         const nonTableTrace = {
           type: settings.z ? 'scatter3d' : 'scattergl',
           mode: 'markers',
-          name: 'Not in table',
+          name: NOT_IN_TABLE, meta: GREY,
           text: DataManager.cellLabels(nonTableIndices.map(idx => filteredData[entityKey][idx])),
           customdata: nonTableIndices.map(idx => filteredData[entityKey][idx]),
           hovertemplate: `%{text}<br>x: %{x}<br>y: %{y}` + 
@@ -3054,7 +3055,7 @@ export async function createPlot(container, plotContainer, settings, data, id, s
         const nonTableTrace = {
           type: settings.z ? 'scatter3d' : 'scattergl',
           mode: 'markers',
-          name: 'Not in table',
+          name: NOT_IN_TABLE, meta: GREY,
           text: DataManager.cellLabels(nonTableIndices.map(idx => filteredData[entityKey][idx])),
           customdata: nonTableIndices.map(idx => filteredData[entityKey][idx]),
           hovertemplate: `%{text}<br>x: %{x}<br>y: %{y}` + 

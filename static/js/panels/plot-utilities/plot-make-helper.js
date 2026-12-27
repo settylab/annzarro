@@ -19,6 +19,8 @@ import { grouped, frequencyRanks } from '../../utils/categories.js';
 import { entryTableFor, entriesStatusTag } from '../../utils/colour-entries-table.js';
 import { entryTraces } from './colour-entry-traces.js';
 import { takeAt, isList } from '../../utils/take-at.js';
+import { GREY, isFocusTrace, isGreyTrace } from '../../utils/trace-marks.js';
+import { NO_VALUE, noValueLine, noteBoth } from '../../utils/hidden-levels.js';
 /**
  * Generates a Plotly layout configuration based on the provided settings.
  *
@@ -375,7 +377,7 @@ export function nextOverlappingEntity(gd, point, clicked, current, mouse = null,
   const mx = mouse ? mouse.x : xa.c2p(point.x), my = mouse ? mouse.y : ya.c2p(point.y);
   const found = new Map();
   for (const t of gd.data) {
-    if (!t || !isList(t.x) || (typeof t.name === 'string' && t.name.includes('Focused'))) continue;
+    if (!t || !isList(t.x) || isFocusTrace(t)) continue;
     const names = Array.isArray(t.customdata) ? t.customdata : t.text;
     if (!Array.isArray(names)) continue;
     for (let i = 0; i < t.x.length; i++) {
@@ -582,7 +584,7 @@ export function pointNear(gd, mouse, radiusPx) {
   let best = null, bestD = radiusPx * radiusPx;
   for (const t of gd.data) {
     if (!t || t.type === 'scatter3d' || t.visible === false || t.visible === 'legendonly'
-        || t.hoverinfo === 'skip' || (typeof t.name === 'string' && t.name.includes('Focused'))) continue;
+        || t.hoverinfo === 'skip' || isFocusTrace(t)) continue;
     const names = Array.isArray(t.customdata) ? t.customdata : t.text;
     if (!Array.isArray(names) || !t.x || !t.y) continue;
     for (let i = 0; i < t.x.length; i++) {
@@ -966,8 +968,7 @@ export function keptViewRanges(settings) {
 }
   
 
-  /** Legend name of the trace holding points with no colour value. */
-  export const NO_VALUE_CATEGORY = 'NA';
+  export { NO_VALUE as NO_VALUE_CATEGORY };
 
   /**
    * A categorical colour value that names no category: null, undefined, NaN,
@@ -1060,7 +1061,7 @@ export function keptViewRanges(settings) {
       else bySlot[slotOf[idx]].push(idx);
     }
 
-    const makeTrace = (indices, name, markerColor, hoverLabel) => {
+    const makeTrace = (indices, name, markerColor, hoverLabel, grey = false) => {
       const trace = {
         type: settings.z ? 'scatter3d' : 'scattergl',
         mode: 'markers',
@@ -1074,11 +1075,12 @@ export function keptViewRanges(settings) {
         x: takeAt(data.x.values, indices),
         y: takeAt(data.y.values, indices),
         marker: {
-          ...(name === NOT_IN_TABLE ? greyMarker(settings, indices.length)
+          ...(grey ? greyMarker(settings, indices.length)
             : { size: settings.pointSize, opacity: settings.pointOpacity, color: markerColor })
         },
         // the greyed-out points, like the highlighted cell, get no legend entry
-        showlegend: name !== NOT_IN_TABLE
+        showlegend: !grey,
+        ...(grey ? { meta: GREY } : {})
       };
       // Add z-axis values for 3D plots if applicable.
       if (settings.z && data.z) {
@@ -1089,18 +1091,19 @@ export function keptViewRanges(settings) {
 
     const ids = Array.isArray(data.colorIds) && data.colorIds.length === categories.length ? data.colorIds : null;
     const legendRank = Array.isArray(data.colorLegendRank) && data.colorLegendRank.length === categories.length ? data.colorLegendRank : null;
+    const noValue = noValueLine(ids ? [] : categories);
     const traces = [];
 
     // One trace for all non-table entities, drawn first so it sits at the bottom.
     if (nonTableIndices.length > 0) {
-      traces.push(makeTrace(nonTableIndices, NOT_IN_TABLE, null, null));
+      traces.push(makeTrace(nonTableIndices, NOT_IN_TABLE, null, null, true));
     }
 
     // Points with no value, under the categories and last in the legend.
     if (blankIndices.length > 0) {
-      // a provider may name them ('Not in any group' for a grouping); a column's are 'NA' and 'no value'
+      // a provider may name them ('Not in any group' for a grouping); a column's are 'NA' (hidden-levels.js) and 'no value'
       const missing = data.colorMissingLabel || null;
-      const naTrace = makeTrace(blankIndices, missing || NO_VALUE_CATEGORY, 'rgba(200, 200, 200, 1.)', missing || 'no value');
+      const naTrace = makeTrace(blankIndices, missing || noValue.label, 'rgba(200, 200, 200, 1.)', missing || 'no value');
       naTrace.legendrank = 1001;
       naTrace._azMissing = true;
       traces.push(naTrace);
@@ -1123,7 +1126,7 @@ export function keptViewRanges(settings) {
       const table = entryTableFor(info, categories.length, { past: settings.colorsPast, palette: settings.categoryPalette, stored: customColors });
       traces.push(...entryTraces({ table, labels: info && info.labels, categories, slotOf, bySlot, rankOfSlot, ranked,
         groupNames: data.colorGroupNames, makeTrace }));
-      const out = withLegendProxies(traces, settings, true);
+      const out = noteBoth(withLegendProxies(traces, settings, true), noValue.both);
       const drawn = categoricalColours({ palette: settings.categoryPalette, n: table.nCategories, stored: customColors, many, entries: table });
       out.categoryCount = table.nCategories;   // the stored colours' note counts the column's categories
       out.paletteSource = drawn.source;
@@ -1145,10 +1148,11 @@ export function keptViewRanges(settings) {
       if (legendRank && legendRank[i] !== undefined) trace.legendrank = legendRank[i] + 1;
       // a group is known by its id, a name is a label that may change (grouping-look.js)
       if (ids) { trace.azKey = ids[i]; trace.legendgroup = ids[i]; }
+      else if (category === NO_VALUE) trace.legendgroup = noValue.both[0];
       traces.push(trace);
     });
 
-    const out = withLegendProxies(traces, settings);
+    const out = noteBoth(withLegendProxies(traces, settings), noValue.both);
     out.categoryCount = categories.length;   // for the note when the stored colours were not used
     out.paletteSource = resolved.source;     // 'stored' says Dataset colors in the palette menu (ui/palette-select.js)
     out.paletteColours = resolved.available;     // the stored colors that fit, whichever palette is chosen: the menu keeps offering them, its strip shows them
@@ -1176,7 +1180,7 @@ export function keptViewRanges(settings) {
 
   /** True for a trace the point size and opacity leave alone: a legend proxy, a colour bar's point or the greyed-out points. */
   export function keepsOwnMarker(trace) {
-    return isLegendProxy(trace) || (!!trace && (trace.meta === COLOUR_BAR || trace.name === NOT_IN_TABLE));
+    return isLegendProxy(trace) || (!!trace && (trace.meta === COLOUR_BAR || isGreyTrace(trace)));
   }
 
   /**

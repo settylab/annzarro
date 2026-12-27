@@ -14,6 +14,7 @@ import pandas as pd
 import pytest
 
 from annzarro.agent.plotspec.build import build
+from annzarro.agent.plotspec.evaluators.cellplot import _no_value_line
 from annzarro.agent.plotspec.reference import rows
 from annzarro.tests.agent.plotspec import cases as cs
 from annzarro.tests.agent.plotspec import numbers_helpers as nh
@@ -29,7 +30,8 @@ def data():
     i = np.arange(st.N_OBS)
     base = st.make_data(st.SEED)
     return st.PlotData(base.obs.assign(twelve=(i % 12).astype(str).astype(object), digit_levels=pd.Categorical((i % 10).astype(str)), flag=i % 3 == 0,
-                                         levels64=pd.Categorical([None if k % 10 == 0 else f"n{k % 64:02d}" for k in i]), marked=pd.Categorical(np.where(i % 3 == 0, "a<b", "NA"))),
+                                         levels64=pd.Categorical([None if k % 10 == 0 else f"n{k % 64:02d}" for k in i]), marked=pd.Categorical(np.where(i % 3 == 0, "a<b", "NA")),
+                                         named_na=pd.Categorical([[None, "NA", "x", "y"][k % 4] for k in i])),
                        base.x, base.counts, base.obsm)
 
 
@@ -228,3 +230,15 @@ def test_the_page_reads_a_text_as_a_number_as_the_reference_does(tmp_path):
     assert {str(rows.number_of(t)) for t in text} == {"nan"} and set(read[len(numeric):]) == {"NaN"}
     assert {"numerical", "categorical"} == set(want)
     assert [rows.text_reads_as_numbers(c) for c in columns] == [w == "numerical" for w in want]
+
+
+@pytest.mark.parametrize("hidden,left", [(["NA"], (2, 3)), (["c:NA"], (0, 2, 3)), (["NA (no value)"], (1, 2, 3)), (["c:NA", "NA (no value)"], (2, 3))])
+def test_a_group_named_na_and_the_cells_without_a_value_are_hidden_apart(path, hidden, left):
+    want = int(np.isin(np.arange(st.N_OBS) % 4, left).sum())
+    assert drawn(plot({"type": "obs", "key": "named_na"}, hidden), path)["value"] == want
+
+
+def test_the_ids_of_the_two_are_no_name_of_the_column():
+    assert _no_value_line(["A", "c:NA"]) == ("NA", None)
+    assert _no_value_line(["NA"]) == ("NA (no value)", "c:NA")
+    assert _no_value_line(["NA", "NA (no value)", "c:NA"]) == ("NA (no value 2)", "c:c:NA")

@@ -34,3 +34,38 @@ export function isolatedLevel(list, entries, id) {
     const inert = list.filter((h) => !entries.includes(h));
     return alone ? inert : [...inert, ...others];
 }
+
+/** The legend's line of the cells without a value of a column, and its id. */
+export const NO_VALUE = 'NA';
+
+/**
+ * That line beside the column's groups `names`: its `label`, which is its id too, and `both`, null unless a group's name reads the
+ * same. Then `both` is the id of the group named 'NA' (`c:` marks a name of the data) and the line's; each is no name of the column,
+ * so every other group keeps its name for its id.
+ * @param {string[]} names
+ * @returns {{label: string, both: ?[string, string]}}
+ */
+export function noValueLine(names) {
+    const taken = new Set(names.map(String));
+    if (![...taken].some((name) => name.trim() === NO_VALUE)) return { label: NO_VALUE, both: null };
+    const free = (id, next) => { let out = id; for (let n = 2; taken.has(out); n++) out = next(n); return out; };
+    const label = free('NA (no value)', (n) => `NA (no value ${n})`);
+    return { label, both: [free(`c:${NO_VALUE}`, (n) => 'c:'.repeat(n) + NO_VALUE), label] };
+}
+
+/** Note `both` (noValueLine) on the traces of the two, for `ownIds`. Edits `traces` in place. */
+export function noteBoth(traces, both) {
+    if (both) for (const t of traces) if (both.includes(t.legendgroup)) t.azBoth = both;
+    return traces;
+}
+
+/**
+ * The hidden `list` in the ids of the entries drawn. 'NA' was the id of both, a group of that name and the cells without a value: a
+ * list that has it hides both, as it did when it was stored.
+ * @param {string[]} list
+ * @param {Array<Object>} traces
+ */
+export function ownIds(list, traces) {
+    const noted = list.includes(NO_VALUE) && (traces || []).find((t) => t && t.azBoth);
+    return noted ? [...new Set(list.flatMap((id) => (id === NO_VALUE ? noted.azBoth : [id])))] : list;
+}

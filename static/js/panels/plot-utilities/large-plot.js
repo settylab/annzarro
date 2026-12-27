@@ -55,6 +55,8 @@ import { buildPlotLayout, knownMissingSource, seriesSource, withSubsetCoverage, 
 import { getPositioningByLocation } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
 import { focusMarker } from '../../utils/focus-style.js';
+import { FOCUS } from '../../utils/trace-marks.js';
+import { NO_VALUE, noValueLine, noteBoth } from '../../utils/hidden-levels.js';
 import { large3dOpacity as look3dOpacity, large3dPointSize as look3dPointSize, opaqueColour, large3dLookTags, clearLarge3dLookTags, applyPointLook } from '../../utils/large-3d-look.js';
 import { runDiscCanary, discCanaryLimit } from '../../utils/disc-canary.js';
 import { logColorbarTicks } from '../../utils/array-stats.js';
@@ -453,7 +455,7 @@ function legendTrace3d(name, color, settings, rank, group = name) {
  * 3.5). `alwaysontop` draws it over the cloud without a depth test, as the regular 3D path's highlight is.
  */
 export function focusTrace3d(settings, look, at = null) {
-  return { type: 'scatter3d', mode: 'markers', uid: `${look.uid}-focus`, name: 'Focused cell', showlegend: false, hoverinfo: 'skip',
+  return { type: 'scatter3d', mode: 'markers', uid: `${look.uid}-focus`, name: 'Focused cell', meta: FOCUS, showlegend: false, hoverinfo: 'skip',
     alwaysontop: true, x: [at ? at[0] : null], y: [at ? at[1] : null], z: [at ? at[2] : null], marker: focusMarker(settings) };
 }
 
@@ -1011,15 +1013,14 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     const palette = resolved.colours;
     if (threeD) look3d = { kind: 'categorical', many, nc, stored, table, tableFor, paletteWas: settings.categoryPalette, runs: [] };
     notePaletteSource(plotContainer, resolved.source, resolved.available, table ? entriesStatusTag(table) : null);
-    // blank values at the bottom, then the categories in the legend's order; legend
-    // entries in category order with NA last, as the regular path lists them
-    // what the legend calls them: a provider's own words ('Not in any group'), else 'NA'
-    const missingName = cs.missingLabel || 'NA';
+    // blank values at the bottom, then the categories in the legend's order; legend entries in category order with NA last, as the
+    // regular path. A provider has words of its own for the blank ones ('Not in any group'), a column's are 'NA' (hidden-levels.js)
+    const noValue = noValueLine(cs.ids ? [] : many ? groupNames : cs.categories), missingName = cs.missingLabel || noValue.label;
     traces.push(...points(start[NA], start[NA + 1], missingName, NA_COLOR));
     const groups = [];
     for (let k = 0; k < nc; k++) {
       const name = many ? groupNames[k] : String(cs.categories[k]);
-      const group = table ? table.entries[k].key : many ? colourGroupKey(k) : (cs.ids ? cs.ids[k] : name);
+      const group = table ? table.entries[k].key : many ? colourGroupKey(k) : (cs.ids ? cs.ids[k] : name === NO_VALUE ? noValue.both[0] : name);
       const color = palette[k % palette.length];
       if (start[k + 1] > start[k]) {
         const rank = !many && cs.legendRank ? cs.legendRank[k] : k;
@@ -1029,11 +1030,11 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
       }
     }
     if (start[NA + 1] > start[NA]) traces.push(proxy(missingName, NA_COLOR, 1001));
-    // drawn in the legend's order, its top entry last (on top), whole groups from the bottom one up: a grouping's order is the
-    // drawing order (operator, 0.8.2), and the regular path draws every other colour the same way (plot-make-helper.js
-    // processCategories). The cells with no value are drawn first, under every group
+    // drawn in the legend's order, its top entry last (on top): a grouping's order is the drawing order (operator, 0.8.2), and so
+    // for every other colour, as plot-make-helper.js processCategories. The cells with no value are drawn first, under every group
     groups.sort((p, q) => q.rank - p.rank);
     for (const g of groups) traces.push(...g.traces);
+    noteBoth(traces, noValue.both);
   } else if (cs && cs.values) {
     // numeric: COLOR_BINS steps over [cmin, cmax]
     let v = cs.values;

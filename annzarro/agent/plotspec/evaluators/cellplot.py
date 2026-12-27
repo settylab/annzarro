@@ -26,6 +26,7 @@ A colour that follows the focus without a stored gene, or any ``z`` that the pag
 decision at open: ``Refused("decided_at_open")``.
 """
 import decimal
+import itertools
 import json
 import math
 
@@ -256,15 +257,30 @@ def _group_hidden(ctx, node_id, codes):
     return np.isin(np.asarray(codes), off) if off else None
 
 
-def _entry_hidden(ctx, values, codes, group_panel, levels, hidden):
+def _no_value_line(names):
+    """The id of the cells with no value beside levels of these ``names``, and the id of the level named ``NA`` (None without a name that reads
+    so): hidden-levels.js ``noValueLine``."""
+    taken = {str(n) for n in names}
+    if not any(n.strip() == "NA" for n in taken):
+        return "NA", None
+    ids = (itertools.chain(["NA (no value)"], (f"NA (no value {k})" for k in itertools.count(2))), ("c:" * k + "NA" for k in itertools.count(1)))
+    return tuple(next(i for i in each if i not in taken) for each in ids)
+
+
+def _entry_hidden(ctx, values, codes, group_panel, levels, hidden, names=None):
     """The cells whose legend entry the plot hides, as a mask (legend-entries.js ``legendKey``): an entry is known by its group's key as JSON,
-    else by its name as Plotly text (escape-html.js); the cells with no value are the entry ``NA``, or ``Not in any group`` for a grouping."""
+    else by its name as Plotly text (escape-html.js); the cells with no value are the entry ``NA``, or ``Not in any group`` for a grouping.
+    ``names``: the column's levels. Beside a level named ``NA`` the two have ids of their own, and a stored ``NA`` hides both (hidden-levels.js)."""
     if group_panel is not None:
         keys = [json.dumps(list(g["key"]), ensure_ascii=False, separators=(",", ":")) for g in _grouping(ctx, group_panel).groups]
         missing, entries, levels = "Not in any group", [keys[int(c)] if c >= 0 else None for c in codes.tolist()], len(keys)
     else:
         named = {v: ref_rows._js_string(v).replace("&", "&amp;").replace("<", "&lt;").replace("%{", "%\u200b{") for v in set(values.tolist())}
-        missing, entries, levels = "NA", [named[v] for v in values.tolist()], max(levels or 0, len(named) - (None in named))
+        missing, group = _no_value_line([ref_rows._js_string(v) for v in (names if names is not None else named) if v is not None])
+        if group is not None:
+            named = {v: group if name == "NA" else name for v, name in named.items()}
+            hidden = set(hidden) | ({missing, group} if "NA" in hidden else set())
+        entries, levels = [named[v] for v in values.tolist()], max(levels or 0, len(named) - (None in named))
     if levels > GROUP_COLOURS:
         raise Refused("hidden_levels_many", "Above 64 levels one legend entry stands for several levels: which are hidden is not computed.")
     return np.asarray([(missing if page._missing_category(v) else e) in hidden for v, e in zip(values.tolist(), entries)], dtype=bool)
@@ -296,7 +312,7 @@ def _colour(ctx, panel, n, entries_off=()):
     node_id, node = _aspect(ctx, panel, "color")
     if node is None:
         return None, None, None, None, None, None, None
-    hidden, levels, codes, group_panel = None, None, None, None
+    hidden, levels, codes, group_panel, categories = None, None, None, None, None
     source = node.get("source")
     step = _step(node, "color.log10")
     values, kind = None, None
@@ -343,7 +359,7 @@ def _colour(ctx, panel, n, entries_off=()):
     if step is not None and step.get("on") and kind == "numerical":
         values, floor = page.log_color_values(values, step.get("floor"))
         floor = None if floor is None else float(floor)
-    off = _entry_hidden(ctx, values, codes, group_panel, levels, set(entries_off)) if entries_off and kind == "categorical" else None
+    off = _entry_hidden(ctx, values, codes, group_panel, levels, set(entries_off), categories) if entries_off and kind == "categorical" else None
     return values, kind, floor, step, hidden, levels, off
 
 

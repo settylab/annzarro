@@ -29,7 +29,7 @@ const gd = {
     data: [
         { name: 'Monocyte', x: [10, 10.5, 12, 50], y: [10, 10, 11, 50], customdata: ['hidden', 'near', 'far', 'away'] },
         { name: 'cMoP', x: [10.2], y: [9.9], customdata: ['top'] },
-        { name: 'Focused cell', x: [10], y: [10], customdata: ['ignored'] }
+        { name: 'Focused cell', meta: 'az-focus', x: [10], y: [10], customdata: ['ignored'] }
     ]
 };
 

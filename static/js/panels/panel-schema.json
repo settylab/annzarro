@@ -494,7 +494,7 @@
       },
       "hiddenLevels": {
         "kind": "list",
-        "doc": "Color of a Cell Plot by groups or categories: the ids of the levels that are not drawn (hidden in the legend). A level that comes later is drawn.",
+        "doc": "Color of a Cell Plot by groups or categories: the ids of the levels that are not drawn (hidden in the legend). A level that comes later is drawn. A column level's id is its name, and `NA` is the cells without a value; beside a level named NA it is both, `c:NA` that level alone.",
         "items": {
           "kind": "string",
           "doc": "A level id."

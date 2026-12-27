@@ -5,6 +5,7 @@ import { registerCameraExport, setStatusTag, nudgeStatusTag, exportWithCoverage 
 import { notFinal } from '../../utils/load-scope.js';
 import { axisTitle, refreshScaleBar, flipRelayout } from './plot-make-helper.js';
 import { hasLegendEntries } from '../../utils/legend-entries.js';
+import { isFocusTrace } from '../../utils/trace-marks.js';
 import { applyLegendOptions, legendOrientation, legendTitleText, legendTitleFontSize, legendTitleKeys } from '../../utils/legend-options.js';
 import { restyleMarkers, restyleFocus } from './plot-update.js';
 import { exportFigure, exportRanges, savedRanges } from './export-layout.js';
@@ -600,7 +601,7 @@ function applyTextFont(plotContainer, settings) {
  */
 function restyleColourBars(plotContainer, markerUpdate, traceUpdate) {
     (plotContainer.data || []).forEach((trace, i) => {
-        if (!trace || (trace.name && String(trace.name).includes('Focused'))) return;
+        if (!trace || isFocusTrace(trace)) return;
         if (trace.marker && trace.marker.colorbar) Plotly.restyle(plotContainer, markerUpdate, [i]);
         else if (trace.colorbar) Plotly.restyle(plotContainer, traceUpdate, [i]);
     });
@@ -936,7 +937,7 @@ export function legendPlacement(data, posConfig, settings = {}) {
   const traces = Array.isArray(data) ? data : [];
   const colorbar = traces.some(t => t && t.marker && t.marker.colorscale && t.marker.showscale !== false);
   const legendItems = traces.some(t => t && t.showlegend !== false
-    && !(typeof t.name === 'string' && t.name.includes('Focused'))
+    && !isFocusTrace(t)
     && !(t.marker && t.marker.colorscale));
   if (colorbar && legendItems) {
     return { 'legend.orientation': 'h', 'legend.x': 0, 'legend.xanchor': 'left',
@@ -993,7 +994,7 @@ function updateLegendVisibility(plotDiv, settings) {
         c.vals.push(value);
     };
     plotDiv.data.forEach((trace, i) => {
-        if (typeof trace.name === 'string' && (trace.name.includes('Focused'))) return;
+        if (isFocusTrace(trace)) return;
         const hasMarkerCB = trace.marker && trace.marker.colorscale;
         const hasTraceCB  = ['heatmap','contour','surface'].includes(trace.type);
         const marker = trace.marker || {};
@@ -1112,7 +1113,7 @@ export function getPositioningByLocation(position) {
     // 3) Per‑trace bars: hide → update → show
     // ------------------------------------------------
     plotContainer.data.forEach((trace, i) => {
-      if (typeof trace.name === 'string' && trace.name.includes('Focused')) return;
+      if (isFocusTrace(trace)) return;
   
       // scatter traces with marker.colorbar
       const isScatter = trace.marker && Array.isArray(trace.marker.color) && trace.marker.colorscale;

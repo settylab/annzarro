@@ -496,6 +496,7 @@
   "test_a_categorical_column_with_numbers_as_levels_is_not_read_as_texts",
   "test_a_categorical_column_with_numbers_for_names_stays_categorical",
   "test_a_column_of_dates_is_no_scale",
+  "test_a_group_named_na_and_the_cells_without_a_value_are_hidden_apart",
   "test_a_group_turned_off_and_hidden_is_left_out_once",
   "test_a_hidden_group_of_a_grouping_is_known_by_its_key",
   "test_a_hidden_level_of_a_column_is_not_drawn",
@@ -509,6 +510,7 @@
   "test_levels_that_are_no_text_are_known_by_the_page_s_text",
   "test_more_than_64_levels_share_entries_and_are_refused_only_with_a_hidden_one",
   "test_the_cells_with_no_value_are_an_entry_of_their_own",
+  "test_the_ids_of_the_two_are_no_name_of_the_column",
   "test_the_mask_keeps_the_hidden_levels_as_its_setting",
   "test_the_page_reads_a_text_as_a_number_as_the_reference_does"
  ],
@@ -5348,6 +5350,11 @@
   "test_a_key_move_that_needs_a_new_place_is_refused_and_says_the_way_out",
   "test_dropping_the_place_a_missing_record_holds_lets_the_move_through",
   "test_freeze_on_a_group_without_a_place_is_refused"
+ ],
+ "annzarro/tests/browser/test_group_named_like_a_mark.py": [
+  "test_a_click_hides_the_entry_it_was_on_alone",
+  "test_a_group_with_the_name_of_a_mark_is_drawn_whole",
+  "test_a_view_that_stored_the_shared_entry_opens_as_it_did"
  ],
  "annzarro/tests/browser/test_group_off_consumers.py": [
   "test_a_3d_cell_plot_does_not_draw_the_cells_of_a_group_that_is_off",
@@ -17087,6 +17094,16 @@
   "a range with no match keeps nothing, and a plain name is no range",
   "a term a-b keeps the numbers a to b and the all row says so",
   "a typed filter makes the all row count only the rows shown"
+ ],
+ "annzarro/tests/js/trace-marks.test.mjs": [
+  "a group named \"${name}\" keeps all its cells while a cell is focused, and when the marker goes",
+  "a group named \"${name}\" takes the point size and opacity",
+  "a group named \"Not in table\" has its own colour, size and legend entry, beside the points a table greys",
+  "a group with \"Focused\" in its name is hovered and clicked like any other",
+  "a hidden \"NA\" that was stored for both still hides both; each of the two has an id of its own",
+  "the cells without a value have a line of their own beside a group named \"NA\"",
+  "the legend goes above the plot for a group with \"Focused\" in its name, as for any other",
+  "the words and ids of the line are no name of the column, whatever its groups are named"
  ],
  "annzarro/tests/js/try-anyway-notices.test.mjs": [
   "a cancelled run still over the limit offers Try anyway where it offered Compute; under it, Compute",

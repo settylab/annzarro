@@ -622,7 +622,7 @@
  "dataRef.column": {"shape":"ee1e56c7d327","words":"7583828b70ef"},
  "dataRef.groupWas": {"shape":"d17a5cc2bc5c","words":"35edadd4f1d4"},
  "dataRef.groupWas[]": {"shape":"fc29f8e8f9b5","words":"a18bf1745a54"},
- "dataRef.hiddenLevels": {"shape":"d17a5cc2bc5c","words":"f1aaf688cb5c"},
+ "dataRef.hiddenLevels": {"shape":"d17a5cc2bc5c","words":"4bbb5965086c"},
  "dataRef.hiddenLevels[]": {"shape":"fc29f8e8f9b5","words":"1dce7338f516"},
  "dataRef.history": {"shape":"e3628ac44c3a","words":"439484926453"},
  "dataRef.history[]": {"shape":"fc29f8e8f9b5","words":"c7f134c3b131"},
