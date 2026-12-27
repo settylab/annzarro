@@ -139,6 +139,11 @@ def _beyond(level, proposal):
     return "too_many_panels" if count > MAX_UNASKED_PANELS else None
 
 
+def always_asks(proposal):
+    """Why ``proposal`` waits for the user whatever the agent may do without asking, or None: the page says so on the card and offers no wider level."""
+    return _beyond("change", proposal)
+
+
 def outlook(config, grant, proposal):
     """What :func:`may_apply` would say of ``proposal`` now to the page that holds the level: a fixed word, or None where it may pass."""
     row = held(config, store.read(config), grant["id"], grants.clock())

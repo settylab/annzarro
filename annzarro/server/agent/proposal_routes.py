@@ -9,7 +9,7 @@ from __future__ import annotations
 from annzarro.agent import wire
 from flask import current_app, g, jsonify, request, send_file
 
-from . import activity, datasets, grants, guard, proposal_form as form, proposals, renders, state as state_module
+from . import activity, datasets, grants, guard, levels, proposal_form as form, proposals, renders, state as state_module
 from .shape import Route
 
 BASE = wire.API + "/proposals"
@@ -132,7 +132,7 @@ def put_result(pid):
 def _cards(config, user):
     proposals.stop_ended(config, user)
     now = proposals.clock()
-    return [form.public(row, "card", now=now) for row in proposals.pending(config, user)]
+    return [{**form.public(row, "card", now=now), "always_asks": levels.always_asks(row)} for row in proposals.pending(config, user)]
 
 
 ROUTES = (

@@ -17,6 +17,7 @@ import { cardKey, createPlaces } from './card-places.js';
 import { h, button, repaint, clock } from './dom.js';
 import { agentsSection } from './panel-agents.js';
 import { waitingSection, drawingSection, drawnSection } from './panel-waiting.js';
+import { showSetting } from './show-setting.js';
 import { createConnectSection } from './panel-connect.js';
 import { createGiveSection } from './panel-give.js';
 import { requestsSection, messageCount, elsewhere, arrivals } from './panel-requests.js';
@@ -94,10 +95,10 @@ export function createPanel(ctx) {
     const below = createBelow(root, waitsLine, hosts.drawing);
     root.append(header, warning, visiting, locks, foot, tablist, below.el, h('div', { class: 'tab-content' }, ...Object.values(panes)));
     guardPresses(root, panes.you, panes.agents);
-    // a press on a card that the guard lets through is the user's answer to it, but for the two that only look
+    // a press on a card that the guard lets through is the user's answer to it, but for those that only look
     panes.you.addEventListener('click', (event) => {
         const pressed = event.target.closest('button'), card = pressed && pressed.closest('.agents-card');
-        if (card && !/^(preview|review)-/.test(pressed.dataset.focusKey || '')) places.answered(cardKey(card));
+        if (card && !/^(preview|review|may)-/.test(pressed.dataset.focusKey || '')) places.answered(cardKey(card));
     }, true);
     const keys = typeof window === 'undefined' ? document : window;      // Node tests have no window
     // Escape closes the panel wherever the focus is, except where Escape means something else: a dialog, an open menu, a field outside it
@@ -323,6 +324,15 @@ export function createPanel(ctx) {
         card.focus({ preventScroll: true });
         card.scrollIntoView({ block: 'nearest' });
     }
+
+    /** The agent's row, at the choice that holds now: a press that changes nothing by itself. */
+    function showAgent(id) {
+        open();
+        untouched = false;
+        showPart('agents');
+        const row = itemsOf(hosts.agents).find((n) => n.dataset.grant === id), grant = state && (state.grants || []).find((g) => g.id === id);
+        if (row && grant) showSetting(row, `level-${grant.level}-${id}`);
+    }
     /** Where a decision about to be taken stands: the section and the place of the card or row of `id` (a grant's or a drawing's). */
     function placeOf(id) {
         if (id === 'all') return { name: 'foot', at: -1, id };
@@ -383,5 +393,5 @@ export function createPanel(ctx) {
         card.focus({ preventScroll: true });
         card.scrollIntoView({ block: 'nearest' });
     }
-    return { el: root, answered: places.answered, applied: places.applied, stopped: places.stopped, forget: places.clear, showRequest, refresh, looked, say, review, open, close, opened, placeOf, focusAfter, isOpen: () => !root.hidden };
+    return { el: root, answered: places.answered, applied: places.applied, stopped: places.stopped, forget: places.clear, showRequest, refresh, looked, say, review, showAgent, open, close, opened, placeOf, focusAfter, isOpen: () => !root.hidden };
 }

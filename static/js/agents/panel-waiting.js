@@ -14,6 +14,7 @@ import { enums } from './contract.js';
 import { arrivalCards, elsewhereLines } from './panel-requests.js';
 import { THIS_PAGE } from './connect-words.js';
 import { waitingGuides } from './button-state.js';
+import { waitsLine } from './show-setting.js';
 import { IMAGES_SHOW } from './images-select.js';
 import { NEWCOMERS } from './card-places.js';
 
@@ -32,6 +33,7 @@ function consentCard(render, ctx) {
         h('div', { class: 'small text-muted', text: `A drawing is a picture of your data. It leaves this AnnZarro, to wherever the agent runs. ${IMAGES_SHOW}` }),
         ...conditionLines(render),
         agentRequest(render.agent, { why: render.why, lines: (render.panels || []).map((p) => panelWords(p)), label: [framed(render.agent), render.why ? '’s reason' : '’s plots'] }),
+        waitsLine(ctx.waits?.(render), { grant: render.grant, key: render.id, show: ctx.showAgent }),
         h('div', { class: 'd-flex gap-2' },
             button('Draw', () => ctx.draw(render), { kind: 'primary', focusKey: `draw-${render.id}` }),
             button('Decline', () => ctx.decline(render), { focusKey: `decline-${render.id}`, attrs: { 'data-stops': '' } })));

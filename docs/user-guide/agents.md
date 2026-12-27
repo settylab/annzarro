@@ -151,6 +151,8 @@ A card takes a press only after it has stood still for a moment, so that a press
 one does, AnnZarro says so: press again. **Decline** and **Deny** count at once.
 A card that goes without a press of yours, because its agent took it back or its time ran out, leaves its place empty, so that no other card slides
 under your finger; **Put away** closes the gap. An agent that does this again and again gets one line, with **Show**.
+One line says why it waits for you. Where only your choice holds it, a link leads to
+[what the agent may do without asking](agents-without-asking); the link changes nothing by itself.
 
 While the Agents panel is closed, a notice at the bottom left says what waits for you. **Show** opens the panel there. **Later** keeps the notices of those agents
 away for {limit}`quiet.FOR_S|/60` minutes, or until you open the panel; what they asked for still waits. What you have seen in the open panel is not told of again on that page, answered or not: the number at **Agents** goes on counting it. If an agent connects to your page, AnnZarro always says so first: check that it is yours.

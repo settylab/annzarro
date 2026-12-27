@@ -10,7 +10,8 @@ import { twoWays } from './two-ways.js';
 import { WAY } from './proposal-apply.js';
 import { titled, titleIn } from './proposal-check.js';
 import { isOfOpen } from './open-dataset.js';
-import { changesOnScreen, namesInSet } from '../app/kept-filter.js';
+import { waitsLine } from './show-setting.js';
+import { asksForNames, changesOnScreen, namesInSet } from '../app/kept-filter.js';
 import { PanelManager } from '../panel-manager.js';
 import { SessionManager } from '../session-manager.js';
 import { panelSetToView, closePlanPanels } from '../utils/deeplink.js';
@@ -76,7 +77,8 @@ function body(proposal, got, ctx) {
 
 /**
  * @param {object} ctx - {api, proposals (agents/proposal-apply.js), openDataset(): path|null, keptWhere(), names (`dataset_names`), cache: Map, key: string}
- *   `cache` keeps what was drawn of each proposal; `key` says for which dataset and view it still holds; `moved(id)`: the view was changed since the proposal came
+ *   `cache` keeps what was drawn of each proposal; `key` says for which dataset and view it still holds; `moved(id)`: the view was changed since the proposal came;
+ *   `waits(proposal, found)`: why it waits (why-waits.js); `showAgent(grant)`: the way to what the agent may do without asking
  */
 export function proposalCard(proposal, ctx) {
     const { proposals } = ctx;
@@ -100,14 +102,16 @@ export function proposalCard(proposal, ctx) {
         return card;
     }
     // of several, one accepted changes the view the others were made for: said, for a proposal that replaces the view
-    if (proposal.mode !== MODE.add && !previewing && ctx.moved?.(proposal.id)) card.append(h('p', { class: 'small agents-proposal-moved', text: MOVED }));
+    const moved = proposal.mode !== MODE.add && !previewing && !!ctx.moved?.(proposal.id);
+    if (moved) card.append(h('p', { class: 'small agents-proposal-moved', text: MOVED }));
     const host = h('div', { class: 'agents-proposal-body' });
     const problem = h('p', { class: 'small text-danger agents-proposal-problem', attrs: { role: 'status', hidden: true } });
     const buttons = [];
     if (proposal.mode !== MODE.add) buttons.push(button('Preview', () => proposals.preview(proposal), { focusKey: `preview-${proposal.id}` }));
     buttons.push(button(proposal.mode === MODE.add ? 'Add' : 'Accept', () => proposals.accept(proposal), { kind: 'primary', focusKey: `accept-${proposal.id}` }));
     for (const b of buttons) b.disabled = true;      // until the document is here and its hash checks
-    card.append(host, problem, h('div', { class: 'd-flex gap-2 mt-1' }, ...buttons, decline));
+    const why = h('div');
+    card.append(host, why, problem, h('div', { class: 'd-flex gap-2 mt-1' }, ...buttons, decline));
 
     const say = (text) => { problem.textContent = text; problem.removeAttribute('hidden'); };
     const drawn = ctx.cache.get(proposal.id);
@@ -117,12 +121,15 @@ export function proposalCard(proposal, ctx) {
         // while this proposal is previewed the view on screen is the proposal's: the comparison drawn before stays
         // while a view opens, what is on screen may be half of it: nothing compared then is kept
         const opening = !!proposals.opening?.();
-        if (drawn && (drawn.key === ctx.key || previewing === proposal.id || opening)) host.replaceChildren(drawn.node);
+        let names;
+        if (drawn && (drawn.key === ctx.key || previewing === proposal.id || opening)) { host.replaceChildren(drawn.node); ({ names } = drawn); }
         else {
             const node = body(proposal, got, ctx);
-            if (!opening) ctx.cache.set(proposal.id, { key: ctx.key, node });
+            names = asksForNames(panelSetToView(got.document).view, SessionManager, { adds: proposal.mode === MODE.add });
+            if (!opening) ctx.cache.set(proposal.id, { key: ctx.key, node, names });
             host.replaceChildren(node);
         }
+        why.replaceChildren(...[waitsLine(ctx.waits?.(proposal, { names, said: moved || !!(proposal.unseen_filters || []).length }), { grant: proposal.grant, key: proposal.id, show: ctx.showAgent })].filter(Boolean));
         for (const b of buttons) b.disabled = !!previewing;       // one preview at a time
     }).catch((error) => { console.warn('A proposal was not read:', error); say(NOT_FETCHED); });
     return card;

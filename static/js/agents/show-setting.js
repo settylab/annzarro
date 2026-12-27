@@ -1,5 +1,5 @@
 /** From a line that says what is off to the setting itself: a press opens and focuses it and never switches it. And the folds of a row that a repaint keeps open. */
-import { h } from './dom.js';
+import { h, button } from './dom.js';
 import { SHOWN, STILL_MS } from './press-guard.js';
 
 const opened = new Set();
@@ -10,6 +10,14 @@ export function foldOf(key, summary, ...body) {
     list.open = opened.has(key);
     list.addEventListener('toggle', () => { if (list.open) opened.add(key); else opened.delete(key); });
     return list;
+}
+
+/** Why a card waits (why-waits.js), with the way to the agent's one control where that alone holds it; nothing where there is nothing to say. */
+export function waitsLine(waits, { grant, key, show }) {
+    if (!waits) return null;
+    const link = waits.link && button(waits.link, () => show(grant), { focusKey: `may-${key}` });
+    if (link) link.className = 'btn btn-link btn-sm agents-to-setting';
+    return h('p', { class: 'small mb-1 agents-why-waits' }, waits.text, ...(link ? [' ', link] : []));
 }
 
 /** Show the setting `focusKey` of `row`, opening the fold it lies in. It scrolls later, so that a second click of a double click meets nothing else. */

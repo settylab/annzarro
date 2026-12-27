@@ -12,6 +12,7 @@ import { openUnlockDialog, EXPIRED_NOTE } from './unlock-dialog.js';
 import { agentHook, setAgentHook } from './hooks.js';
 import { createLevelHolder } from './levels-hold.js';
 import { createAutoApply } from './proposal-auto.js';
+import { proposalWaits, drawingWaits } from './why-waits.js';
 import { createIdleGate } from './draw-gate.js';
 import { createViewWatch } from './view-watch.js';
 import { loadsInFlight } from '../utils/load-scope.js';
@@ -150,17 +151,22 @@ export function createController(env) {
         compare: compareViews, now,
         visible: () => document.visibilityState === 'visible',
         // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it; nor under a guide
+        guiding: () => !!guides.running(),
         blocked: () => !!guides.running() || !!document.querySelector('.modal.show, .session-card-ask, #agents-preview-bar, .az-popover .az-filter-builder')      // the last: a table's open filter
             || (panelOpen && (latest.grants || []).some((g) => g.status === 'pending')) || (latest.renders || []).some((r) => r.consent_needed),
         changed: () => { if (latest) showButton(); notices.paint(); poller.kick(); },
+        noted: () => { if (latest) panel.refresh(latest); },
     });
     const cards = new Map();
     const came = new Map();      // proposal id -> the view it came to (`onScreen.look`), where its dataset was open then
     setAgentHook('proposalArrived', (proposal, waited) => {
         if (isOfOpen(proposal, openDataset())) came.set(proposal.id, onScreen.look());
-        if (!waited) auto.arrived(proposal);      // one that waited already was made for a view this page never saw
+        auto.arrived(proposal, waited);
     });
+    /** What the card of an agent's request is judged by (why-waits.js). */
+    const allows = (request) => ({ grant: ((latest && latest.grants) || []).find((g) => g.id === request.grant), paused: !!latest && !!latest.paused, accounts: !!latest && latest.login !== false, pageId });
     const cardEnv = {
+        waits: (proposal, found) => proposalWaits(proposal, { ...allows(proposal), came: auto.why(proposal.id), ...found }), showAgent: (grant) => panel.showAgent(grant),
         api, proposals, openDataset, cache: cards, moved: (id) => came.has(id) && onScreen.differs(came.get(id)), keptWhere: () => { const host = proposalHost(); return host ? host.keptWhere() : undefined; },
         get names() { return latest && latest.dataset_names; },
         get key() { return `${openDataset()}|${onScreen.count()}`; },
@@ -341,7 +347,9 @@ export function createController(env) {
         addDataset: (grant, dataset) => act(grant.id, (a) => a.addDataset(grant.id, dataset, grant.version)),
         cancel: (render) => act(render.id, (a) => a.cancelRender(render.id)),
         proposalCard: (proposal) => proposalCard(proposal, cardEnv),
-        proposalsKey: () => `${cardEnv.key}|${proposals.previewing()}|${!!proposals.opening?.()}`,
+        // with what the sentence of each card depends on, so that it goes when the reason does
+        proposalsKey: () => `${cardEnv.key}|${proposals.previewing()}|${!!proposals.opening?.()}|${JSON.stringify(((latest && latest.proposals) || []).map((p) => cardEnv.waits(p, { names: false, said: false })))}`,
+        waits: (render) => drawingWaits(render, { ...allows(render), images: ((latest && latest.policy) || {}).images }), showAgent: (grant) => panel.showAgent(grant),
         guideCard: (guide) => guideCard(guide, { guides, openDataset, names: latest && latest.dataset_names }),
         guidesKey: () => `${openDataset()}|${guides.running()}`,
         revokeAll: async () => {

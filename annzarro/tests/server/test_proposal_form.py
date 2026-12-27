@@ -2,7 +2,7 @@
 tests' mock all go through."""
 import pytest
 
-from annzarro.server.agent import proposal_form as form
+from annzarro.server.agent import levels, proposal_form as form
 
 DOC = {"name": "n", "view": {"v": 1, "layout": {"v": 1, "controlState": {}, "panelConfigs": {
     "cell-plot-a": {"id": "cell-plot-a", "title": "A"}, "cell-table-b": {"id": "cell-table-b", "title": "B"}},
@@ -24,6 +24,15 @@ def test_the_three_forms_hold_the_keys_of_the_contract_and_the_agents_no_documen
     assert set(form.public(row, "card", now=101)) == CARD
     assert set(form.public(row, "page", now=101, document=text)) == CARD | {"document", "findings", "why"}
     assert set(form.public(row, "agent", now=101)) == AGENT
+
+
+def test_what_a_set_always_asks_for_is_told_whatever_the_agent_may_do_without_asking():
+    row, _ = _row()
+    many = levels.MAX_UNASKED_PANELS + 1
+    asks = lambda **over: levels.always_asks({**row, **over})
+    assert asks() is None and asks(mode="add") is None, "a level can let these through: the mode is no reason of the set's"
+    assert asks(has_subset=True) == "subset" and asks(tiles=many) == "too_many_panels"
+    assert asks(mode="add", panels=row["panels"] * many) == "too_many_panels" and asks(counted=False) == "level_ask"
 
 
 def test_a_row_counts_warnings_tiles_and_every_panel():

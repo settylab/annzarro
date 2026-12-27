@@ -2745,6 +2745,7 @@
   "test_keep_in_the_previews_bar_is_the_users_own_answer",
   "test_the_places_are_kept_until_the_user_moves_on",
   "test_the_users_own_answer_leaves_no_empty_card",
+  "test_the_way_to_the_agents_choice_is_no_answer_to_the_card",
   "test_what_a_pause_elsewhere_ended_keeps_its_place_and_says_why",
   "test_what_annzarro_says_of_an_agent_is_never_held_back_in_its_line"
  ],
@@ -3256,6 +3257,10 @@
   "test_the_bar_stays_until_the_users_view_is_back",
   "test_what_is_opened_while_something_still_draws_takes_no_proposal_along",
   "test_what_is_opened_while_the_store_hangs_opens_in_time_with_nothing_of_the_proposal"
+ ],
+ "annzarro/tests/browser/test_agents_why_waits.py": [
+  "test_a_drawing_says_whether_the_agent_asks_or_the_user_chose_to_be_asked",
+  "test_a_proposal_says_why_it_waits_as_the_users_choice_changes"
  ],
  "annzarro/tests/browser/test_app_loads.py": [
   "test_the_page_loads_with_no_module_or_script_error"
@@ -10900,6 +10905,7 @@
   "a refused accept leaves the card and says nothing",
   "a renewal refused for good ends the holding here; one without an answer does not",
   "a renewal the server answers with another page or ask ends the holding here",
+  "a repaint that fails when a reason is noted keeps no proposal from being applied",
   "an agent that left for another page is not renewed here, also where the answer comes during the renewals",
   "an edit that went into the entry of the agent’s change is not taken back with it",
   "each agent has its own notice; the other’s change is a step after it, and an Undo counts for the one it names",
@@ -10918,6 +10924,7 @@
   "three Undos within an hour set that agent to ask and say so; Undos an hour apart do not",
   "what is about to be applied unasked is known as such, until it is applied, refused, or held up for long",
   "what the user does while a change opens is not taken for the agent\\u2019s: its next proposal is a card",
+  "why a proposal was not applied when it came is kept: what stood in its way then, also where that ended since",
   "without a press a change goes in only where the page knows that the view is the one the proposal came to"
  ],
  "annzarro/tests/js/agents-newer-key.test.mjs": [
@@ -11153,6 +11160,12 @@
   "no words of an agent but its name, in the frame of agents\\' text, stand in the notice",
   "the panel shows what waits: no notice while it is open, none of that afterwards, and what was quiet is told of again",
   "wherever a style hides the notices, the one of an agent that connected is let through"
+ ],
+ "annzarro/tests/js/agents-why-waits.test.mjs": [
+  "a drawing says what holds its images: the settings, the user\\'s own word for the dataset, or that the agent asks",
+  "a proposal says the first reason that holds, in the words agreed",
+  "the link stands only where a wider choice of the user would have let the proposal through",
+  "what came at the wrong moment says which, and nothing while the page still tries or where the card has said it"
  ],
  "annzarro/tests/js/aggregation-symbols.test.mjs": [
   "Fraction of cells is c\\u207a, Fraction of genes g\\u207a and % of total %: the words of the three shares are told apart",
@@ -22136,7 +22149,8 @@
   "test_a_set_that_names_panels_outside_its_layout_is_not_counted",
   "test_only_a_set_with_a_layout_of_panels_is_counted",
   "test_the_newest_result_is_told_and_without_detail_only_the_state",
-  "test_the_three_forms_hold_the_keys_of_the_contract_and_the_agents_no_document"
+  "test_the_three_forms_hold_the_keys_of_the_contract_and_the_agents_no_document",
+  "test_what_a_set_always_asks_for_is_told_whatever_the_agent_may_do_without_asking"
  ],
  "annzarro/tests/server/test_read_fairness.py": [
   "test_a_shared_server_names_the_requester",

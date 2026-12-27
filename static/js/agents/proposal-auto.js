@@ -13,6 +13,7 @@ import { named } from './enum-names.js';
 import { toldLines } from './proposal-check.js';
 import { changesSince } from './changes-since.js';
 import { changesPlace } from './proposal-notice.js';
+import { CAME } from './why-waits.js';
 
 const LEVEL = named(enums.levels);
 const MODE = named(enums.proposalModes);
@@ -61,7 +62,7 @@ export const UNDOS = limits.undosMax;
 
 /**
  * @param {object} env - {api, page, holder, gate (draw-gate.js createIdleGate), watch (view-watch.js), state(), host() (app/proposal-host.js), accept (proposal,
- *   opts), compare (from, to: views; proposal-apply.js `compareViews`), visible(), blocked(), changed(), now, setTimer}
+ *   opts), compare (from, to: views; proposal-apply.js `compareViews`), visible(), guiding(), blocked(), changed(), noted(): why a proposal waits is known, now, setTimer}
  */
 export function createAutoApply(env) {
     const { api, page, holder, gate, watch: seen, state, host, accept, compare } = env;
@@ -69,21 +70,33 @@ export function createAutoApply(env) {
     const setTimer = env.setTimer || ((fn, ms) => globalThis.setTimeout(fn, ms));
     const changes = [];             // {grant, name, proposal, told, said, position, stood, after, ids, undone, mixed}: what was applied unasked, and the view before and after it
     const notices = new Map();      // grant id -> {changes, handle, drawn}: the notice of an agent, the changes it tells of (the newest first), and what it shows
+    const why = new Map();          // proposal id -> {word: why it was not applied (CAME), or that it is about to be, since}
     const undos = new Map();        // grant id -> times of the user's Undos
-    const trying = new Map();       // proposal id -> since when: what is about to be applied unasked, so nothing need be said of it yet
     let chain = Promise.resolve();
     let acting = null;
     let applying = null;            // the look before the change being applied now
     let watching = false;
 
-    /** Whether this page may apply `proposal` without asking, as far as the page can tell. */
-    function mayTry(proposal) {
+    /** Whether this page holds a level that covers `proposal`. */
+    function covered(proposal) {
         const seen = state();
         const grant = seen && (seen.grants || []).find((g) => g.id === proposal.grant);
         if (!grant || grant.paused || seen.paused || grant.level_page !== page || !holder.holds(grant.id)) return false;
-        if (!(grant.level === LEVEL.change || (grant.level === LEVEL.add && proposal.mode === MODE.add))) return false;
-        const open = host() && host().dataset();
-        return env.visible() && !env.blocked() && isOfOpen(proposal, open);
+        return grant.level === LEVEL.change || (grant.level === LEVEL.add && proposal.mode === MODE.add);
+    }
+    /** What keeps this page from applying `proposal` without asking now (CAME), or null, as far as the page can tell. */
+    function keptBy(proposal) {
+        if (!covered(proposal)) return CAME.before;
+        if (env.guiding()) return CAME.guide;
+        if (!env.visible()) return CAME.background;
+        if (env.blocked()) return CAME.asked;
+        return isOfOpen(proposal, host() && host().dataset()) ? null : CAME.other;
+    }
+    const mayTry = (proposal) => keptBy(proposal) === null;
+    /** Keep why `proposal` waits. What the page then draws decides nothing about this proposal or the next. */
+    function note(proposal, word) {
+        why.set(proposal.id, { word, since: now() });
+        try { env.noted(); } catch (error) { console.warn('Why a proposal waits was not shown:', error); }
     }
     const pending = (proposal) => ((state() && state().proposals) || []).some((p) => p.id === proposal.id);
 
@@ -218,6 +231,7 @@ export function createAutoApply(env) {
         return applying || (!now.still && last && last.after.position === now.position && last.after.acts === now.acts ? last.after : now);
     }
 
+    /** Resolves to true once `proposal` is applied. */
     async function apply(proposal, came) {
         if (!mayTry(proposal)) return false;
         const still = () => mayTry(proposal) && pending(proposal);
@@ -243,16 +257,24 @@ export function createAutoApply(env) {
     }
 
     return {
-        /** A proposal this page sees for the first time. Judged once: what may not be applied now stays a card. */
-        arrived(proposal) {
-            if (!mayTry(proposal)) return;
+        /** A proposal this page sees for the first time. Judged once: what may not be applied now stays a card. `waited`: it was there before this page, so
+         *  before any level the page holds, and was made for a view the page never saw. */
+        arrived(proposal, waited = false) {
+            const kept = waited ? CAME.before : keptBy(proposal);
+            note(proposal, kept || CAME.trying);
+            if (kept) return;
             const came = { view: lookNow(), changes: changes.length };
-            trying.set(proposal.id, now());
-            chain = chain.then(() => apply(proposal, came)).catch((error) => console.warn('A proposal was not applied:', error))
-                .then((applied) => { if (!applied && trying.delete(proposal.id)) env.changed(); });      // it waits for the user from here on
+            chain = chain.then(() => apply(proposal, came)).catch((error) => console.warn('A proposal was not applied:', error)).then((applied) => {
+                if (applied) return;
+                if (pending(proposal)) note(proposal, keptBy(proposal) || CAME.other);
+                else why.delete(proposal.id);
+                env.changed();      // it waits for the user from here on
+            }).catch((error) => console.warn('Why a proposal waits is not known:', error));
         },
+        /** Why `id` was not applied when it came (CAME), or undefined. */
+        why: (id) => (why.get(id) || {}).word,
         /** Whether `id` is about to be applied without a press; what the user's hand holds up for long is told of. */
-        trying: (id) => now() - trying.get(id) < TRYING_MS,
+        trying: (id) => { const it = why.get(id); return !!it && it.word === CAME.trying && now() - it.since < TRYING_MS; },
         /** The name of the agent whose change the button announces now, or null. */
         acting: () => (acting && now() < acting.until ? acting.name : null),
         /** Resolves when the proposals that arrived so far are dealt with (tests). */

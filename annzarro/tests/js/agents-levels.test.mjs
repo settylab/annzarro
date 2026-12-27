@@ -140,8 +140,9 @@ async function world(over = {}) {
     w.goIdle = () => { w.idle = true; released.splice(0).forEach((r) => r()); };
     const holder = { holds: () => 'change', choose: async (grant, level) => w.chosen.push([grant, level]) };
     w.auto = createAutoApply({
-        api: {}, page: PAGE, holder, gate, state: () => w.state, host: () => host, visible: () => w.visible, blocked: () => w.blocked,
-        changed: () => { w.changed = (w.changed || 0) + 1; }, now: () => w.now, setTimer: (fn) => { w.waits += 1; if (w.landed && w.waits > 3) { w.landed(w); w.landed = null; } setImmediate(fn); },
+        api: {}, page: PAGE, holder, gate, state: () => w.state, host: () => host, visible: () => w.visible, blocked: () => w.blocked || !!w.guide, guiding: () => !!w.guide,
+        changed: () => { w.changed = (w.changed || 0) + 1; }, noted: () => { if (w.breaks) throw new Error('a repaint that fails'); },
+        now: () => w.now, setTimer: (fn) => { w.waits += 1; if (w.landed && w.waits > 3) { w.landed(w); w.landed = null; } setImmediate(fn); },
         watch: createViewWatch({ target: w.user, view: () => host.seen() }),
         accept: async (proposal, options) => {
             const { still, ...rest } = options;
@@ -177,6 +178,43 @@ test('a proposal under a level of this page is accepted with auto, announced wit
     assert.equal(w.auto.acting(), 'Claude');
     w.now += 3001;
     assert.equal(w.auto.acting(), null);
+});
+
+test('why a proposal was not applied when it came is kept: what stood in its way then, also where that ended since', async () => {
+    const grant = (level) => ({ paused: false, grants: [{ id: 'g1', level, level_page: PAGE, paused: false }], proposals: [], renders: [] });
+    for (const [word, over] of [['before', { state: grant('ask') }], ['before', { state: grant('add') }], ['guide', { guide: true }], ['background', { visible: false }], ['asked', { blocked: true }]]) {
+        const w = await world(over);
+        await w.propose();
+        Object.assign(w, { guide: false, visible: true, blocked: false });
+        w.state.grants[0].level = 'change';
+        await w.auto.settled();
+        assert.deepEqual([w.auto.why('p1'), w.accepted], [word, []]);
+    }
+    const w = await world({ idle: false });
+    await w.propose();
+    assert.equal(w.auto.why('p1'), 'trying', 'nothing is said while the page waits for its moment');
+    w.guide = true;
+    w.goIdle();
+    await w.auto.settled();
+    assert.equal(w.auto.why('p1'), 'guide', 'a guide began meanwhile');
+    const applied = await world();
+    await applied.propose();
+    await applied.auto.settled();
+    assert.equal(applied.auto.why('p1'), 'trying', 'its card does not say that it waits until the next answer takes it away');
+    const old = await world();
+    old.auto.arrived({ id: 'p0', grant: 'g1', mode: 'add', dataset: 'a.zarr' }, true);
+    assert.deepEqual([old.auto.why('p0'), old.accepted], ['before', []], 'one that was there before the page');
+});
+
+test('a repaint that fails when a reason is noted keeps no proposal from being applied', async (t) => {
+    t.mock.method(console, 'warn', () => {});
+    const w = await world({ breaks: true, result: { status: 'names' } });
+    await w.propose('p1');
+    await w.auto.settled();
+    w.result = null;
+    await w.propose('p2');
+    await w.auto.settled();
+    assert.deepEqual(w.accepted.map((a) => a.id), ['p1', 'p2']);
 });
 
 test('a proposal that comes before the panels stand waits as a card for good, and its card says no change of the view until there is one', async () => {

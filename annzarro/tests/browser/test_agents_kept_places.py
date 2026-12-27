@@ -200,3 +200,17 @@ def test_the_users_own_answer_leaves_no_empty_card(world):  # noqa: F811
     world.button(KINDS["decline"], "r1").click()
     _until(page, [])
     assert page.locator(".agents-over").count() == 0 and "Nothing is waiting." in page.inner_text("#agents-pane-you")
+
+
+def test_the_way_to_the_agents_choice_is_no_answer_to_the_card(world):  # noqa: F811
+    """The user looked at the choice and came back: the card still keeps its place when its agent takes it back."""
+    page, kind = world.open(), KINDS["draw"]
+    first, second = kind.make(world.mock, 1, world.a), kind.make(world.mock, 2, world.a)
+    world.show()
+    card_stood(page)
+    page.click(f"[data-render='{first}'] .agents-why-waits button")
+    page.wait_for_selector("#agents-pane-agents.active")
+    page.click("#agents-tab-you")
+    page.wait_for_selector(f"[data-render='{first}']")
+    world.forget(first)
+    _until(page, [f"over {first}", second])

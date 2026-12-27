@@ -40,7 +40,7 @@ export function page(first) {
     const auto = mods.createAutoApply({
         api: { proposal: async (id) => ({ agent: id, description: 'd', reason: 'r' }) }, page: PAGE, holder: { holds: () => 'change', choose: async () => {} }, gate: { whenIdle: async () => true },
         state: () => ({ paused: false, grants: Object.values(names).map((id) => ({ id, level: 'change', level_page: PAGE, paused: false })), proposals: w.proposals }), host: () => host,
-        visible: () => true, blocked: () => false, changed: () => {}, setTimer: (fn) => setImmediate(fn), watch: mods.createViewWatch({ target: new EventTarget(), view: () => host.seen() }), compare,
+        visible: () => true, blocked: () => false, guiding: () => false, changed: () => {}, noted: () => {}, setTimer: (fn) => setImmediate(fn), watch: mods.createViewWatch({ target: new EventTarget(), view: () => host.seen() }), compare,
         accept: async () => {
             const [was, will] = [w.view, view(w.next)];
             const said = Object.keys(w.next).filter((id) => id !== 'subset').map((id) => ({ panel: id, filter: ['old', 'new'].map((_, i) => quote([was, will][i].layout.panelConfigs[id]?.searchBuilderConfig)), search: ['old', 'new'].map((_, i) => searched([was, will][i].layout.panelConfigs[id])) })).map((row) => ({ ...row, ...Object.fromEntries(['filter', 'search'].filter((part) => row[part][0] === row[part][1]).map((part) => [part, null])) })).filter((row) => row.filter || row.search);
