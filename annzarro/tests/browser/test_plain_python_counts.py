@@ -43,7 +43,7 @@ CASES = {
     # a level switched off is gathered into "other" unless one says to leave it out
     "gathered": {"mode": "bar", "x": _obs(COLUMN, unticked=[f"c:{HOSTILE[0]}", f"c:{HOSTILE[1]}"]), "split": B},
     "gathered-tiles": {"mode": "heatmap", "x": X, "y": _obs(SPLIT, unticked=[f"c:{BATCHES[1]}"])},
-    "gathered-numbers": {"mode": "bar", "x": _obs("whole", unticked=["c:1", "c:2"])},
+    "gathered-numbers": {"mode": "bar", "x": _obs("whole", binning={"method": "categories"}, unticked=["c:1", "c:2"])},
     "min-past-all": {"mode": "heatmap", "x": X, "y": B, "color": {"min": 500}},
     "bins": {"mode": "histogram", "x": _obs(NUMBER, binning={"method": "equal_count", "bins": 9}), "split": B},
     "tiles": {"mode": "heatmap", "x": X, "y": B, "value": {"kind": "share", "of": "column"}},
