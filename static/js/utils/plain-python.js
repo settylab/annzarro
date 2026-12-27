@@ -3,6 +3,7 @@
  *
  * The page is the one that knows the colors, the point size and the titles it drew. A group the user has hidden is not named: it is counted.
  */
+import { matrixFacts, plainModels } from '../panels/cell-gene/plain-python-facts.js';
 import { DIVERGING_SCALES } from './color-scales.js';
 import { colourTitleText } from './plot-titles.js';
 import { NO_FILL } from './focus-style.js';
@@ -71,6 +72,7 @@ export const focusRing = (gd) => (gd.data || []).find((t) => isFocusTrace(t) && 
  * @returns {object} the facts the server writes the file from
  */
 export function drawnFacts(gd, settings, size) {
+    if (plainModels.has(gd)) return matrixFacts(gd, plainModels.get(gd)(), size);      // a Cell-Gene Plot's dots or heatmap
     if (gd.__isLarge) throw new Error('No plain Python for this plot: it has too many points.');
     if (settings.showScaleBar) throw new Error('No plain Python for this plot: it has a scale bar.');
     if ((gd.data || []).some((t) => t._azJoined)) throw new Error('No plain Python for this plot: it has more than 64 groups.');

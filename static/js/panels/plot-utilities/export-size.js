@@ -99,8 +99,8 @@ export function exportSizeActions({ el, ctx, panelId, config, style, write, limi
             data: plain ? { plainPython: how } : { python: how },
             on: { click: async () => { if (plain) paintPython(); pythonNote.textContent = ''; pythonNote.textContent = await pythonFile(ctx.plot(), how, plain); } } }, text));
     const same = ctx.plot ? pythonPair(false, { copy: ['Copy Python', 'Copy Python code that draws this plot again'], save: ['Save Python', 'Save that code as a .py file'] }) : [];
-    // the short file is written for a Cell Plot and a Gene Plot so far, and not for who came by a share link (the server refuses them too)
-    const short = ctx.plot && /^(cell|gene)-plot/.test(panelId) && !isGuest()
+    // the short file is written for a Cell, Gene and Cell-Gene Plot so far, and not for who came by a share link (the server refuses them too)
+    const short = ctx.plot && /^(cell|gene)-(plot|gene)/.test(panelId) && !isGuest()
         ? pythonPair(true, { copy: ['Copy plain Python', 'Copy a short matplotlib script of this plot'], save: ['Save plain Python', 'Save that script as a .py file'] }) : [];
     const pythonBtns = [...same, ...short];
     const shortWhat = 'Short script with matplotlib, without AnnZarro. It holds the path of your dataset (its name alone where the path is not shown)';
