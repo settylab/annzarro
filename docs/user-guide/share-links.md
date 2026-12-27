@@ -53,7 +53,8 @@ If you may no longer make such links, the dialog still has your own, to end them
 - **End now** ends a link at once. What somebody saw or saved before stays with them.
 - A link is **on hold** when the cells, genes or columns of the dataset changed, when another dataset took its place, when something in
   it is a link to a file outside of it, or when you could not share for a while. Open the dataset and look; **Resume** lets the link go on to the dataset as it is now. Changed values
-  alone do not hold it: the guest sees them, some seconds after the last one was written. Nor does a change deep inside `uns`, other gene names in `raw`, or a change by a program that sets the files' old times again.
+  alone do not hold it as long as every array keeps its size: the guest sees them some seconds after the last one was written, in an `.h5ad` file that is saved again within a
+  minute up to a minute later. More values in a sparse matrix or another number of groups do hold it. Not noticed are a change deep inside `uns`, other gene names in `raw`, new entries in the `varm` of `raw`, and a change by a program that sets the files' old times again.
 - Such a link opens in a browser where nobody is signed in: to try your own, take a private window. It stops working there once
   somebody signs in. Pasted into **Open link…**, it offers **Open in browser**.
 

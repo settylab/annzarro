@@ -739,7 +739,7 @@ on the server, no agents.
 - While the share links' file cannot be written, a right that would open such a link again is not given back, and the page says so.
 - A link waits for its owner when another dataset stands in the place of the shared one or its cells, genes or columns are changed where it
   stands. AnnZarro tells this at each request by the number, time and size of the dataset's files: a program that puts the old times back,
-  a change deeper inside `uns` and other gene names in `raw` are not noticed. While the names of cells or genes are being written, guests are asked to try again.
+  a change deeper inside `uns`, other gene names in `raw` and new entries in its `varm` are not noticed, and names of cells or genes that are kept in more than 64 files up to a minute late. While the names of cells or genes are being written, guests are asked to try again.
 - A link also waits when that cannot be told, and when a file link in
   the dataset leads out of it. A dataset with such a file link gets no share link. With **Resume** the owner lets it go on, to the dataset as it is then, or ends it.
 - A view shared with the link goes along without folders and without panels' own consents. One that holds a folder's path in a title, a
