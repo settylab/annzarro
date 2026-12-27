@@ -1,0 +1,121 @@
+"""A proposal previewed while a Back of the user's is on its way: the view they went back to wins, whichever they pressed first.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
+"""
+import pytest
+
+from annzarro.tests.browser.test_agents_keep_over_another_view import BAR, KEEP, SLOW_ADDRESS, WHOSE
+from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (`server` and `browser` are fixtures)
+    CHANGED, CONFIGS, IDX, ONE, P1, P2, P3, SETTLED, _card, _doc, _entry_written, _open, _results, _sharing, _tiles, _wait, browser, server)
+from annzarro.tests.browser.test_what_will_change import plot
+
+CHANGE = """([id, value]) => { window.PanelManager.getPanel(id).updateConfig({ pointOpacity: value, autoPointOpacity: false });
+    document.dispatchEvent(new Event('change', { bubbles: true })); }"""
+#: presses Preview, and Back `gap` ms later, in the page's own time
+PREVIEW_THEN_BACK = """([card, gap]) => { [...document.querySelectorAll(card + ' button')].find((b) => b.textContent.trim() === 'Preview').click();
+    setTimeout(() => history.back(), gap); }"""
+
+
+def _two_views(server, browser):
+    """Entry 0 with P1 and P2, entry 1 with P2 closed, and a proposal that waits."""
+    _, a, _ = server
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock, {**ONE, P2: plot(P2)})
+    page.click(f".tile[data-tile-id='{P2}'] .tile-close")
+    page.wait_for_function(f"() => ({IDX})() === 1", timeout=20000)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    return ctx, page, mock, row, _card(page, row)
+
+
+#: the user's own entries, and what is on screen there
+ENTRIES = {0: [P1, P2], 1: [P1]}
+
+
+def _changed(page, value):
+    """After a reload the plot has `value`."""
+    page.reload()
+    page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
+    page.wait_for_function("() => window.PanelManager.isReady()", timeout=60000)
+    _wait(page, lambda: page.evaluate(CONFIGS).get(P1, {}).get("pointOpacity") == value, "the change is there after a reload")
+
+
+def _the_users(page, mock, row, at=(0,)):
+    """The view gone back to, entry `at`, is on screen and is the user's: no bar, the proposal waits, and their next change is there after a reload."""
+    _wait(page, lambda: page.evaluate(IDX) in at and _tiles(page) == ENTRIES[page.evaluate(IDX)], "the view the Back asked for is on screen")
+    _wait(page, lambda: page.evaluate(SETTLED) and not page.evaluate(WHOSE), "it is the user's")
+    assert page.query_selector(BAR) is None, "no bar stands over a view of the user's own"
+    assert page.evaluate(IDX) in at and _tiles(page) == ENTRIES[page.evaluate(IDX)]
+    _wait(page, lambda: _results(mock)[-1:] in ([], ["discarded"]), "the agent is not left with a preview nobody looks at")
+    assert not mock.count("POST", "/accept") and row["status"] == "pending"
+    address = page.evaluate("() => location.href")
+    page.evaluate(CHANGE, [P1, 0.41])
+    page.wait_for_function("(was) => location.href !== was && !history.state.azPreview", arg=address, timeout=20000)
+    _changed(page, 0.41)
+    assert P3 not in _tiles(page)
+
+
+def test_a_preview_pressed_while_a_back_is_read_does_not_open(server, browser):  # noqa: F811
+    ctx, page, mock, row, card = _two_views(server, browser)
+    page.evaluate(SLOW_ADDRESS)
+    page.evaluate("() => history.back()")
+    page.wait_for_function("() => window.held", timeout=20000)
+    page.click(f"{card} button:has-text('Preview')")
+    page.wait_for_selector("#notification-container :text('Your view is changing')", timeout=20000)
+    page.evaluate("() => window.letGo()")
+    _the_users(page, mock, row)
+    # pressed again it opens, with an entry of its own, and Discard brings the view it was pressed on
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector(KEEP, timeout=60000)
+    assert P3 in _tiles(page) and page.evaluate("() => !!history.state.azPreview")
+    page.click(f"{BAR} button:has-text('Discard')")
+    page.wait_for_selector(BAR, state="detached", timeout=30000)
+    assert P2 in _tiles(page) and P3 not in _tiles(page)
+    ctx.close()
+
+
+@pytest.mark.parametrize("gap", [0, 50, 200])
+def test_a_back_right_after_preview_ends_it(server, browser, gap):  # noqa: F811
+    ctx, page, mock, row, card = _two_views(server, browser)
+    page.evaluate(PREVIEW_THEN_BACK, [card, gap])
+    # a preview that had opened by then has an entry of its own, and the Back leaves that one alone
+    _the_users(page, mock, row, at=(0, 1))
+    ctx.close()
+
+
+@pytest.mark.parametrize("gap", [0, 50, 200])
+def test_a_back_right_after_the_opening_ends_it(server, browser, gap):  # noqa: F811
+    """The bar is there; the entry before the preview is the user's, with P2 closed, so the step goes over two."""
+    ctx, page, mock, row, card = _two_views(server, browser)
+    page.evaluate("""([keep, gap]) => { const look = () => { const b = [...document.querySelectorAll(keep + ' button')].find((x) => x.textContent === 'Keep');
+        if (b && !b.disabled) setTimeout(() => history.go(-2), gap); else setTimeout(look, 5); }; look(); }""", [BAR, gap])
+    page.click(f"{card} button:has-text('Preview')")
+    _the_users(page, mock, row)
+    ctx.close()
+
+
+def test_a_change_made_while_a_preview_opens_is_the_users(server, browser):  # noqa: F811
+    ctx, page, mock, row, card = _two_views(server, browser)
+    page.evaluate("""([card, id]) => { [...document.querySelectorAll(card + ' button')].find((b) => b.textContent.trim() === 'Preview').click();
+        window.PanelManager.getPanel(id).updateConfig({ pointOpacity: 0.37, autoPointOpacity: false }); document.dispatchEvent(new Event('change', { bubbles: true })); }""", [card, P1])
+    page.wait_for_selector(KEEP, timeout=60000)
+    page.click(f"{BAR} button:has-text('Discard')")
+    page.wait_for_selector(BAR, state="detached", timeout=30000)
+    assert page.evaluate(CONFIGS)[P1].get("pointOpacity") == 0.37 and P3 not in _tiles(page)
+    _changed(page, 0.37)
+    ctx.close()
+
+
+def test_undo_inside_a_preview_still_shows_the_proposal_and_keep_is_a_yes(server, browser):  # noqa: F811
+    """The step ends on the preview's own entry: what it shows is the proposal, not a view of the user's."""
+    ctx, page, mock, row, card = _two_views(server, browser)
+    page.click(f"{card} button:has-text('Preview')")
+    page.wait_for_selector(KEEP, timeout=60000)
+    _entry_written(page)
+    page.click(f".tile[data-tile-id='{P1}'] .tile-close")
+    page.wait_for_function(f"() => ({IDX})() === 3 && history.state.azPreview", timeout=20000)
+    page.click("#view-undo")
+    _wait(page, lambda: page.evaluate(IDX) == 2 and _tiles(page) == [P1, P3], "Undo shows the proposal again")
+    page.click(KEEP)
+    page.wait_for_selector(BAR, state="detached", timeout=30000)
+    assert len(mock.count("POST", "/accept")) == 1 and P3 in _tiles(page) and not page.evaluate(WHOSE)
+    ctx.close()
