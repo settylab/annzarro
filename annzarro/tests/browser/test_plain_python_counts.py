@@ -37,7 +37,7 @@ CASES = {
     "bar": {"mode": "bar", "x": X},
     "stack": {"mode": "bar", "x": X, "split": B, "labels": "count"},
     "share": {"mode": "bar", "x": X, "split": B, "value": {"kind": "share", "of": "x"}},
-    "unticked": {"mode": "bar", "x": X, "split": _obs(SPLIT, unticked=[f"c:{BATCHES[1]}"]), "value": {"kind": "share", "of": "all"}},
+    "unticked": {"mode": "bar", "x": X, "split": _obs(SPLIT, unticked=[f"c:{BATCHES[1]}"], rest="exclude"), "value": {"kind": "share", "of": "all"}},
     "bins": {"mode": "histogram", "x": _obs(NUMBER, binning={"method": "equal_count", "bins": 9}), "split": B},
     "tiles": {"mode": "heatmap", "x": X, "y": B, "value": {"kind": "share", "of": "column"}},
     "titled": {"mode": "bar", "x": X, "look": {"plotTitle": 'Cells <b> & "more"', "tickLabels": False}},
