@@ -39,7 +39,8 @@ DRAWN = """(ids) => ids.every((id) => { const g = document.querySelector(`.tile[
     && JSON.parse(window.annzarroPlotState()).pending === 0 && !JSON.parse(window.annzarroPlotState()).loading"""
 TRACES = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
     return { x: g._fullLayout.xaxis.title.text, size: g.data.find((t) => t.x.length && t.x[0] !== null).marker.size,
-        traces: g.data.filter((t) => t.x.length && t.x[0] !== null).map((t) => ({ name: t._azName, missing: !!t._azMissing,
+        traces: g.data.filter((t, i) => g._fullData[i].visible === true && t.x.length && t.x[0] !== null
+            && (t._azName !== undefined || t.marker.colorscale)).map((t) => ({ name: t._azName, missing: !!t._azMissing,
             color: t.marker.color && !t.marker.color.length ? null : t.marker.color, scale: !!t.marker.colorscale,
             points: Array.from(t.x, (v, i) => [v, t.y[i]]) })) }; }"""
 
@@ -106,7 +107,7 @@ def test_each_group_holds_the_pages_points_under_the_pages_name(saved, tmp_path)
     figure, said = run(got["script"], tmp_path / "run", name="cell-plot-groups")
     assert "UserWarning" not in said, said
     theirs = {("NA" if t["missing"] else t["name"]): t["points"] for t in got["page"]["traces"]}
-    assert set(theirs) == {*HOSTILE, "NA"}
+    assert set(theirs) == {*HOSTILE, "NA"}, "control: the page shows every group but the hidden one"
     assert sorted(figure["legend"]) == sorted(theirs)
     assert figure["legend"][-1] == "NA", "the cells without a group are listed last, as on the page"
     assert figure["x"] == got["page"]["x"]
