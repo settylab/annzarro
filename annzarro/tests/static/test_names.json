@@ -8971,6 +8971,16 @@
  "annzarro/tests/core/test_linkage_json.py": [
   "test_linkage_json_is_the_export_of_the_npz"
  ],
+ "annzarro/tests/core/test_listing_order.py": [
+  "test_a_dataset_consolidated_anew_by_zarr_stays_readable_after_the_next_set",
+  "test_a_list_in_a_hard_order_that_another_program_wrote_opens_with_every_member",
+  "test_a_save_keeps_every_entry_whatever_order_it_finds",
+  "test_every_reader_opens_a_dataset_after_each_change_of_its_panel_sets",
+  "test_reading_a_list_in_a_hard_order_changes_no_file_and_says_so_once",
+  "test_the_next_change_puts_a_hard_order_right",
+  "test_two_names_that_are_nearly_alike_keep_their_members",
+  "test_what_annotate_adds_is_read_by_everybody_for_zarr_writes_the_whole_listing"
+ ],
  "annzarro/tests/core/test_major_slice_reads.py": [
   "test_each_chunk_is_read_at_most_once",
   "test_empty_rows_and_rows_longer_than_a_chunk",
@@ -9539,8 +9549,10 @@
  ],
  "annzarro/tests/core/test_text_codec.py": [
   "test_a_damaged_text_is_refused_before_it_is_decoded",
+  "test_an_array_of_python_objects_is_not_read_and_the_other_columns_are",
   "test_bytes_are_read_as_they_were_written_and_refused_when_damaged",
   "test_lists_are_read_as_they_were_written_and_refused_when_damaged",
+  "test_python_objects_are_refused_and_the_words_say_what_to_do",
   "test_sound_texts_are_read_as_they_were_written",
   "test_the_edges_of_a_chunk"
  ],

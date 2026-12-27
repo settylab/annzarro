@@ -21,6 +21,7 @@ from annzarro.core import unconsolidated, zarr_open
 from annzarro.core.zarr_reader import zarr_reader
 
 FIXTURE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "fixture_small.zarr")
+FIXTURE_3 = FIXTURE.replace("small.zarr", "small_v3.zarr")
 ZARR3 = int(zarr.__version__.split(".")[0]) >= 3
 BUGGY = zarr_open.listing_bug_possible()
 
@@ -40,13 +41,17 @@ def _write_repro(path, meta=REPRO):
     return str(path)
 
 
-def _scrambled_anndata(path):
+def _scrambled_anndata(path, fixture=FIXTURE):
     """The committed fixture with its listing in an order that interleaves the parents (sorted by the last path component)."""
-    shutil.copytree(FIXTURE, path)
-    listing = os.path.join(path, ".zmetadata")
+    shutil.copytree(fixture, path)
+    listing = os.path.join(path, ".zmetadata" if fixture == FIXTURE else "zarr.json")
+    if fixture == FIXTURE_3:                                # committed without a listing
+        zarr.consolidate_metadata(str(path), zarr_format=3)
     with open(listing) as fh:
         doc = json.load(fh)
-    doc["metadata"] = {k: doc["metadata"][k] for k in sorted(doc["metadata"], key=lambda k: k.rsplit("/", 1)[-1])}
+    at = doc if fixture == FIXTURE else doc["consolidated_metadata"]
+    at["metadata"] = {k: at["metadata"][k] for k in sorted(at["metadata"], key=lambda k: k.rsplit("/", 1)[-1])}
+    assert zarr_open.listing_scrambled(at["metadata"])
     with open(listing, "w") as fh:
         json.dump(doc, fh)
     return str(path)
@@ -222,7 +227,8 @@ def test_zarr_2_and_zarr_3_4_are_read_as_before(tmp_path, monkeypatch):
 # ---- a remote store (over HTTP) ----------------------------------------------------------------------------------------
 
 @pytest.mark.skipif(not ZARR3, reason="zarr 3 only")
-def test_a_remote_store_with_an_interleaved_listing_opens_listed_and_a_missing_one_costs_no_extra_request(tmp_path, monkeypatch, caplog):
+@pytest.mark.parametrize("fixture", [FIXTURE, FIXTURE_3], ids=["format2", "format3"])
+def test_a_remote_store_with_an_interleaved_listing_opens_listed_and_a_missing_one_costs_no_extra_request(tmp_path, monkeypatch, caplog, fixture):
     pytest.importorskip("aiohttp")
     import functools
     import http.server
@@ -235,7 +241,7 @@ def test_a_remote_store_with_an_interleaved_listing_opens_listed_and_a_missing_o
     monkeypatch.setattr(remote, "_policy", remote.RemotePolicy())
     served = tmp_path / "served"
     served.mkdir()
-    _scrambled_anndata(served / "bad.zarr")
+    _scrambled_anndata(served / "bad.zarr", fixture)
 
     class Quiet(http.server.SimpleHTTPRequestHandler):
         requests = []

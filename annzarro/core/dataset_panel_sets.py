@@ -1004,9 +1004,11 @@ def _patch_listing(path: str, fmt: int) -> bool:
 
     Drops every entry under the prefix, inserts the documents found on disk in the listing's own key form (a group's
     entry carries the empty ``consolidated_metadata`` when the listing's other groups do), and adds ``uns`` itself when
-    the listing lacks it. One read, one temporary file in the store's directory, one atomic rename. False when the
-    store has no consolidated listing.
+    the listing lacks it. The entries stand in an order that zarr 3.0 to 3.3 reads (``zarr_open.in_order``), whichever zarr
+    writes them. One read, one temporary file in the store's directory, one atomic rename. False when the store has no
+    consolidated listing.
     """
+    from . import zarr_open
     doc, entries = _read_listing_doc(path, fmt)
     if doc is None:
         return False
@@ -1026,8 +1028,12 @@ def _patch_listing(path: str, fmt: int) -> bool:
         if is_group and shape is not None and isinstance(value, dict):
             value = {**value, "consolidated_metadata": json.loads(json.dumps(shape))}
         entries[key] = value
-    if doc == before:
+    ordered = zarr_open.in_order(entries)             # an entry that was added stands at the end, apart from the others of its group
+    if doc == before and ordered is None:
         return True                                   # already right: the file is left alone
+    if ordered is not None:
+        entries.clear()
+        entries.update(ordered)
     name = _listing_file(path, fmt)
     temp = os.path.join(path, f"{os.path.basename(name)}{_TMP}{secrets.token_hex(4)}")
     try:
