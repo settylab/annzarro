@@ -9793,7 +9793,6 @@
   "test_a_cell_table_names_the_rows_it_shows_and_loads_all_names_only_to_search_them",
   "test_a_click_or_hover_on_the_old_plot_while_the_next_part_is_read_acts_on_the_cells_shown_or_on_none",
   "test_a_part_number_typed_while_a_step_ends_is_kept",
-  "test_a_part_number_typed_while_a_step_ends_is_kept",
   "test_a_part_step_during_a_dataset_load_does_not_close_the_panels",
   "test_a_part_step_overtaken_by_the_refresh_load_is_asked_again",
   "test_a_step_stops_the_read_ahead_of_another_part",
@@ -23042,6 +23041,10 @@
  "annzarro/tests/static/test_no_method_select.py": [
   "test_no_file_makes_a_native_select_for_a_method_control",
   "test_the_guard_sees_a_select_with_one_of_the_classes"
+ ],
+ "annzarro/tests/static/test_no_name_twice.py": [
+  "test_no_test_file_gives_a_name_twice",
+  "test_the_search_knows_what_hides_and_what_does_not"
  ],
  "annzarro/tests/static/test_no_silent_gap.py": [
   "test_an_alias_of_plotly_is_the_same_call",
