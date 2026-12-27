@@ -22,6 +22,9 @@ ONE_BACK = """() => { const change = %s, real = history.forward.bind(history);
     change(0.5); setTimeout(() => { history.back(); setTimeout(() => change(0.7), 30); }, 100); }""" % OPACITY
 MARK = "() => (history.state.azPreview || {}).id || null"
 WHOSE = "async () => (await import('/static/js/app/preview-entry.js')).onUndecidedPreview()"
+#: the proposal's size on screen with the record free, both read in one turn of the page: between two questions the user's view may come
+PASSES = """async () => { const entry = await import('/static/js/app/preview-entry.js');
+    return window.sessionManager.captureView().layout.panelConfigs['%s'].pointSize === 9.37 && !entry.onUndecidedPreview(); }""" % P1
 BAR = "#agents-preview-bar"
 
 
@@ -52,7 +55,7 @@ def test_a_step_that_ends_on_the_previews_own_entry_does_not_make_it_the_users(s
         page.wait_for_function("() => history.state.azPreview", timeout=20000)
         page.evaluate(ONE_BACK)
         page.wait_for_function("() => window.__forward === 'taken'", timeout=20000)
-    expect_stays(lambda: page.evaluate(SIZE) != 9.37 or page.evaluate(WHOSE), "the proposal never passes as the user's", page=page, seconds=12.0)
+    expect_stays(lambda: not page.evaluate(PASSES), "the proposal never passes as the user's", page=page, seconds=12.0)
     if page.query_selector(BAR):
         # on screen and in the address of its own marked entry it is, and nowhere else
         assert set(_size_left(page, mock, since)) <= {"set", "address"}
