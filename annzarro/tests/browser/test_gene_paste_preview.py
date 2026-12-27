@@ -310,19 +310,20 @@ def test_identifier_mismatch_messages(page):
 
 
 def test_refusals_excel_too_big_binary_empty(page):
+    """The page reads a file before it answers, so each message is waited for; it differs from the one before it."""
     mount(page)
     tid(page, "gp-file").set_input_files(files=[{"name": "genes.xlsx", "mimeType": "application/octet-stream", "buffer": b"PK\x03\x04" + b"\0" * 20}])
-    assert tid(page, "gp-error").inner_text() == "Excel files cannot be read here. Save the sheet as CSV first."
+    playwright.expect(tid(page, "gp-error")).to_have_text("Excel files cannot be read here. Save the sheet as CSV first.")
     assert tid(page, "gp-text").is_visible()
     tid(page, "gp-file").set_input_files(files=[{"name": "genes.txt", "mimeType": "text/plain", "buffer": b"A" * (10 * 1024 * 1024 + 1)}])
-    assert "10 MB" in tid(page, "gp-error").inner_text()
+    playwright.expect(tid(page, "gp-error")).to_contain_text("10 MB")
     tid(page, "gp-file").set_input_files(files=[{"name": "genes.txt", "mimeType": "text/plain", "buffer": b"\x01\x02\x00\x00"}])
-    assert "does not look like a text file" in tid(page, "gp-error").inner_text()
+    playwright.expect(tid(page, "gp-error")).to_contain_text("does not look like a text file")
     tid(page, "gp-file").set_input_files(files=[{"name": "e.txt", "mimeType": "text/plain", "buffer": b""}])
-    assert tid(page, "gp-error").inner_text() == "That file is empty."
+    playwright.expect(tid(page, "gp-error")).to_have_text("That file is empty.")
     # an old xls by signature, under a text name
     tid(page, "gp-file").set_input_files(files=[{"name": "genes.txt", "mimeType": "text/plain", "buffer": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"}])
-    assert "Excel files" in tid(page, "gp-error").inner_text()
+    playwright.expect(tid(page, "gp-error")).to_contain_text("Excel files")
     assert added(page) == []
     # the same file can be chosen again after a refusal, and a good file clears the error
     tid(page, "gp-file").set_input_files(files=[{"name": "ok.txt", "mimeType": "text/plain", "buffer": b"CD3D\nCD4"}])
