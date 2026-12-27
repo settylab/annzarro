@@ -567,7 +567,7 @@ def _sign_in(page, srv, user="root", password="root-password-1"):
     page.fill("#username", user)
     page.fill("#password", password)
     page.click("button[type=submit]")
-    page.wait_for_load_state()
+    page.wait_for_url(lambda u: "/login" not in u, timeout=30000)
 
 
 def test_login_admin_account_and_error_pages_are_dark(hosted, tab):
