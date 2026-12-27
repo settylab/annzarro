@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 import zarr
 
-from annzarro.core import dataset_panel_sets, freshness
+from annzarro.core import dataset_panel_sets, freshness, h5ad_reader
 from annzarro.server import share_links, share_stamp
 from annzarro.tests import zarr_compat
 from annzarro.tests.server.share_browser import Browser
@@ -137,10 +137,23 @@ def test_other_values_in_place_leave_the_link_open(shared):
     assert how(app, own, jane, lid) == OPEN
 
 
-@pytest.mark.parametrize("shared", [f for f in FORMS if f != "h5ad"], indirect=True)
+@pytest.mark.parametrize("shared", ["h5ad"], indirect=True)
+def test_an_h5ad_file_with_other_values_keeps_its_link_while_others_read_it(shared):
+    app, own, jane, lid = shared
+    with inside(own, "obs") as group:
+        group["total_counts"][:3] = 7
+    alice = Browser(app, "alice")
+    with h5ad_reader._open(own), h5ad_reader._open(own):
+        assert how(app, own, jane, lid) == OPEN
+        made(alice, own)
+        share_links.hold(app.config, lid, "replaced")
+        assert alice.post(f"{API}/links/{lid}/go-on", {}).status_code == 200
+
+
+@pytest.mark.parametrize("shared", FORMS, indirect=True)
 def test_a_panel_set_in_the_dataset_leaves_the_link_open(shared):
     app, own, jane, lid = shared
-    for name in ("one", "two"):
+    for name in ("one", "two")[:1 if own.endswith(".h5ad") else 2]:       # an .h5ad file written twice in a minute is "busy" first
         dataset_panel_sets.save_set(own, name, {"view": {"v": 1, "layout": []}, "name": name}, state_dir=app.config.get("state_dir"))
         assert how(app, own, jane, lid) == OPEN
 

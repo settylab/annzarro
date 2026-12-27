@@ -1,13 +1,15 @@
 """A share link is to the dataset as it was when the link was made: another one in its place waits for the owner, and none leads out of it."""
 import os
 import shutil
+import threading
+import time
 from urllib.parse import urlencode
 
 import numpy as np
 import pytest
 import zarr
 
-from annzarro.core import freshness
+from annzarro.core import freshness, h5ad_gate, h5ad_reader
 from annzarro.server import csrf, share_links, share_stamp
 from annzarro.tests.server.rich_store import make_rich_store
 from annzarro.tests.server.share_browser import Browser
@@ -174,6 +176,13 @@ def h5(path, out=None):
 @pytest.mark.parametrize("out", [None, "link", "storage", "virtual"])
 def test_an_h5ad_file_that_names_another_file_leads_out(tmp_path, out):
     assert share_stamp.leads_out(h5(tmp_path / "a.h5ad", out)) is (out is not None)
+
+
+@pytest.mark.parametrize("out", [None, "link", "storage", "virtual"])
+def test_it_is_told_the_same_while_the_file_is_being_read(tmp_path, out):
+    path = h5(tmp_path / "a.h5ad", out)
+    with h5ad_reader._open(path):
+        assert share_stamp.leads_out(path) is (out is not None)
 
 
 def test_a_dataset_too_large_to_be_looked_through_counts_as_leading_out(tmp_path, monkeypatch):

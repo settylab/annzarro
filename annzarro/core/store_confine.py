@@ -701,10 +701,10 @@ def _h5_targets(kind: str, name, holder: str):
 
 def _open_h5(real: str):
     """The HDF5 file at ``real`` open for reading, or None when it is not an HDF5 file. HDF5 refuses to open a file that is open
-    already here with the other locking setting (another reader may hold it, through a link, with the default), so both are tried;
+    already here with another locking setting (AnnZarro's own readers hold it with the default, ``None``), so all three are tried;
     a file that has HDF5's signature and still cannot be opened cannot be judged (``_Unjudgeable``): HDF5 may open it later."""
     import h5py
-    for locking in (False, True):
+    for locking in (False, True, None):
         try:
             return h5py.File(real, "r", locking=locking, driver="sec2")
         except (OSError, ValueError, TypeError):
