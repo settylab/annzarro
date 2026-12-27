@@ -1,0 +1,1 @@
+Plain Python: a point without a value on a numeric color scale has the page's dark gray, a value that is not finite counts as none, of two cells or genes of one name one is ringed, and the line beside the buttons says every cell the script names.

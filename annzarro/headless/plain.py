@@ -300,7 +300,7 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
     if settings.get("tableFilter") not in (None, "", "none"):
         raise NoPlainScript(f"a table filters the {plot['one']}s")
     if settings.get("hideOutliers"):
-        raise NoPlainScript("cells outside the color range are left out")
+        raise NoPlainScript(f"{plot['one']}s outside the color range are left out")
 
     constants = view.get("constants") if isinstance(view.get("constants"), dict) else {}
     color_ref = settings.get("color") if isinstance(settings.get("color"), dict) else {}
@@ -349,6 +349,8 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
             body.append(f"floor = {literal(_number(floor, 0, 1e308))}" if isinstance(floor, (int, float)) and floor > 0
                         else "floor = c[c > 0].min() if (c > 0).any() else np.nan")
             body.append("c = np.where(np.isfinite(c), np.log10(np.fmax(c, floor)), np.nan)")
+        else:
+            body.append("c = np.where(np.isfinite(c), c, np.nan)      # as on the page: what is not finite is no value")
         if settings.get("hideNaN"):
             body.append("every = np.c_[x, y]      # the page frames the cells it takes away, too".replace("cells", plot["one"] + "s"))
             body.append("x, y, c = x[~np.isnan(c)], y[~np.isnan(c)], c[~np.isnan(c)]")
@@ -357,7 +359,7 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
             body.append(f"order = np.argsort(np.nan_to_num({key}, nan=-np.inf), kind=\"stable\")")
             body.append("x, y, c = x[order], y[order], c[order]")
         body += ["", "fig, ax = figure()",
-                 'scale = LinearSegmentedColormap.from_list("page", COLOR_SCALE).with_extremes(bad="#c8c8c8")',
+                 'scale = LinearSegmentedColormap.from_list("page", COLOR_SCALE).with_extremes(bad="#444444")',
                  "points = ax.scatter(x, y, s=(POINT_SIZE * 0.72) ** 2, c=c, cmap=scale, vmin=COLOR_MIN, vmax=COLOR_MAX,",
                  "                    alpha=OPACITY, linewidths=0, plotnonfinite=True)",
                  *(["bar = fig.colorbar(points, ax=ax, label=COLOR_TITLE)"] if drawn.get("colorbar", True) else []),
@@ -397,7 +399,14 @@ def plain_script(view: Dict[str, Any], panel: str, drawn: Dict[str, Any], *, str
             body += ["ax.update_datalim(np.c_[x, y][np.isfinite(x) & np.isfinite(y)])", "ax.autoscale_view()"]
 
     ring, focus = drawn.get("ring"), constants.get(plot["focus"])
-    if ring is not None and isinstance(focus, str) and focus:      # only then does the file name the focused cell or gene
+    named = ring is not None and isinstance(focus, str) and bool(focus)
+    # the line beside the buttons says which names of cells (and of a focused gene) the file holds: never fewer than it does
+    holds = {name for name, held in (("focused", named), ("values", plot["one"] == "gene" and any(s["kind"] == "layer" for s in matrices)))
+             if held}
+    told = drawn.get("told") if isinstance(drawn.get("told"), list) else []
+    if not holds <= {t for t in told if isinstance(t, str)}:
+        raise NoPlainScript("the line beside the buttons did not yet say every name the file would hold; press the button again")
+    if named:      # only then does the file name the focused cell or gene
         settings_lines += _ring(ring, focus)
         at = next(i for i, line in enumerate(body) if line.startswith("y = ")) + 1
         body[at - 2:at] = [line.removesuffix("[shown]") for line in body[at - 2:at]]
@@ -452,6 +461,7 @@ RING_FIND = '''
 focus = np.flatnonzero(np.asarray(read_elem(data["{table}"][data["{table}"].attrs["_index"]]), dtype=object) == FOCUS)
 if not len(focus):
     warnings.warn(f"The data has no {one} {{FOCUS!r}}: no ring.")
+focus = focus[np.argsort(~np.isin(focus, shown), kind="stable")][:1]      # of two of a name the page takes the first it shows
 ring = x[focus], y[focus]       # taken from all {one}s: the focused one is ringed also when a sample leaves it out
 x, y = x[shown], y[shown]
 '''

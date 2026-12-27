@@ -14,7 +14,7 @@ import { figureRecipe, fullImage } from './plot-export.js';
 import { copyMade } from './clipboard.js';
 import { saveTextFile } from './download-file.js';
 import { notFinal } from './load-scope.js';
-import { drawnFacts } from './plain-python.js';
+import { drawnFacts, saidBeside } from './plain-python.js';
 
 let ownerProof = () => ({});
 
@@ -33,7 +33,7 @@ function requestOf(gd, plain) {
     if (!dataset) throw new Error('No dataset is open.');
     const view = recipe.panel_set.view;
     const asked = plain
-        ? { drawn: drawnFacts(gd, (view.layout.panelConfigs || {})[recipe.panel] || {}, size) }
+        ? { drawn: { ...drawnFacts(gd, (view.layout.panelConfigs || {})[recipe.panel] || {}, size), told: saidBeside.get(gd) || [] } }
         : { width: size.width, height: size.height, scale: size.scale, background: size.transparent ? 'transparent' : 'opaque' };
     return { proof: ownerProof(), url: `${appUrl(`/api/v1/export/${plain ? 'plain-python' : 'python'}`)}?dataset_path=${encodeURIComponent(dataset)}`,
         body: JSON.stringify({ view, panel: recipe.panel, ...asked }) };

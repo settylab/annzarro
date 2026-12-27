@@ -47,6 +47,20 @@ export const SETTINGS = Object.freeze({
 const plain = (title) => String((title && title.text !== undefined ? title.text : title) || '')
     .replace(/%\u200b\{/g, '%{').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
 
+/**
+ * The names the file of the plot `panelId` holds that its picture need not show: the focused cell or gene where it is ringed, and the
+ * cell whose values a Gene Plot reads. The line beside the buttons says them, and the server writes no name the line left out.
+ */
+export const saidBeside = new WeakMap();     // the plot's element: the names its line said when it was last painted
+export const namesHeld = (panelId, config, ringed) => [...(ringed ? ['focused'] : []),
+    ...(panelId.startsWith('gene') && [config.x, config.y, config.color].some((r) => r && r.type === 'layer') ? ['values'] : [])];
+export function heldWords(panelId, held) {
+    const focused = held.includes('focused') ? `the focused ${panelId.startsWith('gene') ? 'gene' : 'cell'}` : '';
+    const values = held.includes('values') ? 'the cell whose values it shows' : '';
+    if (focused && values) return ` and the names of ${focused} and of ${values}`;
+    return focused || values ? ` and the name of ${focused || values}` : '';
+}
+
 /** The trace that rings the focused cell or gene (panels/plot-utilities/plot-update.js), or nothing. */
 export const focusRing = (gd) => (gd.data || []).find((t) => isFocusTrace(t) && t.x && t.x.length) || null;
 

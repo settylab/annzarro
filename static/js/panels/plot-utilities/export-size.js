@@ -12,7 +12,7 @@
 import { isStretched } from './resize-stretch.js';
 import { moving } from '../../utils/layout-motion.js';
 import { pythonFile } from '../../utils/python-script.js';
-import { focusRing } from '../../utils/plain-python.js';
+import { focusRing, heldWords, namesHeld, saidBeside } from '../../utils/plain-python.js';
 import { isGuest } from '../../utils/guest.js';
 
 /** Copy at size on screen draws the WebGL layers at Scale x the screen's pixel ratio (utils/gl-export.js); the other copies at Scale. */
@@ -97,7 +97,7 @@ export function exportSizeActions({ el, ctx, panelId, config, style, write, limi
     const pythonPair = (plain, labels) => [['copy', ...labels.copy], ['save', ...labels.save]]
         .map(([how, text, title]) => el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-python-btn', title,
             data: plain ? { plainPython: how } : { python: how },
-            on: { click: async () => { pythonNote.textContent = ''; pythonNote.textContent = await pythonFile(ctx.plot(), how, plain); } } }, text));
+            on: { click: async () => { if (plain) paintPython(); pythonNote.textContent = ''; pythonNote.textContent = await pythonFile(ctx.plot(), how, plain); } } }, text));
     const same = ctx.plot ? pythonPair(false, { copy: ['Copy Python', 'Copy Python code that draws this plot again'], save: ['Save Python', 'Save that code as a .py file'] }) : [];
     // the short file is written for a Cell Plot and a Gene Plot so far, and not for who came by a share link (the server refuses them too)
     const short = ctx.plot && /^(cell|gene)-plot/.test(panelId) && !isGuest()
@@ -105,8 +105,12 @@ export function exportSizeActions({ el, ctx, panelId, config, style, write, limi
     const pythonBtns = [...same, ...short];
     const shortWhat = 'Short script with matplotlib, without AnnZarro. It holds the path of your dataset (its name alone where the path is not shown)';
     const shortWords = el('span', {}, `${shortWhat}:`);
-    // with a ring drawn the file names the focused cell, which the picture does not: asked at each paint, the plot being drawn by then
-    const paintPython = () => { shortWords.textContent = `${shortWhat}${graph() && focusRing(graph()) ? ` and the name of the focused ${panelId.startsWith('gene') ? 'gene' : 'cell'}` : ''}:`; };
+    // the names the file holds that the picture need not show: asked at each paint, the plot being drawn by then, and before each file
+    const paintPython = () => {
+        const gd = graph(), held = namesHeld(panelId, config(), !!(gd && focusRing(gd)));
+        if (gd) saidBeside.set(gd, held);
+        shortWords.textContent = `${shortWhat}${heldWords(panelId, held)}:`;
+    };
     const row = (words, buttons) => [el('div', { class: 'az-pop-help az-pop-python-what' }, words), el('div', { class: 'az-pop-buttons az-pop-python' }, buttons)];
     const pythonRows = !same.length ? [] : !short.length ? [el('div', { class: 'az-pop-buttons az-pop-python' }, same), pythonNote]
         : [...row('Same figure, needs AnnZarro:', same), ...row(shortWords, short), pythonNote];
