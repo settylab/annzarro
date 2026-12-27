@@ -324,7 +324,9 @@ column of true/false or decimal numbers.
 
 For a **Cell Count Plot** the script counts the cells and computes the shares and the bins from your data. It is written
 for counts and shares of cell columns. It is not written for pies, densities, 2D histograms, Venn or UpSet plots, 3D,
-statistics of a column, groups gathered into “other”, log-spaced bins, or while a group is switched off in the legend.
+statistics of a column, log-spaced bins, or while a group is switched off in the legend. Where levels you have not
+ticked are gathered into “other”, the script counts there every value but the ones it names, and prints how many; it
+holds none of the hidden names. A value new to the data is counted there too.
 
 In a Cell-Gene Plot two things look different from the plot. The columns and rows fill the width and height set, so a few genes stand far
 apart, and long names make the picture larger than that size. The legend of the dot sizes names other values than the

@@ -5,6 +5,7 @@
  */
 import { arrangementShown, axisOrder, baseOrder, heightValues } from './count-plot-model.js';
 import { readLegendMax } from './legend-length.js';
+import { RESERVED } from './level-id.js';
 
 /** The plot's element: a function that returns its drawing as it is now, `{config, table, labels, options}`. */
 export const plainCounts = new WeakMap();
@@ -39,7 +40,7 @@ export const COUNT_SETTINGS = Object.freeze({
 function valueOf(id) {
     if (id === '@na') return null;
     if (String(id).startsWith('c:')) return String(id).slice(2);
-    return refuse('one of its bars or tiles gathers several values');
+    return refuse('its numbers are in bins');
 }
 
 /**
@@ -58,12 +59,22 @@ export function countFacts(gd, drawn, size) {
     if (options.labels === 'measure') refuse('its labels are a statistic');
     const full = gd._fullLayout || {}, traces = gd.data || [];
     const axis = (input) => table.axes.findIndex((a) => a.input === input);
-    const levels = (a, order) => order.map((l) => ({ value: valueOf(table.axes[a].levels[l]), label: String((labels[a] && labels[a].get(table.axes[a].levels[l])) || table.axes[a].levels[l]) }));
+    // "other", where the levels not ticked are gathered, is written by its rule: none of the names it hides goes along
+    const levels = (a, order) => order.map((l) => {
+        const id = table.axes[a].levels[l], label = String((labels[a] && labels[a].get(id)) || id);
+        return id === RESERVED.other ? { value: null, rest: true, label } : { value: valueOf(id), label };
+    });
     const facts = { kind: 'counts', mode, width: size.width, height: size.height, scale: size.scale, value: kind, base: (config.value && config.value.of) || 'all',
         labels: options.labels || 'none', xTitle: plain(full.xaxis && full.xaxis.title), yTitle: plain(full.yaxis && full.yaxis.title),
         legend: full.showlegend === true, legendTitle: plain(full.legend && full.legend.title),
         title: plain(gd.layout && gd.layout.title),                                     // as given: the full layout holds a placeholder
         bare: !!full.xaxis && full.xaxis.showticklabels === false };                  // Tick labels off takes both axes'
+    // of each input with levels, how many values its column had: a column of text or whole numbers does not say it itself
+    const had = Object.fromEntries(['x', 'y', 'split'].flatMap((name) => {
+        const a = axis(name);
+        return a >= 0 && table.axes[a].categories ? [[name, table.axes[a].categories.length]] : [];
+    }));
+    facts.had = had;
     const xa = axis('x');
     if (mode === 'heatmap') {
         const ya = axis('y');

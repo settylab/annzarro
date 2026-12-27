@@ -6,7 +6,7 @@ The counts and the bin edges are not sent: the script computes them from the dat
 
 from __future__ import annotations
 
-from typing import Any, List, Mapping
+from typing import Any, Dict, List, Mapping
 
 from annzarro.headless.errors import InputError
 from annzarro.headless.plain import (ADD_LEGEND, MISSING_FILE, SAMPLE, TRIED, NoPlainScript, _color, _number, _plain_number, _subset,
@@ -25,16 +25,38 @@ def column(name):
 '''
 
 CODES = '''
-def codes(name, levels, had):
-    """For each cell the place of its value among ``levels`` (text; None for the cells without one), or -1."""
+def codes(name, levels, had, other=None, *beside):
+    """For each cell the place of its value among ``levels`` (text; None for the cells without one), or -1.
+
+    At the place ``other`` stands "every value but those named in ``levels``"; a cell without a value is not one of them.
+    A level the data has no more is taken out of ``levels`` and of the lists ``beside`` it, so that it gets no empty bar.
+    """
     values = column(name)
-    now = len(values.cat.categories) if isinstance(values.dtype, pd.CategoricalDtype) else values.nunique()
-    if now != had:
-        warnings.warn(f"{name!r} had {had} values when this was written and has {now} now. New ones are not drawn.")
+    has = values.cat.categories if isinstance(values.dtype, pd.CategoricalDtype) else values.dropna().unique()
+    known = set(pd.Series(has).astype(str))
+    gone = [level for k, level in enumerate(levels) if k != other and level is not None and level not in known]
+    keep = [k for k, level in enumerate(levels) if k == other or level is None or level in known]
+    other = None if other is None else keep.index(other)
+    for listed in (levels, *beside):
+        listed[:] = [listed[k] for k in keep]
+    called = None if other is None else beside[0][other]
+    new = len(known) - had + len(gone)
+    if gone:
+        warnings.warn(f"{name!r} has no value {gone} any more. The figure leaves it out.")
+    if new > 0:
+        fate = "not drawn" if other is None else f"counted in {called!r}"
+        warnings.warn(f"{name!r} has at least {new} values that were not there when this was written. They are {fate}.")
+    elif len(known) != had - len(gone):
+        warnings.warn(f"{name!r} had {had} values when this was written and has {len(known)} now.")
     text = values.astype(str).where(values.notna())[shown].reset_index(drop=True)
     place = np.full(len(text), -1)
     for number, level in enumerate(levels):
-        place[(text.isna() if level is None else text == level).to_numpy()] = number
+        if number != other:
+            place[(text.isna() if level is None else text == level).to_numpy()] = number
+    if other is not None:
+        gathered = (place < 0) & text.notna().to_numpy()
+        place[gathered] = other
+        print(f"{called!r} gathers {text[gathered].nunique()} values of {name!r}: every one but those named in this file.")
     return place
 '''
 
@@ -72,14 +94,16 @@ def _input(settings: Mapping, name: str, structure: Mapping):
     return _text(source.get("key")), entry
 
 
-def _categories(settings: Mapping, name: str, value: Any, structure: Mapping):
+def _categories(settings: Mapping, name: str, value: Any, structure: Mapping, had: Any):
     column, entry = _input(settings, name, structure)
     if entry.get("kind") == "bool" or str(entry.get("dtype", "")).startswith("float"):
         raise NoPlainScript("one of its columns is true/false or decimal numbers")
-    levels = [(None if v.get("value") is None else _text(v.get("value")), _text(v.get("label"))) for v in _levels(value, "groups")]
+    groups = _levels(value, "groups")
+    levels = [(None if v.get("value") is None or v.get("rest") else _text(v.get("value")), _text(v.get("label"))) for v in groups]
+    other = next((k for k, v in enumerate(groups) if v.get("rest") is True), None)        # "other": written by its rule
     if str(entry.get("dtype", "")).startswith(("int", "uint")) and any(v is not None and not _plain_number(v) for v, _ in levels):
         raise NoPlainScript("a group's name is a very large or very small number")
-    return column, int(_number(entry.get("categories", len(levels)), 0, 1e12)), levels
+    return column, int(_number(entry.get("categories") or had or len(levels), 0, 1e12)), levels, other
 
 
 def counts_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, *, structure: Mapping, dataset: str, hdf5: bool,
@@ -103,8 +127,15 @@ def counts_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
     histogram = mode == "histogram"
     split = not heat and bool(drawn.get("split"))
 
+    rests: Dict[str, str] = {}      # of each input with levels: the rest of its call of codes()
+
     def named(prefix: str, name: str, value: Any):
-        column, had, levels = _categories(settings, name, value, structure)
+        seen = drawn.get("had") if isinstance(drawn.get("had"), dict) else {}       # how many values the column had, as the page read it
+        column, had, levels, other = _categories(settings, name, value, structure, seen.get(name))
+        if other is not None:
+            values.append((f"{prefix}_OTHER", other))
+        aligned = f"{prefix}_LABELS" + (", COLORS" if prefix == "SPLIT" else "")
+        rests[prefix] = f", {prefix + '_OTHER' if other is not None else None}, {aligned}"
         values.extend([(f"{prefix}_COLUMN", column), (f"{prefix}_LEVELS", [v for v, _ in levels]),
                        (f"{prefix}_LABELS", [label for _, label in levels]), (f"{prefix}_VALUES", had)])
 
@@ -196,11 +227,11 @@ def counts_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
             inside = "np.isfinite(numbers)" if bins.get("outside") == "clamp" else "(numbers >= edges[0]) & (numbers <= edges[-1])"
             lines.append(f"i = np.where({inside}, i, -1)")
     else:
-        lines += ["i = codes(X_COLUMN, X_LEVELS, X_VALUES)", "nx = len(X_LEVELS)"]
+        lines += [f"i = codes(X_COLUMN, X_LEVELS, X_VALUES{rests['X']})", "nx = len(X_LEVELS)"]
     if heat:
-        lines += ["j, ny = codes(Y_COLUMN, Y_LEVELS, Y_VALUES), len(Y_LEVELS)"]
+        lines += [f"j, ny = codes(Y_COLUMN, Y_LEVELS, Y_VALUES{rests['Y']}), len(Y_LEVELS)"]
     elif split:
-        lines += ["j, ny = codes(SPLIT_COLUMN, SPLIT_LEVELS, SPLIT_VALUES), len(SPLIT_LEVELS)"]
+        lines += [f"j, ny = codes(SPLIT_COLUMN, SPLIT_LEVELS, SPLIT_VALUES{rests['SPLIT']}), len(SPLIT_LEVELS)"]
     else:
         lines += ["j, ny = np.zeros(len(i), dtype=int), 1"]
     lines += ["count = np.zeros((nx, ny))", "np.add.at(count, (i[(i >= 0) & (j >= 0)], j[(i >= 0) & (j >= 0)]), 1)",
