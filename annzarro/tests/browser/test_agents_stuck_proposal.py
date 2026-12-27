@@ -183,6 +183,27 @@ def test_what_the_user_does_with_a_stuck_proposal_stays_the_proposals(server, br
     ctx.close()
 
 
+@pytest.mark.parametrize("press", ["the button", "the key"])
+def test_undo_leaves_a_proposal_whose_view_before_did_not_load(server, browser, press):
+    """The step out has landed, only its view did not come: Undo works at once, and what the user changes then is saved."""
+    ctx, page, mock, mine = _without_the_users_cells(server, browser)
+    _close_p1(page)
+    page.wait_for_function(f"() => ({IDX})() > 0", timeout=20000)
+    page.unroute("**/api/v1/data/subset*")
+    page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.clearCache()")
+    page.wait_for_function("() => document.getElementById('view-undo').getAttribute('aria-disabled') === 'false'", timeout=20000)
+    if press == "the button":
+        page.click("#view-undo")
+    else:
+        page.keyboard.press("Control+z")
+    _is_mine(page, mine, "Undo brings the user's view", at=0)
+    _other_font(page)
+    _wait(page, lambda: page.evaluate(ADDRESS)[1]["layout"]["panelConfigs"][P1].get("fontSize") == 19, "their change is in the address")
+    saved = "() => Object.keys(localStorage).filter((k) => k.startsWith('annzarro_autosave')).some((k) => /19/.test(localStorage.getItem(k)) && /\"fontSize\":19/.test(localStorage.getItem(k)))"
+    page.wait_for_function(saved, timeout=40000)
+    ctx.close()
+
+
 def test_the_retry_of_a_back_that_failed_works_after_a_discard_that_failed(server, browser):
     ctx, page, _, mine = _without_the_users_cells(server, browser, left="Back")
     page.wait_for_selector("#notification-container button:has-text('Retry')")

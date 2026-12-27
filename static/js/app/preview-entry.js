@@ -100,6 +100,11 @@ export const leaveForView = () => leaveForSwitch(null);
 
 /** Whether a Back or Forward is not applied yet, as far as it is waited for. */
 export const stepUnderWay = () => !!stepping;
+
+/** A step back was asked of the browser and has not landed (`stepOutAsked`): it may still come, and a second step would add to it. */
+let asked = false;
+export function stepOutAsked(on) { asked = on; }
+export const stepOutAwaited = () => asked;
 /** Whether one has not been applied, however long ago it was. */
 export const stepUnapplied = () => unapplied;
 

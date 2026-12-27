@@ -2723,6 +2723,7 @@
   "test_a_switch_of_dataset_whose_step_back_does_not_land_leaves_the_proposal_behind",
   "test_back_while_a_change_to_the_preview_is_written_leaves_the_users_entry",
   "test_discard_pressed_twice_on_a_slow_step_goes_back_one_view_only",
+  "test_discards_step_lands_after_the_second_discard",
   "test_during_a_preview_no_set_file_or_link_is_made",
   "test_the_bar_says_what_is_not_saved_and_stays_within_the_window",
   "test_the_users_change_just_before_preview_is_theirs",
@@ -3012,6 +3013,7 @@
   "test_the_other_ways_to_open_something_over_a_stuck_proposal",
   "test_the_retry_of_a_back_that_failed_works_after_a_discard_that_failed",
   "test_the_retry_of_a_view_that_did_not_open_over_a_stuck_proposal_opens_it_as_the_users",
+  "test_undo_leaves_a_proposal_whose_view_before_did_not_load",
   "test_what_the_user_does_with_a_stuck_proposal_stays_the_proposals",
   "test_while_a_view_opens_slowly_the_users_own_is_on_screen_and_they_can_go_on"
  ],

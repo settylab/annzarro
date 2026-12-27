@@ -56,8 +56,8 @@ def _holding(page):
 
 
 def _own_address(page):
-    """Whether the entry on screen has the user's address: their panel alone is open, in the size they gave it."""
-    view = page.evaluate(LEAVES)["address"]
+    """Whether the entry on screen has the user's address: their panel alone is open, in the size they gave it. Read alone: `LEAVES` saves a file, and that is a click on the page."""
+    view = page.evaluate(LEAVES_ALONE)["address"]
     if not view:
         return False
     shown = json.dumps(view["layout"]["hierarchy"])      # a closed panel has settings and no place in the layout
@@ -264,7 +264,11 @@ def test_undo_is_there_again_where_discards_step_never_lands(server, browser):  
     _discard(page)
     page.wait_for_function(OFF)
     page.wait_for_selector(STUCK, timeout=20000)
-    assert page.evaluate(OFF), "Undo and Redo look off, and take no step"
+    assert page.evaluate(OFF), "Undo and Redo look off, also with the bar back: the step may still come"
+    at = page.evaluate(IDX)
+    page.click("#view-undo", force=True)
+    page.keyboard.press("Control+z")
+    expect_stays(lambda: page.evaluate(IDX) == at and P3 in _tiles(page), "they take no step", page=page, seconds=1.0)
     _discard(page)
     _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SETTLED), "the user's view is on screen")
     page.wait_for_function(CAN, arg="view-undo", timeout=20000)
@@ -275,6 +279,56 @@ def test_undo_is_there_again_where_discards_step_never_lands(server, browser):  
     page.wait_for_function(CAN, arg="view-redo", timeout=20000)
     page.click("#view-redo")
     _wait(page, lambda: _tiles(page) == [], "Redo closes it again")
+    ctx.close()
+
+
+@pytest.mark.parametrize("earlier", [True, False], ids=["a change before the preview", "the preview is the first change"])
+@pytest.mark.parametrize("order", ["lands, Undo", "Undo, lands", "a change, lands, Undo"])
+def test_discards_step_lands_after_the_second_discard(server, browser, order, earlier):  # noqa: F811
+    """The user's view is on screen without that step, and Undo is free. The late step counts from the entry on screen when it lands."""
+    ctx, page, mock = _previewed(server, browser, earlier=earlier)
+    since, first = len(mock.views), [P1, P2] if earlier else [P1]
+    page.evaluate("() => { " + HELD_STEP + " }")
+    _discard(page)
+    page.wait_for_selector(STUCK, timeout=20000)
+    _discard(page)
+    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SETTLED), "the user's view is on screen")
+    page.wait_for_function(CAN, arg="view-undo", timeout=20000)
+    if order == "a change, lands, Undo":
+        page.click(f".tile[data-tile-id='{P1}'] .tile-close")
+        _wait(page, lambda: _tiles(page) == [] and not _own_address(page), "the user's change is a step")
+        _land(page)
+        _wait(page, lambda: _tiles(page) == [P1], "the late step takes it back")
+        page.wait_for_function(CAN, arg="view-redo", timeout=20000)
+        page.click("#view-redo")
+        _wait(page, lambda: _tiles(page) == [], "Redo has it")
+        page.click("#view-undo")
+        _wait(page, lambda: _tiles(page) == [P1], "Undo takes it back, and no more")
+    elif order == "lands, Undo":
+        _land(page)
+        _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SETTLED), "still the user's view")
+        if earlier:
+            page.click("#view-undo")
+            _wait(page, lambda: _tiles(page) == first, "exactly one change back")
+        else:
+            page.wait_for_function(OFF)
+    else:
+        # known: the page cannot tell a step that never comes from a late one, so both steps count: one too far, and Redo or Forward has the way back
+        at = page.evaluate(IDX)
+        page.click("#view-undo")
+        page.wait_for_function(f"(at) => ({IDX})() === at - 1", arg=at, timeout=20000)
+        page.evaluate("() => setTimeout(window.landTheStep)")
+        if earlier:
+            _wait(page, lambda: _tiles(page) == first, "one change further back")
+            page.wait_for_function(CAN, arg="view-redo", timeout=20000)
+            page.click("#view-redo")
+        else:
+            page.wait_for_url("about:blank", timeout=20000)
+            page.go_forward()
+            page.wait_for_function("() => window.annzarro && window.annzarro.ready", timeout=60000)
+        _wait(page, lambda: _tiles(page) == [P1], "the way back")
+    expect_stays(lambda: P3 not in _tiles(page) and not _open_in_uploads(mock, P3, since), "the proposal is not the user's view", page=page, seconds=4.0)
+    assert _holding(page) == []
     ctx.close()
 
 

@@ -19,7 +19,7 @@ import { createHistoryApplier } from './history-apply.js';
 import { createStepLedger, createStepReturn } from './step-ledger.js';
 import { watchLinkNavigation } from './link-navigation.js';
 import { createUndoControls } from './undo-controls.js';
-import { stateFor, noted, needsOwnEntry, previewEnding, stepMissed } from './preview-entry.js';
+import { stateFor, noted, needsOwnEntry, previewEnding, stepMissed, stepOutAwaited } from './preview-entry.js';
 
 /**
  * @param {Object} host - what the main.js closure holds
@@ -540,7 +540,7 @@ export function createViewHistory(host) {
     }
     /** The steps each way and their names; a change not written yet counts as one more Undo (it is written as its own entry before the step). */
     function status() {
-        if (previewEnding() && !_historyBusy) return { undo: { n: 0, label: null }, redo: { n: 0, label: null } };      // `step` takes none
+        if (previewEnding() && stepOutAwaited()) return { undo: { n: 0, label: null }, redo: { n: 0, label: null } };      // `step` takes none
         // not while a step is being applied: the panels are half way to the entry's view, which looks like a change nobody wrote
         const pending = !_begun && !_historyBusy && _urlSyncView !== null && !host.noDataView() && !host.isLoadingDataset() && _changedSinceWrite();
         return ledger.status((history.state && history.state.azIdx) || 0, pending);
@@ -553,7 +553,7 @@ export function createViewHistory(host) {
      */
     async function step(direction) {
         if (_stepPending) { _queued += direction; return true; }
-        if (previewEnding() && !_historyBusy) return false;      // Discard's step has not landed: with this one it would go too far
+        if (previewEnding() && stepOutAwaited()) return false;      // Discard's step has not landed: with this one it would go too far
         _stepPending = true;
         clearTimeout(_stepTimer);
         _stepTimer = null;      // no clock while the pending change is written: that can take as long as a busy page takes

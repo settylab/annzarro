@@ -10,7 +10,7 @@ import { closePlanPanels, panelSetToView } from '../utils/deeplink.js';
 import { intentAfterProposal } from '../utils/subset-carry.js';
 import { openDatasetFacts } from './kept-filter.js';
 import { createIntentEntries, intentAfterStep, filterPart } from './proposal-intent.js';
-import { stepLanded, stepUnderWay, stepsOutOfPreview, viewBusyWhen, viewSettled } from './preview-entry.js';
+import { stepLanded, stepOutAsked, stepOutAwaited, stepUnderWay, stepsOutOfPreview, viewBusyWhen, viewSettled } from './preview-entry.js';
 import { viewOpening } from './open-view.js';
 import { viewsDrawing } from './view-arrival.js';
 import { DatasetState } from '../utils/dataset-state.js';
@@ -39,7 +39,6 @@ export function createProposalHost(page) {
     const applying = (drawing) => SessionManager.restoreMarker()?.hold > drawing || DatasetState.get()?.status === 'opening';
     viewBusyWhen(() => applying(0));
     let last = position();
-    let unlanded = false;               // a step back was asked of the browser and has not landed: it may still come
     let step = null;                    // a Back or Forward under way: where it started, and the intent and write count then
     const landed = new Set();
     /** The stored intent with its filter replaced. */
@@ -49,7 +48,7 @@ export function createProposalHost(page) {
     };
     // capture: before the view history's own listener applies anything, which may write the intent
     window.addEventListener('popstate', () => {
-        unlanded = false;
+        stepOutAsked(false);
         if (!step) step = { from: last, snapshot: page.keptIntent(), writes: viewWrites };
         last = position();
     }, true);
@@ -123,7 +122,7 @@ export function createProposalHost(page) {
             const by = at ? at - 1 - position() : stepsOutOfPreview();      // what was done on a proposal that could not be left has entries of its own
             // steps add up: with one still to come, a second would leave the view before as well. And where the page stands on that view's entry
             // already, no step shows it. So it is put on screen here
-            if (unlanded || !by) {
+            if (stepOutAwaited() || !by) {
                 return page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false }).then((applied) => {
                     if (applied && applied.failed) return false;
                     host.closeAsBefore(before, new Set());
@@ -135,7 +134,7 @@ export function createProposalHost(page) {
                 const late = () => { if (stepUnderWay()) timer = setTimeout(late, STEP_WAIT_MS); else finish(false); };      // only a landing says that the view is back
                 let timer = setTimeout(late, STEP_WAIT_MS);
                 function finish(shown) { clearTimeout(timer); stop(); resolve(shown); }
-                unlanded = true;
+                stepOutAsked(true);
                 window.history.go(by);
             });
         },
