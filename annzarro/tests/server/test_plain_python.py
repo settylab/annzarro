@@ -44,8 +44,18 @@ def ends(ax):
     for c in ax.collections:
         if c.get_array() is not None:
             v = np.ma.filled(np.ma.asarray(c.get_array(), dtype=float), np.nan)
+            if not np.isfinite(v).any():
+                return None
             faces = c.get_facecolors()
             return [[round(float(q) * 255) for q in faces[int(i)][:3]] for i in (np.nanargmin(v), np.nanargmax(v))]
+
+def blanks(ax):
+    """The drawn colors of the points without a value, and how many there are."""
+    for c in ax.collections:
+        if c.get_array() is not None:
+            v = np.ma.filled(np.ma.asarray(c.get_array(), dtype=float), np.nan)
+            faces = c.get_facecolors()
+            return [int((~np.isfinite(v)).sum()), sorted({tuple(round(float(q) * 255) for q in faces[i][:3]) for i in np.flatnonzero(~np.isfinite(v))})]
 
 def told(self, *args, **kwargs):
     savefig(self, *args, **kwargs)
@@ -57,7 +67,7 @@ def told(self, *args, **kwargs):
                "legend_title": [g.get_title().get_text() for g in self.legends],
                "faces": [[round(float(q) * 255) for q in c.get_facecolors()[0][:3]] if len(c.get_facecolors()) and c.get_array() is None
                          else None for c in ax.collections],
-               "xlim": list(ax.get_xlim()), "ylim": list(ax.get_ylim()), "colors": ends(ax),
+               "xlim": list(ax.get_xlim()), "ylim": list(ax.get_ylim()), "colors": ends(ax), "blanks": blanks(ax),
                "ticks": [t.get_text() for a in self.axes[1:] for t in a.get_yticklabels()],
                # shown: the left axis line, the x tick labels, the x tick marks; and the number of lines drawn (the zero lines)
                "axes": [ax.spines["left"].get_visible(), ax.xaxis.get_major_ticks()[0].label1.get_visible(),
@@ -113,7 +123,7 @@ def drawn(**more):
     groups = [{"name": n, "color": f"#1122{i:02x}"} for i, n in enumerate(HOSTILE)] + [{"name": "NA", "color": "rgba(200, 200, 200, 1.)",
                                                                                       "missing": True}]
     return {"xTitle": "x $\\frac{$", "yTitle": "y\n'''", "size": 4.5, "opacity": 0.8, "width": 700, "height": 500, "scale": 1,
-            "legend": True, "colorTitle": COLUMN, "groups": groups, "others": 1, **more}
+            "legend": True, "colorTitle": COLUMN, "groups": groups, "others": 1, "told": ["focused", "values"], **more}
 
 
 def ask(client, dataset, v, d):
@@ -239,6 +249,88 @@ def test_a_focused_cell_that_is_gone_is_not_ringed_and_is_named(served, tmp_path
     cell = 'gone"\n# cell'
     figure, said = run(script_of(client, path, ringed(cell), drawn(ring=RING)), tmp_path / "run")
     assert figure["points"][-1] == [] and ascii(cell) in said and "no ring" in said, said
+
+
+def test_of_two_cells_of_one_name_the_first_is_ringed_as_on_the_page(served, tmp_path):
+    folder, client = served
+    path, data = made(folder, "twin.zarr")
+    sample, _ = subset.select_indices(CELLS, subset.parse_spec(json.dumps({"n": 30, "seed": 0})), lambda name: None)
+    shown = sorted(sample.tolist())
+    left_out = next(i for i in range(CELLS) if i not in shown)
+    names = [f"c{i}" for i in range(CELLS)]
+    names[left_out] = names[shown[-1]] = names[CELLS - 1 if CELLS - 1 != shown[-1] else CELLS - 2] = "twin"
+    data.obs_names = names
+    with anndata.settings.override(zarr_write_format=2, allow_write_nullable_strings=True):
+        data.write_zarr(folder / "twin2.zarr")
+    at = np.asarray(data.obsm[EMBEDDING], dtype=float)
+    first = names.index("twin")
+    figure, _ = run(script_of(client, folder / "twin2.zarr", ringed("twin"), drawn(ring=RING)), tmp_path / "all")
+    assert figure["points"][-1] == [at[first].tolist()], "one ring, on the first of that name"
+    # a sample: the page rings the first of that name among the cells it shows
+    figure, _ = run(script_of(client, folder / "twin2.zarr", ringed("twin", n=30, seed=0, part=0), drawn(ring=RING)), tmp_path / "some")
+    assert figure["points"][-1] == [at[next(i for i in shown if names[i] == "twin")].tolist()]
+
+
+@pytest.mark.parametrize("told,refused", [([], True), (["values"], True), (["focused"], False), (["focused", "values"], False)])
+def test_no_file_names_a_cell_the_line_beside_the_buttons_does_not_say(served, told, refused):
+    folder, client = served
+    path, _ = made(folder, "told.zarr")
+    reply = ask(client, path, ringed("c5"), drawn(ring=RING, told=told))
+    assert reply.status_code == (422 if refused else 200), reply.get_json()
+    assert ("script" in reply.get_json()) != refused
+
+
+@pytest.mark.parametrize("told,refused", [([], True), (["focused"], True), (["values"], False)])
+def test_a_gene_plot_says_that_it_names_the_cell_whose_values_it_reads(served, told, refused):
+    folder, client = served
+    path, _ = made_genes(folder, "told-genes.zarr", 2)
+    d = drawn(groups=None, others=0, numeric={"scale": [[0, "#000000"], [1, "#ff0000"]], "min": 0, "max": 9, "order": None}, told=told)
+    reply = client.post("/api/v1/export/plain-python", query_string={"dataset_path": path.name},
+                        json={"view": gene_view(row("X"), row("dense"), row("X")), "panel": "gene-plot-1", "drawn": d})
+    assert reply.status_code == (422 if refused else 200), reply.get_json()
+
+
+NUMBERS = {"scale": [[0, "#000000"], [1, "#ff0000"]], "min": 0, "max": 9, "order": None}
+
+
+@pytest.mark.parametrize("log", [False, True])
+@pytest.mark.parametrize("hide", [False, True])
+def test_a_number_that_is_none_or_not_finite_is_drawn_or_taken_away_as_on_the_page(served, tmp_path, hide, log):
+    folder, client = served
+    path, data = made(folder, "v.zarr")
+    values = np.arange(1, CELLS + 1, dtype=float)
+    values[[0, 1]], values[2], values[3] = np.nan, np.inf, -np.inf
+    data.obs["gaps"] = values
+    with anndata.settings.override(zarr_write_format=2):
+        data.write_zarr(folder / "gaps.zarr")
+    color = {"type": "obs", "key": "gaps", "column": "", **({"log": True} if log else {})}
+    v = view(color, hideNaN=hide)
+    figure, said = run(script_of(client, folder / "gaps.zarr", v, drawn(groups=None, others=0, numeric=NUMBERS)), tmp_path / "run")
+    assert "Warning" not in said, said
+    assert len(figure["points"][0]) == (CELLS - 4 if hide else CELLS)
+    # the page's color of a point without a value on a numeric scale is Plotly's dark gray
+    assert figure["blanks"] == ([0, []] if hide else [4, [[68, 68, 68]]])
+
+
+def test_a_plot_without_a_single_value_is_drawn(served, tmp_path):
+    folder, client = served
+    path, data = made(folder, "w.zarr")
+    data.obs["gaps"] = np.full(CELLS, np.nan)
+    with anndata.settings.override(zarr_write_format=2):
+        data.write_zarr(folder / "none.zarr")
+    d = drawn(groups=None, others=0, numeric=NUMBERS)
+    figure, _ = run(script_of(client, folder / "none.zarr", view({"type": "obs", "key": "gaps", "column": ""}), d), tmp_path / "run")
+    assert figure["blanks"] == [CELLS, [[68, 68, 68]]]
+
+
+def test_a_gene_plot_says_genes_where_it_refuses(served):
+    folder, client = served
+    path, _ = made_genes(folder, "words.zarr", 2)
+    v = gene_view(row("X"), row("dense"), row("X"))
+    v["layout"]["panelConfigs"]["gene-plot-1"]["hideOutliers"] = True
+    reply = client.post("/api/v1/export/plain-python", query_string={"dataset_path": path.name},
+                        json={"view": v, "panel": "gene-plot-1", "drawn": drawn()})
+    assert "genes outside the color range are left out" in reply.get_json()["error"], reply.get_json()
 
 
 def test_without_a_ring_the_focused_cell_is_not_in_the_file(served):

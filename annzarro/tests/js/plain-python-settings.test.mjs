@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { quiet, descriptors } from './panel-schema-lib.mjs';
 
-const { SETTINGS, focusRing } = await quiet('utils/plain-python.js');
+const { SETTINGS, focusRing, namesHeld, heldWords } = await quiet('utils/plain-python.js');
 const { fieldsOf } = await quiet('panels/plot-utilities/options-schema.js');
 const PLOTS = ['cell-plot', 'gene-plot'];
 const listed = Object.values(SETTINGS).flat();
@@ -34,4 +34,17 @@ test('the ring is known by its mark: a group may carry its name', () => {
     assert.equal(focusRing({ data: [group, ring] }), ring);
     const outside = { name: 'Focused cell', meta: 'focused-ring', x: [1] };
     assert.equal(focusRing({ data: [group, outside] }), outside);
+});
+
+test('the line beside the buttons knows every name the file will hold', () => {
+    const layer = { type: 'layer', key: 'X' }, column = { type: 'obs', key: 'a' };
+    assert.deepEqual(namesHeld('cell-plot-1', { x: column, y: column, color: layer }, false), []);     // a gene: the guide says so
+    assert.deepEqual(namesHeld('cell-plot-1', { x: column, y: column, color: layer }, true), ['focused']);
+    assert.deepEqual(namesHeld('gene-plot-1', { x: layer, y: column, color: column }, false), ['values']);
+    assert.deepEqual(namesHeld('gene-plot-1', { x: column, y: column, color: layer }, true), ['focused', 'values']);
+    assert.equal(heldWords('cell-plot-1', []), '');
+    assert.equal(heldWords('cell-plot-1', ['focused']), ' and the name of the focused cell');
+    assert.equal(heldWords('gene-plot-1', ['focused']), ' and the name of the focused gene');
+    assert.equal(heldWords('gene-plot-1', ['values']), ' and the name of the cell whose values it shows');
+    assert.equal(heldWords('gene-plot-1', ['focused', 'values']), ' and the names of the focused gene and of the cell whose values it shows');
 });

@@ -167,6 +167,70 @@ def test_the_ring_around_the_focused_cell_is_the_pages(saved, tmp_path, plot):
     assert size == pytest.approx(ring["size"] * got["export"]["pointSize"] / got["page"]["size"], abs=0.02)
 
 
+TWINS = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
+    const ring = g.data.find((t) => (t.meta === 'az-focus' || t.meta === 'focused-ring') && t.x && t.x.length);
+    const points = g.data.find((t) => t.marker && t.marker.colorscale);
+    return { ring: ring ? [ring.x[0], ring.y[0]] : null, points: Array.from(points.x, (v, i) => [v, points.y[i]]), color: Array.from(points.marker.color) }; }"""
+
+
+def test_of_two_cells_or_genes_of_one_name_the_file_takes_the_pages(tmp_path_factory, tmp_path):
+    folder = tmp_path_factory.mktemp("twins")
+    rng = np.random.default_rng(3)
+    cells, genes = [f"c{i}" for i in range(300)], [f"g{i}" for i in range(40)]
+    cells[10] = cells[200] = "twin"
+    genes[3] = genes[20] = "pair"
+    data = anndata.AnnData(X=rng.normal(size=(300, 40)).astype("float32"), obs=pd.DataFrame(index=cells), var=pd.DataFrame(index=genes))
+    data.obsm["X_umap"] = rng.normal(size=(300, 2)).astype("float32")
+    data.varm["PCs"] = rng.normal(size=(40, 2)).astype("float32")
+    with anndata.settings.override(zarr_write_format=2, allow_write_nullable_strings=True):
+        data.write_zarr(folder / "twins.zarr")
+
+    def config(pid, slot, key, name):
+        axes = {a: {"type": slot, "key": key, "column": str(n)} for n, a in enumerate("xy")}
+        return {"id": pid, **axes, "z": None, "color": {"type": "layer", "key": "X", "column": name, "locked": True}}
+
+    configs = {"cell-plot-1": config("cell-plot-1", "obsm", "X_umap", "pair"), "gene-plot-1": config("gene-plot-1", "varm", "PCs", "twin")}
+    tree = {"type": "split", "direction": "horizontal", "panes": [{"percentage": 50}] * 2,
+            "children": [{"type": "tile", "id": i, "controlsVisible": True} for i in configs]}
+    view = {"v": 1, "constants": {"focusedCell": "twin", "focusedGene": "pair"},
+            "layout": {"v": 1, "hierarchy": [tree], "controlState": {i: True for i in configs}, "panelConfigs": configs}}
+    link = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+    words = {"cell-plot-1": "and the name of the focused cell:",
+             "gene-plot-1": "and the names of the focused gene and of the cell whose values it shows:"}
+    root, proc = _serve(tmp_path_factory, data_dir=str(folder))
+    try:
+        with playwright.sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=export.find_browser().path, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+            try:
+                context = browser.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True)
+                page = context.new_page()
+                page.goto(f"{root}/?dataset_path={urllib.parse.quote(str(folder / 'twins.zarr'), safe='/')}#view={link}")
+                for pid in configs:
+                    until(page, DRAWN, [pid], timeout=180)
+                got = {}
+                for pid in configs:
+                    page.locator(f".tile[data-tile-id='{pid}']").get_by_role("button", name="Plot options").first.click()
+                    pop = page.locator(POPOVER)
+                    with page.expect_download() as download:
+                        pop.locator("[data-plain-python='save']").click()
+                    assert words[pid] in pop.inner_text(), pop.inner_text()
+                    got[pid] = (page.evaluate(TWINS, pid), Path(download.value.path()).read_text(encoding="utf-8"))
+                    page.keyboard.press("Escape")
+                    pop.wait_for(state="detached")
+            finally:
+                browser.close()
+    finally:
+        proc.terminate()
+        proc.wait(10)
+    by_point = lambda points, values: sorted(zip(np.round(np.asarray(points, dtype=float), 5).tolist(), values))     # noqa: E731
+    for pid, (theirs, script) in got.items():
+        figure, _ = run(script, tmp_path / pid, name=pid)
+        assert theirs["ring"], pid
+        assert figure["points"][-1] == [pytest.approx(theirs["ring"], abs=1e-5)], pid
+        ours = by_point(figure["points"][0], figure["values"][0])
+        assert [v for _, v in ours] == pytest.approx([v for _, v in by_point(theirs["points"], theirs["color"])], abs=1e-6), pid
+
+
 # one plot per setting or kind of column: (the panel's settings, the reason it is refused, or None where it is written)
 def _obs(key, **more):
     return {"type": "obs", "key": key, "column": "", **more}
