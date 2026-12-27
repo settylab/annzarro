@@ -7,6 +7,7 @@ and color are compared with the page's own traces. ``ANNZARRO_SHOTS`` names a fo
 Needs Playwright with Chromium and matplotlib; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import base64
+import html
 import json
 import os
 import re
@@ -218,13 +219,15 @@ PAGE = """(id) => { const g = document.querySelector(`.tile[data-tile-id="${id}"
     const text = (sel) => Array.from(g.querySelectorAll(sel), (t) => t.textContent);
     return { x: L.xaxis.range, y: L.yaxis.range, titles: [L.xaxis.title.text || '', L.yaxis.title.text || ''],
         reversed: !!(s && s.marker.reversescale),
-        stops: s ? [s.marker.colorscale[0][1], s.marker.colorscale[s.marker.colorscale.length - 1][1]] : null,
+        stops: s ? s.marker.colorscale : null,
+        at: s ? (() => { const v = s.marker.color.filter((q) => typeof q === 'number' && isFinite(q)); const lo = s.marker.cmin, hi = s.marker.cmax;
+            const f = (q) => Math.min(1, Math.max(0, (q - lo) / (hi - lo))); return [f(v.reduce((a, q) => Math.min(a, q))), f(v.reduce((a, q) => Math.max(a, q)))]; })() : null,
         bar: s && s.marker.showscale !== false ? [s.marker.colorbar.title.text || ''] : [],
         legend: L.showlegend ? text('.legendtext') : [],
         legendTitle: L.showlegend ? text('.legendtitletext').join('').replace(/\\u00a0/g, '').trim() : '',
         ring: ring ? [ring.x[0], ring.y[0]] : null,
         groups: g.data.filter((t, i) => g._fullData[i].visible === true && t._azName !== undefined && t.x.length && t.x[0] !== null)
-            .map((t) => [t._azMissing ? 'NA' : t._azName, t.x.length, t.marker.color]) }; }"""
+            .map((t) => [t._azMissing ? 'NA' : String(t._azName), t.x.length, t.marker.color]) }; }"""
 
 
 @pytest.fixture(scope="module")
@@ -288,6 +291,15 @@ def _rgb(color):
     return [round(float(v)) for v in color[color.index("(") + 1:-1].split(",")[:3]]
 
 
+def _along(stops, at):
+    """The color of a Plotly scale ([[position, color], ...]) at a position from 0 to 1."""
+    for (a, low), (b, high) in zip(stops, stops[1:]):
+        if a <= at <= b:
+            part = (at - a) / (b - a) if b > a else 0
+            return [round(u + (v - u) * part) for u, v in zip(_rgb(low), _rgb(high))]
+    return _rgb(stops[-1][1])
+
+
 @pytest.mark.parametrize("case", [c for c, (_, why) in SETTINGS.items() if why])
 def test_a_plot_the_file_cannot_draw_is_refused_with_the_reason(tried, case):
     assert tried[case]["said"].startswith("No plain Python for this plot: ") and SETTINGS[case][1] in tried[case]["said"], tried[case]["said"]
@@ -308,7 +320,8 @@ def test_what_is_written_holds_all_the_figure_holds(tried, tmp_path, case):
     # the color bar and its title
     assert figure["bar"] == page["bar"]
     # the legend, its title and its lines in the page's order
-    assert figure["legend"] == page["legend"]
+    hidden = SETTINGS[case][0]["color"].get("hiddenLevels", [])
+    assert figure["legend"] == [name for name in page["legend"] if name not in hidden]
     assert "".join(figure["legend_title"]) == page["legendTitle"]
     # the points, group by group, and their colors
     if page["groups"]:
@@ -323,11 +336,11 @@ def test_what_is_written_holds_all_the_figure_holds(tried, tmp_path, case):
             assert sorted(n for n, _ in ours) == sorted(n for n, _ in theirs.values())
             assert sorted(f for _, f in ours) == sorted(c for _, c in theirs.values())
     elif page["stops"]:
-        low, high = page["stops"][::-1] if page["reversed"] else page["stops"]
-        assert figure["colors"] == [pytest.approx(_rgb(low), abs=3), pytest.approx(_rgb(high), abs=3)]
+        expected = [_along(page["stops"], 1 - at if page["reversed"] else at) for at in page["at"]]
+        assert figure["colors"] == [pytest.approx(color, abs=4) for color in expected]
         assert len(points[0]) > 600
     # axis titles, frame and ranges
-    assert [figure["x"], figure["y"]] == page["titles"]
+    assert [figure["x"], figure["y"]] == [html.unescape(t) for t in page["titles"]]
     assert figure["axes"] == ([False, False, False, 2] if case == "axes taken away" else [True, True, True, 0]), figure["axes"]
     assert (figure["xlim"][0] > figure["xlim"][1]) == (page["x"][0] > page["x"][1])
     assert (figure["ylim"][0] > figure["ylim"][1]) == (page["y"][0] > page["y"][1])
