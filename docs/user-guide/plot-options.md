@@ -318,7 +318,11 @@ For a **Cell-Gene Plot** the script computes each group's statistic from your da
 order shown (a clustered order too, without its trees). It is written for single genes as rows and one cell column as the
 groups. It is not written for boxes, violins or swarms, gene sets or gene panels as rows, a Cell Grouping panel's groups,
 z-score means, totals, dendrograms, marked small groups, extra colour strips, a row with a colour bar of its own, or a
-column of true/false or decimal numbers. Long names make the picture larger than the width and height set.
+column of true/false or decimal numbers.
+
+Two things look different from the plot. The columns and rows fill the width and height set, so a few genes stand far
+apart, and long names make the picture larger than that size. The legend of the dot sizes names other values than the
+plot's, each drawn at its own size (reduced by one stated factor where the dots are large).
 
 The **JPEG**, **SVG**, **WEBP** and **PNG** buttons, and **Width (px)** and **Height (px)** (100
 to 5000, or to 8000 in the Cell-Gene and Cell Count Plots; 1200 by 800 by default), as in {doc}`export`. **2x resolution** is on by default: PNG, JPEG
