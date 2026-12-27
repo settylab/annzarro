@@ -273,7 +273,7 @@ def matrix_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
                        ("LARGEST_DOT", None if size.get("largest") is None else _number(size.get("largest"), 0, 1000)),
                        ("SMALLEST_DOT", _number(size.get("smallest"), 0, 1000))]
     if strip:
-        values += [("GROUP_TITLE", _text(drawn.get("stripTitle"))), ("LEGEND_ORDER", _text_list(drawn.get("legendOrder"), MAX_GROUPS, "groups"))]
+        values += [("GROUP_TITLE", _text(drawn.get("stripTitle"))), ("LEGEND_ORDER", [n for n in _text_list(drawn.get("legendOrder"), MAX_GROUPS, "groups") if n in [g[0] for g in named]])]
 
     lines = [f'"""Cell-Gene Plot, made by AnnZarro {version}. Needs no AnnZarro; edit freely."""', f"# Tried with {TRIED}."]
     if shown:
@@ -328,7 +328,7 @@ def matrix_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
         lines.append("ax.set_yticks(range(len(down)), down)" if drawn.get("groupLabels", True) else "ax.set_yticks([])")
         lines.append("ax.xaxis.tick_top()")
     focused = drawn.get("focused")
-    if focused is not None and drawn.get("geneLabels", True):
+    if focused in genes and drawn.get("geneLabels", True):     # a gene that is no row is not named
         axis_name = "y" if swap else "x"
         lines += [f"for label in ax.get_{axis_name}ticklabels():",
                   f"    if label.get_text() == {literal(_text(focused))}:                            # the focused gene",
