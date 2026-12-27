@@ -118,3 +118,34 @@ def test_a_gene_colour_is_the_pages_values_at_the_pages_points(saved, tmp_path):
     assert sorted_points(figure["points"][0]) == sorted_points(trace["points"])
     by_point = lambda points, values: sorted(zip(np.round(np.asarray(points, dtype=float), 5).tolist(), values))     # noqa: E731
     assert by_point(figure["points"][0], figure["values"][0]) == by_point(trace["points"], trace["color"])
+
+
+from annzarro.tests.browser.test_agents_levels import World, _agent_name, browser, login_server  # noqa: E402,F401
+from annzarro.tests.browser.test_share_open import BUTTON, _guest  # noqa: E402
+
+
+@pytest.fixture
+def world(login_server, browser, request, tmp_path):  # noqa: F811
+    w = World(login_server, browser, _agent_name(request), tmp_path)
+    yield w
+    w.close()
+
+
+def test_the_page_of_a_share_guest_has_no_plain_python_buttons(world):
+    token = world.user("POST", "/api/v1/share/links?dataset_path=a.zarr", {"for": "Jane"})["token"]
+    page, _ = _guest(world, token)
+    page.click(BUTTON)
+    page.wait_for_url(f"{world.root}/?dataset_path=**")
+    config = {"id": "cell-plot-1", "x": {"type": "obsm", "key": "X_umap", "column": "0"},
+              "y": {"type": "obsm", "key": "X_umap", "column": "1"}, "z": None}
+    view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": "cell-plot-1", "controlsVisible": True}],
+                               "controlState": {"cell-plot-1": True}, "panelConfigs": {"cell-plot-1": config}}}
+    enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+    page.goto(f"{world.root}/?dataset_path=a.zarr#view={enc}")
+    page.reload()
+    until(page, DRAWN, ["cell-plot-1"], timeout=90)
+    page.locator(".tile[data-tile-id='cell-plot-1']").get_by_role("button", name="Plot options").first.click()
+    pop = page.locator(POPOVER)
+    assert pop.locator("[data-python='save']").count() == 1, "control: the guest has the Export options with the other pair"
+    assert pop.locator("[data-plain-python]").count() == 0
+    assert "matplotlib" not in pop.inner_text()
