@@ -117,7 +117,7 @@ scale = LinearSegmentedColormap.from_list("page", COLOR_SCALE).with_extremes(bad
 FIGURE = '''
 plt.rcParams.update({"text.parse_math": False, "font.size": 9})       # a name with $ in it is not a formula
 fig = plt.figure(figsize=(WIDTH / 100, HEIGHT / 100), layout="constrained")
-grid = fig.add_gridspec(3, 2, width_ratios=[WIDTH - 180, 180])
+grid = fig.add_gridspec(3, 2, width_ratios=[WIDTH - 180, 180], height_ratios=[1, 1.2, 1.8])
 ax, side = fig.add_subplot(grid[:, 0]), [fig.add_subplot(grid[k, 1]) for k in range(3)]
 for panel in side:
     panel.axis("off")
@@ -150,9 +150,11 @@ dots.set_sizes(diameter(size[keep]) ** 2)
 
 SIZE_LEGEND = '''
 values = np.unique([small, (small + big) / 2, big])
-handles = [plt.scatter([], [], s=diameter(value) ** 2, color="#777777", edgecolors=OUTLINE, linewidths=OUTLINE_WIDTH) for value in values]
-side[1].legend(handles, [f"{value:.3g}" for value in values], title=SIZE_TITLE, loc="center left", frameon=False,
-               labelspacing=max(0.5, largest / 16), handletextpad=1)
+shrink = max(1, int(np.ceil(diameter(big) / 16)))                      # the legend's dots, smaller where they are large
+handles = [plt.scatter([], [], s=(diameter(value) / shrink) ** 2, color="#777777", edgecolors=OUTLINE, linewidths=OUTLINE_WIDTH)
+           for value in values]
+side[1].legend(handles, [f"{value:.3g}" for value in values], loc="center left", frameon=False, labelspacing=0.8,
+               title=SIZE_TITLE + (f"\n(dots drawn 1:{shrink})" if shrink > 1 else ""))
 '''
 
 HEATMAP = '''
@@ -211,17 +213,24 @@ def matrix_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
         raise NoPlainScript("its groups are true/false or decimal numbers")
 
     stats = [color] + ([size] if size else [])
-    layers = {s.get("layer") or "X" for s in stats if s.get("stat") != "count"}
     for s in stats:
         if s.get("stat") not in STATISTICS:
             raise NoPlainScript("its statistic is not one the file can compute yet")
-    if len(layers) > 1:
-        raise NoPlainScript("color and size read two matrices")
-    layer = layers.pop() if layers else "X"
-    entry = structure["X"] if layer == "X" else next((s for s in structure["layers"]["items"] if s.get("name") == layer), None)
-    stored = (entry or {}).get("encoding")
-    if stored not in READ:
-        raise NoPlainScript("its values are a matrix the file cannot read")
+    # the matrices read, each once: the color's is ``v``, the size's ``v`` too or ``w``; a count reads none but needs the cells
+    layers: Dict[str, str] = {}
+    for s in sorted(stats, key=lambda s: s.get("stat") == "count"):
+        layer = s.get("layer") or "X"
+        if s.get("stat") != "count" or not layers:
+            layers.setdefault(layer, "v" if not layers else "w")
+    readers: Dict[str, str] = {}     # one function per way of storage
+    calls = []
+    for layer, name in layers.items():
+        entry = structure["X"] if layer == "X" else next((s for s in structure["layers"]["items"] if s.get("name") == layer), None)
+        stored = (entry or {}).get("encoding")
+        if stored not in READ:
+            raise NoPlainScript("its values are a matrix the file cannot read")
+        function = readers.setdefault(stored, "gene_values" if not readers else "gene_values_2")
+        calls.append((name, layer, function))
 
     genes = _text_list(drawn.get("genes"), MAX_GENES, "genes")
     groups = drawn.get("groups")
@@ -272,7 +281,7 @@ def matrix_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
               *(["from matplotlib.patches import Rectangle"] if strip else []), ""]
     lines += [f"{name} = {literal(value)}" for name, value in values]
     lines += ["", "if not os.path.exists(DATASET):", f"    raise SystemExit({literal(MISSING_FILE)})",
-              'data = h5py.File(DATASET, "r")' if hdf5 else 'data = zarr.open(DATASET, mode="r")', "", READ[stored].strip("\n")]
+              'data = h5py.File(DATASET, "r")' if hdf5 else 'data = zarr.open(DATASET, mode="r")', *[line for stored, function in readers.items() for line in ["", *_block(READ[stored].replace("def gene_values(", f"def {function}("))]]]
     if shown:
         lines += ["", SAMPLE.strip("\n")]
     lines += ["", 'n_cells = len(read_elem(data["obs"][data["obs"].attrs["_index"]]))', "if n_cells != N_CELLS:",
@@ -282,13 +291,16 @@ def matrix_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
               else "shown = np.arange(n_cells)"]
     lines += _block(GENES) + _block(MEMBERS)
 
-    where = 'data["X"]' if layer == "X" else f'data["layers"][{literal(layer)}]'
-    lines += ["", f"v = gene_values({where}, [column[gene] for gene in genes])[shown]", "v[~np.isfinite(v)] = np.nan"]
+    lines.append("")
+    for name, layer, function in calls:
+        where = 'data["X"]' if layer == "X" else f'data["layers"][{literal(layer)}]'
+        lines += [f"{name} = {function}({where}, [column[gene] for gene in genes])[shown]", f"{name}[~np.isfinite({name})] = np.nan"]
 
     def table(name: str, s: Mapping) -> str:
         above = s.get("detectAbove")
         expression = STATISTICS[s["stat"]].format(above=literal(0.0 if above is None else _number(above, -1e308, 1e308)))
-        return f"{name} = np.array([{expression} for _, _, group in drawn])      # groups x genes"
+        matrix = layers.get(s.get("layer") or "X", "v")
+        return f"{name} = np.array([{expression.replace('v[', matrix + '[')} for _, _, group in drawn])      # groups x genes"
 
     lines.append(table("color", color))
     lines += SCALINGS.get(scaling, [])
@@ -306,7 +318,7 @@ def matrix_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
     lines += ["ax.set_title(PLOT_TITLE)", "ax.spines[:].set_visible(False)",
               "ax.tick_params(length=0)"]
     if swap:
-        lines.append("ax.set_xticks(range(len(across)), across, rotation=45, ha=\"right\")" if drawn.get("groupLabels", True) else "ax.set_xticks([])")
+        lines.append("ax.set_xticks(range(len(across)), across, rotation=90)" if drawn.get("groupLabels", True) else "ax.set_xticks([])")
         lines.append("ax.set_yticks(range(len(down)), down)" if drawn.get("geneLabels", True) else "ax.set_yticks([])")
     else:
         lines.append("ax.set_xticks(range(len(across)), across, rotation=90)" if drawn.get("geneLabels", True) else "ax.set_xticks([])")
