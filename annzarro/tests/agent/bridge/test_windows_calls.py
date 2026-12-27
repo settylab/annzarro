@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -35,12 +36,35 @@ def test_an_agent_connects_and_calls_a_tool(tmp_path):
         started.stop()
 
 
+#: 200 changes of one file; at its end, however it ends, the program says how long one change waited for its turn and how long one took after that
+COUNT = """
+import sys, time
+from annzarro.server import atomic_store
+began, done, waited, took = time.monotonic(), 0, 0, 0
+def add(d):
+    global turn
+    turn = time.monotonic()
+    d["n"] += 1
+try:
+    for done in range(1, 201):
+        asked, turn = time.monotonic(), None
+        try:
+            atomic_store.update_json(sys.argv[1], add, {"n": 0})
+        finally:
+            now = time.monotonic()
+            waited, took = max(waited, (turn or now) - asked), max(took, now - (turn or now))
+finally:
+    print(f"ended at change {done} of 200 after {time.monotonic() - began:.2f} s, longest wait {waited:.2f} s, longest change {took:.2f} s")
+"""
+
+
 def test_two_programs_that_change_one_file_lose_nothing(tmp_path):
-    count = ("import sys; from annzarro.server import atomic_store\n"
-             "for _ in range(200): atomic_store.update_json(sys.argv[1], lambda d: d.update(n=d['n'] + 1), {'n': 0})")
     python, path = winlike.python(tmp_path), tmp_path / "n.json"
-    both = [subprocess.Popen([python, "-c", count, str(path)], env={**os.environ, "PYTHONPATH": world.REPO}) for _ in range(2)]
-    assert [one.wait(60) for one in both] == [0, 0] and json.loads(path.read_text(encoding="utf-8")) == {"n": 400}
+    both = [subprocess.Popen([python, "-c", COUNT, str(path)], env={**os.environ, "PYTHONPATH": world.REPO}, stdout=subprocess.PIPE, encoding="utf-8")
+            for _ in range(2)]
+    said = [one.communicate(timeout=60)[0].strip() for one in both]
+    warnings.warn("two programs, one file: " + "; ".join(said), stacklevel=1)          # the summary of warnings is in the log of a green run too
+    assert [one.returncode for one in both] == [0, 0] and json.loads(path.read_text(encoding="utf-8")) == {"n": 400}
 
 
 def refuses(monkeypatch, where, name, times):
