@@ -166,7 +166,8 @@ from annzarro.server.agent import desktop
 desktop.write_endpoint(sys.argv[1], "/data/proj-x")
 desktop.stop_cleanly(sys.argv[1])
 print("ready", flush=True)
-time.sleep(60)
+for _ in range(600):
+    time.sleep(0.1)          # one long sleep can miss a signal that comes just before it
 """
 
 
