@@ -7,6 +7,10 @@ THE PATH is in the file only on a server that this user alone reaches: the deskt
 computer, without sign-in, or with sign-in where :func:`annzarro.server.one_person.alone` can tell that it is one person.
 Not through a proxy, and never for a restricted user. Where visitors may connect agents, only the page that holds the owner
 token is the owner's: a visitor is served the same routes.
+
+``POST /api/<version>/export/plain-python`` writes the short matplotlib file of a Cell Plot (:mod:`annzarro.headless.plain`)
+from the view and what the page drew. A share guest is refused. That file always names the dataset: the path where the rule
+above gives it, else the file's name alone.
 """
 import os
 

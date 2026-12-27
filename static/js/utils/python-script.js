@@ -4,6 +4,9 @@
  * The page sends what the plot's figure would carry as its recipe (the view, the plot's tile id) and the size Export would use; the
  * server writes the file (annzarro/headless/script.py: the one generator), cut to the plot and the panels it reads, with the dataset's
  * path only where this user may be shown it.
+ *
+ * "Copy plain Python" and "Save plain Python" (a Cell Plot) take the same way with what the plot drew (plain-python.js): the file
+ * draws with matplotlib and holds no view.
  */
 import { appUrl } from './app-url.js';
 import { csrfFetch } from './csrf.js';
