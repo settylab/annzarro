@@ -261,6 +261,16 @@ def test_where_the_path_is_not_shown_the_page_is_told_that_the_name_stands_alone
     assert reply.get_json()["note"].startswith("The script holds the dataset's name alone")
 
 
+def test_a_panel_name_beyond_ascii_writes_no_file(served):
+    folder, client = served
+    path, _ = made(folder, "n.zarr")
+    name = "cell-plot-\u00e9"
+    v = view(GROUPS)
+    v["layout"]["panelConfigs"] = {name: v["layout"]["panelConfigs"]["cell-plot-1"]}
+    reply = client.post("/api/v1/export/plain-python", query_string={"dataset_path": path.name}, json={"view": v, "panel": name, "drawn": drawn()})
+    assert reply.status_code == 400, reply.get_data(as_text=True)
+
+
 def test_a_sample_is_the_same_cells_the_server_shows(served, tmp_path):
     folder, client = served
     path, data = made(folder, "s.zarr")

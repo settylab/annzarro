@@ -21438,6 +21438,7 @@
   "test_a_gene_colour_and_a_gene_axis_hold_that_gene",
   "test_a_long_group_name_stands_whole_beside_the_plot_not_over_it",
   "test_a_missing_dataset_stops_with_a_sentence_that_names_the_line",
+  "test_a_panel_name_beyond_ascii_writes_no_file",
   "test_a_sample_is_the_same_cells_the_server_shows",
   "test_data_that_changed_draws_and_says_what_changed",
   "test_every_group_shown_stands_in_the_legend_under_its_own_name_with_its_own_cells",
