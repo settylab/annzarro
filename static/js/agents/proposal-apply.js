@@ -442,7 +442,9 @@ export function createProposals(env) {
     /** `way` (WAY): the button the user pressed where the proposal is for another dataset than the one on screen; never with `auto`. */
     async function accept(proposal, { auto = false, still, way = null } = {}) {
         if (busy || preview) return { status: 'busy' };
-        if (way && !viewSettled()) { say('Your view is changing. Try again in a moment.', 'warning'); return { status: 'busy' }; }
+        // one that is being left is still on screen: its end would take this one for it, and the view that comes back would put it away
+        if (previewEnding() && auto) return { status: 'busy' };
+        if (previewEnding() || (way && !viewSettled())) { say('Your view is changing. Try again in a moment.', 'warning'); return { status: 'busy' }; }
         if (way && !auto) {
             busy = true;
             let first = null;

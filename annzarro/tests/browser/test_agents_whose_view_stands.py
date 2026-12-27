@@ -9,6 +9,7 @@ import re
 import pytest
 
 from annzarro.tests.browser.agents_mock import grant
+from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_late_step_out import HELD_STEP, _resize, _saved_by_itself
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the fixtures)
     CHANGED, CONFIGS, EVERYWHERE, FEWER, IDX, P1, P3, SETTLED, STUCK, _card, _discard, _doc, _open, _refuse_cells, _sharing, _tiles, _wait, browser, server)
@@ -462,4 +463,60 @@ def test_a_switch_before_the_way_back_has_ended_takes_no_proposal_along(server, 
     expect_stays(lambda: dataset_path(page) == b and _tiles(page) == [P1], "the user stays on the dataset they chose", page=page, seconds=2.0)
     _over(page)
     _nothing_after_a_reload(page, b, [P1])
+    ctx.close()
+
+
+PANELS = "() => window.PanelManager.getAllPanels().map((p) => p.getId())"
+CHANGING = "Your view is changing. Try again in a moment."
+#: presses the button of these words on this card as soon as it can be pressed
+PRESS_SOON = """([card, words]) => { window.__pressed = 0;
+    const timer = setInterval(() => { const button = [...document.querySelectorAll(card + ' button')].find((b) => b.textContent === words && !b.disabled);
+        if (button) { clearInterval(timer); window.__pressed += 1; button.click(); } }, 10); }"""
+
+
+def _let_it_change(page):
+    """The level above Ask, set as the user sets it."""
+    page.evaluate("() => { if (document.querySelector('#agents-panel').hidden) document.getElementById('btn-agents').click(); }")
+    show_part(page, "Agents")
+    page.click(".agents-level summary")
+    page.click(".agents-level button[data-level='change']")
+    page.click(".session-card-ask button:has-text('Let it')")
+    page.wait_for_selector(".agents-level[data-level='change']", state="attached", timeout=45000)
+    page.evaluate("() => document.querySelector('#agents-panel .btn-close').click()")
+
+
+@pytest.mark.parametrize("mode", ["replace", "add"])
+@pytest.mark.parametrize("by", ["a press", "a level above Ask"])
+def test_another_proposal_is_not_accepted_while_one_is_being_left_and_waits_as_a_card(server, browser, by, mode):  # noqa: F811
+    """The one being left is on screen until the user's view stands: another accepted meanwhile would be taken for it, or put away by the view that comes back."""
+    _, a, _ = server
+    ctx, page, mock, _ = _preview(server, browser, "a plot added")
+    if by != "a press":
+        _let_it_change(page)
+    cells = Held(page, HANGS)
+    words = "Add" if mode == "add" else "Accept"
+    propose = lambda: mock.propose(_doc({P4: plot(P4)}), dataset=a, mode=mode)      # noqa: E731
+    if by == "a press":      # its card is there already
+        second = propose()
+        page.evaluate(PRESS_SOON, [_card(page, second, ready=False), words])
+        expect_stays(lambda: page.evaluate("() => window.__pressed") == 0, "nothing is pressed during the preview", page=page, seconds=1.0)
+    page.go_back()
+    _wait(page, lambda: page.evaluate(IDX) == 0 and cells.routes, "the step has landed, its view is on its way")
+    if by == "a press":
+        page.wait_for_function("() => window.__pressed === 1", timeout=10000)
+        page.wait_for_selector(f"text={CHANGING}", timeout=5000)
+    else:
+        second = propose()
+    expect_stays(lambda: second["status"] == "pending" and not mock.count("POST", "accept") and P4 not in page.evaluate(PANELS),
+                 "nothing is accepted until the user's view is back", page=page, seconds=4.0)
+    cells.let_go()
+    _stands(page, a, [P1], "the user's own view")
+    _over(page)
+    expect_stays(lambda: second["status"] == "pending" and not mock.count("POST", "accept"), "it waits as a card, whatever its agent may do unasked", page=page, seconds=2.0)
+    page.click(f"{_card(page, second)} button:text-is('{words}')")
+    _wait(page, lambda: second["status"] == "accepted" and P4 in page.evaluate(PANELS), "it is accepted now, and there")
+    _wait(page, lambda: _tiles(page) == ([P1] if mode == "add" else [P4]) and page.evaluate(SETTLED), "as an accepted one is")
+    assert not page.query_selector(BAR) and not page.evaluate(WHOSE)
+    _wait(page, lambda: P4 in "".join(page.evaluate(EVERYWHERE).values()), "it is saved with the user's view")
+    expect_stays(lambda: P4 in page.evaluate(PANELS) and not page.query_selector(BAR), "nothing puts it away", page=page, seconds=2.0)
     ctx.close()

@@ -14,7 +14,7 @@ globalThis.window ??= { addEventListener() {}, removeEventListener() {}, history
 globalThis.fetch = () => new Promise(() => {}); // config.js asks the server at load; nothing answers
 globalThis.location ??= { origin: 'http://127.0.0.1:1', hostname: '127.0.0.1', pathname: '/', protocol: 'http:', search: '', hash: '' };
 const { createProposals } = await import('../../../static/js/agents/proposal-apply.js');
-const { onUndecidedPreview, proposalCame, usersViewStands } = await import('../../../static/js/app/preview-entry.js');
+const { beginPreview, closePreview, onUndecidedPreview, previewSettled, proposalCame, usersViewStands, viewBusyWhen, viewSettled } = await import('../../../static/js/app/preview-entry.js');
 const { SessionManager } = await import('../../../static/js/session-manager.js');
 const { DataManager } = await import('../../../static/js/data-manager.js');
 
@@ -208,3 +208,29 @@ for (const [name, wait] of [['is opening', 'open'], ['has a Keep that is never a
         assert.deepEqual([proposals.previewing(), bar(), seen.back], [null, false, 1]);
     });
 }
+
+for (const mode of ['replace', 'add']) {
+    test(`a proposal (${mode}) is not accepted while another is still being left, and is once that is over`, async (t) => {
+        const asked = [];
+        const { proposals, seen } = decisions(t, { api: { acceptProposal: async () => { asked.push(1); return { status: 'accepted' }; } } });
+        beginPreview();
+        closePreview();
+        assert.equal((await proposals.accept({ ...PROPOSAL, mode }, { auto: true })).status, 'busy');
+        assert.deepEqual([asked, seen.said], [[], []], 'nobody pressed: no words');
+        assert.equal((await proposals.accept({ ...PROPOSAL, mode })).status, 'busy');
+        assert.deepEqual([asked, seen.said], [[], ['Your view is changing. Try again in a moment.']]);
+        previewSettled();
+        assert.equal((await proposals.accept({ ...PROPOSAL, mode })).status, 'accepted');
+        assert.deepEqual(asked, [1]);
+    });
+}
+
+test('a view of the user\u2019s own that is still drawn keeps no proposal from being accepted', async (t) => {
+    const { proposals } = decisions(t);
+    const { location } = globalThis.window;
+    globalThis.window.location = { href: 'http://127.0.0.1:1/' };
+    viewBusyWhen(() => true);
+    t.after(() => { viewBusyWhen(() => false); globalThis.window.location = location; });
+    assert.equal(viewSettled(), false);
+    assert.equal((await proposals.accept(PROPOSAL)).status, 'accepted');
+});
