@@ -21917,6 +21917,7 @@
   "test_a_document_that_cannot_be_read_is_asked_again_and_gets_no_link",
   "test_a_look_that_was_judged_is_noted_once_it_stands_still_and_asked_no_more",
   "test_a_matrix_with_other_values_is_at_most_asked_again",
+  "test_a_new_column_of_a_table_beside_many_others_is_told_to_no_guest",
   "test_a_new_column_the_consolidated_metadata_does_not_name_is_told_to_no_guest",
   "test_a_panel_set_in_the_dataset_leaves_the_link_open",
   "test_an_h5ad_file_with_other_values_keeps_its_link_while_others_read_it",

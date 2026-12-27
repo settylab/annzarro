@@ -56,9 +56,10 @@ def _index_of(group):
     return "_index"
 
 
-def _files_of(folder):
-    """The files in ``folder`` as one mark. Of more than :data:`FILES` it is made once in :data:`FILES_S`: the folder's own time tells the rest."""
-    known = _many.get(folder)
+def _files_of(folder, always=False):
+    """What is in ``folder`` as one mark. Of more than :data:`FILES` it is made once in :data:`FILES_S`, for the folder's own time tells the rest;
+    not so with ``always``."""
+    known = None if always else _many.get(folder)
     if known and monotonic() - known[0] < FILES_S:
         return known[1]
     try:
@@ -67,7 +68,7 @@ def _files_of(folder):
     except OSError:
         return None
     mark = hashlib.sha256(json.dumps(found).encode("utf-8", "surrogatepass")).hexdigest()
-    if len(found) > FILES:
+    if len(found) > FILES and not always:
         _many[folder] = (monotonic(), mark)
     return mark
 
@@ -92,7 +93,8 @@ def cheap(path):
     for group in _GROUPS:
         folder = os.path.join(path, group)
         rest.append([_look(folder), *(_look(os.path.join(folder, mark)) for mark in _MARKS[1:])])
-    rest += [_files_of(os.path.join(path, group)) for group in ("obsm", "varm")]         # tables, with columns of their own
+    rest += [_files_of(os.path.join(path, group), always=True) for group in ("obsm", "varm")]
+    # tables, with columns of their own: a new one is told by the time of its table alone
     return {"number": root[0], "names": [_names_of(os.path.join(path, axis)) for axis in ("obs", "var")], "rest": rest}
 
 

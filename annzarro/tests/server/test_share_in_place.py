@@ -235,6 +235,25 @@ def _new_column(own, table):
         group.attrs["column-order"] = [*group.attrs["column-order"], "NEWCOLUMN"]
 
 
+def _new_column_in_its_folder(own, table):
+    """As :func:`_new_column`, by a program that opens the table alone: no other folder is touched."""
+    group, n = zarr.open_group(os.path.join(own, table), mode="r+"), many(own, TABLES[table])
+    _add(group, "NEWCOLUMN", np.arange(n) + 0.25)
+    group.attrs["column-order"] = [*group.attrs["column-order"], "NEWCOLUMN"]
+
+
+def _new_column_copied(own, table):
+    """As :func:`_new_column`, by files alone."""
+    folder, old = os.path.join(own, table), zarr_compat.store_format(own) == 2
+    shutil.copytree(next(entry.path for entry in os.scandir(folder) if entry.is_dir() and entry.name != "_index"), os.path.join(folder, "NEWCOLUMN"))
+    document = os.path.join(folder, ".zattrs" if old else "zarr.json")
+    with open(document, encoding="utf-8") as handle:
+        told = json.load(handle)
+    (told if old else told["attributes"])["column-order"].append("NEWCOLUMN")
+    with open(document, "w", encoding="utf-8") as handle:
+        json.dump(told, handle)
+
+
 def _refresh(app, own):
     said = Browser(app, "alice").post(f"/api/v1/data/refresh?{urlencode({'dataset_path': own})}", {})
     assert said.status_code == 200, said.get_json()
@@ -297,6 +316,26 @@ def test_a_document_that_cannot_be_read_is_asked_again_and_gets_no_link(tables, 
     assert how(app, own, jane, lid) == (503, "busy", "open")
     now[0] += 3
     assert how(app, own, jane, lid) == OPEN
+
+
+@pytest.mark.parametrize("shared", CONSOLIDATED, indirect=True)
+@pytest.mark.parametrize("change", [_new_column_in_its_folder, _new_column_copied])
+@pytest.mark.parametrize("listed", [True, False], ids=["listed", "loose"])
+@pytest.mark.parametrize("table", ["obsm/tab", "varm/tab"])
+def test_a_new_column_of_a_table_beside_many_others_is_told_to_no_guest(tables, table, listed, change):
+    app, own, _, _ = tables
+    if not listed:
+        zarr_compat.drop_consolidated(own)
+    for i in range(share_stamp.FILES + 6):
+        with inside(own, table.split("/")[0]) as group:
+            _add(group, f"e{i}", np.zeros((many(own, TABLES[table]), 1)))
+    if listed:
+        zarr_compat.consolidate(own)
+    jane, lid = _linked(app, own)
+    assert how(app, own, jane, lid) == OPEN
+    change(own, table)
+    assert _told(jane, own) == []
+    assert how(app, own, jane, lid) == HELD
 
 
 @pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="whoever may read everything meets no such file")
@@ -385,7 +424,7 @@ def test_nothing_outside_of_the_dataset_is_looked_at_whatever_its_index_is_calle
         json.dump({**attrs, "_index": str(away) if name == "whole" else name}, handle)
     seen, look, files = [], share_stamp._look, share_stamp._files_of
     monkeypatch.setattr(share_stamp, "_look", lambda path: (seen.append(path), look(path))[1])
-    monkeypatch.setattr(share_stamp, "_files_of", lambda path: (seen.append(path), files(path))[1])
+    monkeypatch.setattr(share_stamp, "_files_of", lambda path, **how_: (seen.append(path), files(path, **how_))[1])
     found = share_stamp.cheap(own)
     assert [path for path in seen if not os.path.abspath(path).startswith(own)] == []
     assert found["names"][0] == [[look(path), files(path)] for path in (os.path.join(own, "obs", "_index", *below) for below in ((), ("c",), ("values",), ("values", "c")))]
