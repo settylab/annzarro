@@ -1,4 +1,5 @@
 """Text as a store holds it: a damaged chunk is refused before it is decoded, a sound one is read as it was written."""
+import json
 import os
 import struct
 
@@ -7,6 +8,7 @@ import numpy as np
 import pytest
 
 from annzarro.core import get_reader
+from annzarro.core.user_error import client_text
 from annzarro.core.zarr_reader import StoreReadError
 from annzarro.tests.zarr_compat import ZARR_V3, open_group
 
@@ -128,3 +130,52 @@ def test_lists_are_read_as_they_were_written_and_refused_when_damaged(monkeypatc
     monkeypatch.setattr(numcodecs.VLenArray, "decode", lambda self, buf, out=None: pytest.fail("decoded"))
     with pytest.raises(ValueError):
         codec.decode(struct.pack("<I", 9) + b"\0" * 16)
+
+
+# ---- arrays of Python objects ---------------------------------------------------------------------------------------------------
+
+OBJECTS = {"id": "pickle", "protocol": 4}
+#: where an array of format 2 can name them: (dtype, filters, compressor, fill value)
+NAMED = {"object codec": ("|O", [OBJECTS], None, None), "filter": ("<i4", [OBJECTS], None, None), "compressor": ("<i4", None, OBJECTS, None),
+         "fill value of a record": ([["a", "|O"]], [OBJECTS], None, "AAAA")}
+
+
+@pytest.fixture
+def decoded(monkeypatch):
+    """How often numcodecs' own decoder was asked. It decodes nothing here."""
+    calls = []
+    monkeypatch.setattr(numcodecs.Pickle, "decode", lambda self, buf, out=None: calls.append(1))
+    return calls
+
+
+def test_python_objects_are_refused_and_the_words_say_what_to_do(decoded):
+    with pytest.raises(ValueError, match="holds Python objects, which AnnZarro does not read. .*write the column anew as text or numbers"):
+        numcodecs.get_codec(OBJECTS).decode(b"any bytes")
+    assert decoded == []
+
+
+@pytest.mark.parametrize("form", NAMED)
+def test_an_array_of_python_objects_is_not_read_and_the_other_columns_are(store, form, decoded):
+    if not os.path.exists(os.path.join(store, ".zgroup")):
+        pytest.skip("format 3 has no such array")
+    dtype, filters, compressor, fill = NAMED[form]
+    folder, attrs_file = os.path.join(store, "obs", "own"), os.path.join(store, "obs", ".zattrs")
+    os.makedirs(folder)
+    with open(os.path.join(folder, ".zarray"), "w", encoding="utf-8") as fh:
+        json.dump({"zarr_format": 2, "shape": [len(TEXTS)], "chunks": [len(TEXTS)], "dtype": dtype, "fill_value": fill, "order": "C",
+                   "filters": filters, "compressor": compressor}, fh)
+    with open(os.path.join(folder, "0"), "wb") as fh:
+        fh.write(b"any bytes")
+    with open(attrs_file, encoding="utf-8") as fh:
+        attrs = json.load(fh)
+    attrs["column-order"].append("own")
+    with open(attrs_file, "w", encoding="utf-8") as fh:
+        json.dump(attrs, fh)
+    with pytest.raises(Exception):
+        open_group(store, mode="r")["obs"]["own"][:]
+    with pytest.raises(Exception) as said:
+        get_reader(store).get_obs_var("cells", store, column_names=["own"])
+    if not ZARR_V3 and fill is None:            # else zarr itself does not open the array, and says so in its own words
+        assert "write the column anew as text or numbers" in client_text(said.value, "Reading failed")
+    assert decoded == []
+    assert list(_read(store, "column")) == TEXTS and len(_read(store, "names")) == len(TEXTS)

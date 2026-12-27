@@ -185,7 +185,7 @@ def store_read_error(node, exc, dataset_path=None) -> StoreReadError:
         hint = (" The array is sharded and is read by HTTP range requests: if the store is served "
                 "over HTTP, the server must honour the Range header (nginx, S3 and GCS do; "
                 "`python -m http.server` does not).")
-    return StoreReadError(f"Failed to read {where}: {exc}{hint}", public=hint.strip() or None)
+    return StoreReadError(f"Failed to read {where}: {exc}{hint}", public=hint.strip() or (str(exc) if getattr(exc, "own_words", False) else None))
 
 
 def _json(path):
