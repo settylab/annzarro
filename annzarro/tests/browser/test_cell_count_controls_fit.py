@@ -22,6 +22,9 @@ OVER = """(s) => {
   return { seen: all.length, out };
 }"""
 
+FILLED = """([s, x, split]) => { const set = [...document.querySelectorAll(s + ' .ccnt-controls select')].filter((e) => e.offsetParent).map((e) => e.value);
+  return set.includes(x) && set.includes(split); }"""
+
 CATEGORY = {"source": {"type": "obs", "key": "cell_type"}}
 NUMBER = {"source": {"type": "obs", "key": "score"}}
 SPLIT = {"source": {"type": "obs", "key": "condition"}}
@@ -33,6 +36,7 @@ SPLIT = {"source": {"type": "obs", "key": "condition"}}
 def test_no_control_lies_over_another(page, served, mode, x, width, height):
     page.set_viewport_size({"width": width, "height": height})
     _open(page, served, {CC: _count(mode=mode, x=x, split=SPLIT)})
-    page.wait_for_function("(s) => { const r = document.querySelector(s + ' .ccnt-panel'); return r && r.dataset.state === 'ready'; }", arg=S, timeout=60000)
+    # the controls, not the plot: in a short narrow panel the plot has no room to be drawn
+    page.wait_for_function(FILLED, arg=[S, x["source"]["key"], "condition"], timeout=60000)
     got = page.evaluate(OVER, S)
     assert got["seen"] >= 8 and not got["out"], got
