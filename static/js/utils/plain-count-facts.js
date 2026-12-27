@@ -72,7 +72,7 @@ export function countFacts(gd, drawn, size) {
     // of each input with levels, how many values its column had: a column of text or whole numbers does not say it itself
     const had = Object.fromEntries(['x', 'y', 'split'].flatMap((name) => {
         const a = axis(name);
-        return a >= 0 && table.axes[a].categories ? [[name, table.axes[a].categories.length]] : [];
+        return a >= 0 && table.axes[a].info.categories ? [[name, table.axes[a].info.categories.length]] : [];
     }));
     facts.had = had;
     const xa = axis('x');
