@@ -6,6 +6,7 @@ variable called ``config`` (the AnnZarro settings dict) matched gunicorn's own
 ``config`` setting and every documented way to start the server
 (run_gunicorn.sh, annzarro.service) exited with "Error: Not a string".
 """
+import contextlib
 import importlib
 import os
 import signal
@@ -263,7 +264,7 @@ def test_a_stop_in_a_workers_first_moment_is_heard(site_yaml, tmp_path, stop, he
                 process.kill()
                 process.wait()
             for worker in workers:
-                if worker.is_running():
+                with contextlib.suppress(psutil.NoSuchProcess):
                     worker.kill()
 
 

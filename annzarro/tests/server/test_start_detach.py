@@ -1,4 +1,5 @@
 """``annzarro start --detach`` says that the server started only when the process it started listens on the port itself."""
+import contextlib
 import os
 import re
 import signal
@@ -46,7 +47,7 @@ def test_a_started_server_listens_when_the_command_returns_and_stop_ends_it(tmp_
         assert _annzarro(tmp_path, "stop")[0] == 0
     finally:
         for pid in map(int, re.findall(r"PID: (\d+)", said)):
-            if psutil.pid_exists(pid):
+            with contextlib.suppress(psutil.NoSuchProcess):
                 psutil.Process(pid).kill()
 
 
@@ -65,7 +66,7 @@ def test_a_second_start_on_its_port_leaves_the_running_servers_record(tmp_path, 
         assert _annzarro(tmp_path, "stop")[0] == 0 and not record.exists()
     finally:
         for pid in map(int, re.findall(r"PID: (\d+)", said)):
-            if psutil.pid_exists(pid):
+            with contextlib.suppress(psutil.NoSuchProcess):
                 psutil.Process(pid).kill()
 
 

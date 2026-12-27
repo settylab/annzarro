@@ -321,6 +321,32 @@ def _end(process, folder, limit=30, look=25):
         raise AssertionError(f"the server had not ended {limit} s after its stop\n{seen}") from None
 
 
+def _ended(process):
+    """Whether a process is gone, or dead and not yet waited for. It can go between the two questions."""
+    try:
+        return not process.is_running() or process.status() in (psutil.STATUS_ZOMBIE, psutil.STATUS_DEAD)
+    except psutil.NoSuchProcess:
+        return True
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a process that has ended and is not waited for is not there")
+def test_a_process_has_ended_also_where_it_goes_between_two_questions(monkeypatch):
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        seen = psutil.Process(child.pid)
+        assert not _ended(seen), "it is alive"
+    finally:
+        child.kill()
+    until = time.monotonic() + 10
+    while seen.status() != psutil.STATUS_ZOMBIE and time.monotonic() < until:
+        time.sleep(0.01)
+    assert seen.status() == psutil.STATUS_ZOMBIE and _ended(seen)
+    monkeypatch.setattr(seen, "is_running", lambda: child.wait(10) is not None)        # there at this question, gone at the next
+    assert _ended(seen)
+    monkeypatch.undo()
+    assert not seen.is_running() and _ended(seen)
+
+
 @pytest.mark.skipif(os.name == "nt", reason="gunicorn, its forks and SIGPROF are not there")
 def test_a_server_that_does_not_end_is_shown_with_the_stacks_of_its_workers(tmp_path):
     code = """import os, signal, threading, time
@@ -343,7 +369,10 @@ held_in_the_master()"""
     shown = str(said.value)
     assert shown.index("a worker, process") < shown.index("in held_in_the_worker") < shown.index("the master, process") < shown.index("in held_in_the_master")
     assert shown.splitlines()[-1] == "up" and "Error in sitecustomize" not in shown and process.poll() is not None
-    assert not worker.is_running() or worker.status() in (psutil.STATUS_ZOMBIE, psutil.STATUS_DEAD)
+    until = time.monotonic() + 10       # nothing waits for the worker's end: its kill may still be under way
+    while not _ended(worker) and time.monotonic() < until:
+        time.sleep(0.05)
+    assert _ended(worker)
 
 
 def test_a_serve_start_holds_the_run_files_address(tmp_path):
