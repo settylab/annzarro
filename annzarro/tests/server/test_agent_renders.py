@@ -257,7 +257,7 @@ def test_one_that_has_not_begun_is_not_told_as_one_running_and_one_waiting(env, 
 def test_the_answer_says_what_a_drawing_waits_for_and_its_own_reason_goes_first(env):
     said = lambda rid: (lambda shown: (shown["status"], shown["status_why"]))(renders.shown(env.app.config, env.record(rid)))
     rid = env.make(env.agent())["id"]
-    assert said(rid) == ("waiting_for_user", "It waits for the user to press Draw in AnnZarro.")
+    assert said(rid) == ("waiting_for_user", "It waits for the user to press Draw in AnnZarro: Agents at the top, For you.")
     own = {**env.record(rid), "why": "A reason of its own."}
     assert renders.shown(env.app.config, own)["status_why"] == "A reason of its own."
     assert env.page.post(f"renders/{rid}/consent").status_code == 200

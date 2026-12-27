@@ -559,7 +559,7 @@ def _told_why(req, choice) -> str:
 
 #: what a request that has not ended waits for, as ``status_why`` tells it where the request has no reason of its own. No digits: an answer without
 #: the numbers of a filter would lose them
-WAITS_FOR = {"waiting_for_user": "It waits for the user to press Draw in AnnZarro.",
+WAITS_FOR = {"waiting_for_user": "It waits for the user to press Draw in AnnZarro: Agents at the top, For you.",
              "waiting_for_browser": "No AnnZarro page that could draw it is open. Ask the user to open AnnZarro.",
              "queued": "It waits for the user's AnnZarro page to take it, after any drawing before it. A tab in the background may take a minute or longer.",
              "waiting_idle": "A page of the user has it and draws at the next quiet moment: soon, also while the user works, but not while data is loading."}
