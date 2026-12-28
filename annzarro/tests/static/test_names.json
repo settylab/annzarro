@@ -10479,6 +10479,7 @@
   "a Revoke that fails gives its row the button again",
   "a Revoke whose connection fails says that it is not known, and one that is refused keeps its own words",
   "a pending row reads asked, not allowed; the confirming Revoke posts once however often it is pressed",
+  "a press that the window never hears the end of does not hold the drawing for good",
   "a server that says it has agents but answers 404 still shows nothing",
   "after two seconds without an answer the row says that it is not known whether the agent is revoked, and no more once the answer comes",
   "an answer that never comes shuts no other Revoke out; a double click on one yes is one request",

@@ -6,6 +6,7 @@ import test, { beforeEach, afterEach } from "node:test";
 import { find, findAll, installFakeDocument, uninstallFakeDocument } from "./fake-dom.mjs";
 import { AdminError } from "../../../static/js/admin/admin-api.js";
 import users from "../../../static/js/admin/users.js";
+import { noPress } from "../../../static/js/admin/agents.js";
 
 let doc;
 beforeEach(() => { doc = installFakeDocument(); });
@@ -248,4 +249,23 @@ test("a Revoke whose connection fails says that it is not known, and one that is
   await yes();
   assert.deepEqual(said, ["Agent A: AnnZarro has not answered, so it is not known whether the agent is revoked. Stopping AnnZarro stops the agent; after starting it again, look here whether it is revoked.", "Revoke: That agent is already revoked."]);
   assert.equal(acts(lineOf(el, "gA"), "revoke-agent").length, 1, "it can be asked again");
+});
+
+test("a press that the window never hears the end of does not hold the drawing for good", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const blurred = [];
+  const had = globalThis.window;
+  globalThis.window = { ...(had || {}), addEventListener: (type, fn) => { if (type === "blur") blurred.push(fn); } };
+  t.after(() => { globalThis.window = had; });
+  const { a } = twoRevokes({});
+  const { el } = await openBob(a, []);
+  await byId(el, "user-agents").dispatch("pointerdown");
+  let drawn = false;
+  noPress().then(() => { drawn = true; });
+  await tick();
+  assert.equal(drawn, false, "a press is under way");
+  for (const fn of blurred) fn();
+  t.mock.timers.tick(0);
+  await tick();
+  assert.equal(drawn, true);
 });

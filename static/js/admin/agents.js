@@ -50,6 +50,9 @@ function watchPresses(host) {
     host.addEventListener('keydown', down);
     const doc = globalThis.document;
     if (doc && doc.addEventListener) for (const end of ['pointerup', 'pointercancel', 'keyup']) doc.addEventListener(end, releaseLater, true);
+    // a window that loses the focus with a button or Space held hears of no release
+    const view = globalThis.window;
+    if (view && view.addEventListener) view.addEventListener('blur', releaseLater);
 }
 
 /** Once no press is under way in the panel. */
