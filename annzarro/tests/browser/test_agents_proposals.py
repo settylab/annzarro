@@ -207,6 +207,7 @@ def test_a_proposal_shows_a_card_and_one_notice_in_the_tab_of_its_dataset_and_ta
     elsewhere = _card(other, mock.proposals[0], ready=False)
     assert "which is not open in this tab." in other.inner_text(elsewhere)
     assert other.eval_on_selector_all(f"{elsewhere} button", "(e) => e.map((b) => b.textContent)") == ["Open a.zarr and accept", "Accept on this dataset", "Decline"]
+    other.click(".agents-panel-head .btn-close")
     # the panel was open there for the card: what stood in it is not told again
     expect_stays(lambda: other.query_selector(".notification-ask") is None, "a tab whose panel showed the card is not told", page=other, seconds=3.0)
     ctx.close()
