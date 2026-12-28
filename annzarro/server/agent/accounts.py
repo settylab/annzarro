@@ -11,7 +11,7 @@ import os
 
 from annzarro.server import atomic_store
 from annzarro.server.admin import audit, audit_max_mb, state_dir as admin_dir
-from . import activity, grants, guides, proposals, renders, store, tokens, views
+from . import activity, forms, grants, guides, proposals, renders, store, tokens, views
 
 DRAWING_WHY = "The agent was revoked."
 _CLEAN = {}       # {(agent store, user): what was looked at when nothing was left to purge}
@@ -62,9 +62,8 @@ def purge_strangers(config, user) -> None:
         if code:
             _drop_code(data, user)
         if old or code:
-            data["paused"].pop(user, None)
-            data["decided"].pop(user, None)
-            data["quiet"].pop(user, None)
+            for kept in forms.OF_A_USER:
+                data[kept].pop(user, None)
         return len(old)
     count = store.update(config, end) if any(stale(store.read(config))) else 0
     renders.end_user(config, user, DRAWING_WHY, forget=True, which=stranger)
@@ -96,9 +95,8 @@ def end_agents(config, name, *, removed) -> None:
                 grants.revoke(data, user, grant["id"])
         _drop_code(data, user)
         if removed:
-            data["paused"].pop(user, None)
-            data["decided"].pop(user, None)
-            data["quiet"].pop(user, None)
+            for kept in forms.OF_A_USER:
+                data[kept].pop(user, None)
         return live, ids
     count, ids = store.update(config, end)
     views.drop(config, user)

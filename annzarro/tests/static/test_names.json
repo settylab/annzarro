@@ -20132,6 +20132,12 @@
   "test_annzarro_stop_removes_the_run_file_and_the_owner_tokens",
   "test_sigterm_removes_the_run_file_and_the_owner_tokens"
  ],
+ "annzarro/tests/server/test_agent_store_parts.py": [
+  "test_a_part_nobody_has_named_is_not_written",
+  "test_a_visitor_who_left_is_in_no_part_but_the_rows_that_tell_why",
+  "test_an_account_that_ended_is_in_no_part_and_another_keeps_theirs",
+  "test_every_part_a_new_store_has_is_named_here"
+ ],
  "annzarro/tests/server/test_agent_strangers.py": [
   "test_a_certificate_of_a_stranger_is_refused_at_every_address",
   "test_a_message_signed_for_nobody_is_what_the_walks_send",

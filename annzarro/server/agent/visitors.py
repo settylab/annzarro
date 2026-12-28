@@ -14,7 +14,7 @@ import hmac
 import re
 import secrets
 
-from . import grants
+from . import forms, grants
 
 PREFIX = "azvis_"
 SECRET = re.compile(r"azvis_[A-Za-z0-9_-]{22}")        # 128 bits
@@ -77,7 +77,7 @@ def _forget(data, user) -> None:
     del data["visitors"][user]
     for gid in [gid for gid, g in data["grants"].items() if g["user"] == user and grants.is_request(g)]:
         del data["grants"][gid]
-    for kept in ("invitations", "paused", "decided", "quiet"):
+    for kept in ("invitations", *forms.OF_A_USER):
         data.get(kept, {}).pop(user, None)
     data.setdefault("visitors_left", []).append(user)
 

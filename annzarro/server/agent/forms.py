@@ -50,6 +50,9 @@ def rows_of(kind):
 
 _ROW = {"id": str, "user": str, "grant": str, "dataset": str, "status": str, "created_ts": NUMBER}
 
+#: the parts of ``agents.json`` that go with a user who is gone: an account that ended, a visitor who left. What goes another way, and what is no user's,
+#: is named in tests/server/test_agent_store_parts.py.
+OF_A_USER = ("paused", "decided", "quiet")
 GRANTS = whole(grants=Rows({"id": str, "user": str, "name": str, "status": str, "created_ts": NUMBER, "expires_ts": NUMBER, "datasets": [str], "see_view": bool,
                             "scopes": Rows(dict), "paused": bool, "token_hash": (str, OR_NONE)}),
                tokens=Rows(str), codes=Rows(dict), paused=Rows(bool), decided=Rows(NUMBER), quiet=Rows({"new": NUMBER, "agents": Rows(NUMBER), "came": Rows(NUMBER)}), invitations=Rows({"live": [dict]}))
