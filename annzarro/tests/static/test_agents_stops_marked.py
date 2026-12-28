@@ -53,3 +53,44 @@ def test_a_stop_that_is_made_by_a_helper_has_the_mark():
 
 def test_the_pause_button_has_the_mark_while_it_pauses():
     assert re.search(r"if \(!paused\) el\.dataset\.stops = ''", (AGENTS / "pause-button.js").read_text(encoding="utf-8"))
+
+
+#: a decision of the user's that takes nothing from an agent, by its name in api.js; any other that is sent has to be told as a stop
+GIVES = {
+    "exchangeKey", "makeVisitor", "makePairing", "makePrompt", "allow", "paste", "usePage", "resume", "addDataset", "addDatasets", "letBack", "consent",
+    "acceptProposal", "startGuide",
+    # not a press on an agent: what the page tells the server of itself, and the notice's Later
+    "bye", "endGuide", "proposalResult", "putView", "later", "endLater",
+}
+
+
+def _sent():
+    """What api.js sends to the server to change something: name -> its text."""
+    text = (AGENTS / "api.js").read_text(encoding="utf-8")
+    body = text[text.index("    return {\n        instance:"):]
+    names = list(re.finditer(r"^        (?:async )?(\w+)(?=: |\()", body, re.M))
+    found = {m[1]: body[m.start():after.start() if after else len(body)] for m, after in zip(names, [*names[1:], None])}
+    return {name: said for name, said in found.items() if re.search(r"\b(post|decide)\(|call\('(POST|PUT|DELETE)'", said)}
+
+
+def test_every_route_that_ends_or_takes_something_is_told_as_a_stop():
+    sent = _sent()
+    assert len(sent) >= 30, "the client's calls are found"
+    assert sorted(name for name, said in sent.items() if not re.search(r"\bstop(If)?\(", said)) == sorted(GIVES)
+
+
+def test_the_question_before_a_stop_is_a_stop_itself():
+    """Its yes counts at once then, and no drawing takes its press."""
+    stops = {name for name, said in _sent().items() if re.search(r"\bstop\(", said)}
+    asked = []
+    for path in sorted(AGENTS.rglob("*.js")):
+        text = path.read_text(encoding="utf-8")
+        for found in re.finditer(r"await askInCard\(", text):
+            depth, at = 1, found.end()
+            while depth:
+                depth += {"(": 1, ")": -1}.get(text[at], 0)
+                at += 1
+            call = re.search(r"\b(?:api|a|ctx\.api)\.(\w+)\(", text[at:at + 400])
+            if call and call[1] in stops:
+                asked.append((path.name, call[1], text[found.end():at - 1].endswith(", true")))
+    assert sorted(asked) == [("controller.js", "revokeAll", True), ("every-dataset.js", "takeAway", True), ("panel-agents.js", "revoke", True), ("panel.js", "newKey", True), ("panel.js", "revokeVisitors", True)]

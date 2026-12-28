@@ -651,6 +651,9 @@ how agents recognise it, as the start does. Two commands change it, both on the 
   be connected again, a pairing code made before it no longer works, and open pages lock. Where it stops in the middle, run it again: it
   is completed then.
 
+It also ends every agent when no page answers, whether AnnZarro runs, hangs or is stopped. Stopping AnnZarro is no **Revoke**: an agent that is
+allowed reads on after the next start.
+
 Make a new backup of the folder after either. An older one that is put back while AnnZarro runs is refused, and agents stay off until you
 restore the newer folder or run `annzarro agent new-key --now`; a restart takes the key that is there, so an older one brings the old key
 back then. Where the folder is lost, AnnZarro makes no new key by itself while agents were allowed with the old one: restore the folder, or

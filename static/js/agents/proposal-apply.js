@@ -506,6 +506,7 @@ export function createProposals(env) {
             // a name says what a group is: none is given, changed or taken away without a press, nor a color another group has
             if (auto && asksForNames(panelSetToView(got.document).view, SessionManager, { adds: proposal.mode === MODE.add })) return { status: 'names' };
             if (plan && !diff) return { status: 'not_compared' };      // nobody pressed, and nobody could be told what changes: the user decides
+            if (auto && api.stopping?.(proposal.grant)) return { status: 'changed' };      // the user pressed a stop meanwhile
             // the server first: nothing on screen is touched until it has said yes
             const before = plan && SessionManager.captureView();
             const filters = plan && filtersOnScreen(before);

@@ -84,10 +84,12 @@ export function createAutoApply(env) {
         if (!grant || grant.paused || state().paused || grant.level_page !== page || !holder.holds(grant.id)) return false;
         return grant.level === LEVEL.change || (grant.level === LEVEL.add && proposal.mode === MODE.add);
     }
+    const stopped = ({ grant }) => !!api.stopping?.(grant);
     /** What keeps this page from applying `proposal` without asking now (CAME), or null, as far as the page can tell. */
     function keptBy(proposal) {
         const grant = grantOf(proposal);
-        if (!grant || grant.paused || state().paused) return CAME.other;      // the user may well have allowed it before the pause
+        // the user may well have allowed it before the pause; a stop they pressed counts from the press on, whenever the server answers
+        if (!grant || grant.paused || state().paused || stopped(proposal)) return CAME.other;
         if (!covered(proposal)) return CAME.before;
         if (env.guiding()) return CAME.guide;
         if (!env.visible()) return CAME.background;
@@ -245,7 +247,7 @@ export function createAutoApply(env) {
         const stood = seen.look();
         const before = replaces ? null : new Set(host().panelIds());
         applying = stood;
-        const result = await accept(proposal, { auto: true, still: () => !replaces || seen.untouched(stood) }).finally(() => { applying = null; });
+        const result = await accept(proposal, { auto: true, still: () => !stopped(proposal) && (!replaces || seen.untouched(stood)) }).finally(() => { applying = null; });
         if (result.status !== PHASE.accepted) { drawAll(); return false; }
         const change = { grant: proposal.grant, name: proposal.agent, proposal, told: result.told, said: result.said || [], position: result.position, stood, after: seen.applied(stood), undone: false,
             ids: before ? host().panelIds().filter((id) => !before.has(id)) : null };

@@ -67,7 +67,7 @@ export function createPanel(ctx) {
     // why there is a lock at all, and who can change that (the unlock dialog says the same)
     const whyLocks = () => [h('p', { class: 'mb-1', text: UNLOCK_WORDS.signIn }), h('p', { class: 'mb-1', text: UNLOCK_WORDS.settings })];
     const locks = h('details', { class: 'small text-muted agents-why-locks', attrs: { hidden: true } }, h('summary', { text: 'Why pages are locked' }), ...whyLocks());
-    const stops = createStopLine();
+    const stops = createStopLine((words) => ctx.stopUnanswered?.(words));
     ctx.api.watchStops?.(stops.begin);
     const header = h('div', { class: 'agents-panel-head' }, h('h2', { class: 'fs-5 mb-0 flex-grow-1', text: 'Agents' }), stops.doing, lockButton, unlockButton,
         h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }), stops.notYet);
@@ -201,7 +201,7 @@ export function createPanel(ctx) {
             const until = unlocked && h('p', { class: 'small text-muted w-100 mb-0 agents-unlocked-until', text: `This page stays unlocked until ${clock(unlocked, new Date(0))}, or until AnnZarro is started again.` });
             // without sign-in the page is the owner's; whose press it is with sign-in is the route's to say
             const newKey = (ctx.canMakeKey ?? canMakeKey) && state.login === false && !state.visitor ? button('New key\u2026', async () => {
-                if (await askInCard(foot, NEW_KEY, 'Make a new key')) await ctx.act('all', (api) => api.newKey());
+                if (await askInCard(foot, NEW_KEY, 'Make a new key', 'danger', true)) await ctx.act('all', (api) => api.newKey());
             }, { kind: 'danger', focusKey: 'new-key' }) : null;
             theirStop = theirs === undefined ? null : button('', async () => {
                 if (await askInCard(foot, REVOKE_VISITORS, 'Revoke visitors’ agents', 'danger', true)) await ctx.act('all', (api) => api.revokeVisitors());

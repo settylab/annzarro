@@ -8,6 +8,7 @@ import { buttonState } from './button-state.js';
 import { createPoller } from './polling.js';
 import { createPanel } from './panel.js';
 import { askAllow } from './allow-dialog.js';
+import { createStopNotice } from './stop-line.js';
 import { openUnlockDialog, EXPIRED_NOTE } from './unlock-dialog.js';
 import { agentHook, setAgentHook } from './hooks.js';
 import { createLevelHolder } from './levels-hold.js';
@@ -36,6 +37,7 @@ import { isOfOpen, stillHeld } from './open-dataset.js';
 import { createGuides } from './guide-run.js';
 import { guideCard } from './guide-card.js';
 import { enums } from './contract.js';
+import { noAnswer } from './api.js';
 import { named } from './enum-names.js';
 import { createLock } from './lock.js';
 
@@ -59,10 +61,10 @@ const NO_PROPOSALS = {
 /** What the panel says of a decision that does not stand as the user made it. */
 function notDone(error) {
     if (error.code === 'state_moved') return STATE_MOVED;
-    if (error.status === undefined) return 'AnnZarro did not answer, so this choice may or may not have arrived. What is shown here once AnnZarro answers again is what counts.';
+    if (noAnswer(error)) return 'AnnZarro did not answer, so this choice may or may not have arrived. What is shown here once AnnZarro answers again is what counts.';
     if (error.data && error.data.next) return error.data.next;
     if (error.status === 409 || error.status === 404) return 'This was no longer possible, so nothing was done.';
-    return 'That did not work. Try again.';
+    return error.status === 503 ? 'This was not kept. Try again.' : 'That did not work. Try again.';
 }
 
 /**
@@ -95,6 +97,7 @@ export function createController(env) {
     let user = 0;              // how often what was shown of a user was forgotten: a question asked before is not answered after
     const watch = () => { const at = user; return () => at === user; };
     let stopStage = null;
+    const stopSaid = createStopNotice({ notify: (...said) => env.notify?.(...said), isOpen: () => panelOpen });
     let opening = false;       // the user unlocked to reach Agents: the panel opens with the first state
     const countDormant = createDormantCounter({ me: () => api.me(), openDataset: () => env.openDatasets()[0] });
     const pageId = env.identity ? env.identity.load : newPageId();       // one per page load: the uploads and a proposal's accept and result carry it
@@ -339,7 +342,7 @@ export function createController(env) {
         pageId,
         freshDrawn: (id) => freshRow('drawn', id), openName,
         openPath: () => { const d = env.openDatasets()[0]; return d ? d.path : null; },
-        chooseLevel: (grant, level, images = false) => act(grant.id, (a) => a.level(grant.id, level, pageId, { version: grant.version, images })),
+        chooseLevel: (grant, level, images = false) => act(grant.id, (a) => a.level(grant.id, level, pageId, { version: grant.version, images, ...(enums.levels.indexOf(level) < enums.levels.indexOf(grant.level) ? { less: true } : {}) })),
         // two decisions of one press: the images follow, and the level the page holds is chosen again with the images in it, on the state the first one made
         followAndDraw: (grant, send) => act(grant.id, async (a) => {
             const answer = await send(a);
@@ -359,11 +362,11 @@ export function createController(env) {
             panel.stopped('all');
             await act('all', (a) => a.revokeAll());
         },
-        lock: () => lock.press(),
+        lock: () => lock.press(), stopUnanswered: stopSaid,
         unlock: () => openUnlock(),
         canUnlock: () => mayUnlock,
         onChanged: () => poller.kick(),
-        onOpen: (open) => { panelOpen = open; button.setExpanded(open); notices.panelTurned(open); if (open) { poller.kick(); poller.settled().then(() => panel.opened()); } },
+        onOpen: (open) => { panelOpen = open; button.setExpanded(open); notices.panelTurned(open); stopSaid(); if (open) { poller.kick(); poller.settled().then(() => panel.opened()); } },
     });
 
     function apply(state) {

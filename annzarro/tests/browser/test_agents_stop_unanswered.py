@@ -13,14 +13,15 @@ from annzarro.tests.browser.waits import card_stood, expect_stays
 
 DOING, NOT_YET = ".agents-stopping", ".agents-not-yet"
 NO_ANSWER = "AnnZarro has not answered, so it is not known whether "
-FOR_SURE = " To stop {} for sure, end the agent itself or quit AnnZarro."          # not of Lock: an agent goes on reading
+FOR_SURE = " To stop {} for sure, quit AnnZarro, and end the agent before you start it again."          # not of Lock: an agent goes on reading
 #: the stop -> its request, what the page says at once, and what is not known without an answer
 SAYS = {
     "Pause": ("**/grants/g1/pause*", "Pausing…", "the agent is paused"),
-    "Pause all": ("**/pause-all*", "Pausing…", "all agents are paused"),
+    "Pause all": ("**/pause-all*", "Pausing…", "all your agents are paused"),
     "Revoke": ("**/grants/g1/revoke*", "Revoking…", "the agent is revoked"),
-    "Revoke all": ("**/revoke-all*", "Revoking…", "all agents are revoked"),
+    "Revoke all": ("**/revoke-all*", "Revoking…", "all your agents are revoked"),
     "Lock": ("**/agent/owner", "Locking…", "this AnnZarro is locked"),
+    "New key": ("**/new-key*", "Making a new key…", "there is a new key and every agent is disconnected"),
     "Deny": ("**/grants/p9/deny*", "Denying…", "the request is denied"),
     "Decline": ("**/renders/r1/decline", "Declining…", "the request is declined"),
     "Decline a proposal": ("**/proposals/*/decline", "Declining…", "the request is declined"),
@@ -32,14 +33,16 @@ SAYS = {
 
 def _press(panel, name):  # noqa: F811
     """The stop is pressed and its request held: the page, and the requests that wait."""
-    mock, page, found, _tail = _stop(panel, "Pause" if name == "Lock" else name)
+    mock, page, found, _tail = _stop(panel, "Pause" if name in ("Lock", "New key") else name)
     held = []
     page.route(SAYS[name][0], lambda route: held.append(route) if route.request.method != "GET" else route.fallback())
     if name == "Lock":
         found = page.locator(".agents-panel-head button:text-is('Lock')")
+    if name == "New key":
+        found = page.locator("[data-focus-key='new-key']")
     stood = page.evaluate("() => document.querySelector('.agents-tabs').getBoundingClientRect().top")
     found.click()
-    if name.startswith("Revoke"):
+    if name.startswith("Revoke") or name == "New key":
         page.locator("#agents-panel .session-card-ask button").first.click()
     page.wait_for_function("(css) => document.querySelector(css).textContent", arg=DOING, timeout=1000)
     assert page.evaluate("() => document.querySelector('.agents-tabs').getBoundingClientRect().top") == stood, "the word moves nothing"
@@ -74,6 +77,15 @@ def test_two_stops_without_an_answer_are_both_named_and_each_goes_with_its_own(p
     page.locator(NOT_YET).wait_for(state="hidden", timeout=20000)
 
 
+def test_two_agents_paused_without_an_answer_are_not_told_as_one(panel):  # noqa: F811
+    _mock, page, held = _press(panel, "Pause")
+    page.route("**/grants/g2/pause*", lambda route: held.append(route))
+    card_stood(page)
+    page.click("[data-focus-key='pause-g2']")
+    said = "AnnZarro has not answered, so it is not known whether this has been done: pausing. To stop an agent for sure, quit AnnZarro, and end the agent before you start it again."
+    page.wait_for_function("([css, said]) => document.querySelector(css).textContent === said", arg=[NOT_YET, said], timeout=8000)
+
+
 def test_a_stop_that_is_answered_says_no_more_than_its_word(panel):  # noqa: F811
     mock, page, _found, tail = _stop(panel, "Pause")
     page.evaluate("() => { window.__said = []; new MutationObserver(() => window.__said.push(document.querySelector('.agents-stopping').textContent))"
@@ -82,3 +94,19 @@ def test_a_stop_that_is_answered_says_no_more_than_its_word(panel):  # noqa: F81
     page.wait_for_function("() => window.__said.at(-1) === ''", timeout=10000)
     assert page.evaluate("() => window.__said") == ["Pausing…", ""] and len(mock.count("POST", tail)) == 1
     expect_stays(lambda: page.locator(NOT_YET).is_hidden(), "nothing more is said after an answer", page=page, seconds=2.5)
+
+
+def test_a_stop_without_an_answer_is_told_outside_the_panel_while_that_is_shut(panel):  # noqa: F811
+    _mock, page, held = _press(panel, "Pause")
+    notice = page.locator(".toast, .notification", has_text="it is not known whether the agent is paused")
+    page.locator(NOT_YET).wait_for(timeout=6000)
+    expect_stays(lambda: notice.count() == 0, "the open panel says it", page=page)
+    page.keyboard.press("Escape")
+    page.locator("#agents-panel").wait_for(state="hidden")
+    notice.wait_for(timeout=5000)
+    page.click("#btn-agents", timeout=5000)          # the notice leaves the way to the stops free
+    notice.wait_for(state="detached", timeout=5000)
+    page.keyboard.press("Escape")
+    notice.wait_for(timeout=5000)
+    held[0].fallback()
+    notice.wait_for(state="detached", timeout=20000)

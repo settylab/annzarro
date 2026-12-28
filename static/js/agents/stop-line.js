@@ -3,27 +3,29 @@
  * a while that it is not known whether it came about, and what stops an agent for sure. One line for all stops: api.js begins it for each as it asks the server.
  */
 import { h } from './dom.js';
+import { stack } from './proposal-notice.js';
 
 const LATE_MS = 2000;       // chosen: an answer takes some hundredths of a second as a rule
 /** A stop's kind -> what the page does, and what is not known without an answer: the server may have done it all the same. */
 const WORDS = {
     pause: ['Pausing\u2026', 'the agent is paused'],
-    pauseAll: ['Pausing\u2026', 'all agents are paused'],
+    pauseAll: ['Pausing\u2026', 'all your agents are paused'],
     revoke: ['Revoking\u2026', 'the agent is revoked'],
-    revokeAll: ['Revoking\u2026', 'all agents are revoked'],
+    revokeAll: ['Revoking\u2026', 'all your agents are revoked'],
     revokeVisitors: ['Revoking\u2026', 'the agents of visitors are revoked'],
     lock: ['Locking\u2026', 'this AnnZarro is locked'],
     deny: ['Denying\u2026', 'the request is denied'],
     decline: ['Declining\u2026', 'the request is declined'],
     cancel: ['Cancelling\u2026', 'it is cancelled'],
+    newKey: ['Making a new key\u2026', 'there is a new key and every agent is disconnected'],
     take: ['Taking away\u2026', 'it is taken away'],
     alter: ['Changing\u2026', 'your choice has arrived'],
 };
-const ONE_AGENT = ['pause', 'revoke'];
 /** Not said of Lock alone: that closes the pages, and an agent goes on reading. */
-const forSure = (kinds) => (kinds.every((kind) => kind === 'lock') ? '' : ` To stop ${kinds.every((kind) => ONE_AGENT.includes(kind)) ? 'it' : 'an agent'} for sure, end the agent itself or quit AnnZarro.`);
+const forSure = (kinds) => (kinds.every((kind) => kind === 'lock') ? '' : ` To stop ${kinds.length === 1 && ['pause', 'revoke'].includes(kinds[0]) ? 'it' : 'an agent'} for sure, quit AnnZarro, and end the agent before you start it again.`);
 
-export function createStopLine() {
+/** @param {(words: string) => void} [told] - what the line says now, for a page whose panel is shut */
+export function createStopLine(told = () => {}) {
     const doing = h('span', { class: 'agents-stopping small', attrs: { role: 'status' } });
     const notYet = h('div', { class: 'agents-not-yet', attrs: { role: 'alert', hidden: true } });
     const out = new Set();         // the stops without an answer: {kind, late}
@@ -31,10 +33,10 @@ export function createStopLine() {
     const say = () => {
         const all = [...out], last = all.at(-1);
         doing.textContent = last ? WORDS[last.kind][0] : '';
-        const late = [...new Set(all.filter((it) => it.late).map((it) => it.kind))];
+        const late = all.filter((it) => it.late).map((it) => it.kind);
         const what = late.length === 1 ? WORDS[late[0]][1] : `this has been done: ${[...new Set(late.map((kind) => WORDS[kind][0].slice(0, -1).toLowerCase()))].join(', ')}`;
         const words = late.length ? `AnnZarro has not answered, so it is not known whether ${what}.${forSure(late)}` : '';
-        if (notYet.textContent !== words) notYet.textContent = words;       // the same words again are not read out again
+        if (notYet.textContent !== words) { notYet.textContent = words; told(words); }      // the same words again are not read out again
         notYet.hidden = !words;
     };
     return {
@@ -47,5 +49,23 @@ export function createStopLine() {
             say();
             return () => { clearTimeout(timer); out.delete(it); say(); };
         },
+    };
+}
+
+/**
+ * The same words while the panel is shut, in a notice until the answer or until the panel is open. It stands in the agents' stack, which leaves the button
+ * free that leads to the stops, and is seen where that hides its others (`data-stranger`, agents.css).
+ * @returns {(words?: string) => void} - told what the line says now, or, without words, that the panel was opened or shut
+ */
+export function createStopNotice({ notify, isOpen }) {
+    let said = '', id = null;
+    return (words = said) => {
+        if (id) document.getElementById(id)?.remove();
+        said = words;
+        id = words && !isOpen() ? notify('Agents', words, 'warning', 0) : null;
+        const notice = id && document.getElementById(id);
+        if (!notice) return;
+        notice.dataset.stranger = '';
+        stack().append(notice);
     };
 }
