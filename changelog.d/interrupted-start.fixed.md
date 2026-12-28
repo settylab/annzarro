@@ -1,1 +1,1 @@
-**Ctrl+C during `annzarro start --detach` leaves no server behind.** Pressed at the wrong moment, it could leave a server running that `annzarro stop` did not know.
+**Ctrl+C at any moment of `annzarro start --detach` leaves no server behind that `annzarro stop` does not know.**
