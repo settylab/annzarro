@@ -151,12 +151,76 @@ def test_a_panel_that_is_opened_again_says_that_its_buttons_are_new_and_not_that
     assert page.evaluate("([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.dataset.focusKey", there) == "pause-g2", "the case: the button is in sight before the panel is shut"
     page.click("#agents-panel .agents-panel-head .btn-close")
     page.wait_for_selector("#agents-panel", state="hidden")
-    page.evaluate("""([x, y]) => { const frame = () => { if (document.elementFromPoint(x, y)?.closest("[data-focus-key='pause-g2']")) window.__free = performance.now(); else requestAnimationFrame(frame); }; frame();
-        addEventListener('pointerdown', () => { window.__took = performance.now() - window.__free; }, true); }""", there)
+    page.evaluate("""() => { const frame = () => { const b = document.querySelector("#agents-panel [data-focus-key='pause-g2']"), r = b && b.getBoundingClientRect(), at = r && [r.left + r.width / 2, r.top + r.height / 2];
+            if (at && r.width && document.elementFromPoint(...at)?.closest('button') === b) { window.__free = performance.now(); window.__there = at; } else requestAnimationFrame(frame); }; frame();
+        addEventListener('pointerdown', () => { window.__took = performance.now() - window.__free; }, true); }""")
     page.click("#btn-agents")
     page.wait_for_function("() => window.__free", polling="raf", timeout=10000)
-    page.mouse.click(*there)
+    page.mouse.click(*page.evaluate("() => window.__there"))          # the rows above it can be a line shorter than before
     took = page.evaluate("() => window.__took")
     assert took < STILL_MS, f"the case: too soon, {took:.0f} ms"
     assert page.locator(".agents-too-soon").inner_text(timeout=3000) == "This has just changed. Look at it, then press again."
     assert mock.count("POST", "g2/resume") == []
+
+
+def test_a_button_whose_middle_lay_just_on_the_edge_was_covered(world):  # noqa: F811
+    page, mock = world.open(), world.mock
+    page.set_viewport_size({"width": 720, "height": 450})
+    mock.grants += [grant(f"g{n}", f"Agent {n}", paused=True) for n in range(2, 9)]
+    mock.renders.append(_render("d1", status="drawing", dataset=world.a))
+    mock.bump()
+    world.show()
+    show_part(page, "Agents")
+    page.wait_for_selector("#agents-panel [data-focus-key='pause-g6']")
+    page.wait_for_selector(".agents-drawing button")
+    seen = page.evaluate("""async () => { const panel = document.getElementById('agents-panel'), b = panel.querySelector("[data-focus-key='pause-g5']"), foot = document.querySelector('.agents-below'), more = document.createElement('div');
+        const middle = () => { const r = b.getBoundingClientRect(); return (r.top + r.bottom) / 2; }, frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        more.id = 'more'; more.style.cssText = 'flex: none; height: 0'; foot.prepend(more);
+        panel.scrollTop += middle() - foot.getBoundingClientRect().top + 12;
+        await frame(); more.style.height = `${foot.getBoundingClientRect().top - middle()}px`; await frame();
+        const r = b.getBoundingClientRect(); return { at: [r.left + r.width / 2, middle()], edge: foot.getBoundingClientRect().top }; }""")
+    assert seen["at"][1] == seen["edge"], f"the case: to the pixel: {seen}"
+    card_stood(page)
+    assert page.evaluate("([x, y]) => !!document.elementFromPoint(x, y).closest('.agents-below')", seen["at"]), "the case: the lower end lies over it"
+    page.evaluate("() => new Promise((done) => { document.getElementById('more').remove(); requestAnimationFrame(() => requestAnimationFrame(done)); })")
+    page.mouse.click(*seen["at"])
+    assert page.locator(".agents-too-soon").inner_text(timeout=3000) == UNSEEN
+    assert mock.count("POST", "g5/resume") == []
+
+
+def test_a_button_whose_middle_was_in_sight_loses_no_time_as_the_lower_end_goes_down(world):  # noqa: F811
+    page, mock = world.open(), world.mock
+    page.set_viewport_size({"width": 720, "height": 450})
+    mock.grants += [grant(f"g{n}", f"Agent {n}", paused=True) for n in range(2, 9)]
+    mock.renders += [_render("d1", status="drawing", dataset=world.a)] + [{**_render(f"d{n}", status="waiting_idle", dataset=world.a), "behind": True} for n in (2, 3)]
+    mock.bump()
+    world.show()
+    show_part(page, "Agents")
+    page.wait_for_selector("#agents-panel [data-focus-key='pause-g6']")
+    page.wait_for_function("() => document.querySelectorAll('.agents-drawing button').length === 3")
+    seen = page.evaluate("""() => { const panel = document.getElementById('agents-panel'), b = panel.querySelector("[data-focus-key='pause-g5']"), foot = document.querySelector('.agents-below').getBoundingClientRect().top;
+        const r = b.getBoundingClientRect(); panel.scrollTop += r.bottom - foot - 9; const now = b.getBoundingClientRect(); return { at: [now.left + now.width / 2, now.top + now.height / 2], bottom: now.bottom, foot }; }""")
+    assert seen["bottom"] > seen["foot"] + 4 and seen["at"][1] < seen["foot"] - 4, "the case: its middle in sight, its lower edge covered"
+    card_stood(page)
+    page.evaluate("(foot) => { const frame = () => { if (document.querySelector('.agents-below').getBoundingClientRect().top > foot + 10) window.__down = true; else requestAnimationFrame(frame); }; frame(); }", seen["foot"])
+    mock.renders[:] = [row for row in mock.renders if row["id"] not in ("d2", "d3")]
+    mock.bump()
+    page.wait_for_function("() => window.__down", polling="raf", timeout=20000)
+    page.mouse.click(*seen["at"])
+    page.wait_for_function("() => document.querySelector(\"[data-focus-key='pause-g5']\").textContent !== 'Resume'", timeout=20000)
+    assert len(mock.count("POST", "g5/resume")) == 1, "the press counted"
+
+
+def test_a_part_of_a_pixel_uncovers_nothing_but_the_parts_add_up(world):  # noqa: F811
+    page, mock = world.open(), world.mock
+    mock.renders.append(_render("d1", status="drawing", dataset=world.a))
+    mock.bump()
+    world.show()
+    page.wait_for_selector(".agents-drawing button")
+    page.evaluate("""() => { const more = document.createElement('div'); more.id = 'more'; more.style.cssText = 'height: 10px; flex: none'; document.querySelector('.agents-below').prepend(more);
+        window.__told = []; document.getElementById('agents-panel').addEventListener('agents-uncovered', (e) => window.__told.push(e.detail.to - e.detail.from)); }""")
+    lower = """(high) => new Promise((done) => { document.getElementById('more').style.height = `${high}px`; requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done(window.__told)))); })"""
+    assert page.evaluate(lower, 10) == []
+    assert page.evaluate(lower, 9.5) == [], "half a pixel"
+    told = page.evaluate(lower, 8.75)
+    assert len(told) == 1 and told[0] >= 1, told

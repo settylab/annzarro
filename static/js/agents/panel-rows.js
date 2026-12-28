@@ -4,6 +4,7 @@
  */
 import { h } from './dom.js';
 import { HAND_MS, handAt } from './hand.js';
+import { ROOM } from './press-guard.js';
 
 /** With its parts of a pixel: held at less, the end cuts the scrolling back by them, and each row takes the next ones up. */
 const high = (el) => el.getBoundingClientRect().height;
@@ -18,7 +19,7 @@ export function createKeptEnd(root, box) {
         // what lies below the user's place, less the pixel by which the browser rounds
         if (laidOut()) box.style.minHeight = root.scrollTop > 0 ? `${high(box) - Math.max(0, root.scrollHeight - root.clientHeight - root.scrollTop - 1)}px` : '';
     };
-    root.addEventListener('scroll', fit, { passive: true });
+    root.addEventListener('scroll', () => { fit(); root.dispatchEvent(new Event(ROOM)); }, { passive: true });
     return {
         fit,
         /** Before a drawing: as high as it is. */

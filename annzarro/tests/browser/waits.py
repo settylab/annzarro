@@ -73,5 +73,9 @@ CARD_STOOD_MS = 700
 
 
 def card_stood(page):
-    """Let the cards of the Agents panel stand as long as a press on one needs (press-guard.js). There the time itself is the condition."""
-    page.evaluate("(ms) => new Promise((done) => setTimeout(done, ms))", CARD_STOOD_MS)
+    """Let the cards of the Agents panel stand as long as a press on one needs (press-guard.js). There the time itself is the condition, and the frames that the page
+    paints add it up: a page that stands still meanwhile adds little. The page sees a new button at one frame and begins its time at the next, so that one is not counted."""
+    page.evaluate("""(ms) => new Promise((done) => { let left = ms, was = 0, frames = 0;
+        const step = () => { const now = performance.now(); if (frames > 1) left -= Math.min(now - was, 200); was = now; frames += 1;
+            if (left <= 0) done(); else requestAnimationFrame(step); };
+        requestAnimationFrame(step); })""", CARD_STOOD_MS)

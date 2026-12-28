@@ -2923,7 +2923,10 @@
   "test_where_no_stop_can_be_pressed_the_card_is_in_sight"
  ],
  "annzarro/tests/browser/test_agents_lower_end.py": [
+  "test_a_button_whose_middle_lay_just_on_the_edge_was_covered",
+  "test_a_button_whose_middle_was_in_sight_loses_no_time_as_the_lower_end_goes_down",
   "test_a_panel_that_is_opened_again_says_that_its_buttons_are_new_and_not_that_they_were_covered",
+  "test_a_part_of_a_pixel_uncovers_nothing_but_the_parts_add_up",
   "test_a_stop_without_an_answer_moves_no_other_and_none_lies_under_what_is_said",
   "test_it_does_not_come_over_the_stop_under_the_pointer_at_once",
   "test_nor_under_it_or_the_bar_of_a_preview",
@@ -3097,6 +3100,7 @@
  "annzarro/tests/browser/test_agents_press_guard.py": [
   "test_a_card_that_came_under_a_dialog_has_its_time_when_the_dialog_goes",
   "test_a_card_that_moved_up_under_the_finger_takes_no_press_at_once",
+  "test_a_card_that_moves_while_the_user_scrolls_takes_no_press_at_once",
   "test_a_card_that_stands_takes_the_press_right_after_the_part_is_drawn_anew",
   "test_a_card_under_a_proposal_takes_the_press_right_after_the_part_is_drawn_anew",
   "test_a_drawing_and_a_request_that_come_and_go_move_no_control_of_an_agents_row",
@@ -3116,6 +3120,7 @@
   "test_an_honest_press_counts_whatever_ends_before_it",
   "test_in_a_low_window_the_foot_leaves_some_of_the_list_in_sight",
   "test_nothing_slides_at_the_lists_end_when_the_foot_comes_and_goes",
+  "test_scrolling_up_from_an_end_that_is_kept_empty_costs_no_time",
   "test_space_must_go_down_after_the_cards_time_and_not_only_come_up_there",
   "test_the_line_covers_no_word_of_the_card_also_at_the_lower_edge",
   "test_the_place_of_a_line_that_has_gone_ends_after_its_time_however_often_the_panel_is_painted",

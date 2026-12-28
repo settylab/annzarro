@@ -162,6 +162,35 @@ def test_a_card_that_moved_up_under_the_finger_takes_no_press_at_once(world, nam
     world.takes(kind, card)
 
 
+@pytest.mark.parametrize("how", ["a wheel, in its own frame", "frame by frame"])
+def test_a_card_that_moves_while_the_user_scrolls_takes_no_press_at_once(world, how):
+    page, kind = world.open(), KINDS["draw"]
+    above = _request(world.mock, 9, world.a)
+    for n in range(1, 7):
+        _drawing(world.mock, n, world.a)
+    world.show()
+    page.set_viewport_size({"width": 1500, "height": 600})
+    world.middle(world.button(kind, "r3"))          # scrolled to it
+    world.forget(above)
+    page.wait_for_selector(f"[data-grant={above}]", state="detached", timeout=20000)
+    card_stood(page)
+    if how != "frame by frame":
+        page.evaluate("""() => { const panel = document.getElementById('agents-panel'), b = panel.querySelector("[data-render='r3'] button"), place = () => b.getBoundingClientRect().top + panel.scrollTop, was = place();
+            panel.addEventListener('scroll', () => { [...panel.querySelectorAll('button')].find((x) => x.textContent === 'Put away').click(); requestAnimationFrame(() => { window.__moved = was - place(); }); }, { once: true, capture: true }); }""")
+        around = page.locator("#agents-panel").bounding_box()
+        page.mouse.move(around["x"] + around["width"] / 2, 300)
+        page.mouse.wheel(0, 30)
+        page.wait_for_function("() => window.__moved !== undefined", polling="raf", timeout=10000)
+    moved = page.evaluate("() => window.__moved") if how != "frame by frame" else page.evaluate("""() => new Promise((done) => { const panel = document.getElementById('agents-panel'), b = panel.querySelector("[data-render='r3'] button");
+        const place = () => b.getBoundingClientRect().top + panel.scrollTop, was = place(); let n = 0;
+        const step = () => { n += 1; panel.scrollTop += n % 2 ? -4 : 4;
+            if (n === 6) [...panel.querySelectorAll('button')].find((x) => x.textContent === 'Put away').click();
+            if (n < 12) requestAnimationFrame(step); else done(was - place()); }; step(); })""")
+    assert moved > 20, "the case: the card moved in the list meanwhile"
+    page.mouse.click(*world.middle(world.button(kind, "r3")))
+    world.refused(kind, "r3")
+
+
 def _one(world, name="draw"):
     """A page with the panel shut, and one card that waits in it."""
     page, kind = world.open(), KINDS[name]
@@ -672,10 +701,44 @@ def test_a_list_that_gets_shorter_keeps_its_end_and_the_button_stands_under_the_
         more.style.height = '330px'; more.id = 'more'; document.getElementById('agents-pane-you').append(more); panel.scrollTop = panel.scrollHeight; }""")
     card_stood(page)
     x, y = world.middle(world.button(kind, "r6"))
+    card_stood(page)          # who scrolls to it and what goes in the same moment cannot be told apart
     page.evaluate("() => document.getElementById('more').remove()")
     box = world.button(kind, "r6").bounding_box()
     assert abs(box["y"] + box["height"] / 2 - y) < 2, "the browser does not take the list back"
     page.mouse.click(x, y)
+    world.takes(kind, "r6")
+
+
+@pytest.mark.parametrize("where", [".agents-below", "#agents-pane-you"], ids=["the lower end was higher", "the list was longer"])
+@pytest.mark.parametrize("how", ["wheel", "frame by frame"])
+def test_scrolling_up_from_an_end_that_is_kept_empty_costs_no_time(world, how, where):
+    """The empty end goes step by step as the user scrolls up: that is no change of what they see."""
+    page, kind = world.open(), KINDS["draw"]
+    for n in range(1, 7):
+        _drawing(world.mock, n, world.a)
+    world.show()
+    page.set_viewport_size({"width": 1500, "height": 600})
+    world.button(kind, "r6").wait_for(timeout=20000)
+    page.evaluate("""(where) => { const more = document.createElement('div'), panel = document.getElementById('agents-panel');
+        more.style.height = '200px'; more.id = 'more'; document.querySelector(where).append(more); requestAnimationFrame(() => requestAnimationFrame(() => { panel.scrollTop = panel.scrollHeight; })); }""", where)
+    card_stood(page)
+    page.evaluate("() => document.getElementById('more').remove()")
+    card_stood(page)
+    high = "() => { const p = document.getElementById('agents-panel'); return [p.scrollTop, p.scrollHeight]; }"
+    before = page.evaluate(high)
+    if how == "wheel":
+        around = page.locator("#agents-panel").bounding_box()
+        page.mouse.move(around["x"] + around["width"] / 2, 400)
+        page.mouse.wheel(0, -120)
+        page.wait_for_function("(was) => document.getElementById('agents-panel').scrollTop <= was - 119", arg=before[0])
+        page.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    else:
+        page.evaluate("""() => new Promise((done) => { const panel = document.getElementById('agents-panel'); let left = 8;
+            const step = () => { if (!left) { done(); return; } left -= 1; panel.scrollTop -= 15; requestAnimationFrame(step); }; step(); })""")
+    after = page.evaluate(high)
+    assert after[0] < before[0] - 100 and after[1] < before[1] - 100, "the case: the empty end went with the scrolling"
+    box = world.button(kind, "r6").bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     world.takes(kind, "r6")
 
 

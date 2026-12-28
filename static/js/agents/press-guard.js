@@ -60,6 +60,9 @@ export const MOVED = 'agents-moved';
 /** Said of the panel where its lower end has come down (`detail`: {from, to}): what lies between stood there, and was out of sight. */
 export const UNCOVERED = 'agents-uncovered';
 
+/** Said of the panel by who has just written a style to it because it was scrolled: room at its end, which moves nothing. */
+export const ROOM = 'agents-room';
+
 /** Watch the cards of `host` and every control of `plain`, the part "Agents"; `root` scrolls both. */
 export function guardPresses(root, host, plain) {
     if (typeof MutationObserver === 'undefined') return;         // Node tests: nothing is laid out there
@@ -269,14 +272,16 @@ export function guardPresses(root, host, plain) {
     root.addEventListener('scroll', lookNow, { passive: true });      // with a change that is still to be looked at, the scrolling may be its doing
     root.addEventListener(MOVED, () => look());
     root.addEventListener(UNCOVERED, ({ detail: { from, to } }) => {
-        const freed = controls(host, plain).filter((el) => { const { top, bottom } = el.getBoundingClientRect(); return bottom > from && top < to; }).map(placeOf);
+        const freed = controls(host, plain).filter((el) => { const { top, bottom } = el.getBoundingClientRect(); const middle = (top + bottom) / 2; return middle >= from && middle < to; }).map(placeOf);      // as in inSight()
         for (const key of freed) seen.delete(key);
         look();
         for (const key of freed) if (seen.has(key)) seen.get(key).freed = true;
     });
     root.addEventListener(SHOWN, (event) => { seen.delete(placeOf(event.target)); look(); });
     addEventListener('resize', lookSoon);
-    new MutationObserver((changes) => { if (changes.some((c) => c.target !== said && c.target.parentNode !== said)) lookSoon(); })
-        .observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open', 'class', 'style'] });      // enum-scan-ok: the HTML attribute, not a word of the contract
-    if (typeof ResizeObserver !== 'undefined') { const sized = new ResizeObserver(lookSoon); for (const part of [...root.children, host, plain]) sized.observe(part); }
+    const heard = (changes) => { if (changes.some((c) => c.target !== said && c.target.parentNode !== said)) lookSoon(); }, changed = new MutationObserver(heard);
+    changed.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open', 'class', 'style'] });      // enum-scan-ok: the HTML attribute, not a word of the contract
+    // what was told since the last listener ended is that write: no style of the panel, of what holds the two parts or of the first part is looked at for it; all else is
+    root.addEventListener(ROOM, () => heard(changed.takeRecords().filter((c) => c.attributeName !== 'style' || !c.target.contains(host))));
+    if (typeof ResizeObserver !== 'undefined') { const sized = new ResizeObserver(lookSoon); for (const part of [...root.children].filter((el) => !el.contains(host)).concat(host, plain)) sized.observe(part); }      // not what holds the two: its empty end goes as the user scrolls
 }
