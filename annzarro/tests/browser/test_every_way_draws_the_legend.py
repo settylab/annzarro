@@ -1,7 +1,9 @@
 """One view, four ways to its pictures: the Export button, ``annzarro export``, the file of Copy Python and an agent's drawing.
 
 Each plot type has a panel here, two of them without a colour and behind a table. The legend's lines on the page are those of the
-command line's SVG, and every way's PNG is the button's, pixel for pixel.
+command line's SVG, and every way's PNG is the button's, pixel for pixel: the ways are compared, so all of them draw with one
+browser. Another browser may draw the edges of letters a little differently; what does not hang on the browser is asked once
+of a command that finds its own.
 
 When a picture differs, the button's, the other one and their difference are written to ``$ANNZARRO_TEST_ARTIFACTS`` (the
 public run stores it), and the message says where they differ and which browser drew each.
@@ -31,7 +33,8 @@ from annzarro.tests.browser.test_agent_lane import CONFIG, _agent_with_the_view_
 from annzarro.tests.browser.test_memory_guard import DATA_DIR, _serve, until  # noqa: E402
 from annzarro.tests.browser.test_python_file import DRAWN, POPOVER, run  # noqa: E402
 from annzarro.tests.browser.test_render_drift import NONE, _encode  # noqa: E402
-from annzarro.headless.browsers import browser_version  # noqa: E402
+from annzarro.headless import browsers  # noqa: E402
+from annzarro.headless.browsers import browser_version, playwright_candidates  # noqa: E402
 from annzarro.headless.cdp import RENDER_FLAGS  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
@@ -85,6 +88,18 @@ def _other(png, wanted):
     return "another size" if a.shape != b.shape else int((a != b).any(-1).sum())
 
 
+def _one_browser():
+    """The one the page is drawn in, and the other ways are given: Playwright's own Chromium, else what the command finds."""
+    cached = playwright_candidates()
+    return cached[0].path if cached else export.find_browser().path
+
+
+@pytest.fixture
+def same_browser(monkeypatch):
+    """``annzarro export`` and the written file get the button's browser."""
+    monkeypatch.setenv("ANNZARRO_BROWSER", _one_browser())
+
+
 def _installed():
     """The browser ``annzarro export`` and the written file take, as they are run here."""
     info = export.find_browser()
@@ -123,7 +138,7 @@ LINES = "(id) => [...document.querySelectorAll(`.tile[data-tile-id=\"${id}\"] .j
 def browser():
     """Started with the flags of ``annzarro export``: hinted fonts are measured a fraction of a pixel narrower, and a legend's width moves the plot beside it."""
     with playwright.sync_playwright() as p:
-        b = p.chromium.launch(args=RENDER_FLAGS)
+        b = p.chromium.launch(executable_path=_one_browser(), args=RENDER_FLAGS)
         yield b
         b.close()
 
@@ -163,15 +178,17 @@ def test_the_page_has_the_lines(button):
     assert {p: got["lines"] for p, got in button.items() if PLOTS[p][1] is not None} == {p: lines for p, (_, lines) in PLOTS.items() if lines is not None}
 
 
-def _export(tmp_path, doc, *options):
+def _export(tmp_path, doc, *options, its_own_browser=False):
     (tmp_path / "set.json").write_text(json.dumps(doc), encoding="utf-8")
-    env = dict(os.environ, PYTHONPATH=str(REPO) + os.pathsep + os.environ.get("PYTHONPATH", ""), ANNZARRO_BROWSER=export.find_browser().path)
+    env = dict(os.environ, PYTHONPATH=str(REPO) + os.pathsep + os.environ.get("PYTHONPATH", ""), ANNZARRO_BROWSER=_one_browser())
+    if its_own_browser:
+        del env["ANNZARRO_BROWSER"]
     return subprocess.run([sys.executable, "-m", "annzarro.cli", "export", STORE, "--panel-set", str(tmp_path / "set.json"), *options,
                            "--out", str(tmp_path / "out/")], env=env, cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", timeout=600)
 
 
 @pytest.mark.parametrize("formats", ["png,svg", "svg,png"])
-def test_the_command_line(button, tmp_path, formats):
+def test_the_command_line(button, same_browser, tmp_path, formats):
     """Several formats of one figure: the second file is as the first."""
     done = _export(tmp_path, _doc(PLOTS), "--format", formats)
     assert done.returncode == 0, done.stdout + done.stderr
@@ -183,8 +200,30 @@ def test_the_command_line(button, tmp_path, formats):
 
 
 @pytest.mark.parametrize("pid", list(PLOTS))
-def test_the_file_of_copy_python(button, tmp_path, pid):
+def test_the_file_of_copy_python(button, same_browser, tmp_path, pid):
     _same("copy-python", {pid: run(button[pid]["script"], tmp_path / "run")}, button, tmp_path, _installed())
+
+
+def _drawn(folder, pid):
+    """What a plot's SVG says whatever browser drew it: its texts, and its bars to the whole pixel."""
+    svg = next(f for f in folder.iterdir() if f.name.startswith(pid) and f.suffix == ".svg").read_text(encoding="utf-8")
+    bars = [re.sub(r"-?\d+\.\d+", lambda m: str(round(float(m.group()))), d) for d in re.findall(r'<g class="point"><path d="([^"]*)"', svg)]
+    return re.findall(r"<text\b[^>]*>(.*?)</text>", svg, re.S), bars
+
+
+def test_the_command_line_in_a_browser_it_finds_itself(button, tmp_path):
+    """As a user has it: the installed browser, which need not be the page's. The same sizes, texts and bars."""
+    print(f"the page's browser: {browser_version(browsers.find_browser(_one_browser()))}; the command's own: {_installed()}")
+    for name, its_own in (("page", False), ("own", True)):
+        (tmp_path / name).mkdir()
+        done = _export(tmp_path / name, _doc(PLOTS), "--format", "png,svg", its_own_browser=its_own)
+        assert done.returncode == 0, done.stdout + done.stderr
+    for pid in PLOTS:
+        png = next(f for f in (tmp_path / "own" / "out").iterdir() if f.name.startswith(pid) and f.suffix == ".png")
+        assert _pixels(png.read_bytes()).shape == _pixels(button[pid]["png"]).shape, pid
+        texts, bars = _drawn(tmp_path / "own" / "out", pid)
+        assert texts and (texts, bars) == _drawn(tmp_path / "page" / "out", pid), pid
+    assert _drawn(tmp_path / "own" / "out", "cell-count-c")[1], "the Count Plot has bars"
 
 
 @pytest.fixture(scope="module")

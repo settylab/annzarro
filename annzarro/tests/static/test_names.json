@@ -4987,6 +4987,7 @@
   "test_a_set_size_over_the_browsers_limit_is_refused_in_an_agents_drawing",
   "test_an_agents_drawing",
   "test_the_command_line",
+  "test_the_command_line_in_a_browser_it_finds_itself",
   "test_the_file_of_copy_python",
   "test_the_page_has_the_lines"
  ],
