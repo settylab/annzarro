@@ -65,14 +65,14 @@ def _forget_answers(page):
     page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.clearCache()")
 
 
-def _preview(server, browser, kind, wait=True):  # noqa: F811
+def _preview(server, browser, kind, wait=True, cells=FEWER):  # noqa: F811
     _, a, b = server
     mock = _sharing(a)
     mock.grants = [grant(datasets=[a, b], see_view=True)]
     ctx, page = _open(browser, server, mock, subset=ZS)
     _wait(page, lambda: len(mock.views) > 0, "the user's own view is uploaded first")
     page.evaluate("async () => { await window.sessionManager.saveToLocalStorage(); }")
-    row = mock.propose(_doc(KINDS[kind], subset=FEWER), dataset=a)
+    row = mock.propose(_doc(KINDS[kind], subset=cells), dataset=a)
     if wait:
         page.click(f"{_card(page, row)} button:has-text('Preview')")
         page.wait_for_selector(f"{BAR} button:has-text('Keep'):not([disabled])", timeout=60000)
@@ -488,10 +488,18 @@ def _let_it_change(page):
     page.evaluate("() => document.querySelector('#agents-panel .btn-close').click()")
 
 
+def _heard_of(page, row):
+    """The panel, opened, makes the page ask: from here it knows of ``row``, which its level covers."""
+    _card(page, row, ready=False)
+    page.evaluate("() => document.querySelector('#agents-panel .btn-close').click()")
+
+
 @pytest.mark.parametrize("mode", ["replace", "add"])
 @pytest.mark.parametrize("by", ["a press", "a level above Ask"])
 def test_another_proposal_is_not_accepted_while_one_is_being_left_and_waits_as_a_card(server, browser, by, mode):  # noqa: F811
-    """The one being left is on screen until the user's view stands: another accepted meanwhile would be taken for it, or put away by the view that comes back."""
+    """The one being left is on screen until the user's view stands: another accepted meanwhile would be taken for it, or put away by the view that comes back.
+    Under a level three things keep it back, each enough alone: the bar, a dataset that is not named as open while its cells change, and `previewEnding` where it is accepted; a replacing one
+    also that the view it came upon is no longer there."""
     _, a, _ = server
     ctx, page, mock, _ = _preview(server, browser, "a plot added")
     if by != "a press":
@@ -510,6 +518,7 @@ def test_another_proposal_is_not_accepted_while_one_is_being_left_and_waits_as_a
         page.wait_for_selector(f"text={CHANGING}", timeout=5000)
     else:
         second = propose()
+        _heard_of(page, second)
     expect_stays(lambda: second["status"] == "pending" and not mock.count("POST", "accept") and P4 not in page.evaluate(PANELS),
                  "nothing is accepted until the user's view is back", page=page, seconds=4.0)
     cells.let_go()
@@ -522,4 +531,45 @@ def test_another_proposal_is_not_accepted_while_one_is_being_left_and_waits_as_a
     assert not page.query_selector(BAR) and not page.evaluate(WHOSE)
     _wait(page, lambda: P4 in "".join(page.evaluate(EVERYWHERE).values()), "it is saved with the user's view")
     expect_stays(lambda: P4 in page.evaluate(PANELS) and not page.query_selector(BAR), "nothing puts it away", page=page, seconds=2.0)
+    ctx.close()
+
+
+@pytest.mark.parametrize("mode", ["replace", "add"])
+def test_a_proposal_the_page_hears_of_once_the_view_is_back_is_asked_for_under_a_level(server, browser, mode):  # noqa: F811
+    """Made while another was being left, and told to the page after that: nothing is in its way any more, and the page asks the server by itself (the stand-in refuses)."""
+    _, a, _ = server
+    ctx, page, mock, _ = _preview(server, browser, "a plot added")
+    _let_it_change(page)
+    cells = Held(page, HANGS)
+    page.go_back()
+    _wait(page, lambda: page.evaluate(IDX) == 0 and cells.routes, "the step has landed, its view is on its way")
+    second = mock.propose(_doc({P4: plot(P4)}), dataset=a, mode=mode)
+    mock.proposals.remove(second)      # not told yet
+    cells.let_go()
+    _stands(page, a, [P1], "the user's own view")
+    _over(page)
+    assert not mock.count("POST", "accept")
+    mock.proposals.append(second)
+    mock.bump()
+    _wait(page, lambda: mock.count("POST", "accept"), "the page asks to apply it, as the user allowed", timeout=60)
+    expect_stays(lambda: [r["body"].get("auto") for r in mock.count("POST", "accept")] == [True] and _tiles(page) == [P1], "once, and nothing comes without the server's yes", page=page, seconds=2.0)
+    ctx.close()
+
+
+def test_nor_where_the_one_being_left_shows_the_same_cells(server, browser):  # noqa: F811
+    """The dataset is named as open all the time here, and Discard's step has not landed: the bar, Discard that is still busy, and `previewEnding` keep the second one back."""
+    _, a, _ = server
+    ctx, page, mock, _ = _preview(server, browser, "only a size", cells=ZS)
+    _let_it_change(page)
+    page.evaluate("() => { " + HELD_STEP + " }")
+    expect_stays(lambda: not mock.count("POST", "accept"), "the page is quiet: no press of before holds a level back", page=page, seconds=2.5)
+    page.evaluate("() => [...document.querySelectorAll('#agents-preview-bar button')].find((b) => b.textContent.trim() === 'Discard').click()")
+    page.wait_for_function("() => window.landTheStep", timeout=20000)
+    second = mock.propose(_doc({P4: plot(P4)}), dataset=a, mode="add")
+    _heard_of(page, second)
+    expect_stays(lambda: not mock.count("POST", "accept") and page.query_selector(BAR), "nothing is accepted while the first is on screen", page=page, seconds=4.0)
+    page.evaluate("() => window.landTheStep()")
+    _stands(page, a, [P1], "the user's own view")
+    _over(page)
+    expect_stays(lambda: second["status"] == "pending" and not mock.count("POST", "accept"), "it waits as a card", page=page, seconds=2.5)
     ctx.close()

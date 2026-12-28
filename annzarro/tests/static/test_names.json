@@ -3248,6 +3248,7 @@
  ],
  "annzarro/tests/browser/test_agents_whose_view_stands.py": [
   "test_a_panel_of_the_same_id_in_the_users_own_set_stays",
+  "test_a_proposal_the_page_hears_of_once_the_view_is_back_is_asked_for_under_a_level",
   "test_a_step_that_overtakes_the_second_discard",
   "test_a_switch_before_the_way_back_has_ended_takes_no_proposal_along",
   "test_a_view_of_the_users_opened_while_a_proposal_is_drawn",
@@ -3259,6 +3260,7 @@
   "test_discard_is_there_again_where_a_draw_never_ends",
   "test_discard_is_there_again_where_the_store_never_answers",
   "test_forward_onto_the_proposal_while_keep_is_asked_is_no_view_of_the_users",
+  "test_nor_where_the_one_being_left_shows_the_same_cells",
   "test_nothing_of_the_proposal_is_there_once_the_users_view_arrives",
   "test_the_bar_stays_until_the_users_view_is_back",
   "test_what_is_opened_while_something_still_draws_takes_no_proposal_along",
