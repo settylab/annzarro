@@ -1,8 +1,6 @@
 """``agent connect --local`` and ``agent unlock``: the client half of amendment 4's two-way proof."""
 import os
 import socket
-import subprocess
-import sys
 
 import pytest
 
@@ -256,10 +254,7 @@ def test_an_instance_of_the_wrong_shape_is_refused_before_anything_is_sent(stub,
 
 # ------------------------------------------------------------------------------------- a home folder that computers share
 
-def _ended():
-    child = subprocess.Popen([sys.executable, "-c", "pass"])
-    child.wait(30)
-    return child.pid
+NOBODY = 2**31 - 1        # a number no system here gives to a process; that of one that has ended may be given again at once
 
 
 @pytest.mark.parametrize("host,asked,said", [("node01", None, "This AnnZarro was started on node01. Run the agent there, or use the prompt from its Agents panel."),
@@ -267,7 +262,7 @@ def _ended():
                                              (None, None, "This AnnZarro was started by another user, or it is not running.")],
                          ids=["another computer", "another instance is asked for", "this computer"])
 def test_a_run_file_whose_process_is_not_here_names_the_computer_it_is_from(stub, state, host, asked, said):
-    write_run(state, stub, pid=_ended(), host=host or socket.gethostname())
+    write_run(state, stub, pid=NOBODY, host=host or socket.gethostname())
     with pytest.raises(local.LocalError) as refused:
         local.unlock(str(state), asked)
     assert str(refused.value) == said and stub.requests == []
