@@ -81,6 +81,11 @@ export const UNLOCK_OFF = `“${commands.unlock}” does not work while the sett
 /** To the owner. */
 export const VISITORS_MAY = 'Every visitor of this AnnZarro can connect agents (agent.visitors).';
 
+/** To the owner, over the stops: what each reaches is tried in test_agent_level_images.py and test_agent_visitors.py. */
+export const NOT_VISITORS = 'Lock, Pause all and Revoke all reach your own agents, not those of visitors.';
+export const revokeVisitors = (n) => `Revoke visitors’ agents (${n})`;
+export const REVOKE_VISITORS = 'Revoke the agents that visitors have connected here? They are disconnected at once. Yours stay. While agent.visitors is on, visitors can connect new ones at any time.';
+
 // ---- New key
 export const NEW_KEY = 'Every agent is disconnected and must be connected again, and this page locks. Do this if somebody may have copied AnnZarro\u2019s files.';
 

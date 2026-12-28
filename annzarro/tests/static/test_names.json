@@ -3260,6 +3260,10 @@
  "annzarro/tests/browser/test_agents_visitors.py": [
   "test_two_visitors_and_the_owner_each_have_agents_of_their_own"
  ],
+ "annzarro/tests/browser/test_agents_visitors_stop.py": [
+  "test_a_press_counts_while_visitors_agents_come_and_go",
+  "test_a_question_stays_while_visitors_agents_come_and_go"
+ ],
  "annzarro/tests/browser/test_agents_waiting_notice.py": [
   "test_a_card_that_show_brings_up_takes_no_press_at_once",
   "test_a_proposal_for_another_dataset_is_told_as_one_and_not_which",
@@ -11185,6 +11189,7 @@
   "an owner whose token ended keeps the visitor\\u2019s secret; one press goes on, also where that secret ended meanwhile",
   "an unlock key is never asked for where the connection is open to everyone on the way",
   "on the computer itself a visitor can still unlock the page, and is the owner from then on",
+  "the owner is told whom the stops reach, and ends the visitors\\u2019 agents after one question",
   "where no command gives a key, the locked page says what does and asks for none",
   "where the places are taken the dialog says so and the page stays locked",
   "where visitors may have none, nothing is offered: away from the computer no button, on it whose agents they are"
@@ -20382,6 +20387,7 @@
  "annzarro/tests/server/test_agent_visitors.py": [
   "test_a_code_made_with_anothers_invitation_collects_nothing",
   "test_a_flood_of_new_visitors_does_not_put_out_who_is_at_it",
+  "test_a_new_key_ends_a_visitors_agent_and_they_can_connect_another",
   "test_a_page_of_another_origin_gets_nothing",
   "test_a_page_that_asks_is_written_down_seldom",
   "test_a_request_that_ends_by_itself_moves_no_version",
@@ -20408,11 +20414,13 @@
   "test_one_without_an_agent_makes_room_and_where_all_have_one_the_next_is_refused",
   "test_pasted_requests_alone_hold_no_place",
   "test_places_taken_and_left_come_free_after_twelve_hours_without_anybodys_doing",
+  "test_the_owner_ends_every_visitors_agents_and_keeps_their_own",
   "test_the_owner_token_stays_refused_over_plain_http_and_is_ended",
   "test_the_owner_token_wins_and_one_that_ended_makes_nobody_a_visitor",
   "test_the_secret_itself_is_kept_nowhere",
   "test_turned_off_again_every_visitors_agent_is_over",
-  "test_what_a_visitor_left_behind_is_removed_and_nobody_elses"
+  "test_what_a_visitor_left_behind_is_removed_and_nobody_elses",
+  "test_where_there_are_no_visitors_nothing_is_said_of_their_agents"
  ],
  "annzarro/tests/server/test_agent_way_a.py": [
   "test_a_connection_without_a_byte_may_go_unnoted_on_windows_and_one_with_a_byte_never",

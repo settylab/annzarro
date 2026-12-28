@@ -1118,6 +1118,7 @@ Each needs the signed-in session (and its CSRF token on a change) or, without si
 | `POST /api/v1/agent/grants/{gid}/level` | the level the user gives an agent in this page (`ask`, `add`, `change`), and the page keeping it |
 | `POST /api/v1/agent/pause-all` | pauses every agent of this user |
 | `POST /api/v1/agent/revoke-all` | revokes every agent of this user |
+| `POST /api/v1/agent/revoke-visitors` | **Revoke visitors' agents**, for the owner of a server without sign-in: revokes every agent of every visitor. For anybody else `403` `owner_only` |
 | `POST /api/v1/agent/later` | **Later** on the notice of what waits: `agents`, `came` (ids of the user's agents) and `new`, of which the page says nothing for 30 minutes. It decides nothing |
 | `DELETE /api/v1/agent/later` | the user opened the Agents panel: the notice may speak of them again |
 | `PUT /api/v1/agent/view` | the page's current view, kept for agents the user let see it |

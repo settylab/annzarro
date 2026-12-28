@@ -102,6 +102,11 @@ def is_visitor(user) -> bool:
     return user.startswith(VISITOR)
 
 
+def visitors_with_agents(data) -> set:
+    """The visitors who have an agent here, or one that asks."""
+    return {g["user"] for g in data["grants"].values() if is_visitor(g["user"]) and g["status"] in ("awaited", "pending", "allowed")}
+
+
 def fits_mode(config, user) -> bool:
     """Whether a grant or code of ``user`` belongs to this server's login mode: a signed-in user's with sign-in, the owner's without, and
     a visitor's where they may have agents.

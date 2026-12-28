@@ -51,7 +51,7 @@ def test_it_is_off_unless_an_administrator_turns_it_on():
 @pytest.mark.parametrize("auth, agent", [(False, {"connections": True}), (True, ON)])
 def test_off_nothing_of_it_answers_and_nothing_is_said(tmp_path, auth, agent):
     app = make_agent_app(tmp_path, auth=auth, agent=dict(agent))
-    assert not [r.rule for r in agent_rules(app) if "visitor" in r.rule or "visitor" in r.endpoint]
+    assert not [r.rule for r in agent_rules(app) if "visitor" in r.rule and not r.rule.endswith("/revoke-visitors")], "no way in; the owner's stop is there and finds nobody"
     client, secret = app.test_client(), {wire.VISITOR_HEADER: "azvis_" + "A" * 22}
     for method, path in (("get", "state"), ("post", "prompt"), ("post", "requests"), ("get", "activity")):
         for where in ({}, FAR):
@@ -244,6 +244,15 @@ def test_nothing_of_a_pasted_request_shows_in_another_page(made):
     tab, first, again, second = Tab(app, "a"), Visitor(app, "b"), None, Visitor(app, "c")
     again = Visitor(app, "d", secret=first.secret)
     others = (tab, second)
+
+    def answer(page):          # the owner's number of visitors' agents is meant to move; nothing else of the answer does
+        body, tag, records = answer_of(page)
+        if page is not tab:
+            return body, tag, records
+        said = json.loads(body)
+        numbers.append(said.pop("visitors_agents"))
+        return said, records
+    numbers, answer_of = [], globals()["answer"]
     for page in (first, again, *others):
         page.poll()
     before, beside = [answer(p) for p in others], answer(again)
@@ -255,6 +264,7 @@ def test_nothing_of_a_pasted_request_shows_in_another_page(made):
     came, _, _ = connected(app, first, "Second")
     came.tool("whoami")
     assert [answer(p) for p in others] == before, "an agent of another user"
+    assert numbers == [0, 1, 0, 1]
 
 
 @pytest.mark.parametrize("over", ["page_gone", "request_timeout"])
@@ -515,3 +525,55 @@ def test_new_key_ends_visitors_agents_too(made):
     agent, gid, _ = connected(app, visitor)
     assert len(levels.new_key(app.config)) == 1
     assert store.read(app.config)["grants"][gid]["ended_by"] == "new_key" and not pages.any_open(app.config, visitor.key)
+
+
+# ---- how the owner ends them -----------------------------------------------------------------------------------------------------------------
+
+def _count(tab):
+    return tab.poll()["visitors_agents"]
+
+
+def test_the_owner_ends_every_visitors_agents_and_keeps_their_own(made):
+    app, clock = made
+    tab, one, other = Tab(app, "a"), Visitor(app, "b"), Visitor(app, "c")
+    assert _count(tab) == 0 and "visitors_agents" not in one.poll(), "a visitor hears nothing of the others"
+    tag = tab.state().headers["ETag"]
+    own, own_gid, _ = connected(app, tab, "Own")
+    theirs = [connected(app, who, name) for who, name in ((one, "B1"), (one, "B2"), (other, "C1"))]
+    asking = Agent(app, "D1")
+    asking_invite = one.prompt()
+    assert one.paste(asking.code(asking_invite)).status_code == 200          # allowed, and its agent has not come for it
+    before = tab.state()
+    assert before.headers["ETag"] != tag and before.get_json()["visitors_agents"] == 4
+    assert one.post(f"grants/{theirs[0][1]}/level", {"level": "add", "page": one.load, "version": one.row(theirs[0][1])["version"]}).status_code == 200
+    reply = tab.post("revoke-visitors", {})
+    assert (reply.status_code, reply.get_json()) == (200, {"revoked": 3}), "a request is no agent yet"
+    for agent, gid, _ in theirs:
+        assert agent.tool("whoami")[0] == 401
+        assert store.read(app.config)["grants"][gid]["status"] == "revoked" and gid not in levels._rows(app.config)
+    assert asking.collect(asking_invite)["status"] != "allowed"
+    assert own.tool("whoami") == (200, None) and tab.row(own_gid)["status"] == "allowed" and _count(tab) == 0
+    told = json.loads(one.get("activity").get_data())["records"]
+    assert sum(r["text"] == "The owner of this AnnZarro revoked your agent." for r in told) == 2
+    again, _, _ = connected(app, one, "B3")
+    assert again.tool("whoami") == (200, None), "the setting is still on: the question says so"
+
+
+def test_a_new_key_ends_a_visitors_agent_and_they_can_connect_another(made):
+    """What the settings say of New key: tried by the owner's own press."""
+    app, clock = made
+    tab, visitor = Tab(app, "a"), Visitor(app, "b")
+    agent, gid, _ = connected(app, visitor)
+    assert visitor.post("new-key", {}).status_code == 403
+    assert tab.post("new-key", {}).get_json()["ended"] == 1
+    assert agent.tool("whoami")[0] == 401 and visitor.row(gid)["status"] == "revoked"
+    assert connected(app, visitor, "Next")[0].tool("whoami") == (200, None)
+
+
+@pytest.mark.parametrize("auth, agent", [(False, {"connections": True}), (True, {"connections": True})])
+def test_where_there_are_no_visitors_nothing_is_said_of_their_agents(tmp_path, monkeypatch, auth, agent):
+    app, _ = world(tmp_path, monkeypatch, auth=auth, agent=dict(agent))
+    tab = Tab(app, "a", "alice" if auth else None)
+    assert "visitors_agents" not in tab.poll()
+    reply = tab.post("revoke-visitors", {})
+    assert (reply.status_code, reply.get_json()) == ((403, {"error": "owner_only"}) if auth else (200, {"revoked": 0}))

@@ -39,8 +39,15 @@ def etag(config, user, instance, token=None, page=None, against=None) -> str:
     code = pairing.current(data, user, now)
     parts = [grants.listed(config, data, user, now, page), key_grants.requests_for(config, data, user, page), grants.user_version(data, user),
              activity.of(config, user, limit=TAIL), instance, user, code and code["expires_ts"], data["paused"].get(user, False), quiet.told(data, user, now),
-             views.held(config, user), settings.setting(config, "agent.values"), every.offered(config, user), levelled, _unlock(config, token), others, against]
+             views.held(config, user), settings.setting(config, "agent.values"), every.offered(config, user), levelled, _unlock(config, token), others, against, _of_visitors(config, data, user)]
     return '"' + hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()[:32] + '"'
+
+
+def _of_visitors(config, data, user):
+    """How many agents visitors have here, those that ask with them: for the owner, who can end them. No name and nobody's id."""
+    if user != grants.OWNER or not settings.visitors_on(config):
+        return None
+    return sum(grants.is_visitor(g["user"]) and g["status"] in ("awaited", "pending", "allowed") for g in data["grants"].values())
 
 
 def _unlock(config, token):
@@ -70,6 +77,7 @@ def build(config, user, token=None, page=None) -> dict:
     local = not visitor and _local_connect(config)
     unlock = _unlock(config, token)
     provided = {key: _of_page(data, PROVIDERS[key](config, user), page) for key in ("renders", "drawn", "proposals", "guides")}
+    others = _of_visitors(config, data, user)
     tail, _ = activity.of(config, user, limit=TAIL)        # read last: what the providers end is recorded
     return {**({"owner": unlock} if unlock else {}),
         "policy": {"images": settings.setting(config, "agent.images"), "values": settings.setting(config, "agent.values"),
@@ -81,6 +89,7 @@ def build(config, user, token=None, page=None) -> dict:
         "login": not _login_off(config),
         "owner_warning": _login_off(config) and not reach.desktop() and not visitor,
         **({"visitor": True} if visitor else {}),
+        **({} if others is None else {"visitors_agents": others}),
         "version": grants.user_version(data, user),
         "grants": grants.listed(config, data, user, now, page),
         "requests": key_grants.requests_for(config, data, user, page),

@@ -73,6 +73,7 @@ def _owner_app(state_dir):
 class AgentMock:
     def __init__(self, login=False, owner=True, reach=None, policy=None):
         self.login = login
+        self.visitors_agents = None      # how many agents visitors have, where they may have any
         state_dir = tempfile.mkdtemp(prefix="agents-mock-")
         weakref.finalize(self, shutil.rmtree, state_dir, ignore_errors=True)
         self.app = _owner_app(state_dir)
@@ -266,7 +267,8 @@ class AgentMock:
                 "guides": self.guides,
                 "activity_tail": self.activity, "paused": self.paused,
                 "quiet": quiet.told(store.read(self.app.config), grant_rules.OWNER, time.time()),
-                "dataset_names": self.dataset_names, "requests": []}
+                "dataset_names": self.dataset_names, "requests": [],
+                **({} if self.visitors_agents is None else {"visitors_agents": self.visitors_agents})}
 
     def count(self, method, tail):
         return [r for r in self.requests if r["method"] == method and r["path"].endswith(tail)]
@@ -384,6 +386,10 @@ class AgentMock:
             status, told = self._server(method, "/api/v1/agent/later", url, {**headers, "content-type": "application/json"}, json.dumps(body or {}))
             self.bump()
             return status, told, {}
+        if path == "revoke-visitors":
+            self.visitors_agents, n = 0, self.visitors_agents
+            self.bump()
+            return 200, {"revoked": n}, {}
         if DECISION.fullmatch(path):
             return self._decide(method, path, url, headers, body)
         m = re.fullmatch(r"proposals/([^/]+)(?:/(image|accept|decline|result))?", path)

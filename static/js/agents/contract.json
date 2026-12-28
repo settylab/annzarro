@@ -707,6 +707,11 @@
       "path": "revoke-all",
       "body": null
     },
+    "revoke_visitors": {
+      "method": "POST",
+      "path": "revoke-visitors",
+      "body": null
+    },
     "later": {
       "method": "POST",
       "path": "later",

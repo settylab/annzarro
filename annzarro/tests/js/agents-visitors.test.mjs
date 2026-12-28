@@ -41,7 +41,7 @@ async function page({ loc = LOOPBACK, visitors = true, kept = new Kept(), known 
             w.asked.push([proof, etag]);
             if (!who) return { status: 'locked' };
             if (etag === who) return { status: 'unchanged' };
-            return { status: 'changed', etag: who, state: { login: false, owner_warning: who === 'owner', ...(who === 'visitor' ? { visitor: true } : {}), version: 'v', grants: [], renders: [], drawn: [], proposals: [],
+            return { status: 'changed', etag: who, state: { login: false, owner_warning: who === 'owner', ...(who === 'visitor' ? { visitor: true } : {}), version: 'v', ...(who === 'owner' && w.theirs !== undefined ? { visitors_agents: w.theirs } : {}), grants: [], renders: [], drawn: [], proposals: [],
                 activity_tail: [], policy: { images: 'on', reach: {}, ...(visitors ? { visitors: true } : {}) } } };
         },
         makeVisitor: async () => {
@@ -50,6 +50,7 @@ async function page({ loc = LOOPBACK, visitors = true, kept = new Kept(), known 
             return `azvis_${w.made}`;
         },
         exchangeKey: async () => { w.known.azown_1 = 'owner'; return { token: 'azown_1' }; },
+        makePrompt: async () => ({}), revokeVisitors: async () => { w.stopped = (w.stopped || 0) + 1; return { revoked: w.theirs }; },
         me: async () => null, putView: async () => {}, activity: async () => ({ records: [] }),
     };
     w.button = { state: null, lock() { this.state = 'lock'; }, hide() { this.state = 'hidden'; }, show() { this.state = 'shown'; }, isLocked: () => false, onOpen(fn) { this.open = fn; }, setExpanded() {} };
@@ -160,4 +161,26 @@ test('where visitors may have none, nothing is offered: away from the computer n
     assert.match(dialog.textContent, /Agents are for the person who started this AnnZarro\./);
     assert.equal(dialog.textContent.split('annzarro agent unlock').length - 1, 1, 'the command stands once');
     assert.deepEqual(near.labels(dialog).filter((l) => /visitor/.test(l)), []);
+});
+
+test('the owner is told whom the stops reach, and ends the visitors\u2019 agents after one question', async () => {
+    const kept = new Kept();
+    createOwnerStore(kept, INSTANCE).set('azown_0');
+    const w = await page({ kept, known: { azown_0: 'owner' } });
+    const foot = () => w.c.panel.el.querySelector('.agents-foot');
+    const stop = () => foot().all().find((n) => n.tagName === 'BUTTON' && /^Revoke visitors/.test(n.textContent));
+    assert.equal(stop(), undefined, 'no visitors, no word of them');
+    for (const [n, disabled] of [[0, false], [3, false]]) {
+        w.theirs = n;
+        w.c.panel.refresh({ login: false, owner_warning: true, version: 'v', grants: [], requests: [], renders: [], drawn: [], proposals: [], guides: [], activity_tail: [], visitors_agents: n, policy: { images: 'on', reach: {}, visitors: true } });
+        assert.deepEqual([stop().textContent, !!stop().disabled, stop().getAttribute('data-stops') !== null], [`Revoke visitors\u2019 agents (${n})`, disabled, true]);
+    }
+    assert.match(foot().textContent, /Lock, Pause all and Revoke all reach your own agents, not those of visitors\./);
+    stop().click();
+    await settle();
+    assert.match(foot().textContent, /Revoke the agents that visitors have connected here\? They are disconnected at once\. Yours stay\. While agent\.visitors is on, visitors can connect new ones at any time\./);
+    assert.equal(w.stopped, undefined, 'asked first');
+    foot().all().filter((n) => n.tagName === 'BUTTON' && n.textContent === 'Revoke visitors\u2019 agents').at(-1).click();
+    await settle();
+    assert.equal(w.stopped, 1);
 });

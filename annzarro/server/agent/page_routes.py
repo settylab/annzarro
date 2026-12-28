@@ -617,24 +617,47 @@ def _all_now():
     return {"paused": bool(data["paused"].get(_user(), False)), "version": grants.user_version(data, _user()), "grants": rows, "dataset_names": names}
 
 
-def revoke_all():
+def _revoke_every(whose):
+    """Every agent and request of the users ``whose(data)`` is revoked, in one step against any other decision; ``[(user, grant id)]``."""
+    from . import render_routes
+
     def run(data):
-        grants.user_decided(data, _user())
-        ended = []
-        for grant in [g for g in data["grants"].values() if g["user"] == _user()]:
-            if grant["status"] in ("awaited", "pending", "allowed"):
-                grants.revoke(data, _user(), grant["id"])
-                if not grants.is_request(grant):
-                    ended.append(grant["id"])
-        return ended
-    ended = store.update(_config(), run)
-    for gid in ended:
+        ended, users = [], whose(data)
+        for user in users:
+            grants.user_decided(data, user)
+        for grant in [g for g in data["grants"].values() if g["user"] in users and g["status"] in ("awaited", "pending", "allowed")]:
+            grants.revoke(data, grant["user"], grant["id"])
+            if not grants.is_request(grant):
+                ended.append((grant["user"], grant["id"]))
+        return ended, users
+    ended, users = store.update(_config(), run)
+    for _, gid in ended:
         proposals.end_for_grant(_config(), gid)
-    views.drop(_config(), _user())
-    _stop_drawings()
+    for user in users:
+        views.drop(_config(), user)
+        render_routes.stop_drawings(_config(), user)
     levels.sweep(_config())
-    activity.record(_config(), user=_user(), text=f"You revoked all agents ({len(ended)}).", action="agent.revoke_all",
+    return ended
+
+
+def revoke_all():
+    user = _user()
+    ended = [gid for _, gid in _revoke_every(lambda data: {user})]
+    activity.record(_config(), user=user, text=f"You revoked all agents ({len(ended)}).", action="agent.revoke_all",
                     address=request.remote_addr, detail={"grants": ended})
+    return jsonify({"revoked": len(ended)})
+
+
+def revoke_visitors():
+    """The owner's stop for the agents that visitors have here (``agent.visitors``), which no other stop of theirs reaches but a new key."""
+    if _user() != grants.OWNER:
+        return guard.refuse("owner_only", 403)          # with sign-in there are none, and an administrator has the page of all agents
+    ended = _revoke_every(grants.visitors_with_agents)
+    for user, gid in ended:
+        activity.record(_config(), user=user, text="The owner of this AnnZarro revoked your agent.", action="agent.owner_revoke", grant=gid,
+                        address=request.remote_addr, actor=grants.OWNER)
+    activity.record(_config(), user=grants.OWNER, text=f"You revoked all agents of visitors ({len(ended)}).", action="agent.revoke_visitors",
+                    address=request.remote_addr, detail={"grants": [gid for _, gid in ended]})
     return jsonify({"revoked": len(ended)})
 
 
@@ -712,6 +735,7 @@ ROUTES = (
     Route("grant_level", "POST", "grants/<gid>/level", level, LEVEL_BODY),
     Route("pause_all", "POST", "pause-all", pause_all, PAUSE_ALL_BODY),
     Route("revoke_all", "POST", "revoke-all", revoke_all),
+    Route("revoke_visitors", "POST", "revoke-visitors", revoke_visitors),
     Route("later", "POST", "later", later, LATER_BODY),
     Route("later_end", "DELETE", "later", end_later),
     Route("view_put", "PUT", "view", put_view, VIEW_BODY),
@@ -719,8 +743,8 @@ ROUTES = (
 )
 
 
-#: no visitor's: a visitor's agent connects by a request code alone, and reads the datasets named for it alone
-OWNERS = ("pairing_make", "pairing_void", "grant_every", "grant_lists", "every")
+#: no visitor's: a visitor's agent connects by a request code alone, and reads the datasets named for it alone; what ends all visitors' agents is the owner's
+OWNERS = ("pairing_make", "pairing_void", "grant_every", "grant_lists", "every", "revoke_visitors")
 
 
 def add_to(bp):

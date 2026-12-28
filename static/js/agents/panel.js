@@ -23,7 +23,7 @@ import { createGiveSection } from './panel-give.js';
 import { requestsSection, messageCount, elsewhere, arrivals } from './panel-requests.js';
 import { agentName } from './frame.js';
 import { waitingCount, waitingWords } from './button-state.js';
-import { CONNECTED_HERE, LOCK_LEAVES, NEW_KEY, QUESTION_GONE, STOP_QUESTION_GONE, VISITORS_AGENTS, VISITORS_MAY } from './connect-words.js';
+import { CONNECTED_HERE, LOCK_LEAVES, NEW_KEY, NOT_VISITORS, QUESTION_GONE, REVOKE_VISITORS, STOP_QUESTION_GONE, VISITORS_AGENTS, VISITORS_MAY, revokeVisitors } from './connect-words.js';
 import { canMakeKey } from './api.js';
 import { createActivitySection } from './panel-activity.js';
 import { GUIDE_URL, offersOtherWays } from './facts.js';
@@ -181,12 +181,14 @@ export function createPanel(ctx) {
         refresh(state);
     }
 
+    let theirStop = null;        // the button that ends visitors' agents, as it stands in the foot
     function paintFoot() {
         const { version, paused } = state;
         const grants = (state.grants || []).filter((g) => g.status === 'allowed' || g.status === 'pending');
         const some = grants.length + (state.requests || []).filter((r) => r.ended === null).length;       // Pause all takes back a pasted request too
         const unlocked = state.owner && !(state.policy && state.policy.reach && state.policy.reach.desktop) ? state.owner.expires : null;
-        section('foot', foot, [state.paused, state.version, grants.length, some, unlocked, state.visitor], () => {
+        const theirs = state.visitors_agents;          // a number for the owner, where visitors may have agents
+        section('foot', foot, [state.paused, state.version, grants.length, some, unlocked, state.visitor, theirs === undefined], () => {
             const pause = pauseButton({ about: 'all', paused: !!paused, words: { pause: 'Pause all agents', resume: 'Resume all agents' }, focusKey: 'pause-all',
                 stop: () => ctx.act('all', (api) => api.pauseAll(true)), go: () => ctx.act('all', (api) => api.pauseAll(false, version)) });
             const revoke = button('Revoke all', () => ctx.revokeAll(), { kind: 'danger', focusKey: 'revoke-all', attrs: { 'data-stops': '' } });
@@ -198,8 +200,13 @@ export function createPanel(ctx) {
             const newKey = (ctx.canMakeKey ?? canMakeKey) && state.login === false && !state.visitor ? button('New key\u2026', async () => {
                 if (await askInCard(foot, NEW_KEY, 'Make a new key')) await ctx.act('all', (api) => api.newKey());
             }, { kind: 'danger', focusKey: 'new-key' }) : null;
-            return [until, pause, revoke, newKey];
+            theirStop = theirs === undefined ? null : button('', async () => {
+                if (await askInCard(foot, REVOKE_VISITORS, 'Revoke visitors’ agents', 'danger', true)) await ctx.act('all', (api) => api.revokeVisitors());
+            }, { kind: 'danger', focusKey: 'revoke-visitors', attrs: { 'data-stops': '' } });
+            return [until, pause, revoke, newKey, theirStop && h('p', { class: 'small text-muted w-100 mb-0', text: NOT_VISITORS }), theirStop];
         });
+        // in place, and never disabled: visitors move the number, and it may take no question and no press from the owner
+        if (theirs !== undefined && theirStop.textContent !== revokeVisitors(theirs)) theirStop.textContent = revokeVisitors(theirs);
     }
 
     /** The row or card that holds the keyboard focus. */
