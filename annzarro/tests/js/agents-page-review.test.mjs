@@ -102,6 +102,15 @@ test('a lock closes the open question, also one that is still fading in, and lea
     } finally { delete globalThis.bootstrap; }
 });
 
+test('a dataset whose values the agent may read says so in its own lines, and no other does', () => {
+    const [one, two] = ['/data/x.zarr', '/data/y.zarr'], images = 'ask';
+    const held = grant({ way: 'http', datasets: [one, two], scopes: { [one]: { images, values: true }, [two]: { images, values: false } } });
+    const said = (policy) => agentsSection({ grants: [held], policy }, ctx)[1].querySelectorAll('.agents-one-dataset')
+        .map((n) => n.textContent.includes('Also the values: exact coordinates and the numbers of plots.'));
+    assert.deepEqual(said({ images: 'on', values: true }), [true, false]);
+    assert.deepEqual(said({ images: 'on', values: false }), [false, false], 'the administrator allows none');
+});
+
 test('where the agent calls a dataset otherwise than the page, its row and the card that it connected say so', () => {
     const one = '/data/lab/x.zarr', two = '/more/lab/x.zarr', third = '/data/y.zarr';
     const names = { [one]: 'lab/x.zarr', [two]: 'more/lab/x.zarr', [third]: 'y.zarr' };

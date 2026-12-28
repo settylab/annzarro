@@ -334,7 +334,7 @@ def test_the_status_of_a_drawing_that_asks_is_told_as_ever(site, how):
         renders.update(site.app.config, lambda data: renders._end(data["requests"][rid], "failed", "The page that was drawing went away.", site.clock()))
     told = ask(site.agent, "get_render", id=rid)
     assert isinstance(told, dict) and told["status"] == {"waiting": "waiting_for_user"}.get(how, how)
-    assert (told["status_why"] == "") == (how == "waiting")
+    assert told["status_why"] == renders.WAITS_FOR["waiting_for_user"] if how == "waiting" else told["status_why"], "why it stands where it does"
 
 
 def test_the_press_on_a_drawing_that_came_to_ask_takes_its_reason_away(site):

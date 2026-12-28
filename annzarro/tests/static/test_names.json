@@ -10964,6 +10964,7 @@
  ],
  "annzarro/tests/js/agents-page-review.test.mjs": [
   "\"For you\" says where an agent of another page belongs, with the button, and not that nothing waits",
+  "a dataset whose values the agent may read says so in its own lines, and no other does",
   "a lock closes the open question, also one that is still fading in, and leaves the unlock dialog",
   "a long name is cut only where no other dataset then reads the same",
   "a page that came over plain http from another computer says so above the prompt, and no other does",

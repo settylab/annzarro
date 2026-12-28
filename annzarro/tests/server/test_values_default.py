@@ -39,4 +39,4 @@ def test_the_panel_label_and_can_read_line_cover_the_numbers_of_plots():
     js = (ROOT / "static/js/agents/panel-agents.js").read_text()
     assert "Values (exact coordinates and the numbers of plots)" in js
     assert "'Values (exact coordinates)'" not in js
-    assert "numbers of plots included" in js and "not the values" in js
+    assert "Also the values: exact coordinates and the numbers of plots." in js and "not the values cell by cell" in js     # where: agents-page-review.test.mjs
