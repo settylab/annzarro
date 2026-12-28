@@ -303,8 +303,14 @@ def test_what_the_user_does_wins_over_a_link_also_where_the_pages_own_step_back_
     ctx.close()
 
 
-def test_a_change_made_while_a_proposal_opened_comes_with_its_view_where_the_user_went_back_meanwhile(server, browser):  # noqa: F811
-    """It had no entry of its own yet when the proposal was left, and their Back came before the step out of the proposal was done."""
+#: the size a panel has in the view that the address holds
+ADDRESS_SIZE = """async (id) => { const { parseDeepLinkLocation, decodeViewPayload } = await import('/static/js/utils/deeplink.js');
+    const view = await decodeViewPayload(parseDeepLinkLocation(new URL(location.href)).payload); return view.layout.panelConfigs[id].pointSize; }"""
+
+
+@pytest.mark.parametrize("made", ["right before Preview", "while it opens"])
+def test_a_back_while_a_proposal_is_left_keeps_every_view_of_the_users_in_its_own_place(server, browser, made):  # noqa: F811
+    """A change made while the proposal opened has no entry when it is left: it comes with the view it was made on, and is written over no other."""
     a = server[1]
     mock = _sharing(a)
     ctx, page = _open(browser, server, mock, ONE)
@@ -314,23 +320,39 @@ def test_a_change_made_while_a_proposal_opened_comes_with_its_view_where_the_use
     card = _card(page, mock.propose(_doc(CHANGED, subset=FEWER), dataset=a))
     page.evaluate(FILTER_KNOWN)
     cells = Held(page, WAITS["its cells"])
+    change = RESIZE.replace("4.21", "6.5")
+    before = made == "right before Preview"
+    if before:
+        page.evaluate(change, P1)
     page.click(f"{card} button:has-text('Preview')")
     _wait(page, lambda: cells.routes, "the cells are read")
-    page.evaluate(RESIZE.replace("4.21", "6.5"), P1)
+    if not before:
+        page.evaluate(change, P1)
+    below, size = (1, 4.21) if before else (0, 3)
     page.evaluate(QUESTION_WAITS, ["/api/v1/datasets", "#open-link-open"])
     _open_mine(page, "link", a)
-    page.wait_for_function("() => window.asked && (history.state || {}).azIdx === 1", timeout=30000)
+    page.wait_for_function("(at) => window.asked && (history.state || {}).azIdx === at", arg=below + 1, timeout=30000)
     page.go_back()
-    _wait(page, lambda: page.evaluate(IDX) == 0, "their step has landed")
+    _wait(page, lambda: page.evaluate(IDX) == below, "their step has landed")
     page.evaluate("() => window.goOn()")
     cells.let_go()
-    _wait(page, lambda: page.evaluate(SETTLED) and page.evaluate(SIZE, P1) == 3, "the view they went back to", timeout=30)
-    expect_stays(lambda: page.evaluate(SIZE, P1) == 3 and page.evaluate(IDX) == 0, "their change does not come over it", page=page, seconds=2.0)
+
+    def stands(at, there, why):
+        _wait(page, lambda: page.evaluate(SETTLED) and page.evaluate(IDX) == at and page.evaluate(SIZE, P1) == there, why, timeout=30)
+        expect_stays(lambda: page.evaluate(SIZE, P1) == there and page.evaluate(IDX) == at, "on screen, and no other view comes over it", page=page, seconds=4.0)
+
+    stands(below, size, "the view they went back to")
+    assert page.evaluate(ADDRESS_SIZE, P1) == size, "and its own address"
     page.go_forward()
-    _wait(page, lambda: page.evaluate(SIZE, P1) == 6.5 and page.evaluate(SETTLED), "Forward: the view with their change", timeout=30)
-    _entry_written(page)
-    page.reload()
-    _wait(page, lambda: page.evaluate("() => !!window.sessionManager") and page.evaluate(SIZE, P1) == 6.5, "and its address has it", timeout=60)
+    _wait(page, lambda: page.evaluate(SETTLED) and page.evaluate(SIZE, P1) == 6.5, "Forward: the view with their change", timeout=30)
+    _wait(page, lambda: page.evaluate(ADDRESS_SIZE, P1) == 6.5, "in its address too", timeout=30)
+    at = page.evaluate(IDX)
+    while at > below:
+        page.go_back()
+        at -= 1
+        _wait(page, lambda: page.evaluate(IDX) == at and page.evaluate(SETTLED), "Back again", timeout=30)
+    stands(below, size, "the older view is what it was")
+    assert page.evaluate(ADDRESS_SIZE, P1) == size, "and its address"
     ctx.close()
 
 
