@@ -7254,6 +7254,23 @@
   "test_the_group_names_each_place_with_who_sees_it_and_the_button_follows_the_choice",
   "test_with_login_the_server_sentence_is_for_all_users_and_the_dataset_row_says_it_is_off"
  ],
+ "annzarro/tests/browser/test_save_without_an_answer.py": [
+  "test_a_connection_that_ends_without_a_word_leaves_it_not_known",
+  "test_a_copy_of_a_datasets_set_says_so_on_its_card",
+  "test_a_files_card_says_so_too",
+  "test_a_refusal_after_the_wait_stands_in_the_sentences_place_and_save_can_be_pressed_again",
+  "test_another_place_chosen_meanwhile_keeps_its_button_and_its_dialog",
+  "test_at_another_place_nothing_is_said_of_a_save_that_was_not_sent",
+  "test_closed_after_it_was_sent_a_notice_says_so_until_the_answer",
+  "test_closed_at_once_one_notice_stands_alone_while_the_list_is_still_awaited",
+  "test_closed_before_anything_was_sent_nothing_is_saved_and_that_is_told",
+  "test_into_the_dataset_closed_at_once_a_notice_says_that_it_is_not_known_until_the_answer",
+  "test_into_the_dataset_closed_meanwhile_its_end_is_told",
+  "test_into_the_dataset_closed_while_the_set_is_made_nothing_is_saved_and_that_is_told",
+  "test_into_the_dataset_the_same_and_the_question_does_not_come_twice",
+  "test_the_button_says_saving_takes_no_second_press_and_then_that_it_is_not_known",
+  "test_the_dialog_opens_without_the_list_and_says_that_nothing_is_saved_yet"
+ ],
  "annzarro/tests/browser/test_schema_parity.py": [
   "test_a_valid_config_is_clean_in_both",
   "test_a_value_out_of_range_or_of_the_wrong_type_is_a_walker_error_and_the_page_differs_only_in_a_documented_class",
@@ -16928,6 +16945,7 @@
   "a non-JSON failure still produces a message",
   "escapeHtml neutralises markup from uploaded panel-set files",
   "header badge: silent locally, names the user, warns when exposed",
+  "nobody has said what became of a request without AnnZarro's own words",
   "only an explicit can_modify === false locks a set",
   "partialRefreshNotice speaks only for a partial check, and never claims the data is unchanged",
   "refreshPlan: allowed is false only when the server says can_refresh is false",
@@ -23564,6 +23582,10 @@
  "annzarro/tests/static/test_no_name_twice.py": [
   "test_no_test_file_gives_a_name_twice",
   "test_the_search_knows_what_hides_and_what_does_not"
+ ],
+ "annzarro/tests/static/test_no_ring_of_test_imports.py": [
+  "test_a_ring_is_seen_and_a_line_is_not",
+  "test_no_test_modules_are_taken_in_a_ring"
  ],
  "annzarro/tests/static/test_no_silent_gap.py": [
   "test_an_alias_of_plotly_is_the_same_call",

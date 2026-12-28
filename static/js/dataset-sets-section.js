@@ -13,6 +13,7 @@ import { dialogNote, askInCard } from './ui/card-dialog.js';
 import { convenienceStorage } from './utils/convenience-storage.js';
 import { canModify, lockReason } from './utils/session-permissions.js';
 import { savedSetNamed } from './utils/panel-set-name.js';
+import { tellLate, notKnown, neverKnown } from './utils/late-answer.js';
 import { panelIconStrip } from './ui/panel-entry.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
 import { descriptionBlock } from './ui/change-card.js';
@@ -275,9 +276,10 @@ async function copy(card, item, set, env) {
     const taken = await hooks.existing(name);
     if (taken && !taken.canReplace) { hooks.note(card, `"${name}": ${taken.reason || 'another user owns a panel set of that name.'}`); return; }
     if (taken && !(await hooks.ask(card, `A panel set named "${name}" already exists. Overwrite replaces it.`, 'Overwrite'))) return;
-    const result = await hooks.copy(set, name);
+    const result = await tellLate(hooks.copy(set, name), () => hooks.note(card, notKnown(`"${name}" is copied`)));
+    hooks.note(card, '');
     if (result.status === 'success') { hooks.notify('Panel set copied', copiedNotice(name), 'success'); if (hooks.copied) hooks.copied(name); }
-    else hooks.note(card, result.message || 'The panel set could not be copied.');
+    else hooks.note(card, result.unanswered ? neverKnown(`"${name}" is copied`) : result.message || 'The panel set could not be copied.');
 }
 
 function deleteButton(card, item, env) {

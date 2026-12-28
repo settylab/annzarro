@@ -19,6 +19,7 @@ import { panelSetToView } from './deeplink.js';
 import { storeName } from './view-store.js';
 import { isAbort, newController, readJson } from './load-scope.js';
 import { placeTexts, savedNoticeFor } from './set-places.js';
+import { answerOf, unanswered } from './late-answer.js';
 
 const BASE = '/api/v1/dataset/panel-sets';
 // export-unused-ok: consumed by the Load and Save dialogs, the welcome list and the offer (C7 to C9)
@@ -179,13 +180,13 @@ export async function copyDatasetSet(set, name, { datasetPath, sessionManager, p
         if (store && store.abs) body.datasetAbs = store.abs;
         const fp = doc.view && doc.view.store && doc.view.store.fp;
         if (body.view && store) body.view = { ...body.view, store: { ...store, ...(fp ? { fp } : {}) } };
-        const response = await post(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const response = await answerOf(post(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
         sessionManager.invalidatePanelSets();
         if (response.ok) return { status: 'success', message: `Copied "${name}"` };
         const said = await readJson(response, { fallback: null });
-        return { status: 'error', message: (said && said.error) || `${hw.Actor} answered ${response.status}.` };
+        return { status: 'error', message: (said && said.error) || `${hw.Actor} answered ${response.status}.`, ...(unanswered(response.status, said && said.error) ? { unanswered: true } : {}) };
     } catch (error) {
-        return { status: 'error', message: error.message };
+        return { status: 'error', message: error.message, ...(error.unanswered ? { unanswered: true } : {}) };
     }
 }
 

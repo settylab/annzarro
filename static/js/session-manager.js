@@ -34,6 +34,7 @@ import { autosaveDocument } from './utils/autosave-document.js';
 import { writeHistory as _writeHistory, dropMarkerWhenQuiet, drawingNote, markerStore, viewOnItsWay } from './utils/session-marker.js';
 import { onUndecidedPreview, KEEP_FIRST } from './app/preview-entry.js';
 import { isGuest } from './utils/guest.js';
+import { answerOf } from './utils/late-answer.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import { ledger, drawsInFlight, outOfMemoryPanels, crashedLastTime } from './utils/memory-guard-ui.js';
 
@@ -299,23 +300,22 @@ const SessionManager = (function() {
 
     /**
      * Save current panel set
-     * @param {string} name - Panel set name
-     * @returns {Promise<Object>} - Save result
+     * @param {string} name - Panel set name; `set`: made already (`buildPanelSet`), else the view as it is now
+     * @returns {Promise<Object>} - Save result; `unanswered` where nobody has said what became of it
      */
-    async function saveSession(name) {
+    async function saveSession(name, set = null) {
         _setCache.clear();
         if (!name) {
             console.error('Panel set name is required');
             return { status: 'error', message: 'Panel set name is required' };
         }
-        
         try {
-            const built = await _buildPanelSet(name);
+            const built = set || await _buildPanelSet(name);
             if (built.status === 'error') return built;
             return await _storePanelSet(name, built.sessionData, built.settled);
         } catch (error) {
             console.error('Error saving panel set:', error);
-            return { status: 'error', message: error.message };
+            return { status: 'error', message: error.message, unanswered: !!error.unanswered };
         }
     }
 
@@ -482,18 +482,18 @@ const SessionManager = (function() {
      * @private
      */
     async function _storePanelSet(name, sessionData, settled) {
-        const response = await csrfFetch(Config.API.SESSIONS_SAVE, {
+        const response = await answerOf(csrfFetch(Config.API.SESSIONS_SAVE, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(sessionData)
-        });
+        }));
 
         if (!response.ok) {
             // Keep the server's sentence (e.g. who owns the set) instead of "FORBIDDEN"
             return await errorFromResponse(response);
         }
 
-        const result = await response.json();
+        const result = await answerOf(response.json());
         _currentSession = { name, ...sessionData };
         if (!settled.complete) result.fingerprintPending = true;
 
@@ -704,21 +704,21 @@ const SessionManager = (function() {
             formData.append('file', file);
             formData.append('name', finalName); // Pass the sanitized name with counter if needed
             
-            const response = await csrfFetch(Config.API.SESSIONS_IMPORT, {
+            const response = await answerOf(csrfFetch(Config.API.SESSIONS_IMPORT, {
                 method: 'POST',
                 // no Content-Type: the browser sets the multipart boundary
                 body: formData
-            });
+            }));
             
             if (!response.ok) {
                 return await errorFromResponse(response);
             }
             
-            const result = await response.json();
+            const result = await answerOf(response.json());
             return { ...result, name: finalName }; // Include the final name in the result
         } catch (error) {
             console.error('Error importing session:', error);
-            return { status: 'error', message: error.message };
+            return { status: 'error', message: error.message, unanswered: !!error.unanswered };
         }
     }
     

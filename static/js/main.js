@@ -109,7 +109,7 @@ import { panelSetDateText } from './utils/panelset-date.js';
 import { createLoadActions, createDatasetBadge, createStyleBadge, setLoadHelp } from './panelset-load-ui.js';
 import { markDatasetUnavailable, clearDatasetUnavailable, notAvailableText, notAvailableWords, UNAVAILABLE_TITLE } from './utils/no-dataset-screen.js';
 import { vendorProblem } from './utils/vendor-check.js';
-import { refusedNameText, overwriteTargets, savedSetNamed } from './utils/panel-set-name.js';
+import { refusedNameText } from './utils/panel-set-name.js';
 import { panelIconStrip } from './ui/panel-entry.js';
 import { dialogNote, askInCard } from './ui/card-dialog.js';
 import { showDatasetSets, setDatasetSetApplier } from './dataset-sets-section.js';
@@ -118,6 +118,8 @@ import { createSaveDestination } from './save-destination.js';
 import { setPlaceFacts, getPlaceFacts, currentPlaceTexts, currentCardTexts } from './utils/place-facts.js';
 import { YOURS, savedNoticeFor } from './utils/set-places.js';
 import { createSaveInDataset } from './save-in-dataset.js';
+import { createSaveOnServer } from './save-on-server.js';
+import { tellLate, notKnown, neverKnown } from './utils/late-answer.js';
 import { fillLinkCard } from './link-card.js';
 import { offerWanted, prepareOffer, OFFER_DIALOG, OFFER_OPENED } from './dataset-offer.js';
 import { createWriteFlagUi } from './write-flag-ui.js';
@@ -3464,80 +3466,19 @@ const App = (function() {
         // Set modal data attribute for type
         document.getElementById('session-modal').dataset.modalType = 'save';
         
-        // Get existing sessions for suggestions
-        const sessions = await SessionManager.listSessions();
-        // Suggest only saved sets this user may overwrite (no autosave: the Load dialog lists those); offering someone else's
-        // name would lead straight to a refusal.
-        const sessionNames = overwriteTargets(sessions).map(s => s.name);
-        
-        // Get DOM elements
-        const sessionNameInput = document.getElementById('session-name');
-        const sessionSuggestions = document.getElementById('session-suggestions');
-        
-        // Clear previous input value and suggestions
-        sessionNameInput.value = '';
-        sessionSuggestions.innerHTML = '';
-        delete sessionNameInput.dataset.overwrite;
-        const saveNote = document.getElementById('session-save-note');
-        if (saveNote) { saveNote.hidden = true; saveNote.textContent = ''; }
-        
-        // Function to update the suggestions based on input
-        function updateSuggestions(query = '') {
-            sessionSuggestions.innerHTML = '';
-            const lowerQuery = query.toLowerCase();
-            
-            // Filter session names based on input
-            const filteredNames = sessionNames.filter(name => 
-                lowerQuery === '' || name.toLowerCase().includes(lowerQuery)
-            );
-            
-            // Display filtered suggestions
-            filteredNames.forEach(name => {
-                const suggestionElement = document.createElement('span');
-                suggestionElement.className = 'session-suggestion';
-                suggestionElement.textContent = name;
-                suggestionElement.addEventListener('click', () => {
-                    sessionNameInput.value = name;
-                    // Highlight this suggestion
-                    document.querySelectorAll('.session-suggestion').forEach(el => {
-                        el.classList.remove('highlighted');
-                    });
-                    suggestionElement.classList.add('highlighted');
-                });
-                sessionSuggestions.appendChild(suggestionElement);
-            });
-            
-            // Hide existing sessions section if no suggestions
-            document.getElementById('existing-sessions').style.display = 
-                filteredNames.length > 0 ? 'block' : 'none';
-        }
-        
-        // Initialize suggestions
-        updateSuggestions();
-        
-        // Remove any existing input event listeners
-        sessionNameInput.removeEventListener('input', updateSuggestionsHandler);
-        
-        // Add new input event listener for filtering
-        function updateSuggestionsHandler(e) {
-            updateSuggestions(e.target.value);
-        }
-        
-        sessionNameInput.addEventListener('input', updateSuggestionsHandler);
+        // the choice of where it goes starts on the server place; the dataset row comes from what the dataset allows
+        const current = DataManager.getCurrentDataset();
+        _saveDest.open({ datasetLabel: current ? storeName(current) || current : '', autosaveOn: !!(Config.AUTOSAVE.ENABLED && Config.AUTOSAVE.SHOW_IN_LIST) });
+        _saveOnServer.open();
+        _refreshPlaceFacts().then(_saveDest.redraw, () => {});      // who sees a set there: login or not, this computer or a server
         
         // Show modal and focus input field when it's fully visible
-        // the choice of where it goes starts on the server place; the dataset row comes from what the dataset allows
-        await _refreshPlaceFacts();
-        _saveDest.open({ datasetLabel: getPlaceFacts().datasetLabel, autosaveOn: !!(Config.AUTOSAVE.ENABLED && Config.AUTOSAVE.SHOW_IN_LIST) });
-        sessionNameInput.onkeydown = (e) => {      // Enter presses the primary button
-            if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); document.getElementById('btn-confirm-session').click(); }
-        };
         _sessionModal.show();
         _saveInDataset.open().catch(error => console.error('Save in dataset:', error));
         
         // Focus input field after modal is shown
         $('#session-modal').on('shown.bs.modal', function() {
-            sessionNameInput.focus();
+            document.getElementById('session-name').focus();
         });
     }
     
@@ -4042,8 +3983,9 @@ const App = (function() {
                 actions.setBusy(true);
                 _dialogNote(host, '');
                 try {
-                    const imported = await SessionManager.importSession(file);
-                    if (imported.status !== 'success') { _dialogNote(host, failureLine(imported, 'Saving this file')); return; }
+                    const imported = await tellLate(SessionManager.importSession(file), () => _dialogNote(host, notKnown('this file is saved')));
+                    _dialogNote(host, '');
+                    if (imported.status !== 'success') { _dialogNote(host, imported.unanswered ? neverKnown('this file is saved') : failureLine(imported, 'Saving this file')); return; }
                     _showNotification('Panel set saved', savedNoticeFor('server', imported.name, currentPlaceTexts()), 'success');
                     await _loadSessionList();
                 } catch (error) {
@@ -4210,6 +4152,8 @@ const App = (function() {
     const _writeFlag = createWriteFlagUi({ notify: (...a) => _showNotification(...a), reopen: (path) => window.annzarro.openDataset(path), changed: (path) => _saveInDataset.recheck(path) });
     const _saveDest = createSaveDestination();
     const _saveInDataset = createSaveInDataset({ sessionManager: SessionManager, notify: (...a) => _showNotification(...a), hideDialog: () => _hideSessionModal(), destination: _saveDest, writeFlag: _writeFlag });
+    const _saveOnServer = createSaveOnServer({ sessionManager: SessionManager, notify: (...a) => _showNotification(...a), hideDialog: () => _hideSessionModal(), destination: _saveDest,
+        invalid: (...a) => _invalid(...a), sanitize: (name) => _sanitizeSessionName(name), pending: () => _noticeFingerprintPending() });
     const _dialogNote = dialogNote;
     const _askInCard = askInCard;
 
@@ -4254,67 +4198,7 @@ const App = (function() {
             // The choice in "Save to": the dataset asks its question first, a file is written in the browser, the server saves
             if (_saveDest.current() === 'dataset') return _saveInDataset.ask();
             if (_saveDest.current() === 'file') return _handleSessionDownload();
-            // Handle save session
-            const sessionNameInput = document.getElementById('session-name');
-            let sessionName = sessionNameInput.value.trim();
-            
-            if (!sessionName) {
-                _invalid(sessionNameInput, 'Enter a panel set name');
-                return;
-            }
-            const refused = refusedNameText(sessionName);
-            if (refused) {
-                _invalid(sessionNameInput, refused);
-                return;
-            }
-            
-            // Sanitize the session name
-            const sanitizedName = _sanitizeSessionName(sessionName);
-            
-            // Check for name collision
-            const sessions = await SessionManager.listSessions();
-            // An autosave is not a name to collide with: the same name saves a new set beside it
-            const existing = savedSetNamed(sessions, sanitizedName);
-            
-            if (existing && !canModify(existing)) {
-                // The server would refuse the overwrite; say so before asking
-                // anything, and leave the dialog open so a new name can be typed.
-                _invalid(sessionNameInput, `"${sanitizedName}": ${lockReason(existing)}`);
-                return;
-            }
-            
-            const note = document.getElementById('session-save-note');
-            const confirmBtn = document.getElementById('btn-confirm-session');
-            const disarm = () => {
-                delete sessionNameInput.dataset.overwrite;
-                confirmBtn.textContent = _saveDest.primaryLabel();
-                note.hidden = true;
-                note.textContent = '';
-            };
-            if (existing
-                && sessionNameInput.dataset.overwrite !== sanitizedName.toLowerCase()) {
-                // A name collision: the button becomes Overwrite, in the dialog; another name disarms it
-                sessionNameInput.dataset.overwrite = sanitizedName.toLowerCase();
-                confirmBtn.textContent = 'Overwrite';
-                note.hidden = false;
-                note.className = 'small mt-2 text-warning-emphasis';
-                note.textContent = `A panel set named "${sanitizedName}" already exists. Overwrite replaces it; or type another name.`;
-                sessionNameInput.addEventListener('input', disarm, { once: true });
-                return;
-            }
-            disarm();
-            
-            const result = await SessionManager.saveSession(sanitizedName);
-            
-            if (result.status === 'success') {
-                _hideSessionModal();
-                _showNotification('Panel set saved', savedNoticeFor('server', sanitizedName, currentPlaceTexts()), 'success');
-                if (result.fingerprintPending) _noticeFingerprintPending();
-            } else {
-                note.hidden = false;
-                note.className = 'small mt-2 text-danger';
-                note.textContent = failureLine(result, 'Saving this panel set');
-            }
+            return _saveOnServer.ask();
         }
         // (the Load dialog has no confirm button: each card's own buttons load)
     }

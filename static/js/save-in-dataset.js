@@ -17,6 +17,7 @@ import { createDatasetSetsClient, describeSave, savedNotice, lockLine } from './
 import { datasetRowReason } from './utils/set-places.js';
 import { announceDatasetSetsChanged } from './dataset-sets-section.js';
 import { isDesktop } from './utils/host-words.js';
+import { tellLate, notKnown, neverKnown, unanswered, closedFirst } from './utils/late-answer.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -29,6 +30,7 @@ export function createSaveInDataset({ sessionManager, notify, hideDialog, destin
     let state = null;               // {path, label, list, check}; null where the dataset cannot be saved into
     let onFocus = null;
     let turn = 0;
+    let saving = null;              // the `state` whose save has no answer yet
 
     const primary = () => el('btn-confirm-session');
     const nameBox = () => el('session-name');
@@ -124,7 +126,7 @@ export function createSaveInDataset({ sessionManager, notify, hideDialog, destin
     /** The question, in the dialog; nothing is written until its button is pressed. */
     async function ask() {
         say('');
-        if (!state || primary().disabled) return;
+        if (!state || primary().disabled || saving === state) return;
         const name = nameBox().value.trim();
         if (!name) { say('Enter a panel set name'); return; }
         const check = await refreshCheck();
@@ -186,19 +188,46 @@ export function createSaveInDataset({ sessionManager, notify, hideDialog, destin
     }
 
     async function save(name, plan, confirmed) {
-        const box = el('dataset-save-ask');
-        box.querySelectorAll('button').forEach(b => { b.disabled = true; });
-        const built = await sessionManager.buildPanelSet(name);
-        if (built.status === 'error') { say(built.message); return; }
-        const reply = await client.save(state.path, {
-            name, set: built.sessionData, overwrite: plan.exists, makeDefault: plan.defaultFlag, confirmUnlocked: confirmed
-        });
+        const mine = saving = state;      // the dialog may be closed before the answer: `state` is another one then
+        const modal = el('session-modal');
+        const open = () => state === mine && chosen() && modal.classList.contains('show');      // not while it fades out: nobody would read it
+        let sent = false, over = false;
+        const shut = () => { if (!sent) { over = true; notify(...closedFirst(name)); } };
+        modal.addEventListener('hide.bs.modal', shut, { once: true });
+        say('Saving\u2026', false);
+        let reply, notice = null;
+        try {
+            const built = await sessionManager.buildPanelSet(name);
+            if (over) return;
+            if (built.status === 'error') {
+                if (open()) say(built.message);
+                else notify('Panel set not saved', `"${name}": ${built.message}`, 'warning', 0);
+                return;
+            }
+            sent = true;
+            reply = await tellLate(client.save(mine.path, {
+                name, set: built.sessionData, overwrite: plan.exists, makeDefault: plan.defaultFlag, confirmUnlocked: confirmed
+            }), () => {
+                if (open()) say(notKnown('this panel set is saved'));
+                else notice = notify('Panel set', notKnown(`"${name}" is saved`), 'warning', 0);
+            });
+        } finally {
+            modal.removeEventListener('hide.bs.modal', shut);
+            if (saving === mine) saving = null;
+            if (notice) el(notice)?.remove();
+        }
         if (reply.ok) {
-            hideDialog();
-            notify('Panel set saved', savedNotice(name, state.label, plan.offerTicked), 'success');
+            if (open()) hideDialog();
+            notify('Panel set saved', savedNotice(name, mine.label, plan.offerTicked), 'success');
             announceDatasetSetsChanged();
             return;
         }
+        if (unanswered(reply.status, reply.body && (reply.body.error || reply.body.message))) {
+            if (open()) say(neverKnown('this panel set is saved'));
+            else notify('Panel set', neverKnown(`"${name}" is saved`), 'warning', 0);
+            return;
+        }
+        if (!open()) { notify('Panel set not saved', `"${name}": ${reply.message}`, 'error'); return; }
         if (reply.reason === 'confirm_needed' && reply.confirm) { renderAsk(name, { confirm: reply.confirm.message, tick: plan.offerTicked }); return; }
         if (reply.reason === 'in_use' || reply.reason === 'stale_write_flag') await refreshCheck();
         say(reply.message);

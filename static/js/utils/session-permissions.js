@@ -14,6 +14,7 @@ import { hw } from './host-words.js';
 import { appUrl } from './app-url.js';
 import { csrfFetch } from './csrf.js';
 import { VOCABULARY } from './vocabulary.js';
+import { unanswered } from './late-answer.js';
 
 // Moved to utils/escape-html.js; re-exported so the existing imports keep working.
 export { escapeHtml } from './escape-html.js';
@@ -47,7 +48,7 @@ export function lockReason(session) {
  * SessionManager returns, keeping the server's own sentence when it sent one
  * instead of the bare status text ("FORBIDDEN").
  * @param {Response} response
- * @returns {Promise<{status: string, message: string, reason: (string|null), owner: (string|null), httpStatus: number}>}
+ * @returns {Promise<{status: string, message: string, reason: (string|null), owner: (string|null), httpStatus: number, unanswered: boolean}>}
  */
 export async function errorFromResponse(response) {
     let body;
@@ -64,6 +65,7 @@ export async function errorFromResponse(response) {
         reason: (body && body.reason) || null,
         owner: (body && body.owner) || null,
         httpStatus: response.status,
+        unanswered: unanswered(response.status, body && (body.error || body.message)),
     };
 }
 

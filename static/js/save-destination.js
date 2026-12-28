@@ -15,12 +15,14 @@ const el = (id) => document.getElementById(id);
 const KEYS = ['server', 'dataset', 'file'];
 
 /** @returns {{open: function, current: function(): string, select: function(string), onChange: function(function): function,
- *             primaryLabel: function(): string, setDatasetRow: function(Object), words: function(): Object}} */
+ *             setDatasetRow: function(Object),
+ *             setBusy: function(boolean), redraw: function(), words: function(): Object}} */
 export function createSaveDestination() {
     const listeners = new Set();
     let chosen = 'server';
     let datasetName = '';
     let datasetShown = { visible: false, disabled: false, reason: '' };
+    let busy = false;           // a save on the server is under way
 
     const row = (key) => document.querySelector(`#save-destinations [data-dest="${key}"]`);
     const radio = (key) => el(`save-dest-${key}`);
@@ -41,7 +43,15 @@ export function createSaveDestination() {
         radio('dataset').title = datasetShown.disabled ? datasetShown.reason : '';
         const heading = el('server-chips-heading');
         if (heading) heading.textContent = chipsHeading(currentPlaceTexts(), 'server');
-        el('btn-confirm-session').textContent = w[chosen].primary;
+    }
+
+    /** The primary button's word. Not part of `draw`: what comes in later about a row does not change a button that asks something. */
+    function drawButton() {
+        const waits = busy && chosen === 'server';
+        const primary = el('btn-confirm-session');
+        primary.textContent = waits ? 'Saving\u2026' : words()[chosen].primary;
+        primary.setAttribute('aria-disabled', String(waits));       // not `disabled`, which would take the focus away
+        primary.classList.toggle('disabled', waits);
     }
 
     function select(key, { silent = false } = {}) {
@@ -49,6 +59,7 @@ export function createSaveDestination() {
         chosen = key;
         radio(key).checked = true;
         draw();
+        drawButton();
         // one chip row: the sets of the chosen place; a file has none
         el('existing-sessions').dataset.hiddenByDestination = String(key !== 'server');
         el('dataset-existing-sessions').dataset.hiddenByDestination = String(key !== 'dataset');
@@ -71,13 +82,16 @@ export function createSaveDestination() {
         select,
         /** `fn(key)` after the choice changed; returns the function that stops it. */
         onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-        primaryLabel: () => words()[chosen].primary,
         /** The "In this dataset" row: `{visible, disabled, reason}`. A chosen row that turns unusable falls back to the server. */
         setDatasetRow(next) {
             datasetShown = { visible: false, disabled: false, reason: '', ...next };
             if (chosen === 'dataset' && (!datasetShown.visible || datasetShown.disabled)) select('server');
             else draw();
         },
+        /** Whether a save on the server is under way: its button says so and takes no press. */
+        setBusy(next) { busy = next; drawButton(); },
+        /** The rows' sentences by what the page knows now. */
+        redraw: draw,
         words
     };
 }
