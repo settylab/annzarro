@@ -222,6 +222,22 @@ def test_an_agents_guide_is_its_visitors_alone(made):
     assert first.post(f"guides/{card['id']}/decline", {}).status_code == 200
 
 
+def test_a_visitors_later_is_about_their_own_agents_alone(made):
+    app, _ = made
+    tab, visitor, other = Tab(app, "a"), Visitor(app, "b"), Visitor(app, "c")
+    ids = [connected(app, who)[1] for who in (tab, visitor, other)]
+    everybodys = {"agents": ids, "came": ids, "new": True}
+
+    def quiet_of(who):
+        return who.state().get_json()["quiet"]
+    assert visitor.post("later", everybodys).status_code == 200
+    assert quiet_of(visitor) == {"agents": [ids[1]], "came": [ids[1]], "new": True}
+    assert quiet_of(tab) == quiet_of(other) == {"agents": [], "came": [], "new": False}, "nobody else's notice is held back"
+    assert tab.post("later", everybodys).status_code == 200 and quiet_of(tab) == {"agents": [ids[0]], "came": [ids[0]], "new": True}
+    assert other.delete("later").status_code == 200
+    assert quiet_of(visitor)["new"] and quiet_of(tab)["new"], "nor told of again"
+
+
 def test_nothing_of_a_pasted_request_shows_in_another_page(made):
     """T15 (c): byte for byte, before, while it waits, when its agent came and after it ended, with the tags and the activity."""
     app, clock = made
@@ -260,7 +276,8 @@ def test_a_request_that_ends_by_itself_moves_no_version(made, over):
 
 FOR_VISITORS = {"state", "grant_allow", "grant_deny", "grant_revoke", "grant_pause", "grant_resume", "grant_scope", "grant_level", "pause_all", "revoke_all",
                 "view_put", "activity", "prompt", "request_paste", "grant_page", "page_bye", "stage",
-                "guide_start", "guide_decline", "guide_end"}          # of the visitor's own agents, as their proposals are
+                "guide_start", "guide_decline", "guide_end",          # of the visitor's own agents, as their proposals are
+                "later", "later_end"}          # about their own notice; it gives nothing
 
 
 def test_every_page_route_is_decided_on_and_the_owners_are_refused(made):
