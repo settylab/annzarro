@@ -193,9 +193,10 @@ def test_a_tab_left_idle_says_once_what_happened_and_the_second_press_works(orde
     assert (refused["status"], refused["error"]) == (409, "state_moved"), order.told()
     page = order.tabs[0]
     page.wait_for_function("() => document.querySelector(\"#agents-panel select[id$='-images']\").value === 'on'", timeout=15000)
-    assert note(page) == MOVED and order.in_force()["level"] == "ask"
+    said = note(page)
+    assert said == f"The agent agent\u201cOne\u201d: {MOVED}" and order.in_force()["level"] == "ask"          # the frame of a name says "agent" too
     order.finish()
-    assert note(page) == MOVED, "the sentence outlives the new state"
+    assert note(page) == said, "the sentence outlives the new state"
     assert order.through(0, "level", "change")["status"] == 200, order.told()
     order.finish()
     assert order.in_force()["level"] == "change" and note(page) == "", order.told()

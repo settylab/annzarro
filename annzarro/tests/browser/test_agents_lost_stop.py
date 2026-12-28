@@ -238,12 +238,15 @@ def test_a_pause_that_has_become_resume_under_the_press_resumes_nothing(panel, p
     mock.grants[0]["paused"] = True            # paused in another page
     _drawn_anew(mock, page, found)
     page.locator("[data-focus-key='pause-g1']", has_text="Resume").wait_for(timeout=20000)
-    if in_place:            # the longer word moves the row's buttons, so another one may lie under the pointer
-        found.evaluate("(b, [x, y]) => { const { left, top, width, height } = b.getBoundingClientRect(); b.style.cssText += `position: relative; z-index: 9; left: ${x - left - width / 2}px; top: ${y - top - height / 2}px`; }", [x, y])
+    # the row's buttons keep their place by themselves: another one there is put there by the test
+    there = found if in_place else page.locator("[data-focus-key='revoke-g1']")
+    if in_place or _under(page, x, y) == "pause-g1":
+        there.evaluate("(b, [x, y]) => { const { left, top, width, height } = b.getBoundingClientRect(); b.style.cssText += `position: relative; z-index: 9; left: ${x - left - width / 2}px; top: ${y - top - height / 2}px`; }", [x, y])
     card_stood(page)
-    assert (_under(page, x, y) == "pause-g1") == in_place, "what lies under the pointer now"
+    assert _under(page, x, y) == ("pause-g1" if in_place else "revoke-g1"), "what lies under the pointer now"
     _up(page, press)
-    expect_stays(lambda: mock.count("POST", "/resume") == [] and mock.count("POST", "/pause") == [], "nothing is asked", page=page)
+    expect_stays(lambda: all(mock.count("POST", tail) == [] for tail in ("/resume", "/pause", "/revoke")), "nothing is asked", page=page)
+    assert _asks(page).count() == 0, "nor is the question before Revoke open"
     assert page.locator(".agents-too-soon[role=status]").inner_text(timeout=3000) == TURNED, "who presses again would resume the agent"
 
 
@@ -317,7 +320,7 @@ def test_a_question_that_goes_before_its_yes_says_that_nothing_was_taken_away(pa
     mock.bump()
     _asks(page).wait_for(state="detached", timeout=20000)
     note = page.locator(".agents-aside .dialog-note")
-    assert note.inner_text().startswith("The agent ") and note.inner_text().split(": ", 1)[1] == "Something changed while the question was open, so nothing was taken away yet. Choose again if you still want it."
+    assert "Claude Code" in note.inner_text().split(": ", 1)[0] and note.inner_text().startswith("The agent ") and note.inner_text().split(": ", 1)[1] == "Something changed while the question was open, so nothing was taken away yet. Choose again if you still want it."
     assert mock.count("POST", "g1/revoke") == []
 
 
