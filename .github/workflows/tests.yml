@@ -172,6 +172,12 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: pyproject.toml
+      - name: The vendored assets of an earlier run      # setup-annzarro's; setup.py checks each. 3.14 fetches them, as a user's own install does
+        if: matrix.python != '3.14'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9      # v6.1.0
+        with:
+          path: static/vendor
+          key: vendored-${{ hashFiles('scripts/vendor-assets.json', 'scripts/vendor_assets.py') }}
       - run: pip install .
       - name: Import and build the app
         working-directory: /tmp  # import the installed package, not the checkout

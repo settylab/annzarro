@@ -269,6 +269,11 @@ def test_the_kept_files_go_by_the_pins_and_are_checked_before_they_are_used_and_
     assert seen[0] == seen[1], "one cache for both"
     assert set(seen[0]) == {"path", "key"}, "no other key to fall back to"
     assert all(name in seen[0]["key"] for name in ("hashFiles(", "scripts/vendor-assets.json", "scripts/vendor_assets.py"))
+    installs = _steps("workflows", "tests.yml")
+    [restore] = kept(installs)
+    assert re.fullmatch(r"actions/cache/restore@[0-9a-f]{40}", installs[restore]["uses"]), "read there, and never written"
+    assert installs[restore]["with"] == seen[0] and installs[restore + 1]["run"] == "pip install .", "setup.py checks them"
+    assert installs[restore]["if"] == "matrix.python != '3.14'", "one install fetches them, as a user's own does"
     for ships in ("build.yml", "release.yml"):
         assert kept(_steps("workflows", ships)) == [], "what ships is fetched anew"
 
