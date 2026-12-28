@@ -1272,6 +1272,26 @@ def test_a_question_in_a_row_stays_when_the_page_of_an_agent_that_is_gone_goes_s
     ctx.close()
 
 
+@pytest.mark.parametrize("ends", ["revoked", "expired"])
+def test_a_question_goes_with_its_agent(on_server, browser, ends):
+    """Revoked in another tab, or its time ran out, while the question stands open: its yes can be pressed no more, and nothing was sent."""
+    root, _ = on_server
+    mock = AgentMock()
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    mock.grants = [grant("g1", last_used=now, page="here"), grant("g2", name="Other")]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    show_part(page, "Agents")
+    page.click(".agents-row[data-grant=g1] button[data-level=change]")
+    page.wait_for_selector(".agents-row[data-grant=g1] .session-card-ask")
+    mock.grants[0]["status"] = ends
+    mock.bump()
+    page.wait_for_selector(".agents-row[data-grant=g1]", state="detached", timeout=20000)
+    assert page.locator(".session-card-ask").count() == 0 and page.locator(".agents-row[data-grant=g2]").is_visible()
+    assert mock.count("POST", "level") == []
+    ctx.close()
+
+
 def test_the_view_goes_to_the_server_only_while_a_grant_has_the_tick(on_server, browser):
     root, _ = on_server
     mock = AgentMock()
