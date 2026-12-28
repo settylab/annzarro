@@ -37,6 +37,8 @@ for (const [name, s, words] of [
     ['several: the newest, the rest by kind', { proposals: [proposal('p', 9), proposal('q', 1)], renders: [drawing('r', 2), drawing('t', 3)], guides: [guide('g', 4)],
         grants: [grant('g1', 'One'), grant('g9', 'X', { status: 'pending' })] },
     'The agent “One” proposes a change to your view. Also waiting: 1 proposal, 2 drawings, 1 guide, 1 agent to allow.'],
+    ['two made in one moment: the later in the server\u2019s order is the newest', { proposals: [proposal('p', 3, { mode: 'add', panels: [1] }), proposal('q', 3)] },
+        'The agent “One” proposes a change to your view. Also waiting: 1 proposal.'],
     ['an agent that connected: before all that is newer, and alone', { grants: [grant('g1', 'One'), came('g3', 'Three', 1)], proposals: [proposal('p', 9, { grant: 'g3', agent: 'Three' })] },
         'The agent “Three” has connected to this page. Check that it is yours.'],
     ['nothing of a paused agent', { grants: [grant('g1', 'One', { paused: true })], proposals: [proposal('p', 1)] }, null],
@@ -208,6 +210,9 @@ test('it waits for a question, for typing and for a press on its way; that an ag
     }
     const w = page();
     w.dialog = '.session-card-ask';
+    const typed = new Event('keydown');
+    Object.defineProperty(typed, 'target', { value: { closest: () => ({}) } });
+    w.target.dispatchEvent(typed);
     w.state({ grants: [came('g3', 'Three', 1)] });
     assert.match(w.text(), /has connected/);
     w.up()[0].withdraw();        // a dialog takes the page's questions down

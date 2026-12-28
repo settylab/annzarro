@@ -46,7 +46,7 @@ export function whatWaits(state, { told, open }) {      // export-unused-ok: hel
     ].filter((item) => !paused(item.agent));
     const came = arrivals(state, told).filter((g) => g.connected.what === 'connected')
         .map((g) => ({ kind: 'came', id: g.id, key: `came ${cameLine(g)}`, agent: g.id, name: g.name, words: CONNECTED_HERE, at: Date.parse(g.connected.at) || 0 }));
-    return [...came, ...asked].sort((a, b) => b.at - a.at);
+    return [...came, ...asked].reverse().sort((a, b) => b.at - a.at);      // of two made in one moment the later in the server's order
 }
 
 /** What the notice says of `items`: the newest in full and the others by kind, or an agent that has connected, alone. */
@@ -90,7 +90,7 @@ export function createWaitingNotice(env) {
     for (const type of ['pointerdown', 'pointerup']) env.target.addEventListener(type, () => { pressAt = now(); }, true);
     for (const type of ['keydown', 'input']) env.target.addEventListener(type, (event) => { if (editable(event.target)) typedAt = now(); }, true);
 
-    const free = (notice) => now() - changedAt >= CHANGE_MS && now() - typedAt >= TYPING_MS && now() - pressAt >= PRESS_MS
+    const free = (notice) => now() - changedAt >= CHANGE_MS && (notice.first.kind === 'came' || now() - typedAt >= TYPING_MS) && now() - pressAt >= PRESS_MS
         && !document.querySelector(notice.first.kind === 'came' ? DIALOGS : ASKS);
     const lookAgain = () => { if (timer === null) timer = setTimer(() => { timer = null; paint(); }, LOOK_MS); };
 

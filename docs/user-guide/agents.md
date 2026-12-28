@@ -153,7 +153,7 @@ A card that goes without a press of yours, because its agent took it back or its
 under your finger; **Put away** closes the gap. An agent that does this again and again gets one line, with **Show**.
 
 While the Agents panel is closed, a notice at the bottom left says what waits for you. **Show** opens the panel there. **Later** keeps the notices of those agents
-away for {limit}`quiet.FOR_S|/60` minutes, or until you open the panel; what they asked for still waits. If an agent connects to your page, AnnZarro always says so first: check that it is yours.
+away for {limit}`quiet.FOR_S|/60` minutes, or until you open the panel; what they asked for still waits. What you have seen in the open panel is not told of again on that page, answered or not: the number at **Agents** goes on counting it. If an agent connects to your page, AnnZarro always says so first: check that it is yours.
 
 - **Preview** opens the view with a bar at hand: **Keep** it or **Discard** it. A reload discards it too.
   Until you press **Keep**, nothing is saved, and no panel set, file or share link can be made of the view.
