@@ -25,6 +25,7 @@ from annzarro.agent.schema import panel_schema  # noqa: E402
 from annzarro.server.agent import owner  # noqa: E402
 from annzarro.tests.browser.agent_standin import connected, takes_page  # noqa: E402
 from annzarro.tests.browser.agents_parts import show_part  # noqa: E402
+from annzarro.tests.browser.test_agents_a_write_that_waited import _apply_other_cells  # noqa: E402
 from annzarro.tests.browser.test_agents_page import _free_port  # noqa: E402
 from annzarro.tests.browser.test_agents_preview_meets_a_step import FIRST_WRITE_WAITS  # noqa: E402
 from annzarro.tests.browser.test_agents_proposals import CONFIGS, P1, REPO, SETTLED, _entry_written, _store, _wait  # noqa: E402
@@ -32,6 +33,7 @@ from annzarro.tests.browser.test_agents_stopped_while_opening import KEEP_FILTER
 from annzarro.tests.browser.test_agents_stuck_proposal import P4, _open_mine  # noqa: E402
 from annzarro.tests.browser.test_agents_whose_view_stands import Held  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.test_other_cells_while_a_view_opens import HOLD_ROWS  # noqa: E402
 from annzarro.tests.browser.test_what_will_change import link, plot, view_of  # noqa: E402
 from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 from annzarro.tests.ui_helpers import dataset_path, start_open_dataset  # noqa: E402
@@ -792,6 +794,31 @@ def test_undo_in_the_notice_takes_the_change_back_whatever_its_plot_filled_in_be
     page.click(f"{CHANGED} button:text-is('Undo')", timeout=15000)
     _wait(page, lambda: page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().color.key", P1) == before["key"] and _size(page) == 3, "one press takes the change back")
     assert not page.locator(f"{NOTICE}:has-text('{SINCE}')").count()
+
+
+def test_other_cells_chosen_while_a_change_opens_come_back_with_it(world):
+    """The change names a cell, and its plot waits for that cell's row: Undo twice, Redo twice, and the change and their cells are on screen."""
+    page = world.page()
+    world.user("POST", f"/api/v1/agent/grants/{world.gid}/scope", {"dataset": world.a, "images": "ask", "values": True, "version": world.grant()["version"]})
+    _set_level(world, page, "change")
+    _entry_written(page)
+    first, at = page.evaluate(ENTRY)[0], lambda: page.evaluate(ENTRY)[0]
+    every = page.inner_text("#cell-count")
+    page.evaluate(HOLD_ROWS)
+    world.propose(9, constants={"focusedCell": "c7"})
+    _wait(page, lambda: at() == first + 1 and page.evaluate("() => window.rowsHeld() > 0"), "its entry is made, its plot waits")
+    _apply_other_cells(page)
+    _wait(page, lambda: at() == first + 2, "their cells have an entry")
+    for position in (first + 1, first):
+        page.click("#view-undo")
+        _wait(page, lambda: at() == position, "Undo")
+    page.evaluate("() => window.letRows()")
+    size = lambda: page.evaluate("(id) => window.PanelManager.getPanel(id)?.getConfig().pointSize ?? null", P1)  # noqa: E731  (no plot between two views)
+    _wait(page, lambda: size() == 3 and page.evaluate(SETTLED), "the user's view is back")
+    for position in (first + 1, first + 2):
+        page.click("#view-redo")
+        _wait(page, lambda: at() == position and size() == 9 and page.evaluate(SETTLED), "Redo")
+    _wait(page, lambda: page.inner_text("#cell-count") != every, "the change with their cells")
 
 
 def test_an_agent_has_one_notice_clear_of_the_agents_button_and_it_goes_with_its_changes(world):

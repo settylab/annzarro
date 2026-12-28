@@ -73,7 +73,7 @@ export function createViewOpener(host) {
             onArrive: () => { if (preview) { if (usersViewOn()) before = SessionManager.captureView(); proposalCame(); } else usersViewBrings(incoming); had = PanelManager.panelStates(); host.makeRoom(incoming); if (stuck) stuck.over(); },      // the view on screen stays until the dataset is in
             onBuilt: (ids) => { shown(); brought.push(...ids.filter((id) => !had.has(id))); } });
         if (applied && applied.status === 'cancelled') {
-            if (applied.failed) host.history.takeBack(pushed);      // nothing of it was applied: back to the entry of the view on screen
+            if (applied.failed) host.history.takeBack(pushed, position);      // nothing of it was applied: back to the entry of the view on screen
             return { status: 'cancelled', failed: !!applied.failed, left: usersActs() !== acts, tooMany, tiles, position };
         }
         PanelManager.updateSourcePanelSelection();

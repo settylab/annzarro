@@ -4,16 +4,19 @@ Both views wait for the server here, so that the order is the test's: the propos
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 """
+import json
 import re
 
 import pytest
 
 from annzarro.tests.browser.agents_mock import grant
 from annzarro.tests.browser.agents_parts import show_part
+from annzarro.tests.browser.test_agents_a_write_that_waited import _apply_other_cells
 from annzarro.tests.browser.test_agents_late_step_out import HELD_STEP, _numbers, _resize, _saved_by_itself
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the fixtures)
     CHANGED, CONFIGS, EVERYWHERE, FEWER, IDX, P1, P3, SETTLED, STUCK, _card, _discard, _doc, _entry_written, _open, _refuse_cells, _sharing, _tiles, _wait, browser, server)
 from annzarro.tests.browser.test_agents_stuck_proposal import ADDRESS, P4, ZS, _again, _open_mine, _stands
+from annzarro.tests.browser.test_other_cells_while_a_view_opens import HOLD_ROWS
 from annzarro.tests.browser.test_what_will_change import plot, view_of
 from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.ui_helpers import dataset_path, start_open_dataset
@@ -363,6 +366,65 @@ def test_the_bar_stays_until_the_users_view_is_back(server, browser, kind):  # n
     since = len(mock.views)
     _resize(page, 4.21)
     _saved_by_itself(page, mock, since)
+    ctx.close()
+
+
+@pytest.mark.parametrize("ends", ["Discard", "Undo", "Keep"])
+@pytest.mark.parametrize("when", ["while it opens", "once it stands"])
+def test_other_cells_chosen_in_a_preview_are_an_entry_of_the_preview(server, browser, when, ends):  # noqa: F811
+    """The entry names the proposal's view with their cells and is marked as the preview's, whether its panels stand yet or not; the preview ends as always."""
+    _, a, b = server
+    mock = _sharing(a)
+    mock.grants = [grant(datasets=[a, b], see_view=True)]
+    ctx, page = _open(browser, server, mock)
+    _entry_written(page)
+    at, all_cells = page.evaluate(IDX), page.inner_text("#cell-count")
+    page.evaluate(HOLD_ROWS)
+    row = mock.propose(_doc(KINDS["only a size"], constants={"focusedCell": "c7"}), dataset=a)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_function("(at) => window.rowsHeld() > 0 && history.state.azIdx === at", arg=at + 1, timeout=30000)
+    assert _tiles(page) == []
+    if when == "once it stands":
+        page.evaluate("() => window.letRows()")
+        page.wait_for_selector(f"{BAR} button:has-text('Keep'):not([disabled])", timeout=60000)
+        _entry_written(page)
+    _apply_other_cells(page)
+    page.wait_for_function("(at) => history.state.azIdx === at", arg=at + 2, timeout=30000)
+    assert page.evaluate(MARK), "the entry is the preview's"
+    address = page.evaluate(ADDRESS)
+    assert 9.37 in _numbers(address, P1) and '"z"' in json.dumps(address), address
+    page.evaluate("() => window.letRows()")
+    page.wait_for_selector(f"{BAR} button:has-text('Keep'):not([disabled])", timeout=60000)
+    size = lambda: page.evaluate(CONFIGS).get(P1, {}).get("pointSize")  # noqa: E731
+    count = lambda: page.inner_text("#cell-count")  # noqa: E731
+    _wait(page, lambda: size() == 9.37 and " of " in count(), "the proposal's view with their cells")
+    assert page.evaluate(MARK) and page.evaluate(IDX) == at + 2, "still the preview's, on their entry"
+    fewer = count()
+    if ends == "Undo":
+        page.click("#view-undo")
+        _wait(page, lambda: page.evaluate(IDX) == at + 1 and size() == 9.37 and " of " not in count(), "back on the proposal's own entry, with all cells")
+        assert page.evaluate(MARK), "the preview's too"
+        _discard(page)
+    elif ends == "Keep":
+        page.click(f"{BAR} button:has-text('Keep')")
+        page.wait_for_selector(BAR, state="detached", timeout=30000)
+        assert size() == 9.37 and count() == fewer
+        ctx.close()
+        return
+    else:
+        _discard(page)
+    _wait(page, lambda: page.evaluate(IDX) == at and not page.evaluate(MARK), "the user's view is back")
+    _stands(page, a, [P1], "the user's view")
+
+    def theirs():
+        return size() == 3 and count() == all_cells and not page.evaluate(MARK) and not page.query_selector(BAR) and 9.37 not in _numbers(page.evaluate(ADDRESS), P1)
+    _wait(page, theirs, "their plot, their cells and their entry, as before the preview")
+    page.evaluate("() => history.forward()")
+    _wait(page, lambda: theirs() and page.evaluate(IDX) == at, "Forward ends on their view: the preview's entries are not shown")
+    expect_stays(lambda: theirs() and page.evaluate(IDX) == at, "nothing of the proposal comes back", page=page, seconds=2.0)
+    _resize(page, 4.21)
+    _wait(page, lambda: page.evaluate(IDX) == at + 1 and 9.37 not in _numbers(page.evaluate(ADDRESS), P1), "their next change is an entry of their own")
+    assert not page.evaluate(MARK)
     ctx.close()
 
 

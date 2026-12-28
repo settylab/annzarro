@@ -718,7 +718,7 @@ const App = (function() {
 
     /** The one way a view replaces the view on screen (app/open-view.js): links, default sets and agents' proposals (M3 contract 6.1). @private */
     const _viewOpener = createViewOpener({
-        history: { begin: (target) => _history.begin(target), takeBack: (pushed) => _history.takeBack(pushed), soon: () => _history.soon() }, labelOf: _labelOf, locateStore: _locateStore, listedPath: _listedPathFor,
+        history: { begin: (target) => _history.begin(target), takeBack: (pushed, at) => _history.takeBack(pushed, at), soon: () => _history.soon() }, labelOf: _labelOf, locateStore: _locateStore, listedPath: _listedPathFor,
         applyView: _applyView, makeRoom: (ids) => SessionManager.makeRoom(ids), requestKeptSize: _requestKeptSize, linkSeed: () => _linkDefaults().seed || 0, notify: _showNotification,
         aboutIt: (description, lead) => _cards.aboutIt(description, lead), keptIntent: () => _keptIntent(), onHere: () => hw.onHere, chosen: () => `${_viewEpoch}.${_switchSeq}.${_history.steps()}`
     });
@@ -1644,6 +1644,7 @@ const App = (function() {
     async function _applyPanelSetOpen({ plan, panelSet, name, current, located, target, listing, total, chosen, stuck, still, gaveWay }) {
         const pushed = await _history.begin({ path: _labelOf(located.path || target), view: plan.view, label: `load panel set ${name}`, own: !!stuck || previewEnding(), still });
         if (pushed === null) return gaveWay();
+        const at = pushed ? (window.history.state || {}).azIdx || null : null;
         // The set replaces the open view. Open panels are closed (they stay
         // available to reopen); a panel with an id the set brings is removed,
         // so the set's panel gets that id back unchanged.
@@ -1656,7 +1657,7 @@ const App = (function() {
         const asListed = (path) => (listedAs(listing, path) || { path }).path;
         if (current && located.path && asListed(located.path) === asListed(current)) located.path = current;
         const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, counted: true, closedPanels: plan.closedPanels, onArrive: () => { usersViewBrings(incoming); SessionManager.makeRoom(incoming); if (stuck) stuck.over(); }, what: 'panel set', retry: () => _applyPanelSet(plan, panelSet, { onDataset: chosen || (plan.datasetPath ? null : target) }) });
-        if (applied && applied.failed) _history.takeBack(pushed);
+        if (applied && applied.failed) _history.takeBack(pushed, at);
         // the user opened something else meanwhile: this set builds nothing more
         if (applied && applied.status === 'cancelled') return applied;
 
@@ -1743,7 +1744,10 @@ const App = (function() {
         if (!datasetPath) return;
         const endWork = beginWork('other cells');       // from Apply on, nothing is saved while the plots still show the cells of before
         try {
-            if (!_isLoadingDataset) { if (await _history.begin({ path: _labelOf(datasetPath), view: { ...SessionManager.captureView(), subset: spec }, from: viewIsOf() }) === null) return; }
+            if (!_isLoadingDataset) {
+                const own = SessionManager.captureView(), asked = _history.askedOver(own);
+                if (await _history.begin({ path: _labelOf(datasetPath), view: { ...(asked ? asked.view : own), subset: spec }, asked, from: viewIsOf() }) === null) return;
+            }
             // every Cell Plot redraws: the restore marker stands until they are drawn
             SessionManager.beginRestore('subset');
             try {
