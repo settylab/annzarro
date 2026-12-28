@@ -85,7 +85,7 @@ import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
 import { createViewOpener } from './app/open-view.js';
 import { createProposalHost, noteViewFilterWrite } from './app/proposal-host.js';
 import { userOpens, usersActs, whileOpening } from './app/users-acts.js';
-import { viewIsOf, leaveUndecidedPreview, takeNoIntent, leaveForSwitch, leaveForView, onUndecidedPreview, previewEnding, usersAddress, usersViewBrings, usersViewStands, viewStood, KEEP_FIRST } from './app/preview-entry.js';
+import { viewIsOf, leaveUndecidedPreview, takeNoIntent, leaveForSwitch, leaveForView, onUndecidedPreview, previewEnding, stepOutLanded, usersAddress, usersViewBrings, usersViewStands, viewStood, KEEP_FIRST } from './app/preview-entry.js';
 import { pageEntries } from './app/page-bridge.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
 import { loadPins, togglePin } from './utils/dataset-pins.js';
@@ -870,7 +870,7 @@ const App = (function() {
 
     /** The address follows the view, and Back and Forward step through the views it recorded (app/view-history.js, app/history-apply.js). @private */
     const _history = createViewHistory({
-        labelOf: _labelOf, parseLink: _parseDeepLink, applyLink: (link, onArrive) => _applyDeepLink(link, { returning: true, step: true, onArrive, retry: stepAgain() }), adoptStyle: _adoptViewStyle, reconcileClosed: _reconcileClosedPanels,
+        labelOf: _labelOf, parseLink: _parseDeepLink, applyLink: (link, onArrive) => _applyDeepLink(link, { returning: true, step: true, keepFilter: !stepOutLanded(), onArrive, retry: stepAgain() }), adoptStyle: _adoptViewStyle, reconcileClosed: _reconcileClosedPanels,
         applyConstants: _applyConstants, notify: _showNotification, isLoadingDataset: () => _isLoadingDataset, noDataView: () => !!_noDataView,
         openPath: () => _lastLoadedDatasetPath || DataManager.getCurrentDataset(),
         endDatasetLoad: _endDatasetLoad,

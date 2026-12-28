@@ -23,6 +23,7 @@ createProposalHost({
     applyView: async (_target, { still }) => { did.push('shown'); applied = { still }; return { status: 'success' }; },
     notify: (title) => did.push(title),
 });
+const { stepOutLanded } = await import('../../../static/js/app/preview-entry.js');
 const host = proposalHost();
 const { SessionManager } = await import('../../../static/js/session-manager.js');
 const VIEW = () => ({ v: 1, layout: { v: 1, hierarchy: [], panelConfigs: {} } });
@@ -124,3 +125,19 @@ for (const changed of [false, true]) {
         assert.deepEqual(intent.where, kept);
     });
 }
+
+test("each landing is told anew: the page's own step out, or a Back of the user's, also one that is joined with it", async () => {
+    const back = host.back(2, VIEW(), false, 1);
+    lands(1);
+    assert.equal(stepOutLanded(), true, "the page's own");
+    lands(0);
+    assert.equal(stepOutLanded(), false, "the user's, right behind it");
+    stands();
+    await back;
+    at(2);
+    const joined = host.back(2, VIEW(), false, 1);
+    lands(0);
+    assert.equal(stepOutLanded(), false, 'both in one landing further below');
+    stands();
+    await joined;
+});

@@ -10,7 +10,7 @@ import { closePlanPanels, encodeViewPayload, panelSetToView, syncedLocation } fr
 import { intentAfterProposal } from '../utils/subset-carry.js';
 import { openDatasetFacts } from './kept-filter.js';
 import { createIntentEntries, intentAfterStep, filterPart } from './proposal-intent.js';
-import { BY, onPreviewsEntry, proposalCame, stepLanded, stepOutAsked, stepOutAwaited, stepsOutOfPreview, usersViewStands, viewBusyWhen, viewSettled, viewStood } from './preview-entry.js';
+import { anyStepLanded, BY, onPreviewsEntry, proposalCame, stepLanded, stepOutAsked, stepOutAwaited, stepsOutOfPreview, usersViewStands, viewBusyWhen, viewSettled, viewStood } from './preview-entry.js';
 import { viewOpening } from './open-view.js';
 import { userSteps, usersOpeningWaits } from './users-acts.js';
 import { wayBackTo } from './step-ledger.js';
@@ -52,7 +52,7 @@ export function createProposalHost(page) {
     // capture: before the view history's own listener applies anything, which may write the intent
     window.addEventListener('popstate', () => {
         if (!stepOutAwaited() && position() !== wayBackTo()) userSteps();
-        stepOutAsked(false);
+        anyStepLanded();
         if (own) own.landed = true;
         if (!step) step = { from: last, snapshot: page.keptIntent(), writes: viewWrites };
         last = position();
@@ -179,7 +179,7 @@ export function createProposalHost(page) {
             return new Promise((resolve) => {
                 const stop = host.onStep((detail) => { if (detail && 'said' in detail) { stop(); resolve(!detail.failed && !detail.overtaken); } });      // only a landing says that the view is back; not where the user opened something else over it
                 own = change;
-                stepOutAsked(true);
+                stepOutAsked(position() + by);
                 window.history.go(by);
             });
         },

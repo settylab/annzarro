@@ -9,7 +9,7 @@ import pytest
 
 from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the fixtures)
-    CHANGED, FEWER, IDX, ONE, P1, P3, SETTLED, _card, _doc, _entry_written, _open, _sharing, _tiles, _wait, browser, server)
+    CHANGED, FEWER, IDX, ONE, P1, P3, SETTLED, _card, _doc, _entry_written, _open, _own_filter, _sharing, _tiles, _wait, browser, server)
 from annzarro.tests.browser.test_agents_saved_after_a_preview import FILTER_KNOWN, RESIZE, SIZE
 from annzarro.tests.browser.test_agents_stuck_proposal import P4, ZS, _open_mine
 from annzarro.tests.browser.test_agents_whose_view_stands import HANGS, Held
@@ -502,8 +502,9 @@ def test_a_proposal_of_an_agent_that_was_paused_before_opens_as_any_other(server
 
 
 @pytest.mark.parametrize("change", [False, True], ids=["no change", "a change while it opens"])
-def test_a_discard_keeps_the_part_of_the_kept_filter_that_this_dataset_lacks(server, browser, change):  # noqa: F811
-    """It is for the user's other datasets. The entry of the change stands where the proposal's was, which held what to give back."""
+@pytest.mark.parametrize("leaves", ["Discard", "a link", "a link while it opens", "a switch while it opens"])
+def test_a_proposal_that_is_left_keeps_the_part_of_the_kept_filter_that_this_dataset_lacks(server, browser, leaves, change):  # noqa: F811
+    """It is for the user's other datasets. The page brings their view back by itself: that chooses no filter."""
     _, a, b = server
     mock = _sharing(a)
     ctx, page = _open(browser, server, mock, ONE, subset=ZS)
@@ -518,13 +519,49 @@ def test_a_discard_keeps_the_part_of_the_kept_filter_that_this_dataset_lacks(ser
     _wait(page, lambda: cells.routes, "the cells are read")
     if change:
         page.evaluate(RESIZE.replace("4.21", "6.5"), P1)
+    opens = "while" in leaves
+    if not opens:
+        cells.let_go()
+        page.wait_for_selector(BAR, timeout=30000)
+        _wait(page, lambda: P3 in _tiles(page), "the proposal is on screen")
+    if leaves == "Discard":
+        page.click(f"{BAR} button:has-text('Discard')")
+        _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SIZE, P1) == (6.5 if change else 3) and page.evaluate(SETTLED), "the user's view", timeout=30)
+    else:
+        there = (lambda: dataset_path(page) == b) if "switch" in leaves else (lambda: P4 in _tiles(page))
+        start_open_dataset(page, b) if "switch" in leaves else _open_mine(page, "link", a)
+        if opens:
+            _wait(page, lambda: page.evaluate("() => !(history.state || {}).azPreview"), "the proposal's time is over", timeout=30)
+            cells.let_go()
+        _wait(page, lambda: there() and page.evaluate(SETTLED), "what they opened", timeout=30)
+    expect_stays(lambda: page.evaluate(stored) == kept, "the whole filter is kept", page=page, seconds=2.0)
+    ctx.close()
+
+
+@pytest.mark.parametrize("chosen", ["right before Preview", "by the link"])
+def test_the_filter_kept_as_a_proposal_is_left_is_the_one_the_user_chose_last(server, browser, chosen):  # noqa: F811
+    """The step out keeps no filter anew; what the user applied before it, and the link they open, do."""
+    a = server[1]
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock, ONE)
+    _entry_written(page)
+    stored = "() => JSON.parse(sessionStorage.getItem(`annzarro.subsetSize:${location.origin}|local`)).where"
+    in_x = [{"col": "A", "op": "in", "values": ["x"]}]
+    before = [*in_x, {"col": "in no dataset here", "op": "<", "value": 1}]
+    page.evaluate(KEEP_FILTER, before)
+    if chosen == "right before Preview":
+        _own_filter(page)
+    last = page.evaluate(stored)
+    assert (last != before) == (chosen == "right before Preview"), last
+    card = _card(page, mock.propose(_doc(CHANGED, subset=FEWER), dataset=a))
+    page.evaluate(FILTER_KNOWN)
+    cells = Held(page, WAITS["its cells"])
+    page.click(f"{card} button:has-text('Preview')")
+    _wait(page, lambda: cells.routes, "the cells are read")
+    by_link = chosen == "by the link"
+    _open_mine(page, "link", a, **({"subset": {"n": None, "seed": 0, "where": ZS["where"]}} if by_link else {}))
+    _wait(page, lambda: page.evaluate("() => !(history.state || {}).azPreview"), "the proposal's time is over", timeout=30)
     cells.let_go()
-    page.wait_for_selector(BAR, timeout=30000)
-    _wait(page, lambda: P3 in _tiles(page), "the proposal is on screen")
-    page.click(f"{BAR} button:has-text('Discard')")
-    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SIZE, P1) == (6.5 if change else 3) and page.evaluate(SETTLED), "the user's view", timeout=30)
-    assert page.evaluate(stored) == kept
-    start_open_dataset(page, b)
-    _wait(page, lambda: dataset_path(page) == b and page.evaluate(SETTLED), "another dataset", timeout=30)
-    assert page.evaluate(stored) == kept, "and it is there for the next one"
+    _wait(page, lambda: P4 in _tiles(page) and page.evaluate(SETTLED), "the link's view", timeout=30)
+    expect_stays(lambda: page.evaluate(stored) == (ZS["where"] if by_link else last), "the filter chosen last is kept", page=page, seconds=2.0)
     ctx.close()

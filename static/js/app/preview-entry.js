@@ -157,9 +157,14 @@ export const leaveForView = () => leaveForSwitch(null);
 export const stepUnderWay = () => !!stepping;
 
 /** A step back was asked of the browser and has not landed (`stepOutAsked`): it may still come, and a second step would add to it. */
-let asked = false;
-export function stepOutAsked(on) { asked = on; }
+let asked = false, askedTo = 0;
+/** `to`: the entry it should land on. */
+export function stepOutAsked(to) { asked = true; askedTo = to; }
 export const stepOutAwaited = () => asked;
+/** Whether the step that landed last was that one: the user's view comes back by no act of theirs, so its filter is not kept anew for the next switch. Further below, a Back of the user's is in it. */
+let outLanded = false;
+export function anyStepLanded() { outLanded = asked && ((window.history.state || {}).azIdx || 0) >= askedTo; asked = false; }
+export const stepOutLanded = () => outLanded;
 /**
  * Whether the page stands on an entry it is stepping out of. No step shows that entry, whenever it runs (one put off reads the address of a later moment), and none that
  * ends there says that its view is on screen: the step out does, when it lands. An entry of the preview that is still recorded, with no step out asked for, is none.
@@ -313,7 +318,7 @@ if (typeof window !== 'undefined' && window.addEventListener) {
             return;
         }
         event.stopImmediatePropagation();
-        asked = true;
+        stepOutAsked((event.state.azIdx || 0) + out);
         window.history.go(out);
     });
 }
