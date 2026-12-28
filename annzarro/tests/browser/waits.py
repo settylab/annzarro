@@ -40,6 +40,15 @@ def expect_stays(check, reason, *, page=None, seconds=0.5, interval=0.05):
             time.sleep(pause)
 
 
+def _wait(page, condition, what, timeout=30.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if condition():
+            return
+        page.evaluate("() => new Promise((r) => requestAnimationFrame(r))")      # lets the page and the route handlers run
+    raise AssertionError(what)
+
+
 def dialog_open(page, timeout=30000):
     """Until the question of the Agents interface is fully open. ``.show`` stands from the first moment of the fade, and until its end no
     answer counts (static/js/agents/modal.js): a click that comes sooner does nothing, as it should. Says what it saw where it gives up."""

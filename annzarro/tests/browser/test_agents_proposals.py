@@ -25,7 +25,7 @@ from annzarro.tests.browser.test_agents_page import STORAGE_KEY
 from annzarro.tests.browser.test_escape_titles import _store as _grp_store
 from annzarro.tests.browser.test_view_diff_prediction import CAPTURED, PAIRS, SAME_OPENED, STYLES, link_of
 from annzarro.tests.browser.test_what_will_change import link, paste, plot, table, view_of
-from annzarro.tests.browser.waits import expect_stays
+from annzarro.tests.browser.waits import _wait, expect_stays
 from annzarro.tests.server.test_categorical_codes import _categorical
 from annzarro.tests.ui_helpers import dataset_path, open_dataset, start_open_dataset, wait_for_open
 from annzarro.tests.server.test_focus_rows import _array, _dataframe
@@ -157,15 +157,6 @@ CELLS = "() => document.getElementById('cell-count').textContent"
 
 def _results(mock):
     return [r["body"]["phase"] for r in mock.requests if r["path"].endswith("/result")]
-
-
-def _wait(page, condition, what, timeout=30.0):
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        if condition():
-            return
-        page.evaluate("() => new Promise((r) => requestAnimationFrame(r))")      # lets the page and the route handlers run
-    raise AssertionError(what)
 
 
 #: false while a view is being opened or applied; else the page writes what it still has to write of the view on screen, and says so once that is done
