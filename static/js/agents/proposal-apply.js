@@ -275,7 +275,7 @@ export function createProposals(env) {
             let done = null;
             stopOpening = () => {
                 const never = usersViewOn(), now = SessionManager.captureView(), position = host().position() > at ? host().position() : null;
-                const ended = { proposal, dataset: host().dataset(), position, brought, never, changed: never && host().differs(now, before), before: never ? { ...before, layout: now.layout, constants: now.constants } : before };
+                const ended = { proposal, dataset: host().dataset(), position, stood: position ? position - 1 : at, brought, never, changed: never && host().differs(now, before), before: never ? { ...before, layout: now.layout, constants: now.constants } : before };
                 over = true;
                 stopOpening = opening = null;
                 busy = false;
@@ -288,7 +288,7 @@ export function createProposals(env) {
             try { done = await host().open(got.document, { preview: id, brought, since }).finally(() => { if (!over) stopOpening = opening = null; }); } catch (error) {
                 if (over) return;
                 console.error('A preview did not open:', error);
-                preview = { proposal, dataset: host().dataset(), position: host().position() > at ? host().position() : null, before, brought };
+                preview = { proposal, dataset: host().dataset(), position: host().position() > at ? host().position() : null, stood: at, before, brought };
                 busy = false;
                 proposalCame();
                 await discard({ say: `The proposal from ${from(proposal)} could not be opened.`, tell: false });      // part of it may be on screen
@@ -297,11 +297,11 @@ export function createProposals(env) {
             if (over) return;
             if (done.status !== 'ok') {      // overtaken: by a Back, or by another view of the user's, whose panels these may be; or `failed`: nothing of it came on screen
                 closePreview();
-                end({ proposal, dataset: host().dataset(), before, brought });
+                end({ proposal, dataset: host().dataset(), stood: done.position ? done.position - 1 : at, before, brought });
                 if (done.status === 'cancelled' && !done.failed && mine === gaveUp) say(CHANGING, 'warning');      // enum-scan-ok: how the page's own opening of a view ended, no status of a drawing
                 return;
             }
-            preview = { proposal, dataset: host().dataset(), position: done.position, since, before: done.before, changed: done.changed, brought, pruned: done.pruned, subset: done.subset };
+            preview = { proposal, dataset: host().dataset(), position: done.position, stood: done.position ? done.position - 1 : at, since, before: done.before, changed: done.changed, brought, pruned: done.pruned, subset: done.subset };
             if (mine !== gaveUp) { busy = false; await discard({ tell: false }); return; }      // a lock did not wait for it
             outline(outlineIds(diff));
             bar.show(from(proposal), [...done.losses, done.tooMany ? `It has ${done.tiles} panels, so they are listed closed; reopen the ones you want.` : ''].filter(Boolean));
@@ -329,7 +329,7 @@ export function createProposals(env) {
     }
 
     /** Go back to the view before a preview; resolves when that has ended, well or not (`end` asks which view is on screen). */
-    const goBack = ({ position, before, changed }) => host().back(position, before, changed)
+    const goBack = ({ position, before, changed, stood }) => host().back(position, before, changed, stood)
         .catch((error) => { console.error('The view before a preview did not load:', error); });
 
     async function discard({ say: sentence = null, tell = true, then = null } = {}) {

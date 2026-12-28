@@ -10780,6 +10780,13 @@
   "the button stops saying that an agent is connected once it has been quiet for 5 minutes, though the answers do not change",
   "without an answer the page does not say that nothing was done"
  ],
+ "annzarro/tests/js/agents-back-from-a-proposal.test.mjs": [
+  "a change gets its own entry as the step out lands, before its view is read",
+  "a proposal that could not be left is never put over the entry the user went back to",
+  "the user leaves by their own Back before the step is asked for: the page steps no further, and the change stands",
+  "they go further back before it: it is said, and nothing is written later",
+  "without a change none is made"
+ ],
  "annzarro/tests/js/agents-beat.test.mjs": [
   "the beat is the worker\\'s, whose timers keep their time in a hidden tab, and none of the page\\'s runs beside it",
   "the worker\\'s own file beats at the pace it is told",

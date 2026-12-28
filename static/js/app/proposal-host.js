@@ -40,8 +40,8 @@ export function createProposalHost(page) {
     const applying = (drawing) => SessionManager.restoreMarker()?.hold > drawing || DatasetState.get()?.status === 'opening';
     viewBusyWhen(() => applying(0));
     let last = position();
-    let home = null;                    // {before, at}: the entry of the user's view that a proposal was opened over
-    let own = null;                     // {at, url, label, written}: a change of the user's made since, for an entry of its own right behind that one
+    let users = {};                     // {before, at, written}: the entry of the user's view that a proposal was opened over
+    let own = null;                     // {url, label, mine, landed}: a change of the user's made since, for an entry of its own right behind that one, as the step out of the proposal lands
     let step = null;                    // a Back or Forward under way: where it started, and the intent and write count then
     const landed = new Set();
     /** The stored intent with its filter replaced. */
@@ -53,10 +53,23 @@ export function createProposalHost(page) {
     window.addEventListener('popstate', () => {
         if (!stepOutAwaited() && position() !== wayBackTo()) userSteps();
         stepOutAsked(false);
+        if (own) own.landed = true;
         if (!step) step = { from: last, snapshot: page.keptIntent(), writes: viewWrites };
         last = position();
     }, true);
+    /** The change gets its entry, where the page stands on that of the view it was made on. */
+    const enter = ({ url, label, mine }) => {
+        if (position() !== mine.at) { page.notify('Change not kept', 'You went further back while a proposal was left. What you had changed while it opened is not in the history.', 'warning'); return; }
+        page.history.push(url, label);
+        entries.pushed(position());
+        Object.assign(mine, { at: position(), written: true });
+    };
     page.history.subscribe((detail) => {
+        if (own && own.landed) {      // before the address is read: the step shows this entry, and what opens next comes behind it
+            const change = own;
+            own = null;
+            enter(change);
+        }
         if (detail && 'said' in detail) stepLanded();       // the step's view is on screen
         if (step && detail && 'said' in detail) {       // the step has landed (app/view-history.js emits `said` then only)
             const filter = intentAfterStep({ from: step.from, to: position(), entries: entries.list(), snapshot: step.snapshot, mainWrote: viewWrites !== step.writes });
@@ -64,10 +77,6 @@ export function createProposalHost(page) {
             step = null;
         } else if (!step && position() > last) {
             entries.pushed(position());
-        } else if (step && own && !detail) {       // it has landed, and its view is not read from the address yet: the step shows this entry then, and what opens next comes behind it
-            const { at, url, label, written } = own;
-            own = null;
-            if (position() === at && url) { page.history.push(url, label); entries.pushed(position()); written(); }
         }
         if (!step) last = position();
         // the entry says whose view a step has shown: one of the preview's own, also where what was still to be written made it that
@@ -142,32 +151,35 @@ export function createProposalHost(page) {
 
         /**
          * Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load; not at all where
-         * its step never lands: who waits says how long. `changed`: `before` has a change that no entry has yet: it gets one of its own as that step lands (`own`).
+         * its step never lands: who waits says how long. `stood`: the entry of that view. `changed`: `before` has a change that no entry has yet: it gets one of its own.
          */
-        async back(at, before, changed = false) {
+        async back(at, before, changed, stood) {
+            if (users.before !== before) users = { before, at: stood, written: false };
+            const mine = users;
+            let change = null;
+            if (changed && !mine.written) {
+                const path = page.labelOf(DataManager.getCurrentDataset());
+                change = { mine, label: describeFrom(null, before, path), url: syncedLocation(window.location.href, path, await encodeViewPayload(before)) };
+            }
+            // from here to the step in one turn: where the user stands is asked now, not before the wait
             const by = at ? at - 1 - position() : stepsOutOfPreview();      // what was done on a proposal that could not be left has entries of its own
-            if (!home || home.before !== before) home = { before, at: position() + by };
-            const mine = home;      // where the user's view has its entry; a second way back is to the same
             // below that entry the user went on back: the view they went to stands, and none is put over it, however late this one comes
             const there = () => position() >= mine.at;
+            if (!there()) { if (change) enter(change); return true; }
             // steps add up: with one still to come, a second would leave the view before as well. And where the page stands on that view's entry
             // already, no step shows it. So it is put on screen here
             if (stepOutAwaited() || !by) {
-                if (!there()) return true;
+                if (change && stepOutAwaited()) own = own || change;
+                else if (change) enter(change);
                 const applied = await page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false, counted: true, still: there });
                 return !there() || viewStood(applied);
             }
-            const landing = new Promise((resolve) => {
+            return new Promise((resolve) => {
                 const stop = host.onStep((detail) => { if (detail && 'said' in detail) { stop(); resolve(!detail.failed && !detail.overtaken); } });      // only a landing says that the view is back; not where the user opened something else over it
+                own = change;
+                stepOutAsked(true);
+                window.history.go(by);
             });
-            stepOutAsked(true);
-            own = null;
-            if (changed) {
-                const path = page.labelOf(DataManager.getCurrentDataset()), payload = await encodeViewPayload(before);
-                own = { at: mine.at, url: syncedLocation(window.location.href, path, payload), label: describeFrom(null, before, path), written() { mine.at += 1; } };
-            }
-            if (stepOutAwaited()) window.history.go(by);      // else the user has left it meanwhile
-            return landing;
         },
 
         /** Every panel's id, closed ones and those only kept (utils/closed-restore.js) included: what an `add` brought is told by the difference. */

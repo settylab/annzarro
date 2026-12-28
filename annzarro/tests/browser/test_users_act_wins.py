@@ -35,6 +35,7 @@ def page(server, browser):  # noqa: F811
     root, a, _ = server
     ctx = browser.new_context(viewport={"width": 1500, "height": 1000})
     page = ctx.new_page()
+    page.route("**/no-such-path", lambda route: route.abort())      # with no route left the browser lets every request go that `Held` still holds
     page.goto(link(root, a, ONE))
     page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
     _entry_written(page)
@@ -115,7 +116,7 @@ def test_a_second_back_while_the_first_reads_its_cells_shows_the_view_it_goes_to
     _open_mine(page, "link", a, P4)
     _wait(page, lambda: _tiles(page) == [P4] and page.evaluate(IDX) == 3 and page.evaluate(SETTLED), "and another", timeout=30)
     page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.clearCache()")
-    cells = Held(page, ITS_CELLS)
+    cells = Held(page, re.compile(r"/api/v1/data/(?!fingerprint|structure)"))
     page.go_back()
     _wait(page, lambda: cells.routes, "Back: the cells of that view are read")
     page.go_back()

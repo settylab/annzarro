@@ -353,7 +353,7 @@ def test_every_view_of_the_users_keeps_its_place_where_a_proposal_is_left_for_a_
     page.go_forward()
     stands(1, 4.21, "Forward again")
     page.reload()
-    _wait(page, lambda: page.evaluate("() => !!window.sessionManager") and page.evaluate(SIZE, P1) == 4.21, "and after a reload", timeout=60)
+    _wait(page, lambda: page.evaluate("() => !!(window.sessionManager && window.PanelManager && window.PanelManager.isReady())") and page.evaluate(SIZE, P1) == 4.21, "and after a reload", timeout=60)
     ctx.close()
 
 
