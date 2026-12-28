@@ -6537,6 +6537,11 @@
   "test_an_obs_colour_keeps_each_cells_value_across_the_same_switch",
   "test_an_obsp_colour_keeps_each_cells_value_when_the_plot_goes_3d_and_back"
  ],
+ "annzarro/tests/browser/test_one_engine.py": [
+  "test_a_browser_started_as_any_file_does_is_the_one_asked_for",
+  "test_a_case_that_names_its_engine_runs_in_that_one_or_not_at_all",
+  "test_a_run_in_another_engine_says_so_by_the_browsers_own_word"
+ ],
  "annzarro/tests/browser/test_one_paint_per_resize.py": [
   "test_a_resize_paints_each_plot_once",
   "test_a_size_that_changes_without_a_resize_is_painted_at_once"

@@ -11,6 +11,7 @@ import re
 
 import pytest
 
+from annzarro.tests.browser import engine
 from annzarro.tests.browser.waits import card_stood
 
 try:
@@ -21,8 +22,36 @@ except ImportError:      # no Playwright: the tests skip themselves
 SCRIPT_REFUSAL = ("script-src", "Refused to execute", "Refused to evaluate", "Refused to load the script")
 
 
+def pytest_addoption(parser):
+    parser.addoption("--engine", choices=engine.ENGINES, default="chromium", help="the engine of every browser test that does not name its own")
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "expects_script_refusal: the test injects a script to see the page's policy refuse it")
+    if Browser is not None:
+        engine.use(config.getoption("--engine", "chromium"))
+
+
+def pytest_collection_modifyitems(config, items):
+    if config.getoption("--engine", "chromium") == "chromium":
+        return
+    for item in items:          # its name in the log would say another engine than it had
+        if "chromium" in [value for value in getattr(getattr(item, "callspec", None), "params", {}).values() if isinstance(value, str)]:
+            item.add_marker(pytest.mark.skip(reason="names its engines itself: run it without --engine"))
+
+
+def pytest_sessionfinish(session):
+    if hasattr(session.config, "workeroutput"):          # one of several processes: the first one tells
+        session.config.workeroutput["browsers"] = dict(engine.started)
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node):
+    engine.started.update(getattr(node, "workeroutput", {}).get("browsers", {}))
+
+
+def pytest_terminal_summary(terminalreporter):
+    terminalreporter.write_line(f"browsers started: {engine.told()}")
 
 
 @pytest.fixture(autouse=True)
