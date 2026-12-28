@@ -136,3 +136,29 @@ def test_an_agents_requests_cost_the_controls_of_its_row_no_time(panel):  # noqa
     page.wait_for_function("() => document.querySelector('.agents-row[data-grant=g1]').textContent.includes('last active')", timeout=20000)
     page.mouse.click(*_middle(page.locator(VIEW.format("g1"))))
     _sent(page, mock, "/scope")
+
+
+@pytest.mark.parametrize("how", ["it came just now", "its words changed"])
+def test_two_questions_open_in_one_row_have_each_their_own_time(panel, how):  # noqa: F811
+    """Both say "Allow always": the time of the lower one, which has stood long, does not count for the upper one."""
+    mock, page = _open(panel)
+    page.evaluate("() => { for (const fold of document.querySelectorAll('.agents-row[data-grant=g1] .agents-one-dataset')) fold.open = true; }")
+    images = page.locator(".agents-row[data-grant=g1] select[id$='-images']")
+    asked = page.locator(".agents-row[data-grant=g1] .session-card-ask")
+    yes = asked.locator("button:text-is('Allow always')")
+    images.nth(1).select_option("on")
+    yes.first.wait_for()
+    card_stood(page)
+    images.nth(0).select_option("on")
+    page.wait_for_function("() => document.querySelectorAll('.agents-row[data-grant=g1] .session-card-ask').length === 2")
+    if how == "its words changed":
+        card_stood(page)
+        upper = _middle(yes.nth(0))
+        asked.nth(0).locator("span").first.evaluate("(words) => { const text = document.createTreeWalker(words, NodeFilter.SHOW_TEXT).nextNode(); text.data = text.data.replace(/^./, 'X'); }")
+        assert _middle(yes.nth(0)) == upper, "nothing moves, else this shows nothing"
+    page.mouse.click(*_middle(yes.nth(0)))
+    _refused(page, mock, "/scope")
+    card_stood(page)
+    page.mouse.click(*_middle(yes.nth(1)))
+    _sent(page, mock, "/scope")
+    assert mock.count("POST", "/scope")[0]["body"]["dataset"].endswith(B)

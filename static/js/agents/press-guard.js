@@ -41,7 +41,8 @@ const wordsOf = (el) => {
 const worked = (el) => { const label = el.closest('label'); return (label && label.control) || el.closest(CONTROL); };
 const idOf = (card) => { const { render, proposal, offer, grant, drawn } = card.dataset; return [render, proposal, offer, grant, drawn].join('|'); };
 const ownerOf = (el) => (cardOf(el) ? idOf(cardOf(el)) : `row|${rowOf(el)?.dataset.grant || ''}`);
-const keyOf = (el) => `${ownerOf(el)}|${questionOf(el) ? 'asked|' : ''}${el.dataset.focusKey || el.id || el.textContent}`;
+/** Two questions can be open in one row, with the same yes: each has its own time. */
+const keyOf = (el) => `${ownerOf(el)}|${questionOf(el) ? `asked|${questionOf(el).textContent}|` : ''}${el.dataset.focusKey || el.id || el.textContent}`;
 
 /** Watch the cards of `host` and every control of `plain`, the part "Agents"; `root` scrolls both. */
 export function guardPresses(root, host, plain) {

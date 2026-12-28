@@ -3109,6 +3109,7 @@
   "test_a_tick_that_comes_under_the_finger_gives_nothing_and_an_honest_press_counts",
   "test_an_agents_requests_cost_the_controls_of_its_row_no_time",
   "test_the_yes_of_a_question_waits_and_cancel_does_not",
+  "test_two_questions_open_in_one_row_have_each_their_own_time",
   "test_unticked_at_once_and_a_second_press_does_not_tick_again",
   "test_what_takes_away_counts_right_after_the_part_is_shown"
  ],
