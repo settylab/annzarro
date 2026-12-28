@@ -3073,6 +3073,10 @@
   "test_an_agent_cannot_tell_a_proposal_added_to_the_other_dataset_from_one_declined_there",
   "test_the_same_proposal_opens_on_its_own_dataset"
  ],
+ "annzarro/tests/browser/test_agents_saved_after_a_preview.py": [
+  "test_after_a_proposal_that_never_arrived_changes_are_saved",
+  "test_after_a_view_opened_over_a_proposal_that_could_not_be_left_changes_are_saved"
+ ],
  "annzarro/tests/browser/test_agents_several_proposals.py": [
   "test_a_change_of_the_users_own_is_said_and_listed_too",
   "test_a_plot_that_is_still_loading_when_a_proposal_comes_is_no_change_of_the_view",
