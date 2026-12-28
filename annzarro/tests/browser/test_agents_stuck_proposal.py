@@ -454,11 +454,10 @@ def test_forward_onto_the_discarded_entry_leaves_a_stuck_proposal_its_bar(server
     expect_stays(lambda: page.evaluate("(id) => !document.querySelector(`.tile[data-tile-id='${id}']`) || !!document.querySelector('#agents-preview-bar')", P3),
                  "nothing of the proposal without its bar", page=page, seconds=4.0)
     assert page.evaluate(IDX) == 0 and page.evaluate(ADDRESS) == before and not page.evaluate("() => !!history.state.azPreview"), "the user's own entry is as it was"
-    if P3 in _tiles(page):
-        assert page.evaluate("async () => (await (await import('/static/js/session-manager.js')).SessionManager.saveToLocalStorage()).status") == "skipped"
+    _wait(page, lambda: P3 in _tiles(page) and page.query_selector(STUCK), "the case: the proposal is still on screen, with its bar")
+    assert page.evaluate("async () => (await (await import('/static/js/session-manager.js')).SessionManager.saveToLocalStorage()).status") == "skipped"
     page.unroute("**/api/v1/data/subset*")
     page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.clearCache()")
-    if page.query_selector("#agents-preview-bar"):
-        _discard(page)
+    _discard(page)
     _is_mine(page, mine, "Discard brings the user's view", at=0)
     ctx.close()
