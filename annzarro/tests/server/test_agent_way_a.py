@@ -281,7 +281,8 @@ def test_where_cryptography_cannot_be_loaded_the_sentence_says_so(door, tmp_path
 
 def test_a_door_that_closes_at_once_is_tried_three_times(door, tmp_path, monkeypatch):
     other, paused = door(), []
-    monkeypatch.setattr(transport.time, "sleep", paused.append)
+    sleep, me = transport.time.sleep, threading.get_ident()         # the whole process's sleep: only this thread's pauses are counted
+    monkeypatch.setattr(transport.time, "sleep", lambda s: paused.append(s) if threading.get_ident() == me else sleep(s))
     with pytest.raises(local.LocalError, match="^AnnZarro's agent door is busy. Try again in a minute.$"):
         local.unlock(_run_to(tmp_path, other.port, _key_of(certificate(tmp_path, None, None))))
     assert other.tries == 3 and paused == list(transport.BUSY_PAUSES_S)
