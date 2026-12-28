@@ -158,6 +158,8 @@ export function createProposalHost(page) {
 
         /** Whether a view is being applied or a dataset opened. */
         busy: () => applying(0),
+        /** Whether the view the page opened with has an entry in the history: before that no step returns to it. */
+        recorded: () => page.history.recorded(),
 
         /** Those of `ids` that are not open go: a panel on screen belongs to the view shown. */
         removeClosed(ids) {

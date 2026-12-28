@@ -32,7 +32,7 @@ function decisions(t, { api = {}, host = {} } = {}) {
     t.mock.method(DataManager, 'getCurrentDataset', () => 'a.zarr');
     t.mock.method(DataManager, 'getDatasetStructure', async () => ({}));
     const seen = { said: [], sent: [], removed: [], back: 0, kept: 0 };
-    const page = { dataset: () => 'a.zarr', position: () => 1, steps: () => 0, turning: () => false, keptWhere: () => undefined, onStep: () => () => {}, notify: (_, words) => seen.said.push(words),
+    const page = { dataset: () => 'a.zarr', position: () => 1, steps: () => 0, recorded: () => true, turning: () => false, keptWhere: () => undefined, onStep: () => () => {}, notify: (_, words) => seen.said.push(words),
         open: async () => ({ status: 'ok', position: 1, losses: [], before: {} }), addPanels: async () => {}, keep: async () => { seen.kept += 1; }, back: async () => { seen.back += 1; }, closeAsBefore() {}, busy: () => false, removeClosed: (ids) => seen.removed.push(ids), ...host };
     // whose view is on screen, as the real page notes it: a proposal that opens, and the user's where the way back did not fail
     const { open, back } = page;
@@ -201,6 +201,16 @@ test('Keep over a view of the user\u2019s own accepts nothing: the bar goes, the
     assert.deepEqual([bar(), proposals.previewing(), onUndecidedPreview()], [false, null, false]);
     assert.match(seen.said.join('|'), /Not kept: your own view was on screen/);
     assert.doesNotMatch(seen.said.join('|'), /accepted/);
+});
+
+test('Preview is refused while the page still loads and has written no entry; not on a page that has loaded and writes none', async (t) => {
+    for (const [recorded, loads, opens] of [[false, true, false], [false, false, true], [true, true, true]]) {
+        const { proposals, seen, bar } = decisions(t, { host: { recorded: () => recorded, busy: () => loads } });
+        await proposals.preview(PROPOSAL);
+        assert.deepEqual([bar(), !!proposals.previewing()], [opens, opens], `${recorded} ${loads}`);
+        assert.equal(/The page is still loading/.test(seen.said.join('|')), !opens);
+        if (opens) await proposals.discard();
+    }
 });
 
 test('a step of the user\u2019s that lands while a preview opens has won: no bar stands, and a preview that was told of is told as left', async (t) => {

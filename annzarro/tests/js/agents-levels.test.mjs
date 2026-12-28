@@ -121,7 +121,7 @@ async function world(over = {}) {
     w.open = () => w.asked.filter((n) => n.open);
     w.act = () => { w.user.dispatchEvent(new Event('keydown')); };
     const host = {
-        dataset: () => w.dataset, position: () => w.position, turning: () => false, seen: () => ({ view: w.view ?? `entry ${w.position}`, position: w.position, still: w.still }), onStep: (fn) => { w.steps.push(fn); return () => {}; },
+        dataset: () => w.dataset, position: () => w.position, recorded: () => w.recorded !== false, turning: () => false, seen: () => ({ view: w.view ?? `entry ${w.position}`, position: w.position, still: w.still }), onStep: (fn) => { w.steps.push(fn); return () => {}; },
         notify: (title, message) => w.notices.push(message),
         ask: (title, message, choices, options) => {
             if (w.afterFirst) { const then = w.afterFirst; w.afterFirst = null; then(w); }
@@ -301,6 +301,8 @@ test('without a press a change goes in only where the page knows that the view i
         ['a view was on its way when it came, and its plots still draw', { still: false }, (w) => { w.still = true; w.position += 1; other(w); }, null, []],
         ['a view on its way since is waited for, and is another one', {}, (w) => { w.still = false; }, (w) => { w.still = true; w.position += 1; other(w); }, []],
         ['what was on its way did not come', {}, (w) => { w.still = false; }, (w) => { w.still = true; }, ['p1']],
+        ['the view it came to had no entry in the history yet', {}, (w) => { w.recorded = false; }, (w) => { w.recorded = true; }, ['p1']],
+        ['that entry never came', {}, (w) => { w.recorded = false; }, (w) => { w.state.proposals = []; }, []],
     ]) {
         const w = await world({ idle: false, view: 'the view', landed, ...came });
         await w.propose('p1');

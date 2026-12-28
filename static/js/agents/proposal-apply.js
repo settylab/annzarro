@@ -44,6 +44,7 @@ const CLOSED_WORDS = 'AnnZarro did not take this proposal, so the preview was cl
 const NOT_ON_SCREEN = 'Not kept: your own view was on screen, not the proposal. It stays listed as long as it waits.';
 const LEFT_WORDS = 'AnnZarro had not answered yet, so the dataset was switched without waiting. The proposal is not opened here.';
 const CHANGING = 'Your view is changing. Try again in a moment.';
+const LOADING = 'The page is still loading. Try again in a moment.';
 /** How long a dataset switch waits for an answer of the agents' server (chosen: the other waits of the interface). */
 const SWITCH_WAIT_MS = 5000;
 /** The view before a proposal is waited for this long from the press on, where no switch waits: then the bar's Discard is there again (chosen: a slow store may end by itself). */
@@ -273,6 +274,7 @@ export function createProposals(env) {
         if (busy || preview) return;
         // the one before is still on screen, or a step of the user's: its view would take the proposal's place
         if (previewEnding() || stepUnderWay()) { say(CHANGING, 'warning'); return; }
+        if (!host().recorded() && host().busy()) { say(LOADING, 'warning'); return; }      // not where the page has loaded and cannot write its address
         busy = true;
         const since = host().steps();
         const mine = gaveUp;

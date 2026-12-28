@@ -28,7 +28,7 @@ export function page(first) {
     const w = { view: view(first), position: 1, asked: [], dialogs: [], steps: [] };
     const compare = async (from, to) => { if (from && w.fails) throw new Error('not compared'); return mods.diffViews({ view: from || w.view }, { view: to, origin: 'proposal' }); };
     const host = {
-        dataset: () => 'a.zarr', position: () => w.position, turning: () => false, seen: () => ({ view: mods.withoutFilledIn(`a.zarr\n${JSON.stringify(w.view)}`), position: w.position, still: true }), onStep: (fn) => { w.steps.push(fn); },
+        dataset: () => 'a.zarr', position: () => w.position, recorded: () => true, turning: () => false, seen: () => ({ view: mods.withoutFilledIn(`a.zarr\n${JSON.stringify(w.view)}`), position: w.position, still: true }), onStep: (fn) => { w.steps.push(fn); },
         notify: () => {}, written: async () => {}, back: async () => {}, panelIds: () => Object.keys(w.view.layout.panelConfigs), removePanels: () => {},
         ask: (title, message, choices, options) => new Promise((resolve) => {
             const notice = { message, detail: options.detail, open: true, answer: (key) => { notice.open = false; resolve(key); } };

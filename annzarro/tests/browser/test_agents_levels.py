@@ -25,6 +25,7 @@ from annzarro.server.agent import owner  # noqa: E402
 from annzarro.tests.browser.agent_standin import connected, takes_page  # noqa: E402
 from annzarro.tests.browser.agents_parts import show_part  # noqa: E402
 from annzarro.tests.browser.test_agents_page import _free_port  # noqa: E402
+from annzarro.tests.browser.test_agents_preview_meets_a_step import FIRST_WRITE_WAITS  # noqa: E402
 from annzarro.tests.browser.test_agents_proposals import CONFIGS, P1, REPO, _store, _wait  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_what_will_change import link, plot, view_of  # noqa: E402
@@ -276,6 +277,22 @@ def test_a_change_opens_unasked_as_one_step_with_a_notice_and_undo_returns(world
     assert "changed this view" in page.get_attribute("#btn-agents", "aria-label")
     assert page.evaluate("() => history.state.azIdx") == (steps or 0) + 1
     page.click(f"{NOTICE} button:has-text('Undo')")
+    _size_is(page, 3)
+
+
+def test_a_change_waits_until_undo_can_return_to_the_view_the_page_opened_with(world):
+    """As on a slow computer: the level is given before the page has written the view it opened with to the history."""
+    page = world.page()
+    address = page.evaluate(FIRST_WRITE_WAITS)
+    _set_level(world, page, "change")
+    proposed = world.propose(9)
+    page.wait_for_function("(id) => document.querySelector(`.agents-proposal[data-proposal='${id}']`)", arg=proposed["proposal"], timeout=30000)
+    expect_stays(lambda: _size(page) == 3, "it is not applied yet", page=page, seconds=3.0)
+    assert page.evaluate("() => location.href") == address, "the case: nothing was written"
+    page.evaluate("() => window.write()")
+    _size_is(page, 9)
+    assert world.unasked(proposed)
+    page.click(f"{NOTICE} button:has-text('Undo')", timeout=15000)
     _size_is(page, 3)
 
 

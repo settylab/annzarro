@@ -221,7 +221,7 @@ export function createAutoApply(env) {
         const still = () => mayTry(proposal) && pending(proposal);
         const replaces = proposal.mode !== MODE.add;
         if (!(await gate.whenIdle(() => !still())) || !still()) return;
-        for (; replaces && !seen.look().still; await new Promise((done) => setTimer(done, WAIT_MS))) if (!still()) return;      // something is on its way
+        for (; replaces && !(seen.look().still && host().recorded()); await new Promise((done) => setTimer(done, WAIT_MS))) if (!still()) return;      // something is on its way, or Undo could not return to this view yet
         if (replaces && !onItsView(proposal, came)) return;
         watch();
         const stood = seen.look();

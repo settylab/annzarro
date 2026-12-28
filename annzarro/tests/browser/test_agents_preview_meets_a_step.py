@@ -313,6 +313,23 @@ def test_the_view_the_page_opened_with_is_never_taken_from_a_proposal(server, br
     ctx.close()
 
 
+def test_a_preview_pressed_while_the_page_loads_is_refused_with_a_word(server, browser):  # noqa: F811
+    _, a, _ = server
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock)
+    page.evaluate(FIRST_WRITE_WAITS.replace("asks()", "true"))      # panels are still drawn, and the whole page knows
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector("#notification-container :text('The page is still loading')", timeout=20000)
+    assert page.query_selector(BAR) is None and _tiles(page) == [P1] and not page.evaluate(WHOSE)
+    page.evaluate("() => window.write()")
+    page.wait_for_function("() => (history.state || {}).azPage", timeout=20000)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector(KEEP, timeout=60000)
+    assert P3 in _tiles(page) and page.evaluate(MARKED_NOW)
+    ctx.close()
+
+
 def test_a_preview_keeps_its_entry_when_the_dataset_gets_another_name(server, browser):  # noqa: F811
     """The address names a dataset by the listing, which is read again while the preview is on screen."""
     ctx, page, _, _, card = _two_views(server, browser)

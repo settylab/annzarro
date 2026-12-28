@@ -594,7 +594,7 @@ export function createViewHistory(host) {
         /** The view of the entry begun last is on screen. */
         shown: () => { _shown = true; },
         /** How many steps of the user's (Back, Forward) this page took: a caller that began compares it to know it was left. */
-        steps: () => _historyEpoch
+        steps: () => _historyEpoch, recorded: () => _historyPolicy.seen()      // `recorded`: the view this page opened with has its entry, or its address held it
     };
     return api;
 }
