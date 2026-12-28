@@ -114,6 +114,20 @@ def test_a_stop_that_was_not_kept_is_said_in_sight_of_who_went_on(panel, stop, a
                  and abs(_middle(page, "[data-focus-key='pause-g4']")[1] - left[1]) < 1.5, "one sentence, in sight, and the list where the user left it", page=page, seconds=2.5)
 
 
+def test_the_list_slides_in_no_frame_while_pause_all_has_no_answer(panel):  # noqa: F811
+    """From the user's place in the list until the sentence about it stands."""
+    _, page = _four(panel)
+    page.route("**/pause-all*", lambda route: None)
+    page.locator("[data-focus-key='pause-all']").scroll_into_view_if_needed()
+    page.mouse.click(*_middle(page, "[data-focus-key='pause-all']"))
+    page.wait_for_function("() => document.querySelector('.agents-stopping').textContent")
+    _wheel(page, 2000)
+    page.evaluate("""() => { const tops = window.__tops = [];
+        const frame = () => { const stop = document.querySelector("[data-focus-key='pause-g4']"); if (stop) tops.push(stop.getBoundingClientRect().top); requestAnimationFrame(frame); }; frame(); }""")
+    page.locator("#agents-panel .dialog-note").wait_for(timeout=30000)
+    expect_stays(lambda: page.evaluate("() => Math.max(...window.__tops) - Math.min(...window.__tops)") < 1.5, "the list is where the user left it in every frame", page=page, seconds=1.5)
+
+
 @pytest.mark.parametrize("after", [0, 100, 300, 500, 800])
 @pytest.mark.parametrize("by", ["mouse", "finger", "key"])
 @pytest.mark.parametrize("scrolls", SCROLLS)

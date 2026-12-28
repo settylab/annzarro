@@ -36,6 +36,7 @@ import { createStopLine } from './stop-line.js';
 import { inOrder } from './proposal-check.js';
 
 const OWNER_WARNING = 'This AnnZarro has no sign-in: other users of this machine can open it and see its data.';
+const NOT_ALL_DRAWN = 'A part of this panel could not be drawn. Reload the page.';
 const OWNER_WARNING_TAIL = 'Agents work only in a browser tab you unlocked.';
 const PARTS = { you: 'For you', agents: 'Agents', activity: 'Activity' };
 /** Of a row without what no question is about: when it was last used and from where (its `connected` says that again), and whether it is of the open dataset, where its agent is gone or it is not.
@@ -74,6 +75,7 @@ export function createPanel(ctx) {
     const locks = h('details', { class: 'small text-muted agents-why-locks', attrs: { hidden: true } }, h('summary', { text: 'Why pages are locked' }), ...whyLocks());
     const stops = createStopLine((words) => ctx.stopUnanswered?.(words), () => ctx.stopTurned?.(), (paint) => below.say(notYet, paint));
     const notYet = h('div', {}, stops.notYet);
+    const notAll = h('div', { class: 'agents-not-drawn', attrs: { role: 'alert', hidden: true } }), notDrawn = h('div', {}, notAll);
     ctx.api.watchStops?.(stops.begin);
     const header = h('div', { class: 'agents-panel-head' }, h('h2', { class: 'fs-5 mb-0 flex-grow-1', text: 'Agents' }), stops.doing, lockButton, unlockButton,
         h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }));
@@ -105,7 +107,7 @@ export function createPanel(ctx) {
         button('Show', () => { showPart('you'); ((stranger && cardOf('grant', stranger.id)) || hosts.waiting.querySelector('.agents-heading')).focus(); }, { kind: 'primary', focusKey: 'show-waiting' }));
     let stranger = null;         // the agent that connected last, until the user has said whether it is theirs: told in every part
     const waitsLine = h('div', {}, waits);
-    const below = createBelow(root, notYet, waitsLine, hosts.drawing, hosts.aside);
+    const below = createBelow(root, notYet, notDrawn, waitsLine, hosts.drawing, hosts.aside);
     const content = h('div', { class: 'tab-content' }, ...Object.values(panes)), end = createKeptEnd(root, content);
     root.append(header, warning, visiting, locks, foot, tablist, below.el, content);
     guardPresses(root, panes.you, panes.agents);
@@ -155,6 +157,15 @@ export function createPanel(ctx) {
         if (held && waits.hidden && !root.hidden && shown !== 'you') tabs[shown].focus({ preventScroll: true });
     }
 
+    let fault = null;      // {error}: the first of a drawing
+    /** Draw a part. The user needs the stops whatever else cannot be drawn: a fault in one keeps no other from being drawn. */
+    function attempt(draw) {
+        try { draw(); } catch (error) {
+            console.error('A part of the Agents panel could not be drawn:', error);
+            fault ||= { error };
+        }
+    }
+
     function section(name, host, slice, build) {
         const sig = JSON.stringify(slice);
         if (sigs[name] === sig) return;
@@ -165,7 +176,11 @@ export function createPanel(ctx) {
         stills[name] = still;
         sigs[name] = sig;
         const asked = host.querySelector('.session-card-ask'), about = asked && asked.closest('[data-grant], [data-render]');
-        repaint(host, build);
+        try { repaint(host, build); } catch (error) {      // not drawn: the same state is tried again
+            delete sigs[name];
+            delete stills[name];
+            throw error;
+        }
         // a question is about the state it was written from: it goes with that, and the row says so
         if (asked) {
             if (said) unsay();
@@ -254,43 +269,47 @@ export function createPanel(ctx) {
         return place ? { ...place, mark: sight.atPress() } : null;
     }
 
+    /** No part of it throws: a press calls it too, and what came about is not told as failed for what cannot be drawn. @returns {?{error: Error}} the first fault */
     function refresh(next) {
         state = next;
-        end.hold();
-        const held = focused();
-        warning.hidden = !state.owner_warning;
-        if (state.owner_warning && !warning.firstChild) {
-            const visitors = state.policy && state.policy.visitors;      // a danger of its own: in sight
-            warning.append(h('strong', { text: OWNER_WARNING }), visitors ? ` ${VISITORS_MAY}` : '', h('details', {}, h('summary', { text: 'More' }), visitors ? null : h('p', { class: 'mb-1', text: OWNER_WARNING_TAIL }),
-                ...whyLocks(), h('a', { text: 'Learn more', attrs: { href: GUIDE_URL, target: '_blank', rel: 'noopener noreferrer' } })));
-        }
-        locks.hidden = !state.visitor;         // the owner reads it under the warning
-        // a visitor has no Lock, and connects an agent by a request code alone
-        visiting.hidden = !state.visitor;
-        unlockButton.hidden = !state.visitor || !ctx.canUnlock();
-        older.hidden = !offersOtherWays(state);
-        lockButton.hidden = !!state.visitor || state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
+        fault = null;
+        let held = null, openPath = null;
+        attempt(() => { end.hold(); held = focused(); });
+        attempt(() => { openPath = ctx.openPath ? ctx.openPath() : null; });
+        attempt(() => {
+            warning.hidden = !state.owner_warning;
+            if (state.owner_warning && !warning.firstChild) {
+                const visitors = state.policy && state.policy.visitors;      // a danger of its own: in sight
+                warning.append(h('strong', { text: OWNER_WARNING }), visitors ? ` ${VISITORS_MAY}` : '', h('details', {}, h('summary', { text: 'More' }), visitors ? null : h('p', { class: 'mb-1', text: OWNER_WARNING_TAIL }),
+                    ...whyLocks(), h('a', { text: 'Learn more', attrs: { href: GUIDE_URL, target: '_blank', rel: 'noopener noreferrer' } })));
+            }
+            locks.hidden = !state.visitor;         // the owner reads it under the warning
+            // a visitor has no Lock, and connects an agent by a request code alone
+            visiting.hidden = !state.visitor;
+            unlockButton.hidden = !state.visitor || !ctx.canUnlock();
+            older.hidden = !offersOtherWays(state);
+            lockButton.hidden = !!state.visitor || state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
+        });
         const cardOf = (key) => [...hosts.waiting.querySelectorAll('.agents-card')].find((card) => cardKey(card) === key);
-        const context = { ...ctx, pauseButton, names: state.dataset_names, places, moveOn, eyes: { seen: !root.hidden && shown === 'you', heightOf: (key) => (cardOf(key) ? cardOf(key).offsetHeight : 0) } };
-        below.change(hosts.drawing, () => section('drawing', hosts.drawing, [state.renders, state.dataset_names], () => drawingSection(state, context)));
-        section('waiting', hosts.waiting, [ctx.toldKey ? ctx.toldKey() : 0, state.grants && state.grants.filter((g) => g.status === 'pending' || (state.renders || []).some((r) => r.grant === g.id)),
-            (state.grants || []).filter((g) => g.connected).map((g) => [g.id, g.name, g.status, g.page, g.way, g.connected, g.same_name_as, g.agent_calls]), elsewhere(state).map((g) => [g.id, g.name, g.page, g.version]), state.renders, state.proposals, ctx.proposalsKey(), state.guides, ctx.guidesKey ? ctx.guidesKey() : null, state.dataset_names], () => waitingSection(state, context));
-        section('requests', hosts.requests, [ctx.toldKey ? ctx.toldKey() : 0, state.requests], () => (ctx.told ? requestsSection(state, context) : []));
-        const openPath = ctx.openPath ? ctx.openPath() : null;
+        let context = ctx;
+        attempt(() => { context = { ...ctx, pauseButton, names: state.dataset_names, places, moveOn, eyes: { seen: !root.hidden && shown === 'you', heightOf: (key) => (cardOf(key) ? cardOf(key).offsetHeight : 0) } }; });
+        attempt(() => below.change(hosts.drawing, () => section('drawing', hosts.drawing, [state.renders, state.dataset_names], () => drawingSection(state, context))));
+        attempt(() => section('waiting', hosts.waiting, [ctx.toldKey ? ctx.toldKey() : 0, state.grants && state.grants.filter((g) => g.status === 'pending' || (state.renders || []).some((r) => r.grant === g.id)),
+            (state.grants || []).filter((g) => g.connected).map((g) => [g.id, g.name, g.status, g.page, g.way, g.connected, g.same_name_as, g.agent_calls]), elsewhere(state).map((g) => [g.id, g.name, g.page, g.version]), state.renders, state.proposals, ctx.proposalsKey(), state.guides, ctx.guidesKey ? ctx.guidesKey() : null, state.dataset_names], () => waitingSection(state, context)));
+        attempt(() => section('requests', hosts.requests, [ctx.toldKey ? ctx.toldKey() : 0, state.requests], () => (ctx.told ? requestsSection(state, context) : [])));
         // of the agents that have a row there: what the state still says of one that is gone changes by the clock
-        rowPlaces.keep(() => section('agents', hosts.agents, [(state.grants || []).filter((g) => g.status === 'allowed'), state.policy, state.paused, state.dataset_names, openPath], () => agentsSection(state, { ...context, openPath })));
-        section('drawn', hosts.drawn, [state.drawn, state.dataset_names], () => drawnSection(state, context));
-        const connectSig = JSON.stringify([state.pairing, state.policy]);
-        if (sigs.connect !== connectSig) { sigs.connect = connectSig; connect.refresh(); }
-        const connected = (state.grants || []).some((g) => g.status === 'allowed');
-        anotherTitle.textContent = connected ? 'Connect another agent' : 'Connect an agent';
-        paintCount();
-        if (awaited) findRequest();
-        give.refresh();
-        activity.refresh();
-        paintFoot();
-        focusAfter(held);       // the card may be gone: a request whose agent came is another card now
-        end.fit();
+        attempt(() => rowPlaces.keep(() => attempt(() => section('agents', hosts.agents, [(state.grants || []).filter((g) => g.status === 'allowed'), state.policy, state.paused, state.dataset_names, openPath], () => agentsSection(state, { ...context, openPath })))));
+        attempt(() => section('drawn', hosts.drawn, [state.drawn, state.dataset_names], () => drawnSection(state, context)));
+        attempt(() => {
+            const sig = JSON.stringify([state.pairing, state.policy]);
+            if (sigs.connect !== sig) { connect.refresh(); sigs.connect = sig; }
+        });
+        attempt(() => { anotherTitle.textContent = (state.grants || []).some((g) => g.status === 'allowed') ? 'Connect another agent' : 'Connect an agent'; });
+        for (const draw of [paintCount, () => { if (awaited) findRequest(); }, () => give.refresh(), () => activity.refresh(), paintFoot]) attempt(draw);      // the foot last: a sentence of it stands above the list for a moment
+        attempt(() => focusAfter(held));       // the card may be gone: a request whose agent came is another card now
+        if (notAll.hidden === !!fault) attempt(() => below.say(notDrawn, () => { notAll.textContent = fault ? NOT_ALL_DRAWN : ''; notAll.hidden = !fault; }));
+        attempt(() => end.fit());
+        return fault;
     }
 
     /** The user moved on: what kept its place goes, and what waits stands in its own order. */

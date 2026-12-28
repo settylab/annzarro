@@ -2687,6 +2687,13 @@
   "test_the_first_answer_wins_and_a_click_during_the_fade_does_nothing",
   "test_the_other_tests_wait_until_the_dialog_takes_an_answer"
  ],
+ "annzarro/tests/browser/test_agents_drawn_all_the_same.py": [
+  "test_a_name_that_cannot_be_drawn_leaves_the_rows_of_the_others",
+  "test_a_part_that_could_not_be_drawn_is_right_once_it_can",
+  "test_a_press_beside_a_fault_slides_no_row",
+  "test_the_stops_are_drawn_and_count_whatever_else_cannot_be_drawn",
+  "test_while_a_fault_lasts_the_server_is_asked_every_twenty_seconds"
+ ],
  "annzarro/tests/browser/test_agents_every_dataset.py": [
   "test_a_dataset_is_kept_out_before_the_rule_begins_and_let_back_in",
   "test_a_pasted_code_takes_the_tick_too",
@@ -3065,6 +3072,7 @@
   "test_a_stop_that_was_not_kept_is_said_in_sight_of_who_went_on",
   "test_a_user_who_went_on_to_the_next_agent_is_not_brought_back",
   "test_ten_drawings_leave_the_scrolling_where_it_was",
+  "test_the_list_slides_in_no_frame_while_pause_all_has_no_answer",
   "test_the_page_does_not_count_the_time_it_stood_still_as_no_answer",
   "test_what_news_brings_under_the_hand_gives_nothing_at_once",
   "test_what_the_page_scrolls_under_the_hand_gives_nothing_at_once"

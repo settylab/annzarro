@@ -34,8 +34,8 @@
 .agents-panel[data-low] { z-index: 1045; }      /* over the header beside the view too (panel.js setTop); below the dialogs (1055) and a preview's bar (1080) */
 .agents-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: -0.75rem -1rem 0.5rem; padding: 0.75rem 1rem 0.4rem; position: sticky; top: -0.75rem; z-index: 2; background: var(--az-surface); }
 .agents-stopping { flex: 100 1 0; min-width: 0; font-size: 0.75rem; line-height: 1; text-align: right; }      /* two lines at the most, no higher than the title: the head never gets a line of its own for it */
-.agents-not-yet { padding: 0.4rem 0.6rem; font-size: 0.85rem; font-weight: 600; background: var(--az-warn-bg); color: var(--az-warn-text); border: 1px solid var(--az-warn-border); border-radius: 0.25rem; }
-.agents-not-yet[hidden] { display: none; }
+.agents-not-yet, .agents-not-drawn { padding: 0.4rem 0.6rem; font-size: 0.85rem; font-weight: 600; background: var(--az-warn-bg); color: var(--az-warn-text); border: 1px solid var(--az-warn-border); border-radius: 0.25rem; }
+.agents-not-yet[hidden], .agents-not-drawn[hidden] { display: none; }
 .agents-warning { margin-bottom: 0.75rem; padding: 0.5rem 0.6rem; font-size: 0.85rem; background: var(--az-warn-bg); color: var(--az-warn-text); border: 1px solid var(--az-warn-border); border-radius: 0.25rem; }
 .agents-heading { font-size: 0.95rem; font-weight: 600; margin: 1rem 0 0.4rem; }
 .agents-row, .agents-card { padding: 0.5rem 0.6rem; margin-bottom: 0.5rem; border: 1px solid var(--az-border); border-radius: 0.25rem; background: var(--az-card-bg); }
@@ -120,7 +120,7 @@ body:has(#agents-preview-bar) #agents-notices > :not([data-stranger]) { display:
 .agents-panel > .tab-content { padding-bottom: calc(5rem + var(--agents-below, 0px)); }      /* not the panel's own: the head and the parts' names stick only within what is above that */
 .agents-below { position: fixed; right: 0; bottom: 0; width: calc(min(26rem, 100vw) - 1px); overflow-y: auto; z-index: 2; padding: 0 1rem; background: var(--az-surface); }      /* over the panel's lower end (panel-below.js) */
 .agents-below > * { display: flow-root; }      /* its height is with the room around what stands in it */
-.agents-below .agents-waits, .agents-below .agents-drawing, .agents-below .agents-not-yet, .agents-aside .dialog-note { margin: 0.5rem 0; }
+.agents-below .agents-waits, .agents-below .agents-drawing, .agents-below .agents-not-yet, .agents-below .agents-not-drawn, .agents-aside .dialog-note { margin: 0.5rem 0; }
 .agents-waiting-head { position: relative; }
 .agents-waiting-head > .btn { position: absolute; right: 0; top: -0.25rem; }      /* it comes and goes without moving a card */
 .agents-over { overflow: hidden; border-style: dashed; }

@@ -128,10 +128,7 @@ export function createController(env) {
     const proposals = createProposals({
         api, page: pageId, host: proposalHost, closePanel: () => panel.close(), names: () => (latest && latest.dataset_names) || {}, openName, fresh: (id) => freshRow('proposals', id),
         answered: (id) => panel.answered(id),
-        changed: () => {
-            if (latest) panel.refresh(latest);
-            poller.kick();
-        },
+        changed: () => { if (latest) panel.refresh(latest); poller.kick(); },
     });
     const win = globalThis.window || new EventTarget();      // Node tests have no window
     const guides = createGuides({
@@ -194,7 +191,7 @@ export function createController(env) {
             if (answer.status === 'unchanged' && latest) { uploader.onState(latest); panel.looked(); showButton(); }      // an agent goes quiet without a change
             return answer;
         },
-        onState: (s) => apply(s),
+        onState: (s) => { const fault = apply(s); if (fault) throw fault.error; },      // the poller asks for the whole state again; a press that was answered goes on (ask)
         onLocked: (sent) => refusedHere(sent),
         onOff: (unreadable) => gotOff(unreadable),
         now,
@@ -373,8 +370,9 @@ export function createController(env) {
         onOpen: (open) => { panelOpen = open; button.setExpanded(open); notices.panelTurned(open); stopSaid(); if (open) { poller.kick(); poller.settled().then(() => panel.opened()); } },
     });
 
+    /** @returns {?{error: Error}} what of the panel could not be drawn */
     function apply(state) {
-        if (mode === 'locked' || lock.waits()) return;
+        if (mode === 'locked' || lock.waits()) return null;
         if (mode === 'off' && tellOn && (state.grants || []).length) say(state.paused ? ON_AGAIN_PAUSED : ON_AGAIN);
         if (latest && !latest.visitor !== !state.visitor) { forget(); latest = null; }      // a visitor unlocked the page, here or in another tab: another user's agents
         ended.note(latest, state);
@@ -387,11 +385,12 @@ export function createController(env) {
         if (opening) { opening = false; later(() => { if (mode === 'ready' && !panel.isOpen()) panel.open(); }, 0); }
         if (env.reportLane) env.reportLane(state);
         uploader.onState(state);
-        panel.refresh(state);
+        const fault = panel.refresh(state);
         proposals.onState(state);
         notices.onState(state);
         guides.onState(state);
         if (!stopStep && proposalHost()) stopStep = proposalHost().onStep(repaintCards);
+        return fault;
     }
 
     // Another history entry or dataset: what a card compares is another view. The history also reports on every press (it writes the pending

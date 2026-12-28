@@ -136,10 +136,11 @@ export function createGiveSection(env) {
         const noDataset = !!env.hasDataset && !env.hasDataset();
         const key = JSON.stringify([noDataset, shown, failed, known.platform, known.localConnect]);
         if (key === painted) return;
-        painted = key;
+        painted = null;       // until it is drawn: what fails is tried again
         const held = top.contains(document.activeElement);
         repaint(top, () => [h('h4', { class: 'agents-step-title', text: '1. Give your agent a prompt', attrs: { tabindex: '-1' } }),
             noDataset ? h('p', { class: 'small mb-1', text: OPEN_DATASET_FIRST }) : null, ...promptParts(shown, known)]);
+        painted = key;
         // the control that held the focus is gone (Retry): the next one to press, else the heading of the step
         if (held && !top.contains(document.activeElement)) (top.querySelector('button') || top.firstChild).focus({ preventScroll: true });
     }
