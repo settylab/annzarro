@@ -15,7 +15,7 @@ import { forAnother, anotherWords } from './other-dataset.js';
 import { beginPreview, keepPreview, closePreview, previewSettled, previewEnding, onceUsersView, isUsersPanel, BY, beforeSwitch, proposalCame, stepOutAwaited, stepUnapplied, stepUnderWay, onPreviewsEntry, onPassedOver, usersViewOn, viewSettled } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { unanswered, refusedWords } from './refused-words.js';
-import { SWITCH_WAIT_MS, LEFT_WORDS, WAITS_WORDS, TOO_LONG_WORDS, NEVER_CAME_WORDS, STOPPED_WORDS, endedInTime, isStopped } from './switch-wait.js';
+import { SWITCH_WAIT_MS, LEFT_WORDS, WAITS_WORDS, TOO_LONG_WORDS, NEVER_CAME_WORDS, STOPPED_WORDS, createGiveWay, endedInTime, isStopped } from './switch-wait.js';
 import { panelSetToView } from '../utils/deeplink.js';
 import { asksForNames, diffOnScreen } from '../app/kept-filter.js';
 import { SessionManager } from '../session-manager.js';
@@ -97,20 +97,21 @@ export function createProposals(env) {
     let known = null;          // the server's last state
     let stopOpening = null;    // ends that opening, from its history entry on, and resolves once the user's view stands
     let ending = null;         // {over, hurry}: the end of a proposal that is being left (`end`), which a switch waits for: it would take the proposal along
+    const giveWay = createGiveWay({ shown: () => preview, leaving: () => !!(switching || ending || leaving), discard: tracked((how) => discard(how)) });
     beforeSwitch((path) => {
         const under = preview ? preview.dataset : opening && opening.on;
-        if (switching) return switching;       // a second link or switch: after the same Discard, in the order of the presses
+        if (switching) return switching.then(stays);       // a second link or switch: after the same Discard, in the order of the presses
         if (!(under || ending) || path === (under || host().dataset())) return null;
         if (ending) ending.hurry();
         if (opening && !preview) say(WAITS_WORDS);
         // only an unanswered request and a preview being opened are given up on: what else the page is doing itself (a view being applied) is waited for
         switching = (under ? endedInTime(running, () => !asking && !opening).then((late) => (late ? leave() : discard({ tell: false, then: PHASE.discarded }))) : ending.over)
-            .then(async () => { if (ending) await ending.over; return preview ? stays(preview) : null; }).finally(() => { switching = null; });      // the step back of one that was stopped may still be on its way; still there: its view before did not load
-        return switching;
+            .then(async () => { if (ending) await ending.over; }).finally(() => { switching = null; });      // the step back of one that was stopped may still be on its way; still there: its view before did not load
+        return switching.then(stays);
     });
 
-    /** What a view of the user's needs of a proposal it opens over: `over` is for when that view has the screen, with the ids it brings. */
-    const stays = (held) => ({ before: held.before, over() { if (preview === held) settle(clear(), BY.view); } });
+    /** What a view of the user's needs of a proposal it opens over: `over` is for when that view has the screen, with the ids it brings, `gone` for when it opens no more. */
+    const stays = (_, held = preview) => held && { before: held.before, over() { if (preview === held) settle(clear(), BY.view); }, gone: giveWay.hold() };
 
     /** The step under way does not go on; a preview that is being opened never comes on screen. */
     function giveUp() {
@@ -337,8 +338,7 @@ export function createProposals(env) {
         busy = true;
         leaving = preview.proposal.id;
         try {
-            const ended = clear();
-            const { proposal } = ended;
+            const ended = clear(), { proposal } = ended;
             closePreview();      // before the step back: a Forward pressed while it applies is stepped out of
             await end(ended, goBack(ended));
             if (tell) await ask(send(proposal, PHASE.discarded, null, null, null));
@@ -578,7 +578,7 @@ export function createProposals(env) {
         try { status = (await api.proposal(proposal.id)).status; } catch { /* gone from the store */ }
         if (!preview || preview.proposal.id !== proposal.id || status === 'pending') return;
         if (preview.asked && status === ENDED.accepted) { await keep(); return; }      // by the Keep whose answer never came
-        await discard({ say: ENDED_WORDS[status] || CLOSED_WORDS, tell: false });
+        await giveWay.unasked({ say: ENDED_WORDS[status] || CLOSED_WORDS, tell: false });
     }
 
     const stopDataset = DatasetState.subscribe ? DatasetState.subscribe(() => left()) : null;
@@ -587,7 +587,7 @@ export function createProposals(env) {
         load,
         preview: tracked(startPreview),
         keep: tracked(keep),
-        discard: tracked(discard),
+        discard: tracked(discard), giveWay,
         accept,
         compare,
         decline,

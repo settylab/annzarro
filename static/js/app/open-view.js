@@ -35,16 +35,16 @@ export const viewOpening = () => opening > 0;
 export function createViewOpener(host) {
     /**
      * Replace the view on screen by `view` on `datasetPath`.
-     * @returns {Promise<{status: 'ok'|'cancelled', failed: ?boolean, tooMany: boolean, tiles: number, position: ?number}>} `position`: the history position of
+     * @returns {Promise<{status: 'ok'|'cancelled', failed: ?boolean, left: ?boolean, tooMany: boolean, tiles: number, position: ?number}>} `left`: the user went elsewhere; `position`: the history position of
      *   the entry written, null when none was pushed. `brought` takes the ids of the panels that only this view brought to the page;
      *   `ready` is called when the entry is made and the view is about to open
      */
     async function replace(given) {
         opening += 1;
-        const shown = once(() => { opening -= 1; });
-        try { return await replaceNow(given, shown); } finally { shown(); }
+        const shown = once(() => { opening -= 1; }), over = {};      // `over.stuck`: the proposal it opens over
+        try { return await replaceNow(given, shown, over); } finally { shown(); if (over.stuck) over.stuck.gone(); }
     }
-    async function replaceNow({ datasetPath, view, closedPanels = [], label, keepFilter = true, preview = null, brought = [], what, retry, ready = null, into = null, since = null, still = null }, shown) {
+    async function replaceNow({ datasetPath, view, closedPanels = [], label, keepFilter = true, preview = null, brought = [], what, retry, ready = null, into = null, since = null, still = null }, shown, over) {
         let plan = { datasetPath, view, closedPanels };
         const tiles = view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
         const tooMany = tiles > MAX_PANELS;
@@ -52,15 +52,15 @@ export function createViewOpener(host) {
         const found = await host.locateStore(datasetPath, plan.view);
         // the user's own view leaves a proposal's preview first: its entry follows the view before, and no step back out of that preview, which is no choice of the user's, falls into
         // what is waited for below
-        const stuck = what === 'proposal' ? null : await leaveForView();
+        const stuck = over.stuck = what === 'proposal' ? null : await leaveForView();
         // asked before the entry is made: on the dataset that is open, with the same cells, nothing is waited for from there until the view arrives, so what the user
         // changes meanwhile has its own entry. A wait added between the two would lose it: other cells chosen then get no entry (begin() makes none behind a proposal's)
         const acts = host.acts();      // of the user's alone: the step back out of that preview may still be on its way, and open its dataset late
         const located = found.path ? { ...found, listed: await host.listedPath(found.path, found.probe && found.probe.relPath) } : found;
-        if (host.acts() !== acts || (still && !still())) return { status: 'cancelled', tooMany, tiles, position: null };
+        if (host.acts() !== acts || (still && !still())) return { status: 'cancelled', left: true, tooMany, tiles, position: null };
         // the pending change is its own entry, then this one: both exist at once, not once its load has settled; a Back meanwhile ends it
         const pushed = await host.history.begin({ path: located.path ? host.labelOf(located.path) : '', view: plan.view, label, preview, own: !!stuck || (what !== 'proposal' && previewEnding()), into, since, still });
-        if (pushed === null || (still && !still())) return { status: 'cancelled', tooMany, tiles, position: null };
+        if (pushed === null || (still && !still())) return { status: 'cancelled', left: host.acts() !== acts, tooMany, tiles, position: null };
         if (ready) ready();
         const position = pushed ? (window.history.state || {}).azIdx || null : null;
         const incoming = new Set([
@@ -68,12 +68,14 @@ export function createViewOpener(host) {
             ...plan.closedPanels.map(p => p.id).filter(Boolean)
         ]);
         let had = new Map(), before = null;      // `before`: the user's view as a preview arrives, with what they changed while it opened
-        const applied = await host.applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels, keepFilter, what, retry,
+        const opens = host.applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels, keepFilter, what, retry,
             onArrive: () => { if (preview) { if (usersViewOn()) before = SessionManager.captureView(); proposalCame(); } else usersViewBrings(incoming); had = PanelManager.panelStates(); host.makeRoom(incoming); if (stuck) stuck.over(); },      // the view on screen stays until the dataset is in
             onBuilt: (ids) => { shown(); brought.push(...ids.filter((id) => !had.has(id))); } });
+        const own = host.acts();      // this view is one of them, from its start on
+        const applied = await opens;
         if (applied && applied.status === 'cancelled') {
             if (applied.failed) host.history.takeBack(pushed);      // nothing of it was applied: back to the entry of the view on screen
-            return { status: 'cancelled', failed: !!applied.failed, tooMany, tiles, position };
+            return { status: 'cancelled', failed: !!applied.failed, left: host.acts() !== own, tooMany, tiles, position };
         }
         PanelManager.updateSourcePanelSelection();
         PanelManager.ensureWelcomeFallback();
@@ -98,7 +100,7 @@ export function createViewOpener(host) {
             what: 'link', retry: () => openLink({ datasetPath, view: linkView, host: from }, choice) });
         if (done.status === 'cancelled') {
             // a load that failed has said why
-            if (!done.failed && !choice.notice) host.notify('Link not opened', 'You went to another view while it was opening. Open the link again to see it.', 'info');
+            if (!done.failed && !choice.notice) host.notify('Link not opened', `${done.left ? 'You went to another view while it was opening.' : 'The page went back to your view before it opened.'} Open the link again to see it.`, 'info');
             return;
         }
         const said = from && from !== window.location.host ? `Link from ${from} opened ${host.onHere()}.` : `Link opened ${host.onHere()}.`;

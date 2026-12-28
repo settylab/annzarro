@@ -435,8 +435,8 @@ export function createController(env) {
         poller.kick();
     }
 
-    /** Not waited for, and the agent is not told: the page may not say so any more. */
-    const leavePreview = () => { proposals.discard({ tell: false }); };
+    /** Not waited for, and the agent is not told: the page may not say so any more. It gives way to a view the user opens. */
+    const leavePreview = () => { (proposals.giveWay ? proposals.giveWay.unasked : proposals.discard)({ tell: false }); };
 
     /** Nothing of the user whose agents were shown stays. A preview cannot be accepted any more: the view from before it comes back (M3 contract 6.3). */
     function forget() {

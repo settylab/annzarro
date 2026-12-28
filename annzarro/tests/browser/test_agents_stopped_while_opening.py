@@ -175,14 +175,19 @@ def test_a_panel_set_or_a_switch_opens_also_where_the_proposal_before_it_is_stop
 
 
 #: what the user opens meanwhile, how the agent is stopped, when the list of datasets answers, and what becomes of it
-OVER_A_VIEW_THAT_DOES_NOT_COME = [("link", "none", "late", "opens"), ("link", "pause", "late", "opens")]
+OVER_A_VIEW_THAT_DOES_NOT_COME = [
+    *[("link", stop, "late", "opens") for stop in ("none", "pause", "revoke", "withdrawal", "lock", "lock, late")],
+    *[("link", stop, "in time", "opens") for stop in ("revoke", "withdrawal", "lock", "lock, late")],
+    *[("link", stop, "in time", "fails") for stop in ("revoke", "lock", "lock, late")],
+    *[(how, stop, "in time", "opens") for how in ("panel set", "another dataset") for stop in ("none", "withdrawal", "lock", "lock, late")]]
 
 
 @pytest.mark.parametrize("how, stop, lists, comes", OVER_A_VIEW_THAT_DOES_NOT_COME)
 def test_what_the_user_opens_over_a_view_that_does_not_come_back_is_not_ended_by_the_page(server, browser, how, stop, lists, comes):  # noqa: F811
     """
     The proposal is given up on, and the user's own cells do not come either. Where the list of datasets answers only once the link has gone on, the page's own step back
-    opens its dataset then: that is no choice of the user's.
+    opens its dataset then: that is no choice of the user's. A page that is locked, or hears that the proposal has ended, discards it by itself: not over what the user
+    opens, and after it where that fails. "late": the press on Lock comes when what they opened goes on already.
     """
     _, a, b = server
     ctx, page, mock, row, cells, _ = _opening(server, browser, "its cells")
@@ -202,10 +207,21 @@ def test_what_the_user_opens_over_a_view_that_does_not_come_back_is_not_ended_by
     if how == "link" and lists == "in time":
         page.evaluate("() => window.goOn()")
     page.wait_for_function("() => window.stuck", timeout=30000)      # and that of their own view: what they chose goes on
+    if stop == "lock, late":
+        page.evaluate("() => { document.getElementById('notification-container').textContent = ''; }")
+        STOPS["lock"](page, mock, row)
+        page.wait_for_selector("#agents-panel", state="hidden", timeout=30000)
     if lists == "late":
         page.evaluate("() => window.goOn()")
     expect_stays(lambda: "not opened" not in page.inner_text("#notification-container"), "it is not ended while its cells are read", page=page, seconds=2.0)
-    cells.let_go()
+    cells.let_go(fail=comes == "fails")
+    if comes == "fails":
+        page.unroute(WAITS["its cells"])      # those that were asked for have failed; the user's own are read again
+        _wait(page, lambda: page.evaluate("() => /could not|failed|not loaded/i.test(document.getElementById('notification-container').textContent)"), "it is said", timeout=30)
+        _wait(page, lambda: not page.query_selector(BAR) and _tiles(page) == [P1] and page.evaluate(SIZE, P1) == 3 and page.evaluate(SETTLED), "the user's own view, and no bar", timeout=60)
+        expect_stays(lambda: _tiles(page) == [P1] and not page.query_selector(BAR), "nothing of the proposal is left", page=page, seconds=2.0)
+        ctx.close()
+        return
     store, tile = (b, P1) if how == "another dataset" else (a, P4)
     _wait(page, lambda: dataset_path(page) == store and tile in _tiles(page) and page.evaluate(SETTLED), "what the user chose opens", timeout=30)
     expect_stays(lambda: P3 not in _tiles(page) and not page.query_selector(BAR) and page.evaluate("() => !(history.state || {}).azPreview"), "nothing of the proposal is left", page=page, seconds=2.0)

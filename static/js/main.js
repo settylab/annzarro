@@ -1620,15 +1620,15 @@ const App = (function() {
             return { status: 'error', message: `"${name}" names no dataset, and none is open.` };
         }
         const total = closePlanPanels(plan).closedPanels.length;
-        const stuck = await leaveForView();      // as before a link (app/open-view.js)
+        const stuck = await leaveForView(); let progress = null;      // as before a link (app/open-view.js)
         // From here the page says what is loading: its name, the named tiles, the line in the dataset bar
-        const layout = plan.view && plan.view.layout;
-        const ids = layout ? collectTileIds(layout.hierarchy) : [];
-        const progress = LoadProgress.begin({ kind: 'set', name, ids });
-        if (ids.length) LoadProgress.showSkeleton(document.getElementById('tile-container'), layout, 'Looking for the dataset…');
+        const layout = plan.view && plan.view.layout, ids = layout ? collectTileIds(layout.hierarchy) : [];
         try {
+            progress = LoadProgress.begin({ kind: 'set', name, ids });
+            if (ids.length) LoadProgress.showSkeleton(document.getElementById('tile-container'), layout, 'Looking for the dataset…');
             return await _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen, stuck });
         } finally {
+            if (stuck) stuck.gone();
             LoadProgress.end(progress);
         }
     }
@@ -2768,7 +2768,7 @@ const App = (function() {
         if (leaving) return leaving.then((stuck) => {
             const mine = stuck && isUserSource(source) ? { datasetPath: DataManager.getCurrentDataset(), view: stuck.before, stuck: true } : null;      // the user's layout did not come back: it opens there, as in a Back under way
             if (mine) _returning = mine;
-            return _openDataset(datasetPath, { source, tookBack: true }).finally(() => { if (mine && _returning === mine) _returning = null; });
+            return _openDataset(datasetPath, { source, tookBack: true }).finally(() => { if (stuck) stuck.gone(); if (mine && _returning === mine) _returning = null; });
         });
         const seq = _supersedeOpen(); if (isUserSource(source)) _acts += 1;
         if (_growthHandle) { _growthHandle.cancel(); _growthHandle = null; }      // a newer switch withdraws the question of the older

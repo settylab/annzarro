@@ -11015,6 +11015,12 @@
   "nobody is asked where the agent runs, and the field for the code always stands there",
   "the prompt names the other way on a hosted site, and to no visitor"
  ],
+ "annzarro/tests/js/agents-give-way.test.mjs": [
+  "it waits for each view on its way, and is done where none of them came",
+  "nothing is left to discard once the view of the user stands",
+  "one on screen is discarded at once, and one that comes back after a lock is discarded then",
+  "the wait has an end"
+ ],
  "annzarro/tests/js/agents-guide.test.mjs": [
   "AnnZarro names the panel; its title is quoted, on one line, cut, and cannot end the quotation",
   "AnnZarro says which list of new panels it means",
