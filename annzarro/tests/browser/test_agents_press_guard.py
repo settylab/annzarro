@@ -313,7 +313,7 @@ def test_a_drawing_that_waits_behind_another_is_seen_whole_in_the_foot_and_its_p
     assert page.evaluate("() => window.__there") == [True, True, True], "its place takes the presses"
 
 
-def test_in_a_low_window_the_foot_covers_less_than_half_of_the_panel(world):
+def test_in_a_low_window_the_foot_leaves_some_of_the_list_in_sight(world):
     page = world.open()
     page.set_viewport_size({"width": 720, "height": 450})
     KINDS["draw"].make(world.mock, 1, world.a)
@@ -321,7 +321,10 @@ def test_in_a_low_window_the_foot_covers_less_than_half_of_the_panel(world):
     world.show()
     page.click("#agents-tab-agents")
     page.wait_for_function("() => document.querySelectorAll('.agents-drawing button').length === 2 && document.querySelector('.agents-waits').offsetHeight")
-    page.wait_for_function("() => document.querySelector('.agents-below').offsetHeight <= document.getElementById('agents-panel').clientHeight / 2")
+    page.evaluate("() => { const p = document.getElementById('agents-panel'); p.scrollTop = p.scrollHeight; }")      # to where the parts' names stick
+    page.wait_for_function("""() => { const top = (s) => document.querySelector(s).getBoundingClientRect(); return top('.agents-below').top - top('.agents-tabs').bottom >= 40; }""")
+    line, foot = page.locator(".agents-waits").bounding_box(), page.locator(".agents-below").bounding_box()
+    assert line["y"] + line["height"] <= foot["y"] + foot["height"], "how much waits is seen whole"
     page.locator(".agents-drawing button").nth(1).scroll_into_view_if_needed()      # reached within the foot
 
 

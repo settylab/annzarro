@@ -2942,7 +2942,7 @@
   "test_a_press_must_begin_after_the_cards_time_and_not_only_end_there",
   "test_a_refusal_never_waits_and_a_held_key_refuses_once",
   "test_a_screen_readers_press_has_no_pointer_and_counts",
-  "test_in_a_low_window_the_foot_covers_less_than_half_of_the_panel",
+  "test_in_a_low_window_the_foot_leaves_some_of_the_list_in_sight",
   "test_nothing_slides_at_the_lists_end_when_the_foot_comes_and_goes",
   "test_space_must_go_down_after_the_cards_time_and_not_only_come_up_there",
   "test_the_line_covers_no_word_of_the_card_also_at_the_lower_edge",

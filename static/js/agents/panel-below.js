@@ -6,7 +6,7 @@
 import { h } from './dom.js';
 import { STILL_MS } from './press-guard.js';
 
-const MOST = 0.45;      // of the panel's height: in a low window its lines scroll, and the list is not covered by them
+const MOST = 0.6;      // of what the head and the parts' names leave: in a low window its lines scroll, and some of the list stays in sight
 
 export function createBelow(root, ...lines) {
     const el = h('div', { class: 'agents-below' }, ...lines);
@@ -15,7 +15,7 @@ export function createBelow(root, ...lines) {
 
     function fit() {
         if (typeof ResizeObserver === 'undefined') return;       // Node tests have no layout
-        el.style.maxHeight = `${Math.round(root.clientHeight * MOST)}px`;
+        el.style.maxHeight = `${Math.round((root.clientHeight - parseFloat(getComputedStyle(root).scrollPaddingTop)) * MOST)}px`;
         const height = el.offsetHeight;
         const end = root.scrollHeight - room - root.clientHeight;      // as far as the list could be scrolled without the room
         const next = root.scrollTop > 0 ? Math.max(height, Math.min(room, Math.ceil(root.scrollTop - end))) : height;
