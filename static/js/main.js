@@ -84,7 +84,7 @@ import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
 import { createViewOpener } from './app/open-view.js';
 import { createProposalHost, noteViewFilterWrite } from './app/proposal-host.js';
-import { notToBeWritten, viewIsOf, leaveUndecidedPreview, takeNoIntent, leaveForSwitch, leaveForView, onUndecidedPreview, previewEnding, usersAddress, usersViewBrings, usersViewStands, viewStood, KEEP_FIRST } from './app/preview-entry.js';
+import { viewIsOf, leaveUndecidedPreview, takeNoIntent, leaveForSwitch, leaveForView, onUndecidedPreview, previewEnding, usersAddress, usersViewBrings, usersViewStands, viewStood, KEEP_FIRST } from './app/preview-entry.js';
 import { pageEntries } from './app/page-bridge.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
 import { loadPins, togglePin } from './utils/dataset-pins.js';
@@ -717,7 +717,7 @@ const App = (function() {
 
     /** The one way a view replaces the view on screen (app/open-view.js): links, default sets and agents' proposals (M3 contract 6.1). @private */
     const _viewOpener = createViewOpener({
-        history: { begin: (target) => _history.begin(target), takeBack: (pushed) => _history.takeBack(pushed), soon: () => _history.soon() }, labelOf: _labelOf, locateStore: _locateStore,
+        history: { begin: (target) => _history.begin(target), takeBack: (pushed) => _history.takeBack(pushed), soon: () => _history.soon() }, labelOf: _labelOf, locateStore: _locateStore, listedPath: _listedPathFor,
         applyView: _applyView, makeRoom: (ids) => SessionManager.makeRoom(ids), requestKeptSize: _requestKeptSize, linkSeed: () => _linkDefaults().seed || 0, notify: _showNotification,
         aboutIt: (description, lead) => _cards.aboutIt(description, lead), keptIntent: () => _keptIntent(), onHere: () => hw.onHere, chosen: () => `${_viewEpoch}.${_switchSeq}.${_history.steps()}`
     });
@@ -1036,7 +1036,7 @@ const App = (function() {
         // dropdown) names it, whichever spelling reached here: the server's
         // path for it, or the path relative to the data directory
         // (rel_path, as a share link or saved set records it).
-        datasetPath = await _listedPathFor(datasetPath, located.probe && located.probe.relPath);
+        datasetPath = located.listed || await _listedPathFor(datasetPath, located.probe && located.probe.relPath);
         if (gone()) return _superseded;
         // 0. The cells the view shows. A view without `subset` keeps the
         //    subset of an already open dataset (or the default for a new
@@ -1736,7 +1736,7 @@ const App = (function() {
         if (!datasetPath) return;
         const endWork = beginWork('other cells');       // from Apply on, nothing is saved while the plots still show the cells of before
         try {
-            if (!_isLoadingDataset) { if (notToBeWritten(viewIsOf())) _supersedeViews(); if (await _history.begin({ path: _labelOf(datasetPath), view: { ...SessionManager.captureView(), subset: spec }, from: viewIsOf() }) === null) return; }      // a proposal still opening ends: the user has chosen something else
+            if (!_isLoadingDataset) { if (await _history.begin({ path: _labelOf(datasetPath), view: { ...SessionManager.captureView(), subset: spec }, from: viewIsOf() }) === null) return; }
             // every Cell Plot redraws: the restore marker stands until they are drawn
             SessionManager.beginRestore('subset');
             try {

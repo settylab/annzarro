@@ -7,6 +7,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 import glob
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -26,7 +27,7 @@ from annzarro.tests.browser.agent_standin import connected, takes_page  # noqa: 
 from annzarro.tests.browser.agents_parts import show_part  # noqa: E402
 from annzarro.tests.browser.test_agents_page import _free_port  # noqa: E402
 from annzarro.tests.browser.test_agents_preview_meets_a_step import FIRST_WRITE_WAITS  # noqa: E402
-from annzarro.tests.browser.test_agents_proposals import CONFIGS, P1, REPO, _store, _wait  # noqa: E402
+from annzarro.tests.browser.test_agents_proposals import CONFIGS, P1, REPO, SETTLED, _entry_written, _store, _wait  # noqa: E402
 from annzarro.tests.browser.test_agents_whose_view_stands import Held  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_what_will_change import link, plot, view_of  # noqa: E402
@@ -110,8 +111,10 @@ class World:
         else:
             assert owner.prepare_run_dir(state) is None
             self.headers = {owner.HEADER: owner.issue_token(state)}
-        self.user("POST", "/api/v1/agent/pause-all", {"paused": False, "version": self.state()["version"]})      # a case before may have left all paused
-        for grant in self.state()["grants"]:
+        left = self.state()             # by the test before: its agents, and a pause of all of them
+        if left["paused"]:
+            self.user("POST", "/api/v1/agent/pause-all", {"paused": False, "version": left["version"]})
+        for grant in left["grants"]:
             if grant["status"] == "allowed":
                 self.user("POST", f"/api/v1/agent/grants/{grant['id']}/revoke", {})
         self.page_id = secrets.token_hex(8)          # of the first tab ``page`` opens: the agent belongs to it
@@ -169,7 +172,7 @@ class World:
         _wait(self.contexts[-1].pages[0], lambda: self.status(proposed)["applied"] is not None, "the page said what became of it")
         return self.status(proposed)["applied"] == "unasked"
 
-    def page(self, dataset=None, panels=None):
+    def page(self, dataset=None, panels=None, **view):
         if self.login:
             ctx = self._signed_in()
         else:
@@ -180,7 +183,7 @@ class World:
             takes_page(ctx, self.instance, self.page_id)
             self.page_id = None
         page = ctx.new_page()
-        page.goto(link(self.root, dataset or self.a, panels or {P1: plot(P1, pointSize=3, autoPointSize=False)}))
+        page.goto(link(self.root, dataset or self.a, panels or {P1: plot(P1, pointSize=3, autoPointSize=False)}, **view))
         page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
         page.wait_for_function("() => /\\d/.test(document.getElementById('cell-count').textContent)", timeout=60000)
         page.wait_for_selector("#btn-agents:not([hidden])", timeout=30000)
@@ -298,25 +301,150 @@ def test_a_change_waits_until_undo_can_return_to_the_view_the_page_opened_with(w
     _size_is(page, 3)
 
 
-@pytest.mark.parametrize("stop", ["Pause", "Revoke"])
-def test_a_change_that_still_opens_never_comes_once_its_agent_is_stopped(world, stop):
-    """Nobody pressed for it: it looks for its store when the user stops the agent, and what the server says after that opens nothing."""
-    page = world.page()
+#: what a change asks the server before it is on screen; the list of datasets only where the page dropped its copy
+CHANGE_WAITS = {"its store": re.compile(r"/fingerprint\?"), "the list of datasets": re.compile(r"/api/v1/datasets(\?|$)")}
+#: as a hand does it: the setting, and the event of the control
+RESIZE_TO = """([id, size]) => { window.PanelManager.getPanel(id).updateConfig({ pointSize: size, autoPointSize: false }); document.dispatchEvent(new Event('change', { bubbles: true })); }"""
+ENTRY = "() => [(history.state || {}).azIdx || 0, history.length, location.href]"
+
+
+class HeldOnceAccepted(Held):
+    """Held from the page's accept on. Some seconds after it opened, the page asks for its store by itself; a page that waits for that is loading, and a level then accepts nothing."""
+
+    def __init__(self, page, pattern):
+        self.page, self.pattern, self.routes, accepted = page, pattern, [], []
+        page.on("request", lambda r: accepted.append(r) if r.url.endswith("/accept") else None)
+        page.route(pattern, lambda route: self.routes.append(route) if accepted else route.continue_())
+
+
+def _change_that_waits(world, waits, **view):
+    """A change nobody pressed for, which the server has said yes to; the page waits for its answer to one question more."""
+    page = world.page(**view)
     _set_level(world, page, "change")
     _open_panel(page)
-    store = Held(page, "**/fingerprint?*")
-    world.propose(9)
-    _wait(page, lambda: store.routes, "the change looks for its store")
-    page.click(f".agents-row button:has-text('{stop}')")
+    _entry_written(page)
+    told, before = [], page.evaluate(ENTRY)
+    page.on("request", lambda r: told.append(r.post_data_json["phase"]) if r.url.endswith("/result") else None)
+    page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.clearCache('/api/v1/datasets')")
+    answer = (HeldOnceAccepted if waits == "its store" else Held)(page, CHANGE_WAITS[waits])
+    with page.expect_response(re.compile(r"/proposals/[0-9a-f]+/accept"), timeout=45000):
+        proposed = world.propose(9)
+    _wait(page, lambda: answer.routes, "the change waits")
+    assert _size(page) == 3, "the case: it is not on screen yet"
+    return page, answer, proposed, told, before
+
+
+def _stop(page, stop):
+    where, after = {"Pause all agents": (".agents-foot", "Resume all agents"), "Lock": (".agents-panel-head", None)}.get(stop, (".agents-row", "Resume"))
+    page.click(f"{where} button:has-text('{stop}')")
     if stop == "Revoke":
         page.click(".agents-row .session-card-ask button:has-text('Revoke')")
         page.wait_for_selector(".agents-row", state="detached", timeout=30000)
+    elif stop == "Lock":
+        page.wait_for_selector("#agents-panel", state="hidden", timeout=30000)
     else:
-        page.wait_for_selector(".agents-row button:has-text('Resume')", timeout=30000)
-    assert _size(page) == 3, "the case: it is not on screen yet"
-    store.let_go()
+        page.wait_for_selector(f"{where} button:has-text('{after}')", timeout=30000)
+
+
+@pytest.mark.parametrize("stop", ["Pause", "Pause all agents", "Revoke", "Lock"])
+@pytest.mark.parametrize("waits", list(CHANGE_WAITS))
+def test_a_change_that_still_opens_never_comes_once_its_agent_is_stopped(world, waits, stop):
+    page, answer, proposed, told, before = _change_that_waits(world, waits)
+    _stop(page, stop)
+    answer.let_go()
     expect_stays(lambda: _size(page) == 3, "nothing of it comes on screen", page=page, seconds=3.0)
-    page.wait_for_selector("text=closed before it opened", timeout=15000)
+    assert page.evaluate(ENTRY) == before, "the entry is the user's, and none is behind or ahead of it"
+    assert not page.query_selector("text=changed this view") and "accepted" not in told
+    if stop != "Lock":
+        page.wait_for_selector("text=closed before it opened", timeout=15000)
+        return
+    world.headers = {owner.HEADER: owner.issue_token({"state_dir": world.state_dir})}      # unlocked again, as with a new key
+    page.evaluate("([key, token]) => localStorage.setItem(key, token)", [world.key, world.headers[owner.HEADER]])
+    page.reload()
+    page.wait_for_selector("#btn-agents:not([hidden])", timeout=60000)
+    _open_panel(page, "For you")
+    card = page.locator(f".agents-proposal[data-proposal='{proposed['proposal']}']")
+    card.wait_for(timeout=30000)
+    expect_stays(lambda: card.count() == 1 and _size(page) == 3, "it waits once, as a card, and is not applied", page=page, seconds=3.0)
+
+
+@pytest.mark.parametrize("waits, fails", [("its store", False), ("the list of datasets", False), ("the list of datasets", True)], ids=["its store", "the list of datasets", "a list that fails"])
+def test_a_change_that_waited_comes_where_nobody_stops_its_agent(world, waits, fails):
+    """The list only says how the dataset is spelled: without it the change opens on the path it named."""
+    page, answer, proposed, told, before = _change_that_waits(world, waits)
+    answer.let_go(fail=fails)
+    _size_is(page, 9)
+    assert world.unasked(proposed) and "accepted" in told
+    assert page.evaluate(ENTRY)[0] == before[0] + 1
+
+
+@pytest.mark.parametrize("written", [False, True], ids=["just made", "with its entry"])
+@pytest.mark.parametrize("acts", ["no stop", "then a pause", "after a pause"])
+def test_what_the_user_changes_while_a_change_waits_stays_and_the_change_becomes_a_card(world, acts, written):
+    """Nobody pressed for the agent's change: it gives way, whether its agent is stopped or not."""
+    page, answer, proposed, told, before = _change_that_waits(world, "the list of datasets")
+    if acts == "after a pause":
+        _stop(page, "Pause")
+    page.evaluate(RESIZE_TO, [P1, 5])
+    if acts == "then a pause":
+        _stop(page, "Pause")
+    if written:
+        _wait(page, lambda: page.evaluate(ENTRY)[0] == before[0] + 1, "their change has its entry")
+    answer.let_go()
+    expect_stays(lambda: _size(page) == 5, "the user's change is on screen", page=page, seconds=3.0)
+    _wait(page, lambda: page.evaluate(SETTLED) and page.evaluate(ENTRY)[0] == before[0] + 1, "their change is the one entry more")
+    assert page.evaluate(ENTRY)[1] == before[1] + 1, "and none is ahead of it"
+    assert "accepted" not in told and not page.query_selector("text=changed this view")
+    _open_panel(page, "For you")
+    card = page.locator(f".agents-proposal[data-proposal='{proposed['proposal']}']")
+    assert card.count() == 1, "the agent's change waits as a card"
+    # that the view was changed since is reason enough: only a pause is said beside it
+    assert card.locator(".agents-proposal-moved").count() == 1 and card.locator(".agents-why-waits").all_inner_texts() == ([] if acts == "no stop" else ["This agent is paused."])
+    page.reload()
+    page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
+    _size_is(page, 5)
+    page.go_back()
+    _size_is(page, 3)
+
+
+def test_a_change_that_waits_gives_way_to_a_press_that_changes_nothing_and_says_that_it_waits(world):
+    """What a press will do may not be in the view yet."""
+    page, answer, proposed, told, before = _change_that_waits(world, "the list of datasets")
+    page.keyboard.press("Shift")
+    answer.let_go()
+    expect_stays(lambda: _size(page) == 3, "the change is not on screen", page=page, seconds=3.0)
+    assert page.evaluate(ENTRY) == before and "accepted" not in told
+    _open_panel(page, "For you")
+    card = page.locator(f".agents-proposal[data-proposal='{proposed['proposal']}']")
+    _wait(page, lambda: card.locator(".agents-why-waits").all_inner_texts() == ["It waits for you."], "the card says why", timeout=15)
+    assert card.locator(".agents-proposal-moved").count() == 0
+
+
+@pytest.mark.parametrize("cells", ["stand", "are asked for", "are still read"])
+def test_a_change_that_waits_gives_way_to_other_cells_the_user_chooses(world, cells):
+    part = "() => document.getElementById('subset-part-input').value"
+    page, answer, proposed, told, before = _change_that_waits(world, "the list of datasets", subset={"n": 40, "seed": 0, "part": 0})
+    held, holding = [], [cells == "are still read"]
+    page.route("**/api/v1/data/subset*", lambda route: held.append(route) if holding[0] else route.fallback())
+    page.press("#subset-part-next", "Enter")
+    if cells == "stand":
+        _wait(page, lambda: page.evaluate(part) == "2" and page.evaluate(ENTRY)[0] == before[0] + 1, "their cells")
+    elif cells == "are still read":
+        _wait(page, lambda: held, "their cells are read")
+    answer.let_go()
+    if cells == "are still read":
+        page.wait_for_selector("text=was not opened", timeout=30000)
+        holding[0] = False
+        for route in held:
+            route.fallback()
+    _wait(page, lambda: page.evaluate(part) == "2" and page.evaluate(SETTLED), "their cells stand", timeout=30)
+    expect_stays(lambda: _size(page) == 3 and page.evaluate(part) == "2", "the change is not on screen", page=page, seconds=3.0)
+    assert page.evaluate(ENTRY)[:2] == [before[0] + 1, before[1] + 1] and "accepted" not in told
+    _open_panel(page, "For you")
+    card = page.locator(f".agents-proposal[data-proposal='{proposed['proposal']}']")
+    assert card.count() == 1 and card.locator(".agents-proposal-moved").count() == 1, "it waits as a card, and says that the view was changed since"
+    page.go_back()
+    _wait(page, lambda: page.evaluate(part) == "1" and _size(page) == 3 and page.evaluate(SETTLED), "one Back: the cells from before", timeout=30)
 
 
 @pytest.mark.parametrize("below", [False, True], ids=["alone", "a card below"])

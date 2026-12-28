@@ -27,6 +27,8 @@ export function createViewWatch({ target, view }) {
         same,
         /** The same, and the user did nothing since: what they typed last may not have reached the view yet. */
         untouched(from) { const now = look(); return same(from, now) && from.acts === now.acts; },
+        /** Whether the user did nothing and the view is the same, asked while the page itself is opening one: where it stands in the history says nothing then. */
+        undisturbed(from) { const now = look(); return from.view === now.view && from.acts === now.acts; },
         /** The look after an agent's own change that began at `stood`. What the user did meanwhile is not the agent's: the view is then not known. */
         applied(stood) { const now = look(); return { ...now, still: stood.acts === now.acts }; },
         /** Whether another view is on screen than at the look `from`: what a card says. A look before the panels stood takes the first view that is known. */

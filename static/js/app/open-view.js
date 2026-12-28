@@ -29,7 +29,7 @@ let opening = 0;
 export const viewOpening = () => opening > 0;
 
 /**
- * @param {{history: Object, labelOf: Function, locateStore: Function, applyView: Function, makeRoom: Function, requestKeptSize: Function, linkSeed: Function,
+ * @param {{history: Object, labelOf: Function, locateStore: Function, listedPath: Function, applyView: Function, makeRoom: Function, requestKeptSize: Function, linkSeed: Function,
  *   notify: Function, aboutIt: Function, keptIntent: Function}} host
  */
 export function createViewOpener(host) {
@@ -49,9 +49,15 @@ export function createViewOpener(host) {
         const tiles = view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
         const tooMany = tiles > MAX_PANELS;
         if (tooMany) plan = closePlanPanels(plan);
-        const located = await host.locateStore(datasetPath, plan.view);
-        // the user's own view leaves a proposal's preview first: its entry follows the view before
+        const found = await host.locateStore(datasetPath, plan.view);
+        // the user's own view leaves a proposal's preview first: its entry follows the view before, and no step back out of that preview, which is no choice of the user's, falls into
+        // what is waited for below
         const stuck = what === 'proposal' ? null : await leaveForView();
+        // asked before the entry is made: on the dataset that is open, with the same cells, nothing is waited for from there until the view arrives, so what the user
+        // changes meanwhile has its own entry. A wait added between the two would lose it: other cells chosen then get no entry (begin() makes none behind a proposal's)
+        const chosen = host.chosen();
+        const located = found.path ? { ...found, listed: await host.listedPath(found.path, found.probe && found.probe.relPath) } : found;
+        if (host.chosen() !== chosen || (still && !still())) return { status: 'cancelled', tooMany, tiles, position: null };
         // the pending change is its own entry, then this one: both exist at once, not once its load has settled; a Back meanwhile ends it
         const pushed = await host.history.begin({ path: located.path ? host.labelOf(located.path) : '', view: plan.view, label, preview, own: !!stuck || (what !== 'proposal' && previewEnding()), into, since, still });
         if (pushed === null || (still && !still())) return { status: 'cancelled', tooMany, tiles, position: null };
@@ -90,7 +96,11 @@ export function createViewOpener(host) {
         const done = await replace({ datasetPath, view: view || { v: VIEW_SCHEMA_VERSION }, closedPanels: choice.closed || [], label: choice.label || 'open link',
             ready: view ? null : host.requestKeptSize,      // once the entry is made: a link that Back ended leaves no request behind
             what: 'link', retry: () => openLink({ datasetPath, view: linkView, host: from }, choice) });
-        if (done.status === 'cancelled') return;
+        if (done.status === 'cancelled') {
+            // a load that failed has said why
+            if (!done.failed && !choice.notice) host.notify('Link not opened', 'You went to another view while it was opening. Open the link again to see it.', 'info');
+            return;
+        }
         const said = from && from !== window.location.host ? `Link from ${from} opened ${host.onHere()}.` : `Link opened ${host.onHere()}.`;
         const extra = host.aboutIt(view && view.description, closedWords(done.tooMany, done.tiles));
         // only the notice's own words are read for the Back sentence, never the description in `extra`

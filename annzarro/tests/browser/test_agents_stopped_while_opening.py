@@ -10,7 +10,8 @@ import pytest
 from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the fixtures)
     CHANGED, FEWER, IDX, ONE, P1, P3, SETTLED, _card, _doc, _entry_written, _open, _sharing, _tiles, _wait, browser, server)
-from annzarro.tests.browser.test_agents_saved_after_a_preview import FILTER_KNOWN
+from annzarro.tests.browser.test_agents_saved_after_a_preview import FILTER_KNOWN, RESIZE, SIZE
+from annzarro.tests.browser.test_agents_stuck_proposal import P4, _open_mine
 from annzarro.tests.browser.test_agents_whose_view_stands import HANGS, Held
 from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.ui_helpers import dataset_path, start_open_dataset
@@ -96,6 +97,213 @@ def test_what_the_user_opens_meanwhile_opens_also_where_the_agent_is_stopped_bef
     _wait(page, lambda: dataset_path(page) == b and page.evaluate(SETTLED), "what the user chose opens", timeout=30)
     cells.let_go()
     expect_stays(lambda: dataset_path(page) == b and P3 not in _tiles(page), "the late answer opens nothing over it", page=page, seconds=2.0)
+    ctx.close()
+
+
+#: the page's question for a store, or for the list of datasets, waits until ``window.goOn()``: from the press on a button on, or from now on
+QUESTION_WAITS = """async ([part, button]) => { const real = window.fetch, gate = new Promise((open) => { window.goOn = open; }); let pressed = !button;
+    (await import('/static/js/data-manager.js')).DataManager.clearCache('/api/v1/datasets');
+    document.addEventListener('click', (e) => { if (button && e.target.closest(button)) pressed = true; }, { capture: true });
+    window.fetch = async (...args) => { if (pressed && String(args[0]).includes(part)) { window.asked = true; await gate; } return real(...args); }; }"""
+
+
+@pytest.mark.parametrize("stop", ["pause", "pause all", "revoke", "lock", "withdrawal", "its time"])
+@pytest.mark.parametrize("waits, first", [("/api/v1/datasets", "the stop"), ("/api/v1/datasets", "the answer"), ("/fingerprint?", "the stop")], ids=["the list of datasets", "a list that comes first", "its store"])
+def test_a_link_opens_also_where_the_proposal_before_it_is_stopped_while_it_waits(server, browser, waits, first, stop):  # noqa: F811
+    """The proposal has its entry and its cells are read, so the page steps back from it by itself: that is no choice of the user's, and their link is not over for it."""
+    a = server[1]
+    ctx, page, mock, row, cells, _ = _opening(server, browser, "its cells")
+    page.evaluate(QUESTION_WAITS, [waits, "#open-link-open"])
+    _open_mine(page, "link", a)
+    _wait(page, lambda: page.evaluate("() => !!window.asked") or page.query_selector("text=A proposal is still opening"), "the link waits", timeout=30)
+    if first == "the answer":
+        page.evaluate("() => window.goOn()")
+    if stop != "its time":
+        STOPS[stop](page, mock, row)
+        selector, state = HEARD[stop]
+        page.wait_for_selector(selector, state=state, timeout=30000)
+        _wait(page, lambda: page.evaluate("() => !(history.state || {}).azPreview"), "the page has left the proposal's entry", timeout=30)
+        cells.let_go()
+    page.evaluate("() => window.goOn()")
+    if stop == "its time":
+        _wait(page, lambda: page.evaluate("() => !(history.state || {}).azPreview"), "the proposal was given up on", timeout=30)
+        cells.let_go()
+    _wait(page, lambda: P4 in _tiles(page) and page.evaluate(SETTLED), "the user's link opens", timeout=30)
+    expect_stays(lambda: P4 in _tiles(page) and P3 not in _tiles(page) and page.evaluate("() => !(history.state || {}).azPreview"), "nothing of the proposal comes over it", page=page, seconds=2.0)
+    page.click("#view-undo")
+    _wait(page, lambda: page.evaluate(SETTLED) and _tiles(page) == [P1] and page.evaluate(SIZE, P1) == 3 and page.evaluate("() => !(history.state || {}).azPreview"), "one Undo: the user's view", timeout=30)
+    ctx.close()
+
+
+@pytest.mark.parametrize("stop", ["pause", "lock"])
+def test_a_link_opens_also_where_the_step_back_from_a_stopped_proposal_never_lands(server, browser, stop):  # noqa: F811
+    """The link waits for that step, but not without end."""
+    a = server[1]
+    ctx, page, mock, row, cells, _ = _opening(server, browser, "its cells")
+    page.evaluate("() => { history.go = (n) => { window.steppedBy = n; }; }")
+    _open_mine(page, "link", a)
+    page.wait_for_selector("text=A proposal is still opening", timeout=10000)
+    STOPS[stop](page, mock, row)
+    page.wait_for_selector(HEARD[stop][0], state=HEARD[stop][1], timeout=30000)
+    page.wait_for_function("() => window.steppedBy === -1", timeout=30000)
+    cells.let_go()
+    _wait(page, lambda: P4 in _tiles(page) and page.evaluate(SETTLED), "the user's link opens", timeout=30)
+    expect_stays(lambda: P4 in _tiles(page) and P3 not in _tiles(page), "nothing of the proposal comes over it", page=page, seconds=2.0)
+    ctx.close()
+
+
+@pytest.mark.parametrize("stop", ["pause", "lock"])
+@pytest.mark.parametrize("how", ["panel set", "another dataset"])
+def test_a_panel_set_or_a_switch_opens_also_where_the_proposal_before_it_is_stopped_while_it_waits(server, browser, how, stop):  # noqa: F811
+    _, a, b = server
+    ctx, page, mock, row, cells, _ = _opening(server, browser, "its cells")
+    page.evaluate(QUESTION_WAITS, ["/api/v1/datasets", None])
+    if how == "panel set":
+        _open_mine(page, how, a)
+    else:
+        start_open_dataset(page, b)
+    _wait(page, lambda: page.evaluate("() => !!window.asked") or page.query_selector("text=A proposal is still opening"), "it waits", timeout=30)
+    STOPS[stop](page, mock, row)
+    selector, state = HEARD[stop]
+    page.wait_for_selector(selector, state=state, timeout=30000)
+    cells.let_go()
+    page.evaluate("() => window.goOn()")
+    store, tile = (a, P4) if how == "panel set" else (b, P1)
+    _wait(page, lambda: dataset_path(page) == store and tile in _tiles(page) and page.evaluate(SETTLED), "what the user chose opens", timeout=30)
+    expect_stays(lambda: dataset_path(page) == store and tile in _tiles(page) and P3 not in _tiles(page), "nothing of the proposal comes over it", page=page, seconds=2.0)
+    ctx.close()
+
+
+@pytest.mark.parametrize("last", ["the link", "the switch"])
+def test_of_a_link_and_a_switch_that_wait_for_a_proposal_the_last_press_wins(server, browser, last):  # noqa: F811
+    _, a, b = server
+    ctx, page, mock, row, cells, _ = _opening(server, browser, "its cells")
+    presses = [lambda: _open_mine(page, "link", a), lambda: start_open_dataset(page, b)]
+    first, second = presses if last == "the switch" else reversed(presses)
+    first()
+    page.wait_for_selector("text=A proposal is still opening", timeout=10000)
+    second()
+    STOPS["pause"](page, mock, row)
+    page.wait_for_selector(HEARD["pause"][0], state=HEARD["pause"][1], timeout=30000)
+    cells.let_go()
+    store, there = (a, True) if last == "the link" else (b, False)
+    _wait(page, lambda: dataset_path(page) == store and (P4 in _tiles(page)) == there and page.evaluate(SETTLED), "what they pressed last opens", timeout=30)
+    expect_stays(lambda: dataset_path(page) == store and (P4 in _tiles(page)) == there and P3 not in _tiles(page), "nothing comes over it", page=page, seconds=3.0)
+    ctx.close()
+
+
+@pytest.mark.parametrize("does", ["a change", "Back"])
+def test_what_the_user_does_while_a_link_waits_after_a_preview_was_left_for_it(server, browser, does):  # noqa: F811
+    """The preview is off the screen before the link asks for anything. From then on the view is theirs: a change has its own entry, and a Back ends the link, which is said."""
+    a = server[1]
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock, ONE)
+    _entry_written(page)
+    page.evaluate(RESIZE, P1)
+    _wait(page, lambda: page.evaluate(IDX) == 1, "a view of theirs to go back from")
+    card = _card(page, mock.propose(_doc(CHANGED), dataset=a))
+    page.click(f"{card} button:has-text('Preview')")
+    page.wait_for_selector(f"{BAR} button:has-text('Keep'):not([disabled])", timeout=60000)
+    page.evaluate(QUESTION_WAITS, ["/api/v1/datasets", "#open-link-open"])
+    _open_mine(page, "link", a)
+    page.wait_for_function("() => window.asked", timeout=30000)
+    _wait(page, lambda: not page.query_selector(BAR) and _tiles(page) == [P1] and page.evaluate(SIZE, P1) == 4.21 and page.evaluate("() => !(history.state || {}).azPreview"), "their view is back while the link waits", timeout=30)
+    if does == "Back":
+        page.go_back()
+        _wait(page, lambda: page.evaluate(SIZE, P1) == 3, "the view before")
+        page.evaluate("() => window.goOn()")
+        page.wait_for_selector("text=Link not opened", timeout=15000)
+        expect_stays(lambda: P4 not in _tiles(page) and page.evaluate(SIZE, P1) == 3, "the link opens nothing over it", page=page, seconds=2.0)
+    else:
+        page.keyboard.press("Shift")      # an act of theirs: what changes without one just after a step is part of that step
+        page.evaluate(RESIZE.replace("4.21", "5.43"), P1)
+        page.evaluate("() => window.goOn()")
+        _wait(page, lambda: P4 in _tiles(page) and page.evaluate(SETTLED), "the link opens", timeout=30)
+        for wanted in (5.43, 4.21, 3):
+            page.click("#view-undo")
+            _wait(page, lambda: page.evaluate(SETTLED) and _tiles(page) == [P1] and page.evaluate(SIZE, P1) == wanted and page.evaluate("() => !(history.state || {}).azPreview"), f"one Undo more: {wanted}", timeout=30)  # noqa: B023
+    ctx.close()
+
+
+def test_a_proposal_the_user_accepted_opens_also_where_its_agent_is_stopped_meanwhile(server, browser):  # noqa: F811
+    a = server[1]
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock, ONE)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    card = _card(page, row)
+    _entry_written(page)
+    page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.clearCache('/api/v1/datasets')")
+    listed = Held(page, re.compile(r"/api/v1/datasets(\?|$)"))
+    page.click(f"{card} button:has-text('Accept')")
+    _wait(page, lambda: listed.routes, "the page asks for the list of datasets, and has no answer yet")
+    _press(page, ".agents-row button:has-text('Revoke')", ".agents-row .session-card-ask button:has-text('Revoke')")
+    page.wait_for_selector(".agents-row", state="detached", timeout=30000)
+    listed.let_go()
+    _wait(page, lambda: P3 in _tiles(page), "what the user said yes to opens", timeout=30)
+    ctx.close()
+
+
+def _opens(page, mock, a, how):
+    """What the user opens on the dataset on screen, while the page waits for the list of datasets; the panel it brings, and the list."""
+    card = _card(page, mock.propose(_doc(CHANGED), dataset=a)) if how == "accepted" else None
+    _entry_written(page)
+    at = page.evaluate(IDX)
+    page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.clearCache('/api/v1/datasets')")
+    listed = Held(page, re.compile(r"/api/v1/datasets(\?|$)"))
+    if card:
+        page.click(f"{card} button:has-text('Accept')")
+    else:
+        _open_mine(page, how, a)
+    _wait(page, lambda: listed.routes, "the page asks for the list of datasets, and has no answer yet")
+    return P3 if card else P4, listed, at
+
+
+@pytest.mark.parametrize("written", [False, True], ids=["just made", "with its entry"])
+@pytest.mark.parametrize("how", ["accepted", "link", "panel set"])
+def test_what_the_user_changes_while_what_they_opened_waits_is_one_undo_away(server, browser, how, written):  # noqa: F811
+    """They asked for it, so it opens over their change; that has an entry of its own, and so has the view before it."""
+    a = server[1]
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock, ONE)
+    size = page.evaluate(SIZE, P1)
+    brought, listed, at = _opens(page, mock, a, how)
+    page.evaluate(RESIZE, P1)
+    if written:
+        _wait(page, lambda: page.evaluate(IDX) == at + 1, "their change has its entry")
+    listed.let_go()
+    _wait(page, lambda: brought in _tiles(page) and page.evaluate(SETTLED), "what the user asked for opens", timeout=30)
+    for wanted in (4.21, size):
+        page.click("#view-undo")
+        _wait(page, lambda: page.evaluate(SETTLED) and _tiles(page) == [P1] and page.evaluate(SIZE, P1) == wanted, f"one Undo more: {wanted}", timeout=30)
+    assert page.evaluate(IDX) == at
+    page.click("#view-redo")
+    _wait(page, lambda: page.evaluate(SETTLED) and _tiles(page) == [P1] and page.evaluate(SIZE, P1) == 4.21, "Redo: their change", timeout=30)
+    page.click("#view-redo")
+    _wait(page, lambda: page.evaluate(SETTLED) and brought in _tiles(page), "Redo again: what they opened", timeout=30)
+    page.reload()
+    page.wait_for_selector(f".tile[data-tile-id='{brought}']", timeout=60000)
+    ctx.close()
+
+
+@pytest.mark.parametrize("goes", ["Back", "another dataset"])
+@pytest.mark.parametrize("how", ["accepted", "link"])
+def test_where_the_user_goes_while_what_they_opened_waits_wins(server, browser, how, goes):  # noqa: F811
+    _, a, b = server
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock, ONE)
+    _entry_written(page)
+    size = page.evaluate(SIZE, P1)
+    page.evaluate(RESIZE, P1)
+    _wait(page, lambda: page.evaluate(IDX) == 1, "the user's change is an entry")
+    brought, listed, at = _opens(page, mock, a, how)
+    if goes == "Back":
+        page.go_back()
+    else:
+        start_open_dataset(page, b)
+    store, size = (a, size) if goes == "Back" else (b, 4.21)
+    _wait(page, lambda: page.evaluate(SETTLED) and dataset_path(page) == store and page.evaluate(SIZE, P1) == size, "where they went")
+    listed.let_go()
+    expect_stays(lambda: brought not in _tiles(page) and dataset_path(page) == store and page.evaluate(SIZE, P1) == size, "the late answer opens nothing over it", page=page, seconds=2.0)
     ctx.close()
 
 

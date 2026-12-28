@@ -209,9 +209,33 @@ def test_a_change_made_while_the_cells_of_a_proposal_load_is_kept(server, browse
     ctx.close()
 
 
-@pytest.mark.parametrize("at_once", [False, True], ids=["it hangs", "it goes on at once"])
-def test_other_cells_chosen_while_a_proposal_opens_end_its_opening(server, browser, at_once):  # noqa: F811
-    """The proposal has its entry and is not on screen yet; the user asks for the next part of the cells. That view is theirs, and no entry of the proposal's holds it."""
+#: the part of the cells by the box and by the address, and the cells that each plot has drawn, by their names
+PARTS = """async () => { const deep = await import('/static/js/utils/deeplink.js'), link = deep.parseDeepLinkLocation(new URL(location.href));
+    const { subset } = await deep.decodeViewPayload(link.payload), drawn = {};
+    for (const tile of document.querySelectorAll('.tile[data-tile-id]')) { const plot = tile.querySelector('.js-plotly-plot'); if (!plot || !plot.data) continue;
+        drawn[tile.dataset.tileId] = [...new Set(plot.data.flatMap((t) => Array.from(t.customdata || [])).map((c) => String(Array.isArray(c) ? c[0] : c)))].sort().join(); }
+    return { box: document.getElementById('subset-part-input').value, address: subset ? subset.part || 0 : null, drawn }; }"""
+
+
+def _part_stands(page, part, plots, cells, why):
+    """Box, address and every plot are of one part of 40 cells: those drawn are ``cells``, or, where none are given, the same in all plots; returns them."""
+    def stands():
+        now = page.evaluate(PARTS)
+        drawn = set(now["drawn"].values())
+        return sorted(now["drawn"]) == plots and len(drawn) == 1 and len(next(iter(drawn)).split(",")) == 40 and now["box"] == str(part + 1) and now["address"] == part and (cells is None or drawn == {cells})
+    try:
+        _wait(page, stands, why, timeout=30.0)
+        expect_stays(stands, "nothing late puts other cells under it", page=page, seconds=1.5)
+    except AssertionError as error:
+        raise AssertionError(f"{error}: {str(page.evaluate(PARTS))[:900]}") from None
+    return next(iter(page.evaluate(PARTS)["drawn"].values()))
+
+
+@pytest.mark.parametrize("cells", ["stand", "are asked for", "are still read"])
+@pytest.mark.parametrize("how, leaves", [("Preview", "Undo"), ("Preview", "Discard"), ("Accept", "Undo")])
+def test_a_proposal_that_waits_comes_on_the_cells_the_user_chose_last(server, browser, how, leaves, cells):  # noqa: F811
+    """The page asks for the list of datasets before the proposal has an entry: on the open dataset with the same cells, nothing is waited for between that entry and
+    its arrival. The user pressed for both: the next part of the cells, chosen meanwhile, has an entry of theirs, and the proposal comes behind it, on those cells."""
     _, a, _ = server
     mock = _sharing(a)
     ctx, page = _open(browser, server, mock, ONE, subset={"n": 40, "seed": 0, "part": 0})
@@ -219,25 +243,51 @@ def test_other_cells_chosen_while_a_proposal_opens_end_its_opening(server, brows
     row = mock.propose(_doc(CHANGED), dataset=a)
     card = _card(page, row)
     _entry_written(page)
-    at = page.evaluate(IDX)
+    at, first = page.evaluate(IDX), _part_stands(page, 0, [P1], None, "part 1")
     page.evaluate(MARKED)
     page.evaluate("""async () => { const { DataManager } = await import('/static/js/data-manager.js'), own = DataManager.loadDatasets;
         const gate = new Promise((open) => { window.goOn = open; });
-        DataManager.loadDatasets = async (...args) => { if ((history.state || {}).azPreview) { window.opening = true; await gate; } return own(...args); }; }""")
-    page.click(f"{card} button:has-text('Preview')")
+        DataManager.loadDatasets = async (...args) => { window.opening = true; await gate; return own(...args); }; }""")
+    page.click(f"{card} button:has-text('{how}')")
     page.wait_for_function("() => window.opening", timeout=30000)
-    page.evaluate("(now) => { document.getElementById('subset-part-next').click(); if (now) window.goOn(); }", at_once)
-    page.wait_for_function("() => document.getElementById('subset-part-input').value === '2'", timeout=30000)
-    expect_stays(lambda: all(P3 in view["layout"]["panelConfigs"] for view in page.evaluate(MARKED_VIEWS)),
-                 "an entry with the proposal's mark holds the proposal", page=page, seconds=1.5)
+    assert page.evaluate(IDX) == at and not page.evaluate("() => window.marked.length"), "the case: the proposal has no entry yet"
+    held, holding = [], [cells == "are still read"]
+    page.route("**/api/v1/data/subset*", lambda route: held.append(route) if holding[0] else route.fallback())
+    page.press("#subset-part-next", "Enter")
+    if cells == "stand":
+        _part_stands(page, 1, [P1], None, "their cells")
+    elif cells == "are still read":
+        _wait(page, lambda: held, "their cells are read")
     page.evaluate("() => window.goOn()")
-    _wait(page, lambda: page.evaluate("() => !(history.state || {}).azPreview"), "the entry is the user's")
-    _wait(page, lambda: page.evaluate(SETTLED), "the user's view stands")
-    assert page.query_selector(BAR) is None and P3 not in _tiles(page) and page.evaluate(IDX) > at
+    if cells == "are still read":
+        _wait(page, lambda: page.evaluate(IDX) == at + 2, "the proposal has its entry, behind theirs", timeout=30.0)
+        holding[0] = False
+        for route in held:
+            route.fallback()
+    if how == "Preview":
+        page.wait_for_selector(KEEP, timeout=60000)
+    second = _part_stands(page, 1, [P1, P3], None, "the proposal, on their cells")
+    assert second != first and page.evaluate(IDX) == at + 2
+    assert all(P3 in view["layout"]["panelConfigs"] for view in page.evaluate(MARKED_VIEWS)), "an entry with the proposal's mark holds the proposal"
+    if how == "Accept":
+        _entry_written(page)
+        _reloaded(page)
+        _part_stands(page, 1, [P1, P3], second, "the same after a reload")
+    page.click("#view-undo" if leaves == "Undo" else f"{BAR} button:has-text('Discard')")
+    _part_stands(page, 1, [P1], second, "their cells, without the proposal")
+    assert page.query_selector(BAR) is None and page.evaluate(CONFIGS)[P1].get("pointSize") == 3 and page.evaluate(IDX) == at + 1
     _entry_written(page)
     _reloaded(page)
-    page.wait_for_function("() => document.getElementById('subset-part-input').value === '2'", timeout=60000)
-    assert P3 not in _tiles(page)
+    _part_stands(page, 1, [P1], second, "the same after a reload")
+    page.click("#view-undo")
+    _part_stands(page, 0, [P1], first, "the cells from before")
+    assert page.evaluate(CONFIGS)[P1].get("pointSize") == 3 and page.evaluate(IDX) == at
+    page.click("#view-redo")
+    _part_stands(page, 1, [P1], second, "Redo: their cells")
+    if how == "Accept":
+        page.click("#view-redo")
+        _part_stands(page, 1, [P1, P3], second, "Redo again: the proposal on their cells")
+        assert page.evaluate(CONFIGS)[P1].get("pointSize") == 9 and page.evaluate(IDX) == at + 2
     ctx.close()
 
 

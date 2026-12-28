@@ -2812,6 +2812,9 @@
   "test_a_change_its_level_did_not_apply_after_all_ends_like_any_other_request",
   "test_a_change_opens_unasked_as_one_step_with_a_notice_and_undo_returns",
   "test_a_change_that_still_opens_never_comes_once_its_agent_is_stopped",
+  "test_a_change_that_waited_comes_where_nobody_stops_its_agent",
+  "test_a_change_that_waits_gives_way_to_a_press_that_changes_nothing_and_says_that_it_waits",
+  "test_a_change_that_waits_gives_way_to_other_cells_the_user_chooses",
   "test_a_change_waits_until_undo_can_return_to_the_view_the_page_opened_with",
   "test_a_dialog_that_opens_does_not_answer_the_notice_of_a_change",
   "test_a_hidden_tab_a_busy_page_and_a_filter_keep_the_card",
@@ -2832,7 +2835,8 @@
   "test_undo_in_the_notice_never_takes_back_what_the_user_did_after_the_change",
   "test_undo_in_the_notice_pressed_right_after_an_edit_leaves_the_edit",
   "test_undo_in_the_notice_works_after_a_step_away_and_back_with_every_panel_type",
-  "test_undo_of_an_add_takes_a_panel_that_cannot_be_built_out_of_the_view_and_the_saved_session"
+  "test_undo_of_an_add_takes_a_panel_that_cannot_be_built_out_of_the_view_and_the_saved_session",
+  "test_what_the_user_changes_while_a_change_waits_stays_and_the_change_becomes_a_card"
  ],
  "annzarro/tests/browser/test_agents_lock_first.py": [
   "test_nothing_is_applied_without_a_press_once_lock_is_pressed",
@@ -3049,8 +3053,8 @@
   "test_a_preview_pressed_while_a_back_is_read_does_not_open",
   "test_a_preview_pressed_while_the_page_loads_is_refused_with_a_word",
   "test_a_proposal_that_opens_before_the_first_write_has_its_own_entry",
+  "test_a_proposal_that_waits_comes_on_the_cells_the_user_chose_last",
   "test_a_step_that_lands_elsewhere_while_the_page_steps_out_is_shown",
-  "test_other_cells_chosen_while_a_proposal_opens_end_its_opening",
   "test_the_view_the_page_opened_with_is_never_taken_from_a_proposal",
   "test_undo_between_the_users_changes_in_a_proposal_that_is_the_view_on_screen",
   "test_undo_inside_a_preview_still_shows_the_proposal_and_keep_is_a_yes"
@@ -3253,9 +3257,17 @@
   "test_two_stops_without_an_answer_are_both_named_and_each_goes_with_its_own"
  ],
  "annzarro/tests/browser/test_agents_stopped_while_opening.py": [
+  "test_a_link_opens_also_where_the_proposal_before_it_is_stopped_while_it_waits",
+  "test_a_link_opens_also_where_the_step_back_from_a_stopped_proposal_never_lands",
+  "test_a_panel_set_or_a_switch_opens_also_where_the_proposal_before_it_is_stopped_while_it_waits",
   "test_a_proposal_of_an_agent_that_was_paused_before_opens_as_any_other",
   "test_a_proposal_that_still_opens_never_comes_once_its_agent_is_stopped",
-  "test_what_the_user_opens_meanwhile_opens_also_where_the_agent_is_stopped_before_it_does"
+  "test_a_proposal_the_user_accepted_opens_also_where_its_agent_is_stopped_meanwhile",
+  "test_of_a_link_and_a_switch_that_wait_for_a_proposal_the_last_press_wins",
+  "test_what_the_user_changes_while_what_they_opened_waits_is_one_undo_away",
+  "test_what_the_user_does_while_a_link_waits_after_a_preview_was_left_for_it",
+  "test_what_the_user_opens_meanwhile_opens_also_where_the_agent_is_stopped_before_it_does",
+  "test_where_the_user_goes_while_what_they_opened_waits_wins"
  ],
  "annzarro/tests/browser/test_agents_stuck_proposal.py": [
   "test_a_retry_pressed_during_a_later_preview_opens_the_users_view_as_theirs",
@@ -11052,6 +11064,7 @@
   "three Undos within an hour set that agent to ask and say so; Undos an hour apart do not",
   "what is about to be applied unasked is known as such, until it is applied, refused, or held up for long",
   "what the user does while a change opens is not taken for the agent\\u2019s: its next proposal is a card",
+  "whether the user did anything is known also while the page opens a view: neither that nor the entry it stands on counts",
   "why a proposal was not applied when it came is kept: what stood in its way then, also where that ended since",
   "without a press a change goes in only where the page knows that the view is the one the proposal came to"
  ],

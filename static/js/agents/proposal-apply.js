@@ -56,10 +56,10 @@ export const WAY = Object.freeze({ open: 'open', here: 'here' });
 /** What differs between two views of the dataset on screen, an agent's one the second; `from` null: the view on screen. */
 export const compareViews = async (from, to) => active.compare(from, to);
 
-/** Accept `proposal` (the card form of `state.proposals`). `auto`: applied by a level above Ask; `still`: asked right before it opens, whether it may. */
-export function acceptProposal(proposal, { auto = false, still } = {}) {
+/** Accept `proposal` (the card form of `state.proposals`). `auto`: applied by a level above Ask; `still`: asked once the server has said yes, whether it may open; `undisturbed`: the same, from then until its entry is made. */
+export function acceptProposal(proposal, { auto = false, still, undisturbed } = {}) {
     if (!active) return Promise.resolve({ status: 'unavailable' });
-    return active.accept(proposal, { auto, still });
+    return active.accept(proposal, { auto, still, undisturbed });
 }
 
 /**
@@ -99,13 +99,13 @@ export function createProposals(env) {
     let ending = null;         // {over, hurry}: the end of a proposal that is being left (`end`), which a switch waits for: it would take the proposal along
     beforeSwitch((path) => {
         const under = preview ? preview.dataset : opening && opening.on;
-        if (switching && !path) return switching;       // a second link: after the same Discard
-        if (switching || !(under || ending) || path === (under || host().dataset())) return null;
+        if (switching) return switching;       // a second link or switch: after the same Discard, in the order of the presses
+        if (!(under || ending) || path === (under || host().dataset())) return null;
         if (ending) ending.hurry();
         if (opening && !preview) say(WAITS_WORDS);
         // only an unanswered request and a preview being opened are given up on: what else the page is doing itself (a view being applied) is waited for
         switching = (under ? endedInTime(running, () => !asking && !opening).then((late) => (late ? leave() : discard({ tell: false, then: PHASE.discarded }))) : ending.over)
-            .then(() => (preview ? stays(preview) : null)).finally(() => { switching = null; });      // still there: its view before did not load
+            .then(async () => { if (ending) await ending.over; return preview ? stays(preview) : null; }).finally(() => { switching = null; });      // the step back of one that was stopped may still be on its way; still there: its view before did not load
         return switching;
     });
 
@@ -454,7 +454,7 @@ export function createProposals(env) {
     }
 
     /** `way` (WAY): the button the user pressed where the proposal is for another dataset than the one on screen; never with `auto`. */
-    async function accept(proposal, { auto = false, still, way = null } = {}) {
+    async function accept(proposal, { auto = false, still, undisturbed, way = null } = {}) {
         if (busy || preview) return { status: 'busy' };
         // one that is being left is still on screen: its end would take this one for it, and the view that comes back would put it away
         if (previewEnding() && auto) return { status: 'busy' };
@@ -474,17 +474,17 @@ export function createProposals(env) {
             }
             return first ? acceptOpen(first.proposal, first) : { status: 'other_dataset' };
         }
-        return acceptOpen(proposal, { auto, still });
+        return acceptOpen(proposal, { auto, still, undisturbed });
     }
 
     /** Accept a proposal of the dataset on screen. `into`: the history entry it joins (app/proposal-host.js `openDataset`); `chosen`: what the user had chosen at the press. */
-    async function acceptOpen(proposal, { auto = false, still = () => true, into = null, chosen = host().chosen() } = {}) {
+    async function acceptOpen(proposal, { auto = false, still = () => true, undisturbed = () => true, into = null, chosen = host().chosen() } = {}) {
         if (!onItsDataset(proposal)) return { status: 'other_dataset' };
         busy = true;
         const on = host().dataset(), mine = gaveUp, then = known;
         // nobody pressed for a level: once its agent is stopped, or the page locked, nothing of it comes on screen
         const stopped = () => auto && (mine !== gaveUp || isStopped(then, known, proposal));
-        const goes = () => host().chosen() === chosen && !stopped();
+        const goes = () => host().chosen() === chosen && !stopped() && undisturbed();
         // a press is an acceptance, whatever becomes of it; unasked, the proposal waits for the user again (the server has it as pending until it is on screen)
         const failed = async (document, why = 'the view changed meanwhile.') => {
             if (!auto) { await notOpened(proposal, document, on, why); return; }

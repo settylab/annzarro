@@ -145,7 +145,7 @@ async function world(over = {}) {
         now: () => w.now, setTimer: (fn) => { w.waits += 1; if (w.landed && w.waits > 3) { w.landed(w); w.landed = null; } setImmediate(fn); },
         watch: createViewWatch({ target: w.user, view: () => host.seen() }),
         accept: async (proposal, options) => {
-            const { still, ...rest } = options;
+            const { still, undisturbed, ...rest } = options;
             if (w.answered) { w.answered(w); w.answered = null; }
             if (!still()) { w.refused.push(proposal.id); return { status: 'changed' }; }
             w.accepted.push({ id: proposal.id, ...rest });
@@ -602,4 +602,19 @@ test('no agents module saves, deletes or renames, or reaches Settings or the adm
         assert.deepEqual(imported.filter((p) => forbidden.test(p)), [], name);
         assert.ok(!calls.test(source), name);
     }
+});
+
+test('whether the user did anything is known also while the page opens a view: neither that nor the entry it stands on counts', async () => {
+    const { createViewWatch } = await load('agents/view-watch.js');
+    const user = new EventTarget();
+    let shown = { view: 'mine', position: 3, still: true };
+    const watch = createViewWatch({ target: user, view: () => shown });
+    const stood = watch.look();
+    shown = { view: 'mine', position: 4, still: false };
+    assert.deepEqual([watch.undisturbed(stood), watch.untouched(stood)], [true, false]);
+    shown = { ...shown, view: 'mine, changed' };
+    assert.equal(watch.undisturbed(stood), false, 'the view is another');
+    shown = { ...shown, view: 'mine' };
+    user.dispatchEvent(new Event('keydown'));
+    assert.equal(watch.undisturbed(stood), false, 'typed, and perhaps not in the view yet');
 });

@@ -247,7 +247,8 @@ export function createAutoApply(env) {
         const stood = seen.look();
         const before = replaces ? null : new Set(host().panelIds());
         applying = stood;
-        const result = await accept(proposal, { auto: true, still: () => !stopped(proposal) && (!replaces || seen.untouched(stood)) }).finally(() => { applying = null; });
+        const result = await accept(proposal, { auto: true, still: () => !stopped(proposal) && (!replaces || seen.untouched(stood)),
+            undisturbed: () => !stopped(proposal) && (!replaces || seen.undisturbed(stood)) }).finally(() => { applying = null; });
         if (result.status !== PHASE.accepted) { drawAll(); return false; }
         const change = { grant: proposal.grant, name: proposal.agent, proposal, told: result.told, said: result.said || [], position: result.position, stood, after: seen.applied(stood), undone: false,
             ids: before ? host().panelIds().filter((id) => !before.has(id)) : null };
