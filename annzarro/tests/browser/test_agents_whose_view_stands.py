@@ -10,7 +10,7 @@ import pytest
 
 from annzarro.tests.browser.agents_mock import grant
 from annzarro.tests.browser.agents_parts import show_part
-from annzarro.tests.browser.test_agents_late_step_out import HELD_STEP, _resize, _saved_by_itself
+from annzarro.tests.browser.test_agents_late_step_out import HELD_STEP, _numbers, _resize, _saved_by_itself
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the fixtures)
     CHANGED, CONFIGS, EVERYWHERE, FEWER, IDX, P1, P3, SETTLED, STUCK, _card, _discard, _doc, _entry_written, _open, _refuse_cells, _sharing, _tiles, _wait, browser, server)
 from annzarro.tests.browser.test_agents_stuck_proposal import ADDRESS, P4, ZS, _again, _open_mine, _stands
@@ -153,7 +153,7 @@ def test_a_view_of_the_users_that_overtakes_discards_step(server, browser, kind,
     since = len(mock.views)
     page.evaluate("(id) => { window.PanelManager.getPanel(id).updateConfig({ pointSize: 4.21, autoPointSize: false });"
                   " document.dispatchEvent(new Event('change', { bubbles: true })); }", P4)
-    _saved_by_itself(page, mock, since)
+    _saved_by_itself(page, mock, since, P4)
     ctx.close()
 
 
@@ -377,7 +377,7 @@ def _nothing_after_a_reload(page, store, tiles):
     for when in ("at once", "after a reload"):
         _stands(page, store, tiles, when)
         path, view = page.evaluate(ADDRESS)
-        assert store.endswith(path) and P3 not in str(view) and "9.37" not in str(view), when
+        assert store.endswith(path) and P3 not in str(view) and 9.37 not in _numbers(view), when
         if when == "at once":
             _again(page)
 

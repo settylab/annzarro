@@ -8,7 +8,7 @@ import pytest
 
 from annzarro.tests.browser.agents_mock import grant
 from annzarro.tests.browser.test_agents_late_step_out import (
-    LEAVES_ALONE, SIZE, SLOW_FORWARD, _resize, _resizing, _saved_by_itself, _size_left)
+    LEAVES_ALONE, SIZE, SLOW_FORWARD, _numbers, _resize, _resizing, _saved_by_itself, _size_left)
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (`server` and `browser` are fixtures)
     CHANGED, FEWER, IDX, P1, SETTLED, _card, _discard, _doc, _entry_written, _open, _refuse_cells, _sharing, _wait, browser, server)
 from annzarro.tests.browser.test_what_will_change import plot
@@ -108,7 +108,7 @@ def test_the_mark_of_a_kept_proposal_does_not_bring_the_bar(server, browser):  #
     _wait(page, lambda: page.evaluate(SIZE) == 9.37 and page.evaluate(SETTLED), "the kept view is back")
     expect_stays(lambda: not page.query_selector(BAR) and not page.evaluate(WHOSE), "the step ended on an entry of the user's", page=page, seconds=2.0)
     page.evaluate("async () => { await window.sessionManager.saveToLocalStorage(); }")
-    assert "7.21" not in json.dumps(mock.views)
+    assert 7.21 not in _numbers(mock.views)
     ctx.close()
 
 
@@ -124,7 +124,7 @@ def test_after_a_proposal_that_did_not_open_the_users_next_change_is_saved(serve
     mock.grants = [grant(datasets=[a, b], see_view=True)]
     ctx, page = _open(browser, server, mock)
     _resize(page, 5.5)
-    _wait(page, lambda: "5.5" in json.dumps(page.evaluate(LEAVES_ALONE)["address"]), "the user's change is written")
+    _wait(page, lambda: 5.5 in _numbers(page.evaluate(LEAVES_ALONE)["address"], P1), "the user's change is written")
     at = page.evaluate(IDX)
     page.evaluate(PASSES)
     _refuse_cells(page)

@@ -15,7 +15,7 @@ import pytest
 
 from annzarro.tests.browser.agents_mock import grant
 from annzarro.tests.browser.subset_menu_helpers import tick_levels
-from annzarro.tests.browser.test_agents_late_step_out import HELD_STEP, LEAVES, _resize, _saved_by_itself
+from annzarro.tests.browser.test_agents_late_step_out import HELD_STEP, LEAVES, _numbers, _resize, _saved_by_itself
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the fixtures)
     CHANGED, IDX, ONE, P1, P2, P3, SETTLED, STORAGE_KEY, STUCK, _card, _discard, _doc, _entry_written, _open, _reloaded, _sharing, _tiles, _wait, browser, server)
 from annzarro.tests.browser.test_agents_stuck_proposal import P4, _open_mine
@@ -259,7 +259,7 @@ def test_a_step_that_lands_after_the_page_gave_it_up(server, browser, begun):  #
     assert (on_screen == 0.41) == begun, on_screen
     page.click(f"{BAR} button:has-text('Keep')")
     page.wait_for_selector(BAR, state="detached", timeout=20000)
-    _wait(page, lambda: "9.37" in json.dumps(page.evaluate(LEAVES)["address"]) and not page.evaluate(MARK), "what was kept is in the address")
+    _wait(page, lambda: 9.37 in _numbers(page.evaluate(LEAVES)["address"], P1) and not page.evaluate(MARK), "what was kept is in the address")
     assert page.evaluate(OPACITY) == on_screen
     ctx.close()
 
@@ -333,8 +333,8 @@ def test_keep_while_the_pages_step_is_out(server, browser, ms):  # noqa: F811
     page.click(f"{BAR} button:has-text('Keep')")
     page.wait_for_selector(BAR, state="detached", timeout=20000)
     _wait(page, lambda: page.evaluate(SETTLED), "nothing is on its way", timeout=40)
-    for word in ("9.37", "0.41"):
-        _wait(page, lambda: word in json.dumps(page.evaluate(LEAVES)["address"]), f"the address holds {word}")
+    for number in (9.37, 0.41):
+        _wait(page, lambda: number in _numbers(page.evaluate(LEAVES)["address"], P1), f"the address holds {number}")
     assert not page.evaluate(MARK)
     ctx.close()
 
@@ -366,7 +366,7 @@ def test_undo_after_a_lock_never_reaches_the_proposal(server, browser, kind, end
     page.evaluate("() => window.landTheStep()" if ends == "the step lands" else "() => window.giveUp()")
     _wait(page, lambda: page.evaluate(SETTLED), "nothing is on its way", timeout=40)
     _resize(page, 5.32)
-    _wait(page, lambda: "5.32" in json.dumps(page.evaluate(LEAVES)["address"]), "the next change is written")
+    _wait(page, lambda: 5.32 in _numbers(page.evaluate(LEAVES)["address"], P1), "the next change is written")
     assert _of_the_proposal(page, mock, since) == []
     while page.get_attribute("#view-undo", "aria-disabled") != "true":
         at = page.evaluate("() => (history.state || {}).azIdx || 0")

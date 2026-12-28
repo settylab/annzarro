@@ -104,9 +104,27 @@ def _resizing(server, browser):  # noqa: F811
     return ctx, page, mock
 
 
+def _numbers(held, panel=None):
+    """The numbers in what is `held`, JSON kept as text included; with `panel` those among its settings. Never looked for as text: a save has its time, and 23:05:09.371 holds "9.37"."""
+    found = set()
+
+    def walk(value, inside):
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                return
+        if isinstance(value, (int, float)):
+            found.update([value] if inside else [])
+        for key, one in value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ():
+            walk(one, inside or key == panel)
+    walk(held, panel is None)
+    return found
+
+
 def _size_left(page, mock, since):
     """Where the proposal's size left the page as the user's."""
-    return [n for n, v in page.evaluate(LEAVES).items() if "9.37" in json.dumps(v)] + ["upload" for v in mock.views[since:] if "9.37" in json.dumps(v)]
+    return [n for n, v in page.evaluate(LEAVES).items() if 9.37 in _numbers(v)] + ["upload" for v in mock.views[since:] if 9.37 in _numbers(v)]
 
 
 def _resize(page, size):
@@ -115,11 +133,11 @@ def _resize(page, size):
                   " document.dispatchEvent(new Event('change', { bubbles: true })); }", size)
 
 
-def _saved_by_itself(page, mock, since):
-    """The size 4.21 reaches the address, the autosave and an upload, with nothing pressed."""
+def _saved_by_itself(page, mock, since, panel=P1):
+    """The size 4.21 of `panel` reaches the address, the autosave and an upload, with nothing pressed."""
     for place in ("address", "autosave"):
-        _wait(page, lambda: "4.21" in json.dumps(page.evaluate(LEAVES_ALONE)[place]), f"the change is in the {place}", timeout=40)
-    _wait(page, lambda: any("4.21" in json.dumps(v) for v in mock.views[since:]), "it is uploaded", timeout=40)
+        _wait(page, lambda: 4.21 in _numbers(page.evaluate(LEAVES_ALONE)[place], panel), f"the change is in the {place}", timeout=40)
+    _wait(page, lambda: any(4.21 in _numbers(v, panel) for v in mock.views[since:]), "it is uploaded", timeout=40)
 
 
 def _land(page):
@@ -443,6 +461,22 @@ def test_a_proposal_that_only_changes_a_panel_is_not_the_users_view_either(serve
     ctx.close()
 
 
+def test_the_time_of_a_save_is_no_size(server, browser):  # noqa: F811
+    """The clock holds the characters of both sizes these tests look for, the proposal's and the user's next."""
+    _, a, _ = server
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock)
+    _wait(page, lambda: len(mock.views) > 0, "the user's own view is uploaded first")
+    for time, size in (("23:11:39.372", 9.37), ("23:11:34.213", 4.21)):
+        page.evaluate("(time) => { Date.prototype.toISOString = () => `2026-01-01T${time}Z`; }", time)
+        assert _size_left(page, mock, 0) == []
+        saved = page.evaluate(LEAVES_ALONE)["autosave"]
+        assert str(size) in json.dumps(saved) and size not in _numbers(saved) and 3 in _numbers(saved, P1), "the case: the time has it, and no panel"
+    _resize(page, 4.21)
+    _saved_by_itself(page, mock, 0)
+    ctx.close()
+
+
 def test_a_size_that_is_kept_is_in_each_place(server, browser):  # noqa: F811
     ctx, page, mock = _resizing(server, browser)
     since = len(mock.views)
@@ -612,7 +646,7 @@ def test_back_while_a_change_to_a_preview_is_written_leaves_a_way_out(server, br
     page.wait_for_selector("#agents-preview-bar", state="detached")
     _resize(page, 4.21)
     _saved_by_itself(page, mock, since)
-    assert _size_left(page, mock, since) == [] and "7.77" not in json.dumps(mock.views[since:])
+    assert _size_left(page, mock, since) == [] and 7.77 not in _numbers(mock.views[since:])
     ctx.close()
 
 

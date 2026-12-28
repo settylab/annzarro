@@ -22,7 +22,7 @@ def _a_change_is_saved(page, mock, store, panel):
     _entry_written(page)
     since = len(mock.views)
     page.evaluate(RESIZE, panel)
-    _saved_by_itself(page, mock, since)
+    _saved_by_itself(page, mock, since, panel)
     _reloaded(page)
     _wait(page, lambda: dataset_path(page) == store and page.evaluate(SETTLED) and page.evaluate(SIZE, panel) == 4.21, "the change is there after a reload")
     assert P3 not in _tiles(page) and not page.query_selector(BAR)
