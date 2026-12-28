@@ -2923,9 +2923,11 @@
   "test_where_no_stop_can_be_pressed_the_card_is_in_sight"
  ],
  "annzarro/tests/browser/test_agents_lower_end.py": [
+  "test_a_panel_that_is_opened_again_says_that_its_buttons_are_new_and_not_that_they_were_covered",
   "test_a_stop_without_an_answer_moves_no_other_and_none_lies_under_what_is_said",
   "test_it_does_not_come_over_the_stop_under_the_pointer_at_once",
-  "test_nor_under_it_or_the_bar_of_a_preview"
+  "test_nor_under_it_or_the_bar_of_a_preview",
+  "test_what_the_lower_end_uncovers_gives_nothing_at_once_and_a_stop_counts"
  ],
  "annzarro/tests/browser/test_agents_names.py": [
   "test_a_filter_that_a_name_hangs_on_waits_and_one_without_goes_through",

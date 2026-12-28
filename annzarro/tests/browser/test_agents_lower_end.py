@@ -9,8 +9,10 @@ pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.agents_mock import grant
 from annzarro.tests.browser.agents_parts import show_part
-from annzarro.tests.browser.test_agents_press_guard import browser, server, world  # noqa: F401
+from annzarro.tests.browser.test_agents_page import _render
+from annzarro.tests.browser.test_agents_press_guard import KINDS, STILL_MS, browser, server, world  # noqa: F401
 from annzarro.tests.browser.test_agents_proposals import _previewing
+from annzarro.tests.browser.waits import card_stood, expect_stays
 
 #: a stop of the panel, scrolled to: whether a pointer in its middle would press it
 FREE = """(key) => { const b = document.querySelector(`#agents-panel [data-focus-key='${key}']`); b.scrollIntoView({ block: 'nearest' });
@@ -18,6 +20,7 @@ FREE = """(key) => { const b = document.querySelector(`#agents-panel [data-focus
 #: where each stop stands, against what scrolls them
 PLACES = """() => { const panel = document.getElementById('agents-panel'); return Object.fromEntries([...panel.querySelectorAll("[data-focus-key^='pause-'], [data-focus-key^='revoke-']")]
     .filter((b) => b.checkVisibility()).map((b) => [b.dataset.focusKey, Math.round(b.getBoundingClientRect().top)])); }"""
+UNSEEN = "This was out of sight, so the press did not count. Look at it, then press again."
 SAID = "() => document.querySelector('.agents-below .agents-not-yet')?.textContent.startsWith('AnnZarro has not answered')"
 
 
@@ -88,3 +91,72 @@ def test_it_does_not_come_over_the_stop_under_the_pointer_at_once(world):  # noq
     page.wait_for_function("() => window.__free !== undefined", timeout=25000)
     assert page.evaluate("() => window.__before"), "the case: the pointer lies on the stop"
     assert 1700 <= page.evaluate("() => window.__free") <= 4000
+
+
+@pytest.mark.parametrize("button, after", [("Resume", 30), ("Resume", 200), ("Resume", 1000), ("Pause", 30)])
+@pytest.mark.parametrize("why", ["a sentence comes", "drawings end"])
+@pytest.mark.parametrize("size", [(720, 450), (390, 560)], ids=lambda s: f"{s[0]}x{s[1]}")
+def test_what_the_lower_end_uncovers_gives_nothing_at_once_and_a_stop_counts(world, size, why, button, after):  # noqa: F811
+    """Three drawings and what waits stand there in a low window, and the pointer rests on its upper lines, over a button of another agent. With a sentence it takes less room, and with fewer drawings too."""
+    page, mock = world.open(), world.mock
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    mock.grants += [grant(f"g{n}", f"Agent {n}", paused=button == "Resume") for n in range(2, 9)]
+    KINDS["draw"].make(mock, 1, world.a)          # with what waits for the user the lower end is as high as it gets
+    mock.renders += [_render("d1", status="drawing", dataset=world.a)] + [{**_render(f"d{n}", status="waiting_idle", dataset=world.a), "behind": True} for n in (2, 3)]
+    mock.bump()
+    world.show()
+    show_part(page, "Agents")
+    page.wait_for_selector("#agents-panel [data-focus-key='pause-g6']")
+    page.wait_for_function("() => document.querySelectorAll('.agents-drawing button').length === 3")
+    card_stood(page)
+    at = page.evaluate("""() => { const panel = document.getElementById('agents-panel'), b = panel.querySelector("[data-focus-key='pause-g5']"), foot = document.querySelector('.agents-below').getBoundingClientRect();
+        const r = b.getBoundingClientRect(); panel.scrollTop += (r.top + r.height / 2) - (foot.top + 14); const now = b.getBoundingClientRect(); return [now.left + now.width / 2, now.top + now.height / 2]; }""")
+    page.mouse.move(*at)
+    card_stood(page)
+    assert page.evaluate("([x, y]) => !!document.elementFromPoint(x, y).closest('.agents-below')", at), "the case: the lower end lies over it"
+    page.evaluate("""([x, y]) => { window.__free = 0; const frame = () => { const free = document.elementFromPoint(x, y)?.closest('button')?.dataset.focusKey === 'pause-g5'; if (!free) window.__free = 0; else window.__free ||= performance.now(); requestAnimationFrame(frame); }; frame();
+        addEventListener('pointerdown', () => { window.__took = performance.now() - window.__free; }, true); }""", at)
+    if why == "a sentence comes":
+        _hangs(page)
+    else:
+        mock.renders[:] = [row for row in mock.renders if row["id"] not in ("d2", "d3")]
+        mock.bump()
+    page.wait_for_function("(ms) => window.__free && performance.now() - window.__free >= ms", arg=after, polling="raf", timeout=20000)
+    page.mouse.click(*at)
+    sent = f"g5/{button.lower()}"
+    if button == "Pause" or after > STILL_MS:
+        expect_stays(lambda: page.locator(".agents-too-soon").inner_text() == "", "nothing is refused", page=page, seconds=0.4)
+        assert len(mock.count("POST", sent)) == 1, "the press counted"
+    else:
+        took = page.evaluate("() => window.__took")
+        assert took < STILL_MS, f"the case: too soon, {took:.0f} ms"
+        expect_stays(lambda: mock.count("POST", sent) == [], "nobody is resumed", page=page, seconds=0.4)
+        assert page.locator(".agents-too-soon").inner_text(timeout=3000) == UNSEEN
+
+
+def test_a_panel_that_is_opened_again_says_that_its_buttons_are_new_and_not_that_they_were_covered(world):  # noqa: F811
+    page, mock = world.open(), world.mock
+    page.set_viewport_size({"width": 1440, "height": 1800})          # high enough for the whole list: nothing is scrolled
+    mock.grants.append(grant("g2", "Codex", paused=True))
+    mock.renders.append(_render("d1", status="drawing", dataset=world.a))
+    mock.bump()
+    world.show()
+    show_part(page, "Agents")
+    found = page.locator("#agents-panel [data-focus-key='pause-g2']", has_text="Resume")
+    found.wait_for(timeout=20000)
+    page.wait_for_selector(".agents-drawing button")
+    card_stood(page)
+    box = found.bounding_box()
+    there = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]
+    assert page.evaluate("([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.dataset.focusKey", there) == "pause-g2", "the case: the button is in sight before the panel is shut"
+    page.click("#agents-panel .agents-panel-head .btn-close")
+    page.wait_for_selector("#agents-panel", state="hidden")
+    page.evaluate("""([x, y]) => { const frame = () => { if (document.elementFromPoint(x, y)?.closest("[data-focus-key='pause-g2']")) window.__free = performance.now(); else requestAnimationFrame(frame); }; frame();
+        addEventListener('pointerdown', () => { window.__took = performance.now() - window.__free; }, true); }""", there)
+    page.click("#btn-agents")
+    page.wait_for_function("() => window.__free", polling="raf", timeout=10000)
+    page.mouse.click(*there)
+    took = page.evaluate("() => window.__took")
+    assert took < STILL_MS, f"the case: too soon, {took:.0f} ms"
+    assert page.locator(".agents-too-soon").inner_text(timeout=3000) == "This has just changed. Look at it, then press again."
+    assert mock.count("POST", "g2/resume") == []

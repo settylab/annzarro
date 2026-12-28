@@ -57,6 +57,8 @@ const placeOf = (el) => `${ownerOf(el)}|${questionOf(el) ? `asked|${numberOf(que
 
 /** Said of the panel where the page itself has scrolled it. */
 export const MOVED = 'agents-moved';
+/** Said of the panel where its lower end has come down (`detail`: {from, to}): what lies between stood there, and was out of sight. */
+export const UNCOVERED = 'agents-uncovered';
 
 /** Watch the cards of `host` and every control of `plain`, the part "Agents"; `root` scrolls both. */
 export function guardPresses(root, host, plain) {
@@ -161,7 +163,7 @@ export function guardPresses(root, host, plain) {
             look();
             tell(el, OUT_OF_SIGHT);
             hidden = inSight(el) ? '' : key;       // after the sentence, for which the page may have scrolled once more
-        } else tell(el);
+        } else tell(el, seen.get(key)?.freed && !stood(key, event.timeStamp) ? OUT_OF_SIGHT : undefined);
     }
     // What takes something from an agent never waits, and no drawing takes its press: where the browser gives no click, for the button was built
     // anew, taken out and put back, or slid away meanwhile, the one at the same place gets it: the same agent's or card's, with the same key, wherever it
@@ -266,6 +268,12 @@ export function guardPresses(root, host, plain) {
     document.addEventListener('hidden.bs.modal', afresh);       // or while a dialog lay over it
     root.addEventListener('scroll', lookNow, { passive: true });      // with a change that is still to be looked at, the scrolling may be its doing
     root.addEventListener(MOVED, () => look());
+    root.addEventListener(UNCOVERED, ({ detail: { from, to } }) => {
+        const freed = controls(host, plain).filter((el) => { const { top, bottom } = el.getBoundingClientRect(); return bottom > from && top < to; }).map(placeOf);
+        for (const key of freed) seen.delete(key);
+        look();
+        for (const key of freed) if (seen.has(key)) seen.get(key).freed = true;
+    });
     root.addEventListener(SHOWN, (event) => { seen.delete(placeOf(event.target)); look(); });
     addEventListener('resize', lookSoon);
     new MutationObserver((changes) => { if (changes.some((c) => c.target !== said && c.target.parentNode !== said)) lookSoon(); })
