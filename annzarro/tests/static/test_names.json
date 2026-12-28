@@ -20772,6 +20772,9 @@
   "test_the_walk_sees_a_run_file_planted_in_the_state_directory",
   "test_the_walk_sees_each_file_the_agent_modules_name"
  ],
+ "annzarro/tests/server/test_agents_switched_while_a_guide_is_open.py": [
+  "test_agents_are_switched_while_a_guide_is_open"
+ ],
  "annzarro/tests/server/test_annzarro_schema_roundtrip.py": [
   "test_a_fake_v1_1_with_extra_keys_reads_everything_it_knows",
   "test_a_fake_v2_with_a_renamed_field_reads_what_did_not_change_and_says_so",

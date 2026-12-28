@@ -85,14 +85,14 @@ def _finish(row, status, now, why=None) -> None:
 
 def _withdrawn(config, row) -> "str | None":
     """Why the agent may not have this guide shown now, or None: guides are off, the grant or the dataset is not its own any more, another file
-    lies at the dataset's place, or somebody paused it."""
-    lost = proposals._lost(config, row)
-    if lost and lost != "grant":
-        return lost.ended
+    lies at the dataset's place, or somebody paused it. The stores are asked first, then the dataset."""
     data = store.read(config)
     grant = data["grants"].get(row["grant"])
-    if lost or not offered(config) or grant is None or grant["paused"] or data["paused"].get(row["user"], False):
+    if not offered(config) or grant is None or grant["paused"] or data["paused"].get(row["user"], False):
         return WHY["withdrawn"]
+    lost = proposals._lost(config, row)
+    if lost:
+        return WHY["withdrawn"] if lost == "grant" else lost.ended
     return None
 
 
