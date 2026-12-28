@@ -212,7 +212,7 @@ test("after two seconds without an answer the row says that it is not known whet
   t.mock.timers.tick(1999);
   assert.equal(late.textContent, "");
   t.mock.timers.tick(1);
-  assert.equal(late.textContent, "Agent A: AnnZarro has not answered, so it is not known whether the agent is revoked.");
+  assert.equal(late.textContent, "Agent A: AnnZarro has not answered, so it is not known whether the agent is revoked. Stopping AnnZarro stops the agent; after starting it again, look here whether it is revoked.");
   // nothing was built anew: what a pointer may stand on is the same element
   assert.equal(acts(lineOf(el, "gB"), "revoke-agent")[0], bButton);
   assert.equal(acts(el, "confirm-revoke-agent")[0], bYes);
@@ -246,6 +246,6 @@ test("a Revoke whose connection fails says that it is not known, and one that is
   await yes();
   await ask("gB");
   await yes();
-  assert.deepEqual(said, ["Agent A: AnnZarro has not answered, so it is not known whether the agent is revoked.", "Revoke: That agent is already revoked."]);
+  assert.deepEqual(said, ["Agent A: AnnZarro has not answered, so it is not known whether the agent is revoked. Stopping AnnZarro stops the agent; after starting it again, look here whether it is revoked.", "Revoke: That agent is already revoked."]);
   assert.equal(acts(lineOf(el, "gA"), "revoke-agent").length, 1, "it can be asked again");
 });

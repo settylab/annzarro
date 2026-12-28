@@ -64,7 +64,7 @@ def admin(browser, server):
     context.close()
 
 
-LATE = "Agent A: AnnZarro has not answered, so it is not known whether the agent is revoked."
+LATE = "Agent A: AnnZarro has not answered, so it is not known whether the agent is revoked. Stopping AnnZarro stops the agent; after starting it again, look here whether it is revoked."
 
 
 def _revoke_a(admin):

@@ -59,7 +59,8 @@ export function noPress() {
 
 /** How long a Revoke may wait for its answer before the panel says that nothing is known of it. */
 const LATE_MS = 2000;
-const UNKNOWN = 'AnnZarro has not answered, so it is not known whether the agent is revoked.';
+const UNKNOWN = 'AnnZarro has not answered, so it is not known whether the agent is revoked. Stopping AnnZarro stops the agent; after '
+    + 'starting it again, look here whether it is revoked.';
 /** An answer that says nothing of the request: the connection failed, or what stands before AnnZarro gave up on it. */
 const unanswered = (e) => !!e && (e.reason === 'network' || e.status === 502 || e.status === 504);
 
@@ -142,6 +143,7 @@ export function mountAgentsPanel(host, api, username, rows, ctx) {
         }
         clearTimeout(timer);
         state.out.delete(row.id);                // before the list is read again: what is drawn then is what it says
+        state.tellLate();                        // at once: the reading of the list may hang, and "not known" would stand beside the answer
         await ctx.onChange();
     }
 
