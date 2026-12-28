@@ -287,6 +287,7 @@ export function createController(env) {
         },
         chooseFor: async (grant) => {
             const place = panel.placeOf(grant.id);
+            const still = watch();
             let { version } = grant;
             const imagesOf = (row) => imagesOfNew(row, { policy: (latest && latest.policy) || {} });
             await chooseForAgent(grant, {
@@ -297,7 +298,10 @@ export function createController(env) {
                         if (error.code === 'locked') return null;
                         if (error.data && error.data.refused) return { refused: error.data.refused };
                         // the next press is made on what the user has been told: the version and the words of one row
-                        const now = error.code === 'state_moved' && latest && latest.grants.find((g) => g.id === grant.id);
+                        if (!still()) return null;
+                        let now = error.code === 'state_moved' && latest && latest.grants.find((g) => g.id === grant.id);
+                        if (now && now.version !== error.data?.grant?.version) now = await Promise.race([freshRow('grants', grant.id), new Promise((none) => later(none, FRESH_MS))]);      // another state was shown while the answer was out
+                        if (!still()) return null;
                         if (now) version = now.version;
                         return { ...(now ? { images: imagesOf(now) } : {}), message: error.code === 'too_many_datasets' ? 'Nothing was added: that is more than one agent may have.' : notDone(error) };
                     }
@@ -406,6 +410,7 @@ export function createController(env) {
     function endStage() { if (stopStage) { stopStage(); stopStage = null; } }
 
     const RELOOK_MS = 2000;      // chosen: the app's handshake takes less
+    const FRESH_MS = 5000;       // chosen: a refused press waits that long for the state the next one is made on; without it that one is refused as well, and asks anew
 
     const held = () => ({ owner: ownerStore ? ownerStore.get() : null, visitor: visitorStore ? visitorStore.get() : null });
 

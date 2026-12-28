@@ -6,13 +6,14 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 import json
 import os
 import shutil
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
 from annzarro.server.agent import owner
 from annzarro.tests.browser.agent_standin import StandIn, takes_page
 from annzarro.tests.browser.agents_parts import show_part
-from annzarro.tests.browser.test_agents_levels import World, browser, owner_server  # noqa: F401  (fixtures)
+from annzarro.tests.browser.test_agents_levels import World, _wait, browser, owner_server  # noqa: F401  (fixtures)
 from annzarro.tests.browser.test_agents_proposals import _store
 from annzarro.tests.browser.waits import card_stood, dialog_open, expect_stays
 from annzarro.tests.ui_helpers import BROWSER, browser_row
@@ -140,6 +141,147 @@ def test_what_changed_meanwhile_is_said_and_the_next_press_counts(world):
     page.click(GIVE)
     closed(page)
     assert world.grant()["datasets"] == [world.a, world.b]
+
+
+class Meanwhile:
+    """One tick in the dialog, and the first press refused because the agent has changed since. The refusal, and each state that has changed, reaches
+    the page when the test lets it."""
+
+    def __init__(self, world):
+        self.world, self.page, self.held, self.refusal, self.presses, self.hold = world, world.page(), [], None, [], True
+        agents(self.page)
+        choosing(self.page, ROW_BUTTON)
+        tick(self.page, world.b)
+        with self.page.expect_request(lambda r: "/agent/state" in r.url and "load=" in r.url) as asked:
+            pass
+        self.load = parse_qs(urlsplit(asked.value.url).query)["load"][0]
+        self.page.route("**/agent/state*", self._state)
+        self.page.route("**/scope*", self._press)
+
+    def _state(self, route):
+        answer = route.fetch()
+        if self.hold and answer.status == 200:
+            self.held.append((route, answer))
+        else:
+            route.fulfill(response=answer)
+
+    def _press(self, route):
+        self.presses.append(route)
+        if len(self.presses) == 1:
+            self.refusal = route.fetch()
+        else:
+            route.fallback()
+
+    def _user(self, what, body):
+        self.world.user("POST", f"/api/v1/agent/grants/{self.world.gid}/{what}", body)
+
+    def turned(self):
+        """Pause and Resume, by the user elsewhere."""
+        self._user("pause", {})
+        self._user("resume", {"version": self.world.grant()["version"]})
+
+    def changed(self):
+        """A level at which images are drawn without asking: another version, and other words in the dialog."""
+        self._user("level", {"level": "add", "page": self.load, "images": True, "version": self.world.grant()["version"]})
+
+    def until(self, there):
+        _wait(self.page, there, "what this test waits for came")
+
+    def press(self):
+        self.page.click(GIVE)
+        self.until(lambda: self.refusal)
+        assert self.refusal.status == 409 and self.refusal.json()["error"] == "state_moved"
+
+    def show(self, **other):
+        """The page shows the state that is held."""
+        route, answer = self.held.pop(0)
+        with self.page.expect_response(lambda r: "/agent/state" in r.url and r.status == 200):
+            route.fulfill(response=answer, json={**answer.json(), **other})
+
+    def show_newest(self):
+        now = self.world.grant()["version"]
+        version = None
+        while version != now:
+            self.until(lambda: self.held)
+            version = next(g for g in self.held[0][1].json()["grants"] if g["id"] == self.world.gid)["version"]
+            self.show()
+
+    def refuse(self):
+        """The refusal reaches the page, and after it whatever state it asks for."""
+        self.hold = False
+        self.presses[0].fulfill(response=self.refusal)
+        while self.held:
+            self.show()
+
+
+@pytest.mark.parametrize("shown", ["an older state", "a newer state"])
+def test_the_press_after_a_refusal_counts_whatever_state_was_shown_meanwhile(world, shown):
+    """The next press is made on the newest state, and the dialog says what holds there. Nothing is given before it."""
+    late = Meanwhile(world)
+    page = late.page
+    page.locator("#dataset-browser-banner", has_text="Images ask each time.").wait_for()
+    late.turned()
+    if shown == "an older state":
+        late.until(lambda: late.held)
+        late.changed()
+        late.press()
+        late.show()
+    else:
+        late.press()
+        late.changed()
+        late.show_newest()
+    late.refuse()
+    page.wait_for_function("() => document.querySelector('.dsb-several-said').textContent")
+    assert "Something changed before this choice arrived" in page.inner_text(".dsb-several-said")
+    page.locator("#dataset-browser-banner", has_text="Images are drawn without asking while the tab that allows it is open.").wait_for()
+    assert world.grant()["datasets"] == [world.a]
+    page.click(GIVE)
+    closed(page)
+    assert world.grant()["datasets"] == [world.a, world.b] and len(late.presses) == 2
+
+
+def test_a_refusal_is_said_also_where_the_state_does_not_come(world):
+    """The button waits with the question. The next press gives nothing on the old state either; the one after the state has come does."""
+    late = Meanwhile(world)
+    page = late.page
+    late.turned()
+    late.until(lambda: late.held)
+    late.changed()
+    late.press()
+    late.show()
+    late.presses[0].fulfill(response=late.refusal)
+    late.until(lambda: late.held)
+    assert page.locator(GIVE).is_disabled() and page.inner_text(".dsb-several-said") == ""
+    page.wait_for_function("() => document.querySelector('.dsb-several-said').textContent", timeout=15000)
+    assert late.held, "the state has not come"
+    with page.expect_response(lambda r: "/scope" in r.url) as second:
+        page.click(GIVE)
+    assert second.value.status == 409 and world.grant()["datasets"] == [world.a]
+    late.hold = False
+    while late.held:
+        late.show()
+    page.locator("#dataset-browser-banner", has_text="Images are drawn without asking while the tab that allows it is open.").wait_for()
+    page.wait_for_function("() => document.querySelector('.dsb-several-said').textContent")
+    page.click(GIVE)
+    closed(page)
+    assert world.grant()["datasets"] == [world.a, world.b] and len(late.presses) == 3
+
+
+@pytest.mark.parametrize("who", ["locked", "another user"])
+def test_no_second_press_goes_out_once_the_page_shows_another_users_agents_or_none(world, who):
+    late = Meanwhile(world)
+    late.turned()
+    late.press()
+    if who == "locked":
+        late.page.evaluate("() => [...document.querySelectorAll('.agents-panel-head button')].find((b) => b.textContent === 'Lock').click()")
+    else:
+        late.until(lambda: late.held)
+        late.show(visitor=True, grants=[])
+    closed(late.page)
+    late.refuse()
+    expect_stays(lambda: not late.page.locator(BROWSER).is_visible(), "the dialog does not come back", page=late.page, seconds=1.5)
+    world.headers = {owner.HEADER: owner.issue_token({"state_dir": world.state_dir})}          # Lock ends the one the test had
+    assert len(late.presses) == 1 and world.grant()["datasets"] == [world.a]
 
 
 def test_a_lock_ends_the_choice(world):
