@@ -84,7 +84,7 @@ export function createPanel(ctx) {
     }
     const tablist = h('ul', { class: 'nav nav-tabs agents-tabs', attrs: { role: 'tablist', 'aria-label': 'Agents' } },
         ...Object.values(tabs).map((tab) => h('li', { class: 'nav-item', attrs: { role: 'presentation' } }, tab)));
-    tablist.addEventListener('shown.bs.tab', (event) => { shown = event.target.dataset.part; if (state) moveOn(); paintCount(); });
+    tablist.addEventListener('shown.bs.tab', (event) => { shown = event.target.dataset.part; if (state) moveOn(); paintCount(); if (said) showSaid(said.place); });
     const waitsText = h('span', { class: 'flex-grow-1' });
     const waits = h('div', { class: 'agents-waits', attrs: { hidden: true } }, waitsText,
         button('Show', () => { showPart('you'); hosts.waiting.querySelector('.agents-heading').focus(); }, { kind: 'primary', focusKey: 'show-waiting' }));
@@ -329,9 +329,13 @@ export function createPanel(ctx) {
         const at = el.getBoundingClientRect(), all = root.getBoundingClientRect(), { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(root);
         return at.top < all.bottom - (parseFloat(scrollPaddingBottom) || 0) && at.bottom > all.top + (parseFloat(scrollPaddingTop) || 0);
     }
-    /** What was just said at the end of an agent's row, long as that may be: shown once, by the least that shows it. */
-    function showSaid() {
-        const note = said && !said.shown && said.host && hosts.agents.contains(said.host) && said.host.querySelector('.dialog-note');
+    /**
+     * What was just said at the end of an agent's row, long as that may be: shown once, by the least that shows it. Only to who is at `place`, for in another
+     * agent's row it would move what is under the finger; and where the user has gone to another part, once they are back.
+     */
+    function showSaid(place) {
+        if (root.hidden || !inSight('agents') || !said || said.shown || said.place.id !== place.id) return false;
+        const note = said.host && hosts.agents.contains(said.host) && said.host.querySelector('.dialog-note');
         if (!note) return false;
         said.shown = true;
         if (note.scrollIntoView) note.scrollIntoView({ block: 'nearest' });
@@ -344,13 +348,13 @@ export function createPanel(ctx) {
     function focusAfter(place) {
         if (!place || root.hidden) return;
         const active = document.activeElement;
-        if (active && active !== document.body && root.contains(active)) { showSaid(); return; }
+        if (active && active !== document.body && root.contains(active)) { showSaid(place); return; }
         const row = place.id && ['waiting', 'agents'].filter(inSight).flatMap((name) => itemsOf(hosts[name])).find((n) => n.dataset.grant === place.id);
         const host = inSight(place.name) ? hosts[place.name] : panes[shown];
         const items = itemsOf(host);
         const target = row || items[Math.min(place.at, items.length - 1)] || host.querySelector('.agents-heading') || (shown === 'activity' ? tabs[shown] : panes[shown].querySelector('.agents-heading'));
         target.focus({ preventScroll: true });
-        if (showSaid() || !target.scrollIntoView || (target === row && hosts.agents.contains(row) && partlyInSight(row))) return;
+        if (showSaid(place) || !target.scrollIntoView || (target === row && hosts.agents.contains(row) && partlyInSight(row))) return;
         target.scrollIntoView({ block: 'nearest' });       // the sections above it may have changed their height
     }
     /** The card of a request that was just pasted: there the user sees that it waits. It may come with a later answer. */

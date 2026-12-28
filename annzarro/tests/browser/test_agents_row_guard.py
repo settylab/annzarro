@@ -6,6 +6,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 import pytest
 
 from annzarro.tests.browser.agents_mock import AgentMock, grant
+from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_levels import browser, owner_server  # noqa: F401
 from annzarro.tests.browser.test_agents_page import on_server  # noqa: F401
 from annzarro.tests.browser.test_agents_slow_answers import _hold, open_page, panel  # noqa: F401
@@ -257,6 +258,40 @@ def test_a_sentence_at_the_end_of_a_long_row_comes_into_sight(panel, what):  # n
     assert page.inner_text(NOTE).startswith("Something changed")
     page.wait_for_function(IN_SIGHT, arg=NOTE, timeout=5000)
     assert mock.grants[0]["level"] == "ask"
+
+
+def _long_rows(panel):  # noqa: F811
+    """Two agents in a window lower than a row, and the question before a wider choice open in the first."""
+    mock = AgentMock(policy={"values": True})
+    page = panel(mock, [grant("g1", datasets=(A, B)), grant("g2", name="Second", datasets=(A, B))])
+    page.set_viewport_size({"width": 1440, "height": 640})
+    page.wait_for_selector(VIEW.format("g2"))
+    page.evaluate("() => { for (const fold of document.querySelectorAll('.agents-one-dataset')) fold.open = true; }")
+    page.click("[data-focus-key='level-add-g1']")
+    assert page.evaluate(ENDS_UNDER, ROW), "the case: the end of the row, where the sentence will stand, is out of sight"
+    return mock, page
+
+
+def test_a_sentence_said_while_the_user_was_in_another_part_is_shown_once_they_are_back(panel):  # noqa: F811
+    mock, page = _long_rows(panel)
+    show_part(page, "For you")
+    mock.elsewhere("grants/g1/scope", {"see_view": True})
+    page.wait_for_selector(NOTE, state="attached", timeout=20000)
+    show_part(page, "Agents")
+    page.wait_for_function(IN_SIGHT, arg=NOTE, timeout=5000)
+
+
+def test_a_sentence_about_one_agent_moves_nothing_under_a_finger_in_the_row_of_another(panel):  # noqa: F811
+    mock, page = _long_rows(panel)
+    page.evaluate("() => document.activeElement.blur()")
+    mock.elsewhere("grants/g1/scope", {"see_view": True})
+    page.wait_for_selector(NOTE, state="attached", timeout=20000)
+    page.evaluate("() => { const root = document.getElementById('agents-panel'); root.scrollTop = root.scrollHeight; document.querySelector(\"[data-focus-key='revoke-g2']\").focus({ preventScroll: true }); }")
+    assert not page.evaluate(IN_SIGHT, NOTE), "the case: the sentence is out of sight"
+    at = page.evaluate("() => document.getElementById('agents-panel').scrollTop")
+    mock.elsewhere("grants/g2/scope", {"see_view": True})
+    page.wait_for_function("() => document.getElementById('agents-view-g2').checked", timeout=20000)
+    expect_stays(lambda: page.evaluate("() => document.getElementById('agents-panel').scrollTop") == at, "the row of the second agent stands", page=page)
 
 
 def test_a_question_under_the_edge_of_a_low_window_comes_into_sight(panel):  # noqa: F811
