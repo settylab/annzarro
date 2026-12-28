@@ -497,8 +497,9 @@ def _wait_for_function_takes_a_function(monkeypatch):
 
 
 #: the files of the agents' stores: under the lock of one of these, no dataset's disk is asked
-AGENT_STORES = ("agents.json", "agent-renders.json", os.path.join("agent-proposals", "index.json"), os.path.join("agent-guides", "index.json"))
-DATASET_PATH = re.compile(r"\.(zarr|h5ad)($|[\\/])")
+AGENT_STORES = ("agents.json", "agent-renders.json", os.path.join("agent-proposals", "index.json"), os.path.join("agent-guides", "index.json"), "agent-levels.json")
+#: a dataset by its ending, and the data folder of the tests' worlds with all in it: a mount that hangs is most often the whole folder
+DATASET_PATH = re.compile(r"\.(zarr|h5ad)($|[\\/])|[\\/]data([\\/]|$)")
 
 
 @pytest.fixture(autouse=True)
@@ -530,23 +531,41 @@ def _no_dataset_disk_under_an_agent_store_lock(monkeypatch):
             return look(path, *args, **kwargs)
         monkeypatch.setattr(module, name, looked)
     # And every step that writes under such a lock runs twice, as one does that meets a new question after all it did: what a step
-    # does beside its store (a list of its caller's, a file, a line of Activity) must come out the same
+    # does beside its store (a list of its caller's, a file, a line of Activity) must come out the same. And once a store is written
+    # within a step, no new question follows: the step would run again and write it a second time (a lock within a lock)
     from annzarro.server.agent import outside
-    write, asked_outside, again = atomic_store.write_json, outside.asked_outside, threading.local()
+    write, asked_outside, run = atomic_store.write_json, outside.asked_outside, threading.local()
+    not_asked = outside._NotAsked.__init__
 
     def once_more(path, *args, **kwargs):
-        if str(path).endswith(AGENT_STORES) and outside._told.get() is not None and not getattr(again, "done", False):
-            again.done, again.count = True, getattr(again, "count", 0) + 1
-            raise outside._NotAsked(("again", again.count), lambda: None)
+        within = str(path).endswith(AGENT_STORES) and outside._told.get() is not None
+        if within and not getattr(run, "again", False):
+            run.again, run.count = True, getattr(run, "count", 0) + 1
+            raise outside._NotAsked(("again", run.count), lambda: None)
         write(path, *args, **kwargs)
-        again.done = False
+        if within:
+            run.wrote = True
+
+    def looked_after_a_write(self, key, question):
+        if getattr(run, "wrote", False):
+            found.append(f"a new question after a store was written in the same step: {key[1]}")
+        not_asked(self, key, question)
 
     def each_step(step):
-        if outside._told.get() is None:
-            again.done = False
-        return asked_outside(step)
+        if outside._told.get() is not None:
+            return asked_outside(step)
+        run.again = False
+
+        def one_run():
+            run.wrote = False
+            return step()
+        try:
+            return asked_outside(one_run)
+        finally:
+            run.wrote = False
     monkeypatch.setattr(atomic_store, "write_json", once_more)
     monkeypatch.setattr(outside, "asked_outside", each_step)
+    monkeypatch.setattr(outside._NotAsked, "__init__", looked_after_a_write)
     for name in ("stat", "lstat", "listdir", "scandir", "readlink"):
         looks(os, name)
     looks(builtins, "open")

@@ -9,6 +9,7 @@ A look made in another thread does not know of the step it is for, and would ask
 thread of its own goes inside a function marked here, never around it."""
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import functools
 import os
@@ -21,6 +22,19 @@ from .. import atomic_store
 _told: contextvars.ContextVar = contextvars.ContextVar("annzarro_told_under_lock", default=None)
 #: the runs of one step before it is given up: more than the questions a step has, unless what it looks at keeps changing
 MOST = 5000
+#: what :func:`ahead` found, for the steps within it
+_ready: contextvars.ContextVar = contextvars.ContextVar("annzarro_asked_ahead", default=None)
+
+
+@contextlib.contextmanager
+def ahead():
+    """A look made within, with no lock held, is kept for the steps within: what a caller knows its step will ask is so asked once, and
+    the step takes its lock once for it instead of once for each question."""
+    token = _ready.set({})
+    try:
+        yield
+    finally:
+        _ready.reset(token)
 
 
 class _NotAsked(BaseException):
@@ -50,13 +64,16 @@ def looks(function=None, *, config=True, user=False):
     def mark(function):
         @functools.wraps(function)
         def asked(*args):
-            told = _told.get()
-            if told is None:
+            told, ready = _told.get(), _ready.get()
+            if told is None and ready is None:
                 return function(*args)
             question = args[1:] if config else args
             if not all(a is None or isinstance(a, (str, int, os.PathLike)) for a in question):
                 raise TypeError(f"{function.__qualname__} is asked about more than texts: {question!r}")
             key = (function.__module__, function.__qualname__, question, _rights(args[1] if user else None))
+            if told is None:                    # asked ahead: a failure is met again by the step, which asks it anew
+                ready[key] = (function(*args), None)
+                return ready[key][0]
             if key not in told:
                 raise _NotAsked(key, lambda: function(*args))
             answer, error = told[key]
@@ -72,7 +89,7 @@ def asked_outside(step):
     (another store's lock, taken under the first) hands its question to the outermost one, which lets both locks go."""
     if _told.get() is not None:
         return step()
-    told = {}
+    told = dict(_ready.get() or ())
     for _ in range(MOST):
         token = _told.set(told)
         try:

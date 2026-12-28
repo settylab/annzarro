@@ -430,7 +430,8 @@ def test_a_raise_on_the_state_before_a_dataset_was_set_apart_is_refused_and_a_lo
 
 def test_the_page_learns_what_is_apart_and_the_agent_only_what_holds(tmp_path, monkeypatch):
     site = Site(tmp_path, monkeypatch, False, images="ask")
-    scope = store.update(site.app.config, lambda data: data["grants"][site.gid]["scopes"][kept(site.app, "a.zarr")].update(images="on", apart=True))
+    entry = kept(site.app, "a.zarr")
+    scope = store.update(site.app.config, lambda data: data["grants"][site.gid]["scopes"][entry].update(images="on", apart=True))
     assert scope is None and site.a.row(site.gid)["scopes"][kept(site.app, "a.zarr")]["apart"] is True
     assert ask(site.agent, "whoami")["scopes"] == {"a.zarr": {"images": "ask", "values": False}}
 

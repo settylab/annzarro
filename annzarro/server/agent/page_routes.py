@@ -11,7 +11,7 @@ import re
 from annzarro.agent import wire
 from flask import current_app, g, jsonify, request
 
-from . import activity, datasets, every, grants, guard, guides, levels, owner, pages, pairing, proposals, quiet, renders, state as state_module, store, table_filters, told, tokens, view_form, views
+from . import activity, datasets, every, grants, guard, guides, levels, owner, pages, pairing, proposals, quiet, renders, state as state_module, store, table_filters, told, tokens, view_form, views, outside
 from .shape import PAGE_ID, Route, Shape
 from annzarro.server import access, confinement
 from annzarro.server.policy import agents as settings
@@ -415,7 +415,9 @@ def _add_datasets(gid, body):
             every.let_in(grant["every"], one)
         return dict(grant), new
     try:
-        grant, new = store.update(_config(), run)
+        with outside.ahead():            # what ``run`` will ask of the disk, asked now: its lock is then taken once, not for each question
+            _ask_ahead(gid, chosen)
+            grant, new = store.update(_config(), run)
     except grants.GrantError as error:
         return _error(error, gid)
     if len(new) == 1:
@@ -425,6 +427,17 @@ def _add_datasets(gid, body):
         _event(grant, activity.phrase('You let "{name}" work with {n} more datasets.', name=grant["name"], n=str(len(new))), "agent.scope_add",
                datasets=[datasets.audited(dataset) for dataset in new])
     return jsonify(_now(gid, grant))
+
+
+def _ask_ahead(gid, chosen):
+    """The looks of :func:`_add_datasets` at the agent's datasets and the new ones, on the store as it is now."""
+    try:
+        grant = grants.owned(store.read(_config()), _user(), gid)
+    except grants.GrantError:
+        return                  # the step refuses it
+    have = {datasets.file_of(_config(), g.agent_user, dataset) for dataset in grant["datasets"]}
+    new = [dataset for real, dataset in chosen.items() if real not in have]
+    datasets.names(_config(), g.agent_user, {**grant, "datasets": [*grant["datasets"], *new]})
 
 
 def _take_away(gid, body):
