@@ -396,6 +396,8 @@ NOT_A_COUNT.update({
     "forms.TOKENS": "a constant: the form of a file, or a part of one",
     "forms.OR_NONE": "a constant: the form of a file, or a part of one",
     "request_routes.PAGE": "the shape of a page id, a constant",
+    "outside._told": "a context variable: what the step under way was told, of one request",
+    "outside._ready": "a context variable: what a request asked ahead of its step",
 })
 
 

@@ -453,14 +453,26 @@ def test_unasked_is_refused_while_every_level_is_ask_and_the_users_accept_needs_
     assert told["status"] == "accepted" and told["applied"] == "by_user" and told["decided"] and "document" not in told
 
 
-def test_accept_asks_the_levels_and_records_unasked(world, monkeypatch):
+def _accepted_unasked(world, monkeypatch):
+    """``(pid, what levels.may_apply was asked)`` of a proposal that a page applied unasked and reported as accepted."""
     from annzarro.server.agent import levels
     asked = []
     monkeypatch.setattr(levels, "may_apply", lambda config, grant, row, page: asked.append((grant["id"], row["id"], page)) or (True, None))
     pid = world.ok()["proposal"]
     assert world.accept(pid, auto=True, filters={}).status_code == 200
     world.result(pid, "accepted")
+    return pid, asked
+
+
+@pytest.mark.steps_once("it counts the calls: a step that runs twice asks twice, a page that asked twice would look the same")
+def test_accept_asks_the_levels_and_records_unasked(world, monkeypatch):
+    pid, asked = _accepted_unasked(world, monkeypatch)
     assert asked == [(world.gid, pid, PAGE)] and world.get(pid)["applied"] == "unasked"
+
+
+def test_a_step_that_runs_twice_asks_the_levels_the_same_question(world, monkeypatch):
+    pid, asked = _accepted_unasked(world, monkeypatch)
+    assert set(asked) == {(world.gid, pid, PAGE)} and world.get(pid)["applied"] == "unasked"
 
 
 @pytest.fixture

@@ -19777,6 +19777,7 @@
   "test_a_reviewed_proposal_does_not_expire_under_the_users_eyes",
   "test_a_set_as_the_app_saves_it_is_proposed_without_its_old_top_level_copy",
   "test_a_set_without_a_view_that_names_panels_at_its_top_is_refused",
+  "test_a_step_that_runs_twice_asks_the_levels_the_same_question",
   "test_a_subset_that_cannot_be_read_is_refused",
   "test_a_valid_proposal_is_pending_and_its_hash_is_of_the_document_the_page_fetches",
   "test_a_wait_ends_after_25_seconds_and_a_pause_ends_it_sooner",

@@ -437,6 +437,8 @@ def _ask_ahead(gid, chosen):
         return                  # the step refuses it
     have = {datasets.file_of(_config(), g.agent_user, dataset) for dataset in grant["datasets"]}
     new = [dataset for real, dataset in chosen.items() if real not in have]
+    if not new:
+        return                  # the step names nothing then
     datasets.names(_config(), g.agent_user, {**grant, "datasets": [*grant["datasets"], *new]})
 
 

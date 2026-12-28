@@ -122,6 +122,7 @@ filterwarnings = [
 ]
 markers = [
     "unit: Unit tests",
+    "steps_once(reason): a step that writes runs once in this test, not twice (tests/conftest.py): it counts the calls of one step",
     "integration: Integration tests",
     "e2e: End-to-end tests",
     "slow: Slow running tests",

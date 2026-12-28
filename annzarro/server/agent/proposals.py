@@ -418,7 +418,10 @@ def result(config, user, pid, upload) -> bool:
     only because such a page shows nothing of the proposal: the reply cuts the document, its hash is then another one, and the page refuses it
     (``proposal-check.js``). Whoever lets a page take it anyway has to bring the pairs to what that page is given."""
     dropped = []
-    held = atomic_store.read_json(str(root_dir(config) / f"{pid}.json"), None) if find(read(config), user, pid).get("withheld") else None
+    now_kept = find(read(config), user, pid)
+    held = atomic_store.read_json(str(root_dir(config) / f"{pid}.json"), None) if now_kept.get("withheld") else None
+    pairs = (held or {}).get("pairs")
+    cut = form.own_result(now_kept, upload, pairs)      # before the lock: cutting paths looks at the disk, and nothing of it changes under it
 
     def run(data):
         row = find(data, user, pid)
@@ -428,7 +431,6 @@ def result(config, user, pid, upload) -> bool:
         if not _on_its_dataset(config, row, upload["dataset"]):
             if phase != "discarded":
                 return False                # what a page shows of another dataset is not this agent's to read
-            upload.update(panels=None, subset=None)
         if row["status"] != ("accepted" if phase == "accepted" else form.PENDING):
             return False
         if phase == "preview":
@@ -436,7 +438,8 @@ def result(config, user, pid, upload) -> bool:
             row["expires_ts"] = max(row["expires_ts"], row["reviewing_until"])
         elif phase == "discarded":
             row["reviewing_until"] = None
-        row["results"][phase] = {"at": now, **form.own_result(row, upload, (held or {}).get("pairs"))}
+        kept_of = cut if _on_its_dataset(config, row, upload["dataset"]) else form.own_result(row, {**upload, "panels": None, "subset": None}, pairs)
+        row["results"][phase] = {"at": now, **kept_of}
         mine = sorted((r for r in data["proposals"].values() if r["user"] == user), key=lambda r: r["created_ts"])
         ended = [r for r in mine if r["status"] != form.PENDING and r["id"] != pid]
         if _trim(ended, sum(map(_size, mine)), dropped) > USER_BYTES:

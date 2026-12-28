@@ -503,7 +503,7 @@ DATASET_PATH = re.compile(r"\.(zarr|h5ad)($|[\\/])|[\\/]data([\\/]|$)")
 
 
 @pytest.fixture(autouse=True)
-def _no_dataset_disk_under_an_agent_store_lock(monkeypatch):
+def _no_dataset_disk_under_an_agent_store_lock(request, monkeypatch):
     """Every test is also this one: every stop of every user waits for these locks, so a look at a dataset made while one is held, on a
     mount that hangs, would take the stops from everybody. A look is recorded and fails the test that made it."""
     from annzarro.server import atomic_store
@@ -563,7 +563,8 @@ def _no_dataset_disk_under_an_agent_store_lock(monkeypatch):
             return asked_outside(one_run)
         finally:
             run.wrote = False
-    monkeypatch.setattr(atomic_store, "write_json", once_more)
+    if request.node.get_closest_marker("steps_once") is None:
+        monkeypatch.setattr(atomic_store, "write_json", once_more)
     monkeypatch.setattr(outside, "asked_outside", each_step)
     monkeypatch.setattr(outside._NotAsked, "__init__", looked_after_a_write)
     for name in ("stat", "lstat", "listdir", "scandir", "readlink"):
