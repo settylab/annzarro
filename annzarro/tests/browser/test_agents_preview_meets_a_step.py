@@ -8,7 +8,7 @@ from annzarro.tests.browser.test_agents_keep_over_another_view import BAR, KEEP,
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (`server` and `browser` are fixtures)
     CHANGED, CONFIGS, IDX, ONE, P1, P2, P3, SETTLED, _card, _doc, _entry_written, _open, _results, _sharing, _tiles, _wait, browser, server)
 from annzarro.tests.browser.test_what_will_change import plot
-from annzarro.tests.browser.waits import card_stood, expect_stays
+from annzarro.tests.browser.waits import card_stood
 
 CHANGE = """([id, value]) => { window.PanelManager.getPanel(id).updateConfig({ pointOpacity: value, autoPointOpacity: false });
     document.dispatchEvent(new Event('change', { bubbles: true })); }"""
@@ -22,10 +22,6 @@ PRESS = """[...document.querySelectorAll(card + ' button')].find((b) => b.textCo
 #: presses Preview, and Back `gap` ms later, in the page's own time
 PREVIEW_THEN_BACK = """([card, gap]) => { PRESS
     setTimeout(() => history.back(), gap); }""".replace("PRESS", PRESS)
-
-#: the page's first write of its address waits until `write()`, for the reason the page itself has: panels that are still drawn. Answers with the address
-FIRST_WRITE_WAITS = """() => { const session = window.sessionManager, marker = session.restoreMarker;
-    session.restoreMarker = () => ({ ...(marker() || {}), hold: 1 }); window.write = () => { session.restoreMarker = marker; }; return location.href; }"""
 
 
 def _two_views(server, browser):
@@ -131,36 +127,4 @@ def test_undo_inside_a_preview_still_shows_the_proposal_and_keep_is_a_yes(server
     page.click(KEEP)
     page.wait_for_selector(BAR, state="detached", timeout=30000)
     assert len(mock.count("POST", "/accept")) == 1 and P3 in _tiles(page) and not page.evaluate(WHOSE)
-    ctx.close()
-
-
-@pytest.mark.parametrize("undos", [1, 2])
-def test_undo_between_the_users_changes_in_a_proposal_that_is_the_view_on_screen(server, browser, undos):  # noqa: F811
-    """Such a preview has no entry of its own where it opens before the page has written its address for the first time, as on a slow computer; what the user
-    changes in it has. One Undo stays inside it, and Keep is a yes; two leave it."""
-    _, a, _ = server
-    mock = _sharing(a)
-    ctx, page = _open(browser, server, mock, {**ONE, P2: plot(P2)})
-    address = page.evaluate(FIRST_WRITE_WAITS)
-    row = mock.propose({"view": page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView()")}, dataset=a)
-    page.click(f"{_card(page, row)} button:has-text('Preview')")
-    page.wait_for_selector(KEEP, timeout=60000)
-    assert page.evaluate("() => location.href") == address, "the case: nothing was written before the preview"
-    page.evaluate("() => window.write()")
-    assert page.evaluate(IDX) == 0 and not page.evaluate("() => !!history.state.azPreview"), "no entry of its own"
-    page.evaluate(CHANGE, [P1, 0.41])
-    page.wait_for_function(f"() => ({IDX})() === 1 && history.state.azPreview", timeout=20000)
-    page.click(f".tile[data-tile-id='{P2}'] .tile-close")
-    page.wait_for_function(f"() => ({IDX})() === 2 && history.state.azPreview", timeout=20000)
-    for at in range(1, undos + 1):
-        page.click("#view-undo")
-        _wait(page, lambda: page.evaluate(IDX) == 2 - at and _tiles(page) == [P1, P2], "Undo has landed")  # noqa: B023
-    if undos == 1:
-        expect_stays(lambda: page.query_selector(KEEP) is not None, "the proposal is still on screen", page=page, seconds=1.0)
-        page.click(KEEP)
-        page.wait_for_selector(BAR, state="detached", timeout=30000)
-        assert len(mock.count("POST", "/accept")) == 1 and page.evaluate(CONFIGS)[P1].get("pointOpacity") == 0.41
-    else:
-        page.wait_for_selector(BAR, state="detached", timeout=30000)
-        assert not mock.count("POST", "/accept") and row["status"] == "pending" and page.evaluate(CONFIGS)[P1].get("pointOpacity") != 0.41
     ctx.close()

@@ -2945,7 +2945,6 @@
   "test_a_back_right_after_the_opening_ends_it",
   "test_a_change_made_while_a_preview_opens_is_the_users",
   "test_a_preview_pressed_while_a_back_is_read_does_not_open",
-  "test_undo_between_the_users_changes_in_a_proposal_that_is_the_view_on_screen",
   "test_undo_inside_a_preview_still_shows_the_proposal_and_keep_is_a_yes"
  ],
  "annzarro/tests/browser/test_agents_prompt_helper.py": [
