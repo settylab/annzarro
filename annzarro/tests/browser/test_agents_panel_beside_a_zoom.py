@@ -73,6 +73,11 @@ def _panel(page, opens):
     page.wait_for_function(SETTLED, timeout=30000)
 
 
+def _drawn(page):
+    """The plot is drawn at its tile's width: the tile has that some frames sooner, and until then the plot shows its old picture. Not in `_panel`: who steps at once does not wait for it."""
+    page.wait_for_function("(id) => { const gd = document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`), f = gd && gd._fullLayout; return f && f.xaxis && Math.abs(f.width - gd.offsetWidth) < 2; }", arg=P1, timeout=20000)
+
+
 def _undone(page, first):
     """A size of the user's, and taken back by the keyboard."""
     _resize(page, 5)
@@ -131,9 +136,11 @@ def test_one_undo_is_enough_after_the_window_got_smaller(world):  # noqa: F811
 def test_the_first_ranges_are_drawn_again_as_the_panel_closes(world):  # noqa: F811
     page, first = _zoomed(world)
     _panel(page, True)
+    _drawn(page)
     narrow = _seen(page)
     _same_picture(first, narrow, "the panel open: the same centre and scale")
     _panel(page, False)
+    _drawn(page)
     now = _seen(page)
     _same_picture(first, now, "the panel closed")
     for was, is_ in zip(first["ranges"], now["ranges"]):
@@ -154,6 +161,7 @@ def _click_a_cell(page):
 def test_what_is_drawn_does_not_jump_while_the_panel_is_open(world, act):  # noqa: F811
     page, _ = _zoomed(world)
     _panel(page, True)
+    _drawn(page)
     was = _seen(page)
     if act == "a click on a cell":
         _click_a_cell(page)
