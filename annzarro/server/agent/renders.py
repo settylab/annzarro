@@ -119,15 +119,21 @@ def _grant_says(config, data, grant) -> Optional[Verdict]:
     return None
 
 
+UNSETTLED = "What may be drawn kept changing while it was asked."
+
+
 def may_draw(config, grant, dataset) -> Verdict:
     """The one question, asked of the live state at every step: claim, upload, get_render, resources/read (and so inline images) and the
     image route. ``grant`` needs only its ``id`` and ``user``; everything else is read again. ``dataset`` is the name the request holds.
 
     The dataset's disk can take long, and the user presses meanwhile: a yes is reckoned a second time, from the grant as it is then, with
     what the disk has said kept (:func:`.outside.ahead`)."""
-    with outside.ahead():
-        verdict = _as_it_stands(config, grant, dataset)
-        return verdict if verdict.answer == "no" else _as_it_stands(config, grant, dataset)
+    held, verdict = outside.settled(lambda: _as_it_stands(config, grant, dataset), _is_no)
+    return verdict if held else _refused("not_in_scope", UNSETTLED, None)
+
+
+def _is_no(verdict) -> bool:
+    return verdict.answer == "no"
 
 
 def _as_it_stands(config, grant, dataset) -> Verdict:
@@ -159,13 +165,15 @@ def may_go_on(config, req) -> Verdict:
 
 
 def _verdict(config, req) -> Verdict:
-    with outside.ahead():
+    def reckon():
         verdict = may_go_on(config, req)
         if verdict.answer == "no":
             return verdict
         other = datasets.moved(config, _name(req["user"]), req)
         # that asked the disk too: what the grant says is read once more
         return may_go_on(config, req) if other is None else _refused("not_in_scope", other.ended, other)
+    held, verdict = outside.settled(reckon, _is_no)
+    return verdict if held else _refused("not_in_scope", UNSETTLED, None)
 
 
 def _overtaken(req, verdict) -> bool:
@@ -177,7 +185,7 @@ def _overtaken(req, verdict) -> bool:
 
 def _overtake(config, req, verdict, now):
     """Apply :func:`_overtaken` to a queued or claimed request. ``no``: a queued one is declined, a claimed one stopped, each with the
-    true reason. ``ask`` without a click: it waits for the user, and what was uploaded under ``on`` is dropped (the page draws it again)."""
+    true reason (:data:`UNSETTLED` is meant as such a no). ``ask`` without a click: it waits for the user, and what was uploaded under ``on`` is dropped (the page draws it again)."""
     if verdict.answer == "no":
         if req["status"] == "claimed":
             _end(req, "cancelled", verdict.why, now)

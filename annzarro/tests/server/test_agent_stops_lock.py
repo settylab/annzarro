@@ -7,12 +7,13 @@ import pytest
 
 from annzarro.agent import wire
 from annzarro.server import access, atomic_store
-from annzarro.server.agent import datasets, limits, outside, renders, store
+from annzarro.server.agent import datasets, limits, outside, renders, store, tools
 from annzarro.tests.server.agent_helpers import Page, kept, make_world
 from annzarro.tests.server.rich_store import make_rich_store
 from annzarro.tests.server.test_agent_every_dataset import decide
 from annzarro.tests.server.test_agent_level_images import Site
 from annzarro.tests.server.test_agent_may_draw import World
+from annzarro.tests.server.test_agent_mcp import call
 
 PAGE = "a" * 16
 STATE = f"state?page={PAGE}&load={PAGE}"
@@ -237,3 +238,128 @@ def test_a_picture_is_not_read_after_what_was_pressed_while_the_disk_was_asked(t
     monkeypatch.setattr(os.path, "realpath", asked)
     assert world.read(token, drawn) != "served" and pressed
     monkeypatch.setattr(os.path, "realpath", realpath)
+
+
+@pytest.mark.parametrize("door", ["resources/read", "get_render"])
+def test_a_pause_while_the_last_look_asks_the_disk_lets_nothing_go(tmp_path, monkeypatch, door):
+    """The last look, before an answer goes, asks the dataset's disk too: what is pressed meanwhile counts for that answer."""
+    world = World(tmp_path, monkeypatch)
+    token, gid = world.agent()
+    drawn = world.render(token)["id"]
+    world.draw(drawn)
+    a, realpath, last_look = kept(world.app, "a.zarr"), os.path.realpath, tools.last_look
+    looking, pressed = [], []
+
+    def given():
+        limits.reset()
+        if door == "resources/read":
+            return world.read(token, drawn) == "served"
+        answered = call(world.client, token, "get_render", {"id": drawn})
+        return isinstance(answered, tuple) and not answered[1]
+
+    def asked(path, *args, **kwargs):
+        if looking and threading.current_thread() is threading.main_thread() and str(path) == a and not pressed and not getattr(atomic_store._held, "paths", None):
+            pressed.append(True)
+            assert world.page.post(f"grants/{gid}/pause", {}).status_code == 200
+        return realpath(path, *args, **kwargs)
+
+    def watched(ctx):
+        looking.append(True)
+        try:
+            return last_look(ctx)
+        finally:
+            looking.clear()
+    assert given()
+    monkeypatch.setattr(os.path, "realpath", asked)
+    monkeypatch.setattr(tools, "last_look", watched)
+    assert not given() and pressed
+    monkeypatch.setattr(os.path, "realpath", realpath)
+
+
+@pytest.mark.parametrize("call", ["may_draw", "verdict", "get_render"])
+@pytest.mark.parametrize("change", ["pause", "right"])
+def test_a_stop_at_any_question_of_the_disk_counts_for_that_answer(tmp_path, monkeypatch, call, change):
+    """Not at the first question alone: whichever question of the answer the user presses Pause at, or their right to the dataset goes at,
+    what is answered knows of it."""
+    world = World(tmp_path, monkeypatch, auth=change == "right")
+    if change == "right":
+        def give():
+            access.add_grant(world.app.config, "bob", "dir", str(world.data), actor="root")
+        give()
+        access.set_restricted(world.app.config, "bob", True)
+    token, gid = world.agent()
+    drawn = world.render(token)["id"]
+    world.draw(drawn)
+    config, a, realpath = world.app.config, kept(world.app, "a.zarr"), os.path.realpath
+    seen, late, pressed = [], [0], []
+
+    def asked(path, *args, **kwargs):
+        if str(path) == a and not getattr(atomic_store._held, "paths", None):
+            seen.append(True)
+            if len(seen) == late[0] and not pressed:
+                pressed.append(True)
+                if change == "pause":
+                    assert world.page.post(f"grants/{gid}/pause", {}).status_code == 200
+                else:
+                    with world.app.app_context():       # by another request's hand
+                        assert access.remove_grant(config, "bob", str(world.data))
+        return realpath(path, *args, **kwargs)
+
+    def yes():
+        limits.reset()
+        seen.clear()
+        if call == "may_draw":
+            with world.app.test_request_context("/"):
+                return renders.may_draw(config, store.read(config)["grants"][gid], a).answer != "no"
+        if call == "verdict":
+            with world.app.test_request_context("/"):
+                return renders._verdict(config, renders.read(config)["requests"][drawn]).answer != "no"
+        answered = globals()["call"](world.client, token, "get_render", {"id": drawn})
+        return isinstance(answered, tuple) and not answered[1]
+    assert yes()
+    monkeypatch.setattr(os.path, "realpath", asked)
+    assert yes()
+    questions = len(seen)
+    assert questions
+    for late[0] in range(1, questions + 1):
+        pressed.clear()
+        assert not yes() and pressed, f"changed at question {late[0]} of {questions}"
+        if change == "right":
+            with world.app.app_context():
+                give()
+            continue
+        assert world.page.post(f"grants/{gid}/resume", {"version": world.page.get("state").get_json()["grants"][0]["version"]}).status_code == 200
+
+
+def test_a_look_that_fails_is_asked_once_and_the_answer_settles(monkeypatch):
+    asked = []
+
+    @outside.looks(config=False)
+    def failing(path):
+        asked.append(path)
+        raise OSError("no")
+
+    def reckon():
+        try:
+            failing("a")
+        except OSError:
+            return "met"
+    assert outside.settled(reckon, lambda value: False) == (True, "met") and asked == ["a"]
+
+
+def test_a_refusal_in_one_pass_of_the_last_look_stands(tmp_path, monkeypatch):
+    """An agent that is out when the answer is ready gets nothing, also where it is let in again before the look is over."""
+    from annzarro.server.agent import guard
+    world = World(tmp_path, monkeypatch)
+    token, gid = world.agent()
+    drawn = world.render(token)["id"]
+    world.draw(drawn)
+    real, asked = guard.agent_now, []
+
+    def out_once():
+        asked.append(True)
+        return (None, guard.refuse("unauthorized", 401)) if len(asked) == 1 else real()
+    monkeypatch.setattr(guard, "agent_now", out_once)
+    limits.reset()
+    reply = call(world.client, token, "get_render", {"id": drawn})
+    assert not isinstance(reply, tuple) and reply.status_code == 401 and asked

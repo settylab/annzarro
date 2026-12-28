@@ -20348,10 +20348,14 @@
  ],
  "annzarro/tests/server/test_agent_stops_lock.py": [
   "test_a_change_on_a_dead_mount_holds_no_other_stop",
+  "test_a_look_that_fails_is_asked_once_and_the_answer_settles",
   "test_a_pause_ends_the_drawing_of_a_dataset_that_hangs_while_it_hangs",
+  "test_a_pause_while_the_last_look_asks_the_disk_lets_nothing_go",
   "test_a_picture_is_not_read_after_what_was_pressed_while_the_disk_was_asked",
+  "test_a_refusal_in_one_pass_of_the_last_look_stands",
   "test_a_right_changed_while_the_disk_was_asked_is_asked_anew",
   "test_a_step_under_a_second_lock_lets_both_go_to_ask",
+  "test_a_stop_at_any_question_of_the_disk_counts_for_that_answer",
   "test_what_is_pressed_while_the_disk_is_asked_counts_for_that_answer",
   "test_what_is_taken_while_a_step_asks_the_disk_is_taken_for_that_step"
  ],

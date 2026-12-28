@@ -80,8 +80,19 @@ def looks(function=None, *, config=True, user=False):
             if not all(a is None or isinstance(a, (str, int, os.PathLike)) for a in question):
                 raise TypeError(f"{function.__qualname__} is asked about more than texts: {question!r}")
             key = (function.__module__, function.__qualname__, question, _rights(args[1] if user else None))
-            if told is None:                    # asked ahead: a failure is met again by the step, which asks it anew
-                ready[key] = (function(*args), None)
+            if told is None:
+                if key not in ready:
+                    if ("failed", key) in ready:            # asked once, as any other: else a pass that meets it never settles
+                        raise ready["failed", key]
+                    ready[None] = ready.get(None, 0) + 1        # how often the disk was asked
+                    if has_app_context():
+                        from annzarro.server import access
+                        access.ask_anew()           # what is kept under these rights is answered by them, not by what was told before
+                    try:
+                        ready[key] = (function(*args), None)
+                    except Exception as error:
+                        ready["failed", key] = error        # kept apart: a step under a lock asks a failed look anew
+                        raise
                 return ready[key][0]
             if key not in told:
                 raise _NotAsked(key, lambda: function(*args))
@@ -91,6 +102,24 @@ def looks(function=None, *, config=True, user=False):
             return answer
         return asked
     return mark if function is None else mark(function)
+
+
+def settled(reckon, stands, most=5):
+    """``(True, reckon())`` from a pass that put no new question to the disk, so that all it read besides was read after the disk had said
+    its last; ``reckon`` is begun anew up to ``most`` times, with what the disk has said kept, and each time with the rights read anew.
+    What ``stands(value)`` says is a refusal ends the passes at once: no later one gives it back. ``(False, ...)`` where each pass asked
+    anew."""
+    from annzarro.server import access
+    with ahead():
+        kept = _ready.get()
+        for again in range(most):
+            if has_app_context():
+                access.ask_anew()           # a request remembers what it was told of rights
+            before = kept.get(None, 0)
+            value = reckon()
+            if stands(value) or again and kept.get(None, 0) == before:
+                return True, value
+        return False, value
 
 
 def asked_outside(step):

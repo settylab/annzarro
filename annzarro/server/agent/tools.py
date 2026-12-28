@@ -16,7 +16,7 @@ from annzarro.agent.describe import label, plain_label
 from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.utils.host_words import hw
 
-from . import activity, datasets, every, grants, levels, limits, may_now, pages, pair as pairing_tool, store, told, view_form, views
+from . import activity, datasets, every, grants, levels, limits, may_now, outside, pages, pair as pairing_tool, store, told, view_form, views
 from . import errors as codes
 from .shape import violation
 from .errors import CANNOT_CHECK, CANNOT_READ, NO_SUCH_SET
@@ -68,24 +68,29 @@ def last_look(ctx):
     """Asked when the answer is ready and nothing of it is sent: may the agent still have it? The user can press, and a right can end, while a tool
     works or waits. Anything less than the answer was made with refuses it: with the refusal of the agent's next call where that would be one, else
     ``rights_changed``. Returns the guard's refusal of an agent that is out, raises a :class:`ToolError`, or returns None: it may go."""
-    from annzarro.server import access
     from . import guard
     try:
-        access.ask_anew()
         was, was_paused = ctx.grant, ctx.user_paused
-        ctx.grant, out = guard.agent_now()
+        def reckon():
+            ctx.grant, out = guard.agent_now()
+            if out is not None:
+                ctx.grant = was
+                _take_back(ctx)
+                return out
+            ctx.user_paused = bool(store.read(ctx.config)["paused"].get(ctx.user, False))
+            if was["status"] == "allowed" and not (was["paused"] or was_paused):
+                _need_allowed(ctx)
+            for dataset in ctx.about or [d for d in was["datasets"] if d not in ctx.grant["datasets"]]:
+                refused = datasets.refusal(ctx.config, ctx.user_name, ctx.grant, dataset, kept=True)
+                if refused is not None:
+                    raise dataset_refused(refused)
+            if _less(ctx, was):
+                raise ToolError("rights_changed")
+            return None
+        held, out = outside.settled(reckon, lambda out: out is not None)    # the checks ask a disk, and the grant may change meanwhile
         if out is not None:
-            ctx.grant = was
-            _take_back(ctx)
             return out
-        ctx.user_paused = bool(store.read(ctx.config)["paused"].get(ctx.user, False))
-        if was["status"] == "allowed" and not (was["paused"] or was_paused):
-            _need_allowed(ctx)
-        for dataset in ctx.about or [d for d in was["datasets"] if d not in ctx.grant["datasets"]]:
-            refused = datasets.refusal(ctx.config, ctx.user_name, ctx.grant, dataset, kept=True)
-            if refused is not None:
-                raise dataset_refused(refused)
-        if _less(ctx, was):
+        if not held:
             raise ToolError("rights_changed")
     except Exception:
         _take_back(ctx)
