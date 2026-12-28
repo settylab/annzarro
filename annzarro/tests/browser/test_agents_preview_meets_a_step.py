@@ -8,13 +8,24 @@ from annzarro.tests.browser.test_agents_keep_over_another_view import BAR, KEEP,
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (`server` and `browser` are fixtures)
     CHANGED, CONFIGS, IDX, ONE, P1, P2, P3, SETTLED, _card, _doc, _entry_written, _open, _results, _sharing, _tiles, _wait, browser, server)
 from annzarro.tests.browser.test_what_will_change import plot
-from annzarro.tests.browser.waits import expect_stays
+from annzarro.tests.browser.waits import card_stood, expect_stays
 
 CHANGE = """([id, value]) => { window.PanelManager.getPanel(id).updateConfig({ pointOpacity: value, autoPointOpacity: false });
     document.dispatchEvent(new Event('change', { bubbles: true })); }"""
+#: the opacity of a plot in the address, where that is no proposal's
+WRITTEN = """async (id) => { const { parseDeepLinkLocation, decodeViewPayload } = await import('/static/js/utils/deeplink.js'), link = parseDeepLinkLocation(new URL(location.href));
+    const marked = !!(history.state || {}).azPreview, view = link && link.payload ? await decodeViewPayload(link.payload) : null;
+    return marked || !view ? null : (view.layout.panelConfigs[id] || {}).pointOpacity; }"""
+#: presses Preview by script, on a card that has stood (`card_stood`): conftest.py gives such a press no second try, and a refused one would open nothing
+PRESS = """[...document.querySelectorAll(card + ' button')].find((b) => b.textContent.trim() === 'Preview').click();
+    if ((document.querySelector('.agents-too-soon') || {}).textContent) throw new Error('the press came too soon');"""
 #: presses Preview, and Back `gap` ms later, in the page's own time
-PREVIEW_THEN_BACK = """([card, gap]) => { [...document.querySelectorAll(card + ' button')].find((b) => b.textContent.trim() === 'Preview').click();
-    setTimeout(() => history.back(), gap); }"""
+PREVIEW_THEN_BACK = """([card, gap]) => { PRESS
+    setTimeout(() => history.back(), gap); }""".replace("PRESS", PRESS)
+
+#: the page's first write of its address waits until `write()`, for the reason the page itself has: panels that are still drawn. Answers with the address
+FIRST_WRITE_WAITS = """() => { const session = window.sessionManager, marker = session.restoreMarker;
+    session.restoreMarker = () => ({ ...(marker() || {}), hold: 1 }); window.write = () => { session.restoreMarker = marker; }; return location.href; }"""
 
 
 def _two_views(server, browser):
@@ -48,9 +59,8 @@ def _the_users(page, mock, row, at=(0,)):
     assert page.evaluate(IDX) in at and _tiles(page) == ENTRIES[page.evaluate(IDX)]
     _wait(page, lambda: _results(mock)[-1:] in ([], ["discarded"]), "the agent is not left with a preview nobody looks at")
     assert not mock.count("POST", "/accept") and row["status"] == "pending"
-    address = page.evaluate("() => location.href")
     page.evaluate(CHANGE, [P1, 0.41])
-    page.wait_for_function("(was) => location.href !== was && !history.state.azPreview", arg=address, timeout=20000)
+    _wait(page, lambda: page.evaluate(WRITTEN, P1) == 0.41, "the change is in the address, as the user's", timeout=20.0)      # a step that lands now moves the address too
     _changed(page, 0.41)
     assert P3 not in _tiles(page)
 
@@ -77,6 +87,7 @@ def test_a_preview_pressed_while_a_back_is_read_does_not_open(server, browser): 
 @pytest.mark.parametrize("gap", [0, 50, 200])
 def test_a_back_right_after_preview_ends_it(server, browser, gap):  # noqa: F811
     ctx, page, mock, row, card = _two_views(server, browser)
+    card_stood(page)
     page.evaluate(PREVIEW_THEN_BACK, [card, gap])
     # a preview that had opened by then has an entry of its own, and the Back leaves that one alone
     _the_users(page, mock, row, at=(0, 1))
@@ -96,8 +107,9 @@ def test_a_back_right_after_the_opening_ends_it(server, browser, gap):  # noqa: 
 
 def test_a_change_made_while_a_preview_opens_is_the_users(server, browser):  # noqa: F811
     ctx, page, mock, row, card = _two_views(server, browser)
-    page.evaluate("""([card, id]) => { [...document.querySelectorAll(card + ' button')].find((b) => b.textContent.trim() === 'Preview').click();
-        window.PanelManager.getPanel(id).updateConfig({ pointOpacity: 0.37, autoPointOpacity: false }); document.dispatchEvent(new Event('change', { bubbles: true })); }""", [card, P1])
+    card_stood(page)
+    page.evaluate("""([card, id]) => { PRESS
+        window.PanelManager.getPanel(id).updateConfig({ pointOpacity: 0.37, autoPointOpacity: false }); document.dispatchEvent(new Event('change', { bubbles: true })); }""".replace("PRESS", PRESS), [card, P1])
     page.wait_for_selector(KEEP, timeout=60000)
     page.click(f"{BAR} button:has-text('Discard')")
     page.wait_for_selector(BAR, state="detached", timeout=30000)
@@ -124,13 +136,17 @@ def test_undo_inside_a_preview_still_shows_the_proposal_and_keep_is_a_yes(server
 
 @pytest.mark.parametrize("undos", [1, 2])
 def test_undo_between_the_users_changes_in_a_proposal_that_is_the_view_on_screen(server, browser, undos):  # noqa: F811
-    """Such a preview has no entry of its own; what the user changes in it has. One Undo stays inside it, and Keep is a yes; two leave it."""
+    """Such a preview has no entry of its own where it opens before the page has written its address for the first time, as on a slow computer; what the user
+    changes in it has. One Undo stays inside it, and Keep is a yes; two leave it."""
     _, a, _ = server
     mock = _sharing(a)
     ctx, page = _open(browser, server, mock, {**ONE, P2: plot(P2)})
+    address = page.evaluate(FIRST_WRITE_WAITS)
     row = mock.propose({"view": page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView()")}, dataset=a)
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector(KEEP, timeout=60000)
+    assert page.evaluate("() => location.href") == address, "the case: nothing was written before the preview"
+    page.evaluate("() => window.write()")
     assert page.evaluate(IDX) == 0 and not page.evaluate("() => !!history.state.azPreview"), "no entry of its own"
     page.evaluate(CHANGE, [P1, 0.41])
     page.wait_for_function(f"() => ({IDX})() === 1 && history.state.azPreview", timeout=20000)
