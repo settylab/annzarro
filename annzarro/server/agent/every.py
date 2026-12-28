@@ -18,7 +18,6 @@ from annzarro.server import access, confinement, store_walk
 from annzarro.server.policy import agents as settings
 
 from . import outside
-from . import outside
 
 DAYS = 7
 KEPT_S = 60.0           # chosen: how old the answer to "which datasets are there" may be

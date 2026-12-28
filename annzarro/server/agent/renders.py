@@ -29,7 +29,6 @@ from annzarro.agent.schema import drop_user_keys
 from annzarro.server import atomic_store
 from . import datasets, forms, grants, outside, page_text, pages, render_images, set_conditions, told, tokens, view_form
 from .instance import state_dir
-from . import outside
 from annzarro.utils import private_files
 
 STORE_FILE = "agent-renders.json"
@@ -122,7 +121,17 @@ def _grant_says(config, data, grant) -> Optional[Verdict]:
 
 def may_draw(config, grant, dataset) -> Verdict:
     """The one question, asked of the live state at every step: claim, upload, get_render, resources/read (and so inline images) and the
-    image route. ``grant`` needs only its ``id`` and ``user``; everything else is read again. ``dataset`` is the name the request holds."""
+    image route. ``grant`` needs only its ``id`` and ``user``; everything else is read again. ``dataset`` is the name the request holds.
+
+    The dataset's disk can take long, and the user presses meanwhile: a yes is reckoned a second time, from the grant as it is then, with
+    what the disk has said kept (:func:`.outside.ahead`)."""
+    with outside.ahead():
+        verdict = _as_it_stands(config, grant, dataset)
+        return verdict if verdict.answer == "no" else _as_it_stands(config, grant, dataset)
+
+
+def _as_it_stands(config, grant, dataset) -> Verdict:
+    """:func:`may_draw`, once."""
     from annzarro.server.policy import agents as settings
     from . import levels, store
     user = grant["user"]
@@ -150,9 +159,13 @@ def may_go_on(config, req) -> Verdict:
 
 
 def _verdict(config, req) -> Verdict:
-    verdict = may_go_on(config, req)
-    other = None if verdict.answer == "no" else datasets.moved(config, _name(req["user"]), req)
-    return verdict if other is None else _refused("not_in_scope", other.ended, other)
+    with outside.ahead():
+        verdict = may_go_on(config, req)
+        if verdict.answer == "no":
+            return verdict
+        other = datasets.moved(config, _name(req["user"]), req)
+        # that asked the disk too: what the grant says is read once more
+        return may_go_on(config, req) if other is None else _refused("not_in_scope", other.ended, other)
 
 
 def _overtaken(req, verdict) -> bool:

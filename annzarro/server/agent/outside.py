@@ -5,6 +5,9 @@ from everybody. A function that looks (:func:`looks`) is therefore only answered
 asks something new (:func:`asked_outside`) lets the lock go, asks it with no lock held, and runs again. So the step may run more than once
 before its write: it changes only what it is given, and nothing on disk before its last look.
 
+The stops that hang on no disk are Pause and Revoke, of one agent or all, and level Ask: each is written before any question. To take a
+dataset away, to keep one out and to set the images of one dataset ask first which dataset is meant, so those wait where its disk does.
+
 A look made in another thread does not know of the step it is for, and would ask the disk under its lock. So a mechanism that asks in a
 thread of its own goes inside a function marked here, never around it."""
 from __future__ import annotations
@@ -29,7 +32,10 @@ _ready: contextvars.ContextVar = contextvars.ContextVar("annzarro_asked_ahead", 
 @contextlib.contextmanager
 def ahead():
     """A look made within, with no lock held, is kept for the steps within: what a caller knows its step will ask is so asked once, and
-    the step takes its lock once for it instead of once for each question."""
+    the step takes its lock once for it instead of once for each question. One within another keeps to the outer one's answers."""
+    if _ready.get() is not None:
+        yield
+        return
     token = _ready.set({})
     try:
         yield

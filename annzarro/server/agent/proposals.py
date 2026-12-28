@@ -18,7 +18,6 @@ from annzarro.server import atomic_store
 
 from . import activity, datasets, forms, grants, levels, outside, proposal_form as form, store, table_filters, tokens, views
 from .instance import state_dir
-from . import outside
 from annzarro.utils import private_files
 
 DIR = "agent-proposals"

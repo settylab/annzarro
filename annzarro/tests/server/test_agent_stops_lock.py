@@ -5,12 +5,14 @@ import time
 
 import pytest
 
+from annzarro.agent import wire
 from annzarro.server import access, atomic_store
 from annzarro.server.agent import datasets, limits, outside, renders, store
 from annzarro.tests.server.agent_helpers import Page, kept, make_world
 from annzarro.tests.server.rich_store import make_rich_store
 from annzarro.tests.server.test_agent_every_dataset import decide
 from annzarro.tests.server.test_agent_level_images import Site
+from annzarro.tests.server.test_agent_may_draw import World
 
 PAGE = "a" * 16
 STATE = f"state?page={PAGE}&load={PAGE}"
@@ -179,3 +181,58 @@ def test_what_is_taken_while_a_step_asks_the_disk_is_taken_for_that_step(tmp_pat
         assert outside.asked_outside(step), "the rule gives it before the press"
         monkeypatch.setattr(os.path, "realpath", asked)
         assert not outside.asked_outside(step) and pressed
+
+
+@pytest.mark.parametrize("call", ["may_draw", "get_render"])
+@pytest.mark.parametrize("press", ["pause", "revoke", "never"])
+def test_what_is_pressed_while_the_disk_is_asked_counts_for_that_answer(tmp_path, monkeypatch, press, call):
+    """The dataset's disk can take long to answer, and the user presses meanwhile: the answer goes by the grant as it is after it."""
+    site = Site(tmp_path, monkeypatch, False)
+    site.a.poll()
+    made = site.drawing()
+    config, a = site.app.config, kept(site.app, "a.zarr")
+    realpath, pressed = os.path.realpath, []
+    presses = {"pause": lambda: site.a.post(f"grants/{site.gid}/pause", {}), "revoke": lambda: site.a.post(f"grants/{site.gid}/revoke", {}),
+               "never": lambda: site.images("off")}
+
+    def asked(path, *args, **kwargs):
+        if str(path) == a and not pressed and not getattr(atomic_store._held, "paths", None):
+            pressed.append(True)
+            reply = presses[press]()
+            assert reply.status_code == 200, reply.get_json()
+        return realpath(path, *args, **kwargs)
+
+    def yes():
+        if call == "may_draw":
+            with site.app.test_request_context("/"):
+                return renders.may_draw(config, store.read(config)["grants"][site.gid], a).answer != "no"
+        limits.reset()
+        reply = site.agent.ask("POST", wire.MCP_PATH, json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_render", "arguments": {"id": made}}})
+        return reply.status_code == 200 and not reply.get_json()["result"].get("isError")
+    assert yes(), "it is given before the press"
+    monkeypatch.setattr(os.path, "realpath", asked)
+    assert not yes() and pressed
+
+
+@pytest.mark.parametrize("press", ["pause", "revoke", "never"])
+def test_a_picture_is_not_read_after_what_was_pressed_while_the_disk_was_asked(tmp_path, monkeypatch, press):
+    """The agent's own doors: resources/read and get_render, with its inline picture, of one that is drawn, and a new drawing."""
+    world = World(tmp_path, monkeypatch)
+    token, gid = world.agent()
+    drawn = world.render(token)["id"]
+    world.draw(drawn)
+    a, realpath = kept(world.app, "a.zarr"), os.path.realpath
+    assert world.read(token, drawn) == "served"
+    pressed = []
+
+    def asked(path, *args, **kwargs):
+        if str(path) == a and not pressed and not getattr(atomic_store._held, "paths", None):
+            pressed.append(True)
+            if press == "never":
+                world.scope(gid, "off")
+            else:
+                assert world.page.post(f"grants/{gid}/{press}", {}).status_code == 200
+        return realpath(path, *args, **kwargs)
+    monkeypatch.setattr(os.path, "realpath", asked)
+    assert world.read(token, drawn) != "served" and pressed
+    monkeypatch.setattr(os.path, "realpath", realpath)
