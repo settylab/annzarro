@@ -5,6 +5,7 @@ import { install } from './agents-minidom.mjs';
 
 const { arrivalCards, elsewhereLines } = await import('../../../static/js/agents/panel-requests.js');
 const { agentsSection } = await import('../../../static/js/agents/panel-agents.js');
+const { createPauseButtons } = await import('../../../static/js/agents/pause-button.js');
 const { createGiveSection } = await import('../../../static/js/agents/panel-give.js');
 const { requestsSection } = await import('../../../static/js/agents/panel-requests.js');
 const { openDialog, closeQuestions } = await import('../../../static/js/agents/modal.js');
@@ -14,7 +15,7 @@ const WAYS = { encrypted: 'encrypted', http: 'not encrypted (http)', https: 'thr
 const LONG = { encrypted: 'encrypted.', http: 'not encrypted (http): others on the network can read what it sends and receives.', https: 'through this site\u2019s https: the site can read what it sends and receives.' };
 const grant = (over = {}) => ({ id: 'a1', name: 'Claude Code', status: 'allowed', created: '2026-12-19T10:00:00Z', datasets: [], scopes: {}, page: 'here', version: '1', same_name_as: null,
     connected: { what: 'connected', at: '2026-12-19T10:00:00Z', address: '192.0.2.7' }, ...over });
-const ctx = { act() {}, names: {}, told: { agent: { has: () => false }, request: { has: () => false } } };
+const ctx = { act() {}, pauseButton: createPauseButtons(() => {}).make, names: {}, told: { agent: { has: () => false }, request: { has: () => false } } };
 const text = (nodes) => nodes.map((n) => n.textContent).join('|');
 
 beforeEach(() => { install(); });

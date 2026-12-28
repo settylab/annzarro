@@ -85,6 +85,7 @@ body:has(#agents-preview-bar) #agents-notices { display: none; }
 .agents-page-line { margin: 0.25rem 0; }
 .agents-too-soon { position: fixed; z-index: 3; max-width: min(24rem, calc(100vw - 2rem)); padding: 0.35rem 0.55rem; font-size: 0.85rem; pointer-events: none; color: var(--az-page-bg); background: var(--az-text); border-radius: 0.25rem; }
 .agents-too-soon:empty { padding: 0; }
+.agents-panel .btn[aria-disabled="true"] { opacity: 0.65; }
 .agents-panel { scroll-padding-bottom: var(--agents-below, 0px); }
 .agents-below { position: fixed; right: 0; bottom: 0; width: calc(min(26rem, 100vw) - 1px); max-height: 40vh; overflow-y: auto; z-index: 2; padding: 0 1rem; background: var(--az-surface); }      /* over the panel's lower end (panel-below.js) */
 .agents-below > * { display: flow-root; }      /* its height is with the room around what stands in it */

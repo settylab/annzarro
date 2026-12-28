@@ -2906,6 +2906,16 @@
   "test_the_room_for_the_panel_is_no_step_of_the_view",
   "test_what_waits_is_counted_in_every_part_and_changes_neither_the_part_nor_the_focus"
  ],
+ "annzarro/tests/browser/test_agents_pause_twice.py": [
+  "test_a_finger_that_came_too_early_and_went_elsewhere_takes_nothing_from_the_next_press",
+  "test_a_held_enter_pauses_and_no_more_through_a_redraw_too",
+  "test_a_pause_that_did_not_work_is_said_and_can_be_pressed_again",
+  "test_a_pause_without_an_answer_is_not_spoken_of_once_the_panel_was_closed",
+  "test_a_second_press_after_the_word_has_changed_does_not_resume",
+  "test_enter_twice_does_not_resume_though_the_focus_comes_back",
+  "test_space_held_a_little_long_pauses_once_and_does_not_resume",
+  "test_while_it_is_pausing_it_says_so_through_a_redraw_and_a_second_press_pauses_again"
+ ],
  "annzarro/tests/browser/test_agents_press_guard.py": [
   "test_a_card_that_came_under_a_dialog_has_its_time_when_the_dialog_goes",
   "test_a_card_that_moved_up_under_the_finger_takes_no_press_at_once",

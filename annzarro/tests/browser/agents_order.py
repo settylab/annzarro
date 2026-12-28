@@ -44,7 +44,7 @@ PRESS = """async ([gid, what, arg]) => {
   const gate = window.__gate, before = gate.calls.length, pause = (ms) => new Promise(r => setTimeout(r, ms));
   const at = (key) => document.querySelector(`#agents-panel [data-focus-key="${key}"]`);
   const sent = async (ms) => { for (const end = Date.now() + ms; Date.now() < end; await pause(5)) { const i = gate.calls.findIndex((c, n) => n >= before && c.what !== 'GET state'); if (i >= 0) return i; } return -1; };
-  const click = (el) => { if (!el || el.disabled || el.hidden) return false; el.click(); return true; };
+  const click = (el) => { if (!el || el.disabled || el.hidden || el.getAttribute('aria-disabled')) return false; el.click(); return true; };
   // a card that has just come or moved takes no press yet and says so (press-guard.js): pressed again after its time, as a user does
   const onCard = async (key) => {
     for (let i = 0; i < 4; i++) {

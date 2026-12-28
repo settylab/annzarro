@@ -12,6 +12,7 @@
  */
 import { guardPresses } from './press-guard.js';
 import { createBelow } from './panel-below.js';
+import { createPauseButtons, NO_ANSWER } from './pause-button.js';
 import { h, button, repaint, clock } from './dom.js';
 import { agentsSection } from './panel-agents.js';
 import { waitingSection, drawingSection, drawnSection } from './panel-waiting.js';
@@ -97,6 +98,8 @@ export function createPanel(ctx) {
     // the arrow keys of the tabs are Bootstrap's, as in Dataset information
     for (const tab of Object.values(tabs)) globalThis.bootstrap.Tab.getOrCreateInstance(tab);
 
+    const pauses = createPauseButtons((about) => say(placeOf(about), NO_ANSWER));
+
     function showPart(part) {
         if (part !== shown) globalThis.bootstrap.Tab.getOrCreateInstance(tabs[part]).show();
     }
@@ -151,7 +154,8 @@ export function createPanel(ctx) {
         const some = grants.length + (state.requests || []).filter((r) => r.ended === null).length;       // Pause all takes back a pasted request too
         const unlocked = state.owner && !(state.policy && state.policy.reach && state.policy.reach.desktop) ? state.owner.expires : null;
         section('foot', foot, [state.paused, state.version, grants.length, some, unlocked, state.visitor], () => {
-            const pause = button(state.paused ? 'Resume all agents' : 'Pause all agents', () => ctx.act('all', (api) => api.pauseAll(!paused, paused ? version : undefined)), { focusKey: 'pause-all' });
+            const pause = pauses.make({ about: 'all', paused: !!paused, words: { pause: 'Pause all agents', resume: 'Resume all agents' }, focusKey: 'pause-all',
+                stop: () => ctx.act('all', (api) => api.pauseAll(true)), go: () => ctx.act('all', (api) => api.pauseAll(false, version)) });
             const revoke = button('Revoke all', () => ctx.revokeAll(), { kind: 'danger', focusKey: 'revoke-all' });
             pause.disabled = !some;
             revoke.disabled = !grants.length;
@@ -187,7 +191,7 @@ export function createPanel(ctx) {
         unlockButton.hidden = !state.visitor || !ctx.canUnlock();
         older.hidden = !offersOtherWays(state);
         lockButton.hidden = !!state.visitor || state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
-        const context = { ...ctx, names: state.dataset_names };
+        const context = { ...ctx, pauseButton: pauses.make, names: state.dataset_names };
         below.change(hosts.drawing, () => section('drawing', hosts.drawing, [state.renders, state.dataset_names], () => drawingSection(state, context)));
         section('waiting', hosts.waiting, [ctx.toldKey ? ctx.toldKey() : 0, state.grants && state.grants.filter((g) => g.status === 'pending' || (state.renders || []).some((r) => r.grant === g.id)),
             (state.grants || []).filter((g) => g.connected).map((g) => [g.id, g.name, g.status, g.page, g.way, g.connected, g.same_name_as, g.agent_calls]), elsewhere(state).map((g) => [g.id, g.name, g.page, g.version]), state.renders, state.proposals, ctx.proposalsKey(), state.guides, ctx.guidesKey ? ctx.guidesKey() : null, state.dataset_names], () => waitingSection(state, context));
@@ -264,6 +268,7 @@ export function createPanel(ctx) {
     function close() {
         place(false);
         give.forget();
+        pauses.forget();
         say(null);
         keys.removeEventListener('keydown', onEscape);
         ctx.onOpen && ctx.onOpen(false);

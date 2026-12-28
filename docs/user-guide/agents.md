@@ -204,7 +204,7 @@ other; you press everything yourself, and **End guide** stops it. AnnZarro says 
 ## Pause and Revoke
 
 **Pause** in the agent's row holds it until you press **Resume**, and sets **Changes to your view** back to asking each time; what you chose for its images stays. **Revoke** asks once and then
-disconnects it; to use it again you connect and allow it again. **Pause all agents** and **Revoke all**, above the three parts, do the same for every agent.
+disconnects it; to use it again you connect and allow it again. **Pause all agents** and **Revoke all**, above the three parts, do the same for every agent. Pressing **Pause** twice in a hurry does not resume: **Resume** takes a press a moment after it appears.
 
 Both also end a drawing or a guide that waits for your answer, and **Revoke** ends the agent's waiting proposals. **For you** then says what ended and why, until you
 press **Dismiss**.

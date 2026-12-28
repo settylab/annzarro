@@ -25,7 +25,7 @@ beforeEach(() => {
     }
 });
 // a page that goes holds no level, so no renewal is due
-afterEach(() => { if (open) open.poller.stop(); open = null; globalThis.window.dispatchEvent(new Event('pagehide')); delete globalThis.window; delete globalThis.document; delete globalThis.bootstrap; delete globalThis.location; });
+afterEach(() => { if (open) { open.poller.stop(); open.panel.close(); } open = null; globalThis.window.dispatchEvent(new Event('pagehide')); delete globalThis.window; delete globalThis.document; delete globalThis.bootstrap; delete globalThis.location; });
 
 const grant = (over = {}) => ({ id: 'g1', name: 'Claude', status: 'allowed', created: '2026-12-11T14:00:00Z', datasets: ['a.zarr'], level: 'ask', level_page: null, max_level: 'change',
     see_view: false, scopes: { 'a.zarr': { images: 'ask', values: false } }, paused: false, version: 'v1', ...over });
@@ -114,6 +114,9 @@ test('a state asked for before a decision was answered is dropped, and asked aga
     assert.match(w.text(), /Paused: its requests are refused/);
 });
 
+/** Resume takes a press only once its word has stood (pause-button.js). */
+const RESUME_COUNTS = () => new Promise((resolve) => { setTimeout(resolve, 650); });
+
 test('a refused choice shows the new state at once and one sentence, which stays through a repaint and goes with the next choice', async () => {
     const w = await page();
     w.slow = true;
@@ -124,6 +127,7 @@ test('a refused choice shows the new state at once and one sentence, which stays
     assert.equal(w.text().match(new RegExp(MOVED, 'g')).length, 1);
     await w.answer('state', true);
     assert.equal(w.text().match(new RegExp(MOVED, 'g')).length, 1);
+    await RESUME_COUNTS();
     w.press('Resume');
     assert.deepEqual(w.out.find((o) => o.name === 'resume').args, ['g1', 'v2']);
     assert.doesNotMatch(w.text(), MOVED);
@@ -134,6 +138,7 @@ test('resume all carries the version of all agents; refused, it shows every agen
     w.now = { ...w.now, paused: true, version: 'u2', grants: [grant({ paused: true, version: 'v2' })] };
     await w.c.poller.kick();
     w.slow = true;
+    await RESUME_COUNTS();
     w.press('Resume all agents');
     assert.deepEqual(w.out[0].args, [false, 'u2']);
     await w.answer('pauseAll', false, refusal(409, 'state_moved', { error: 'state_moved', paused: false, version: 'u3', grants: [grant({ status: 'revoked', version: 'v3' })] }));
@@ -204,5 +209,6 @@ test('a row that an answer brings has its name at once, and so has every older r
         await w.answer(name, ok, value);
         assert.deepEqual(names(), ['north/x.zarr', 'south/x.zarr'], way);
         w.c.poller.stop();
+        w.c.panel.close();
     }
 });

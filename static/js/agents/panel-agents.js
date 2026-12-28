@@ -55,7 +55,8 @@ function row(grant, ctx) {
         lines.push(...levelLines(grant, ctx, card));
     }
     const actions = [];
-    const pauseButton = button(grant.paused ? 'Resume' : 'Pause', () => act(grant.id, (api) => (grant.paused ? api.resume(grant.id, grant.version) : api.pause(grant.id))), { focusKey: `pause-${grant.id}` });
+    const pauseButton = ctx.pauseButton({ about: grant.id, paused: !!grant.paused, words: { pause: 'Pause', resume: 'Resume' }, focusKey: `pause-${grant.id}`,
+        stop: () => act(grant.id, (api) => api.pause(grant.id)), go: () => act(grant.id, (api) => api.resume(grant.id, grant.version)) });
     if (ctx.allPaused) { pauseButton.disabled = true; pauseButton.title = 'Resume all agents first'; }
     actions.push(pauseButton);
     actions.push(button('Revoke', async () => {
