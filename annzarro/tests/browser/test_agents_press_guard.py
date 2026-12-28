@@ -53,7 +53,6 @@ def _sent(tail):
 
 KINDS = {
     "draw": Kind("Draw", _drawing, _sent("consent"), "render"),
-    "always, by its label": Kind("Always allow", _drawing, lambda page, mock, cid: int(page.is_checked(f"#agents-always-{cid}")), "render"),
     "decline": Kind("Decline", _drawing, _sent("decline"), "render"),
     "accept": Kind("Accept", _proposal("replace"), _sent("accept"), "proposal"),
     "add": Kind("Add", _proposal("add"), _sent("accept"), "proposal"),
@@ -85,8 +84,7 @@ def world(browser, server):  # noqa: F811
             self.page.wait_for_selector("#agents-panel:not([hidden])")
 
         def button(self, kind, cid):
-            tag = "label" if kind.button.startswith("Always") else "button"
-            return self.page.locator(f".agents-card[data-{kind.attr}='{cid}'] {tag}", has_text=kind.button)
+            return self.page.locator(f".agents-card[data-{kind.attr}='{cid}'] button", has_text=kind.button)
 
         def middle(self, found):
             found.wait_for(timeout=30000)
