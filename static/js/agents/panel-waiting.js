@@ -74,7 +74,7 @@ function senderIn(state) {
     const sent = new Map([...(state.renders || []), ...(state.proposals || []), ...(state.guides || [])].map((row) => [row.id, row.grant]));
     return (key) => {
         const grant = (state.grants || []).find((g) => g.id === (sent.get(key) || key));
-        return grant && grant.status !== STATUS_PENDING ? { who: grant.id, name: grant.name } : { who: NEWCOMERS, name: null };
+        return grant && grant.status !== STATUS_PENDING ? { who: grant.id, name: grant.name, says: !sent.has(key) } : { who: NEWCOMERS, name: null };
     };
 }
 

@@ -279,15 +279,29 @@ def test_a_change_opens_unasked_as_one_step_with_a_notice_and_undo_returns(world
     _size_is(page, 3)
 
 
-def test_a_change_by_its_level_leaves_no_empty_card_where_the_user_looks(world):
+@pytest.mark.parametrize("below", [False, True], ids=["alone", "a card below"])
+def test_a_change_by_its_level_keeps_its_place_only_for_what_stands_below(world, below):
     page = world.page()
     _set_level(world, page, "change")
     page.evaluate("() => { if (document.querySelector('#agents-panel').hidden) document.getElementById('btn-agents').click(); }")
     page.click("#agents-tab-you")
+    page.evaluate("() => { window.__busy = setInterval(() => window.dispatchEvent(new Event('pointermove')), 200); }")
     proposed = world.propose(9)
+    page.wait_for_selector(f"[data-proposal='{proposed['proposal']}']", timeout=20000)
+    asks = below and world.propose(7, subset=None)["proposal"]      # one that names the cells shown always asks
+    if below:
+        page.wait_for_selector(f"[data-proposal='{asks}']", timeout=20000)
+        top = page.locator(f"[data-proposal='{asks}']").bounding_box()["y"]
+    page.evaluate("() => clearInterval(window.__busy)")
     _size_is(page, 9)
     assert world.unasked(proposed)
-    expect_stays(lambda: page.locator(".agents-over").count() == 0, "it was not taken from the user", page=page, seconds=3.0)
+    page.wait_for_selector(f"[data-proposal='{proposed['proposal']}']", state="detached", timeout=20000)
+    over = page.locator(".agents-over")
+    if not below:
+        expect_stays(lambda: over.count() == 0, "no empty card where nothing can slide", page=page, seconds=2.5)
+        return
+    assert "It was applied by itself, as you allowed." in over.inner_text()
+    assert abs(page.locator(f"[data-proposal='{asks}']").bounding_box()["y"] - top) < 1
 
 
 def test_the_level_counts_for_an_open_dataset_the_agent_has_under_every_dataset(world):

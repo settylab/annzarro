@@ -63,6 +63,8 @@ export function guardPresses(root, host) {
         seen = next;
     }
     // what stood there for less than a frame nobody saw: a card that is built anew and filled at once has not changed
+    /** At a press: its scrolling may have come in the same moment, before the page is told of it (a screen reader, a tool). It is told from a move by what else changed. */
+    const lookNow = () => look(!due);
     const lookSoon = () => { if (!due) due = requestAnimationFrame(() => look()); };
     const afresh = () => { seen = new Map(); look(); };
     const stood = (key, time) => { const it = seen.get(key); return !!it && time - it.since >= STILL_MS; };
@@ -82,13 +84,13 @@ export function guardPresses(root, host) {
     const target = (event) => { const el = event.target.closest && event.target.closest('.agents-card') && host.contains(event.target) ? worked(event.target) : null; return el && cardOf(el) && !('stops' in el.dataset) ? el : null; };
     root.addEventListener('pointerdown', (event) => {
         const el = target(event);
-        look();
+        lookNow();
         begun = el ? noted(el, event.timeStamp) : null;
     }, true);
     root.addEventListener('click', (event) => {
         const el = target(event);
         if (!el) return;
-        look();
+        lookNow();
         const key = keyOf(el);
         // a screen reader presses without a pointer or a key: its press begins and ends here
         const start = event.detail ? begun : keyed;
@@ -107,13 +109,13 @@ export function guardPresses(root, host) {
         // what counts at once is outside this guard, but there too a key that is held is one press
         if (held && event.key === 'Enter' && event.target.closest('[data-stops]')) event.preventDefault();
         if (held || (event.key !== ' ' && event.key !== 'Enter')) return;
-        look();
+        lookNow();
         keyed = noted(target(event), event.timeStamp);
     }, true);
     for (const type of ['keyup', 'blur']) addEventListener(type, () => { held = false; setTimeout(() => { keyed = null; }, 0); }, true);      // its click comes right after
     document.addEventListener('visibilitychange', afresh);      // nobody read what came while the tab was hidden
     document.addEventListener('hidden.bs.modal', afresh);       // or while a dialog lay over it
-    root.addEventListener('scroll', () => look(!due), { passive: true });      // with a change that is still to be looked at, the scrolling may be its doing
+    root.addEventListener('scroll', lookNow, { passive: true });      // with a change that is still to be looked at, the scrolling may be its doing
     addEventListener('resize', lookSoon);
     new MutationObserver((changes) => { if (changes.some((c) => c.target !== said && c.target.parentNode !== said)) lookSoon(); })
         .observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open', 'class', 'style'] });      // enum-scan-ok: the HTML attribute, not a word of the contract

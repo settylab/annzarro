@@ -374,6 +374,7 @@ export function createProposals(env) {
         const { proposal, dataset, position, pruned, subset } = held;
         const mine = gaveUp;
         busy = true;
+        env.answered?.(proposal.id);      // in the bar, not on its card
         try {
             await ask(api.acceptProposal(proposal.id, { sha256: proposal.sha256, page, dataset: host().dataset() }));
         } catch (error) {

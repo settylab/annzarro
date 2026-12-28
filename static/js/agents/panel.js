@@ -338,5 +338,5 @@ export function createPanel(ctx) {
         card.focus({ preventScroll: true });
         card.scrollIntoView({ block: 'nearest' });
     }
-    return { el: root, answered: places.answered, stopped: places.stopped, forget: places.clear, showRequest, refresh, looked, say, review, open, close, opened, placeOf, focusAfter, isOpen: () => !root.hidden };
+    return { el: root, answered: places.answered, applied: places.applied, stopped: places.stopped, forget: places.clear, showRequest, refresh, looked, say, review, open, close, opened, placeOf, focusAfter, isOpen: () => !root.hidden };
 }

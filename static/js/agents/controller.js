@@ -117,6 +117,7 @@ export function createController(env) {
     };
     const proposals = createProposals({
         api, page: pageId, host: proposalHost, closePanel: () => panel.close(), names: () => (latest && latest.dataset_names) || {}, openName, fresh: (id) => freshRow('proposals', id),
+        answered: (id) => panel.answered(id),
         changed: () => {
             if (proposals.previewing()) notices.withdraw(proposals.previewing());
             if (latest) panel.refresh(latest);
@@ -136,7 +137,7 @@ export function createController(env) {
     const auto = createAutoApply({
         api, page: pageId, holder: { holds: holder.holds, choose: (grant, level) => ask((a) => a.level(grant, level, pageId)) },
         gate: createIdleGate({ target: win, loads: loadsInFlight }), watch: onScreen, state: () => latest, host: proposalHost,
-        accept: (proposal, options) => { panel.answered(proposal.id); return acceptProposal(proposal, options); }, compare: compareViews, now,
+        accept: (proposal, options) => { panel.applied(proposal.id); return acceptProposal(proposal, options); }, compare: compareViews, now,
         visible: () => document.visibilityState === 'visible',
         // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it; nor under a guide
         blocked: () => !!guides.running() || !!document.querySelector('.modal.show, .session-card-ask, #agents-preview-bar, .az-popover .az-filter-builder')      // the last: a table's open filter

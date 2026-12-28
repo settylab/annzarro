@@ -2739,9 +2739,11 @@
   "test_agents_that_are_not_allowed_yet_share_one_line_and_show_brings_each_that_waits",
   "test_an_agent_that_asks_and_takes_back_without_end_moves_nothing_and_fills_no_panel",
   "test_an_allow_in_the_dialog_is_the_users_own_answer",
+  "test_keep_in_the_previews_bar_is_the_users_own_answer",
   "test_the_places_are_kept_until_the_user_moves_on",
   "test_the_users_own_answer_leaves_no_empty_card",
-  "test_what_a_pause_elsewhere_ended_keeps_its_place_and_says_why"
+  "test_what_a_pause_elsewhere_ended_keeps_its_place_and_says_why",
+  "test_what_annzarro_says_of_an_agent_is_never_held_back_in_its_line"
  ],
  "annzarro/tests/browser/test_agents_late_answers.py": [
   "test_a_cancel_here_leaves_the_other_tab_unlocked",
@@ -2784,7 +2786,7 @@
   "test_without_an_autosave_the_page_opens_nothing_until_the_step_lands"
  ],
  "annzarro/tests/browser/test_agents_levels.py": [
-  "test_a_change_by_its_level_leaves_no_empty_card_where_the_user_looks",
+  "test_a_change_by_its_level_keeps_its_place_only_for_what_stands_below",
   "test_a_change_opens_unasked_as_one_step_with_a_notice_and_undo_returns",
   "test_a_dialog_that_opens_does_not_answer_the_notice_of_a_change",
   "test_a_hidden_tab_a_busy_page_and_a_filter_keep_the_card",
@@ -2938,6 +2940,8 @@
   "test_a_key_and_a_screen_reader_press_after_the_same_time_and_a_held_key_presses_once",
   "test_a_key_let_go_elsewhere_is_no_longer_held",
   "test_a_key_on_a_card_that_is_exchanged_under_the_focus_does_nothing",
+  "test_a_list_that_gets_shorter_under_the_finger_is_no_scrolling_of_the_users",
+  "test_a_press_in_the_same_moment_as_the_scrolling_to_it_counts",
   "test_a_press_meant_for_the_card_before_does_nothing_and_an_honest_one_counts",
   "test_a_press_must_begin_after_the_cards_time_and_not_only_end_there",
   "test_a_refusal_never_waits_and_a_held_key_refuses_once",

@@ -512,6 +512,41 @@ def test_the_users_own_scrolling_costs_no_time(world):
     world.takes(kind, f"r{shown}")
 
 
+def test_a_press_in_the_same_moment_as_the_scrolling_to_it_counts(world):
+    """A screen reader or a tool scrolls to a button and presses it at once: the page hears of the press before it hears of the scrolling."""
+    page = world.open()
+    for n in range(1, 7):
+        _drawing(world.mock, n, world.a)
+    world.show()
+    page.set_viewport_size({"width": 1500, "height": 600})
+    kind = KINDS["draw"]
+    found = world.button(kind, "r6")
+    found.wait_for(timeout=20000)
+    card_stood(page)
+    assert found.bounding_box()["y"] > 600, "it is below what is seen"
+    page.evaluate("() => addEventListener('scroll', (event) => event.stopImmediatePropagation(), true)")      # so that the press is surely first
+    page.mouse.click(*world.middle(found))
+    world.takes(kind, "r6")
+
+
+def test_a_list_that_gets_shorter_under_the_finger_is_no_scrolling_of_the_users(world):
+    page, kind = world.open(), KINDS["draw"]
+    for n in range(1, 7):
+        _drawing(world.mock, n, world.a)
+    world.show()
+    page.set_viewport_size({"width": 1500, "height": 600})
+    world.button(kind, "r6").wait_for(timeout=20000)
+    page.evaluate("""() => { const more = document.createElement('div'), panel = document.getElementById('agents-panel');
+        more.style.height = '330px'; more.id = 'more'; document.getElementById('agents-pane-you').append(more); panel.scrollTop = panel.scrollHeight; }""")
+    card_stood(page)
+    x, y = world.middle(world.button(kind, "r6"))
+    page.evaluate("() => document.getElementById('more').remove()")      # the browser takes the list back to its new end
+    box = world.button(kind, "r6").bounding_box()
+    assert box["y"] > y + 50, "it slid down"
+    page.mouse.click(x, box["y"] + box["height"] / 2)
+    world.refused(kind, "r6")
+
+
 def test_what_takes_an_agent_away_never_waits(world):
     page = world.open()
     world.mock.grants[0].update(page="here", way="encrypted", connected={"what": "connected", "at": "2026-12-11T14:00:00Z", "address": "127.0.0.1"})

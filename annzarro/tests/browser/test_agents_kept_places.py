@@ -33,6 +33,22 @@ def _until(page, names):
     page.wait_for_function(f"(names) => JSON.stringify(({CARDS})().map((c) => c[0])) === JSON.stringify(names)", arg=names, timeout=20000)
 
 
+def test_what_annzarro_says_of_an_agent_is_never_held_back_in_its_line(world):  # noqa: F811
+    page, kind = world.open(), KINDS["draw"]
+    world.show()
+    for n in (1, 2):
+        kind.make(world.mock, n, world.a)
+        page.wait_for_selector(f"[data-render=r{n}]", timeout=20000)
+        world.forget(f"r{n}")
+        page.wait_for_selector(f"[data-over=r{n}]", timeout=20000)
+    kind.make(world.mock, 3, world.a)
+    _until(page, ["over r1", "over r2", "again g1"])
+    world.mock.grants[0].update(page="here", way="open", connected={"what": "way", "at": "2026-12-11T14:00:00Z", "address": "127.0.0.1"})
+    world.mock.bump()
+    _until(page, ["over r1", "over r2", "again g1", "g1"])
+    assert page.locator(".agents-card[data-grant=g1] button:text-is('Remove')").is_visible()
+
+
 @pytest.mark.parametrize("name", ["draw", "accept", "start a guide", "review a request"])
 def test_a_card_that_ends_keeps_its_place_and_the_next_one_comes_under_it(world, name):  # noqa: F811
     kind, page = KINDS[name], world.open()
@@ -143,6 +159,22 @@ def test_an_allow_in_the_dialog_is_the_users_own_answer(world):  # noqa: F811
     page.click(".agents-dialog [data-focus-key='allow-confirm']")
     page.wait_for_selector("#agents-pane-you [data-grant=p1]", state="detached", timeout=20000)
     assert next(g for g in world.mock.grants if g["id"] == "p1")["status"] == "allowed"
+    expect_stays(lambda: page.locator(".agents-over").count() == 0, "no empty card", page=page, seconds=2.5)
+
+
+def test_keep_in_the_previews_bar_is_the_users_own_answer(world):  # noqa: F811
+    kind, page = KINDS["accept"], world.open()
+    card = kind.make(world.mock, 1, world.a)
+    world.show()
+    preview = page.locator(f"[data-proposal='{card}'] button:text-is('Preview')")
+    preview.wait_for(timeout=20000)
+    card_stood(page)
+    preview.click()
+    page.wait_for_selector("#agents-preview-bar", timeout=30000)
+    world.show()
+    page.wait_for_selector(f"[data-proposal='{card}']", timeout=20000)
+    page.click("#agents-preview-bar button:has-text('Keep')")
+    page.wait_for_selector(f"[data-proposal='{card}']", state="detached", timeout=20000)
     expect_stays(lambda: page.locator(".agents-over").count() == 0, "no empty card", page=page, seconds=2.5)
 
 
