@@ -8,7 +8,9 @@ KEY = re.compile(r"(?:(?:\b(?:id|for|htmlFor|focusKey|key(?=:))|'aria-(?:labelle
 #: an id of the server's, a place in a list, or a word of the program's own
 FIXED = re.compile(r"^(?:(?:\w+\.)?id|\w+\.(?:render|line)|i|\+\+seq|part|panel|level|key|waits \? 'w-' : ''|(?:dataset === null \? ':every' : )?keyOf\(\w+\))$")
 #: a name as it is, behind the grant's id, or a whole key with a word before it: a focus key alone, which is compared and is no id
-RAW = {"take-${grant.id}-${dataset}", "back-${grant.id}-${d}", "to-${focusKey}"}
+RAW = {"take-${grant.id}-${dataset}", "back-${grant.id}-${d}", "to-${focusKey}",
+       # which of the things that wait the notice tells of: a fixed word and the server's id, and the time of a connection (cameLine)
+       "${kind} ${item.id}", "came ${cameLine(g)}"}
 #: many signs to one: `file: why no two controls meet by it`
 FLATTENS = {"agents/dom.js": "keyOf: a dot alone, all else by its code", "utils/escape-html.js": "a taken id gets a number",
             "admin/policy-widgets.js": "the settings' own names", "admin/site-settings.js": "the settings' own names",
