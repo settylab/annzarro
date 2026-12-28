@@ -3345,6 +3345,8 @@
   "test_with_the_panel_open_its_foot_tells_of_the_agent_in_every_part"
  ],
  "annzarro/tests/browser/test_agents_whose_view_stands.py": [
+  "test_a_keep_refused_after_a_forward_that_failed_leaves_the_users_view",
+  "test_a_keep_refused_while_forward_still_brings_the_proposal_leaves_its_bar",
   "test_a_panel_of_the_same_id_in_the_users_own_set_stays",
   "test_a_proposal_the_page_hears_of_once_the_view_is_back_is_asked_for_under_a_level",
   "test_a_step_that_overtakes_the_second_discard",

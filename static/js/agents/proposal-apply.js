@@ -192,6 +192,7 @@ export function createProposals(env) {
      * @returns {Promise<void>} resolves once that is decided
      */
     function end(ended, way = null) {
+        if (stepUnapplied() && onPreviewsEntry()) proposalCame();      // a step was bringing it again: the view of the user's that stood before it is no longer known to stand, and no clock makes it so
         let until = Date.now() + VIEW_WAIT_MS;
         let coming = !!way;
         let timer = null;
@@ -213,8 +214,7 @@ export function createProposals(env) {
         const look = () => {
             clearTimeout(timer);
             if (ending !== mine) return;
-            const late = Date.now() >= until;
-            // one that stood before a step under way is not what that step brings
+            const late = Date.now() >= until;      // one that stood before a step under way is not what that step brings
             if (!watched && (late || !usersViewOn() || !stepUnapplied())) watched = onceUsersView((by) => finish(() => settle(ended, by)));
             if (ending !== mine) return;      // one stands already
             if (late || !onItsWay()) finish(() => stuck(ended));

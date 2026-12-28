@@ -262,6 +262,79 @@ def test_forward_onto_the_proposal_while_keep_is_asked_is_no_view_of_the_users(s
     ctx.close()
 
 
+#: the server refuses the Keep in the moment the proposal's plot is on the page again, before the step that brings it has ended; from there the page's own step back is held
+REFUSED_AT_ONCE = """([p3, bar]) => {
+    window.askedToKeep = 0;
+    const real = window.fetch;
+    let refuse;
+    const refused = new Promise((go) => { refuse = go; });
+    window.fetch = async (...args) => {
+        if (!/proposals\\/[^/]+\\/accept/.test(String((args[0] && args[0].url) || args[0]))) return real(...args);
+        window.askedToKeep += 1;
+        await refused;
+        return new Response('{"error": "not_pending", "status": "expired"}', { status: 409, headers: { 'Content-Type': 'application/json' } });
+    };
+    window.refuseOnceThere = () => new MutationObserver((_, watch) => {
+        if (!document.querySelector(`.tile-container .tile[data-tile-id='${p3}']`)) return;
+        watch.disconnect();
+        for (const button of document.querySelectorAll(`${bar} button`)) if (button.textContent.includes('Keep')) button.click();      // a second press just then
+        """ + HELD_STEP + """
+        refuse();
+    }).observe(document.body, { childList: true, subtree: true });
+}"""
+#: what an autosave and a link of what is on screen come to
+KEPT_NOW = """async () => {
+    const { SessionManager } = await import('/static/js/session-manager.js');
+    return [(await SessionManager.saveToLocalStorage()).message, await window.annzarro.viewUrl()];
+}"""
+
+
+@pytest.mark.parametrize("then", ["the step lands", "Discard"])
+def test_a_keep_refused_while_forward_still_brings_the_proposal_leaves_its_bar(server, browser, then):  # noqa: F811
+    """What stood before that step is not what is on screen: no clock makes the proposal the user's view."""
+    ctx, page, mock, _ = _preview(server, browser, "a plot added")
+    page.evaluate(REFUSED_AT_ONCE, [P3, BAR])
+    page.click(f"{BAR} button:has-text('Keep')")
+    page.wait_for_function("() => window.askedToKeep", timeout=20000)
+    page.go_back()
+    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(IDX) == 0, "the user's view")
+    page.evaluate("() => window.refuseOnceThere()")
+    page.go_forward()
+    page.wait_for_function("() => window.landTheStep", timeout=20000)
+    leaving = f"{BAR}:has-text('Going back to your view.')"
+    page.wait_for_selector(leaving, timeout=10000)
+    page.wait_for_selector(leaving, state="detached", timeout=20000)      # the time a view is waited for is over
+    assert P3 in _tiles(page) and page.query_selector(STUCK), "the proposal is on screen, under its bar"
+    assert page.evaluate("() => window.askedToKeep") == 1, "the second Keep asked for nothing"
+    assert page.evaluate(KEPT_NOW) == ["A proposal is being previewed", None], "neither is made"
+    _never_free(page, "the proposal is on screen")
+    if then == "Discard":
+        _discard(page)
+        _wait(page, lambda: _tiles(page) == [P1] and not page.query_selector(BAR), "their view is put on screen")
+    page.evaluate("() => window.landTheStep()")
+    _stands(page, server[1], [P1], "the user's view")
+    _over(page)
+    ctx.close()
+
+
+def test_a_keep_refused_after_a_forward_that_failed_leaves_the_users_view(server, browser):  # noqa: F811
+    ctx, page, mock, _ = _preview(server, browser, "a plot added")
+    asked = Held(page, "**/proposals/*/accept*")
+    page.click(f"{BAR} button:has-text('Keep')")
+    _wait(page, lambda: asked.routes, "the server is asked")
+    page.go_back()
+    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(IDX) == 0, "the user's view")
+    _refuse_cells(page)
+    page.evaluate("() => { window.steps = 0; window.addEventListener('popstate', () => { window.steps += 1; }); }")
+    page.go_forward()
+    _wait(page, lambda: page.evaluate("() => window.steps") == 2 and page.evaluate(IDX) == 0, "Forward failed, and the page stepped back")
+    asked.routes[0].fulfill(status=409, content_type="application/json", body='{"error": "not_pending", "status": "expired"}')
+    page.wait_for_selector(BAR, state="detached", timeout=20000)
+    _stands(page, server[1], [P1], "the user's view")
+    expect_stays(lambda: P3 not in _tiles(page) and not page.query_selector(BAR), "nothing of the proposal comes any more", page=page, seconds=2.0)
+    ctx.close()
+
+
 @pytest.mark.parametrize("kind", KINDS)
 def test_the_bar_stays_until_the_users_view_is_back(server, browser, kind):  # noqa: F811
     """A change in the preview, then Back and Discard at once, and no step out lands: the page says at any time that what is on screen is not theirs, and Discard is there again after the time a view is waited for."""
