@@ -20,11 +20,17 @@ PYTHON = "annzarro/tests/core/test_cell_grid.py"
 NODE = ["annzarro/tests/js/about-dialog.test.mjs", "annzarro/tests/js/access-ui.test.mjs"]
 
 
+def _on_one_processor():
+    """Under coverage the server's threads seem to hinder one another: a page took 5 to 18 s to load on four processors, 5 to 7 s on one."""
+    os.sched_setaffinity(0, {min(os.sched_getaffinity(0))})
+
+
 def _run(args, env, cwd=REPO):
     full = dict(os.environ, PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""), PYTEST_ADDOPTS="", **env)
     full.pop("PYTEST_XDIST_WORKER", None)
     proc = subprocess.run([sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q"] + args, cwd=cwd, env=full,
-                          capture_output=True, text=True, encoding="utf-8", timeout=500)
+                          capture_output=True, text=True, encoding="utf-8", timeout=500,
+                          preexec_fn=_on_one_processor if hasattr(os, "sched_setaffinity") else None)
     assert proc.returncode == 0, proc.stdout[-3000:] + proc.stderr[-1500:]
 
 
