@@ -127,7 +127,12 @@ def test_while_it_is_pausing_it_says_so_through_a_redraw_and_a_second_press_paus
     assert is_paused()
 
 
-@pytest.mark.parametrize("how", ["no answer", "a refusal"])
+#: what comes back -> what the page says: a 500 without a word of AnnZarro may be of a proxy before it, where the Pause may still wait
+NOT_PAUSED = {"no answer": "AnnZarro has not answered yet, so this may not be paused.", "a refusal": "That did not work. Try again.",
+              "a bare 500": "AnnZarro did not answer, so this choice may or may not have arrived."}
+
+
+@pytest.mark.parametrize("how", NOT_PAUSED)
 def test_a_pause_that_did_not_work_is_said_and_can_be_pressed_again(pausing, how):
     page, at, pause, resume, url, is_paused = pausing
     first = []
@@ -137,11 +142,11 @@ def test_a_pause_that_did_not_work_is_said_and_can_be_pressed_again(pausing, how
             route.fallback()         # the second press reaches the mock
             return
         first.append(route)
-        if how == "a refusal":
-            route.fulfill(status=500, body="{}", content_type="application/json")
+        if how != "no answer":
+            route.fulfill(status=500, body="{}" if how == "a bare 500" else '{"error": "test"}', content_type="application/json")
     page.route(url, fails)
     page.click(at)
-    page.wait_for_selector(f"#agents-panel :text('{'That did not work. Try again.' if how == 'a refusal' else 'AnnZarro has not answered yet, so this may not be paused.'}')", timeout=15000)
+    page.wait_for_selector(f"#agents-panel :text('{NOT_PAUSED[how]}')", timeout=15000)
     page.wait_for_selector(f"{at}:text-is('{pause}')")
     assert not is_paused() and len(first) == 1
     page.click(at)
