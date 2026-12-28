@@ -474,12 +474,12 @@ export function createViewHistory(host) {
         _urlSyncTimer = null;
         const hasPanels = !!(view && view.layout && Object.keys(view.layout.panelConfigs || {}).length);
         const payload = (await Promise.all([own ? _syncTail : _syncUrlNow({ key: _actionKey }), hasPanels ? encodeViewPayload(view) : null]))[1];
-        // a new action: the view this makes is a history entry of its own, not a change of the one before
-        _actionKey = _keys.next('begin');
-        _actionAt = Date.now();
         const joined = into !== null && into === ((history.state && history.state.azIdx) || 0) && _entryBase !== undefined;
         // the user stepped (Back, Undo) while the pending change was written: the change they asked for is over, the caller stops
         if (epoch !== _historyEpoch || _historyBusy || proposalGone(from)) return null;
+        // a new action: the view this makes is a history entry of its own, not a change of the one before
+        _actionKey = _keys.next('begin');
+        _actionAt = Date.now();
         if (!path) return false;      // the first view of a tab stays one entry (Back from it leaves the app)
         if (!joined && _historyPolicy.decide({ now: _actionAt, path, key: _actionKey, acted: true }) !== 'push') return false;
         const next = syncedLocation(window.location.href, path, payload);
