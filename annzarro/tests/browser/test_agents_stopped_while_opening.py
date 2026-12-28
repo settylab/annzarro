@@ -226,6 +226,7 @@ def test_what_the_user_opens_over_a_view_that_does_not_come_back_is_not_ended_by
         expect_stays(lambda: _tiles(page) == [P1] and not page.query_selector(BAR), "nothing of the proposal is left", page=page, seconds=2.0)
         ctx.close()
         return
+    cells.let_go()      # a link or a set without a filter of its own asks for the same cells
     store, tile = (b, P1) if how == "another dataset" else (a, P4)
     _wait(page, lambda: dataset_path(page) == store and tile in _tiles(page) and page.evaluate(SETTLED), "what the user chose opens", timeout=30)
     expect_stays(lambda: P3 not in _tiles(page) and not page.query_selector(BAR) and page.evaluate("() => !(history.state || {}).azPreview"), "nothing of the proposal is left", page=page, seconds=2.0)
