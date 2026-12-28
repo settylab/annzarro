@@ -250,7 +250,8 @@ test('Lock asks the server before the page does anything else, and says that it 
 
 test('a Lock without an answer ends, and one that is refused is not said to have worked', async (t) => {
     const asks = async (w) => { w.unlock(); await settle(); return globalThis.document.body.textContent; };
-    for (const [answer, words] of [[null, /AnnZarro did not answer\. The key/], [refusal(500, null, null), /AnnZarro could not end this page's access\. The key/], [refusal(403, 'locked'), /This page was locked already\./]]) {
+    for (const [answer, words] of [[null, /AnnZarro did not answer\. The key/], ...[500, 502, 503, 504].map((status) => [refusal(status, null, null), /AnnZarro did not answer\. The key/]),
+        [refusal(500, 'broken'), /AnnZarro could not end this page's access\. The key/], [refusal(503, 'busy'), /AnnZarro could not end this page's access\. The key/], [refusal(403, 'locked'), /This page was locked already\./]]) {
         const w = w0 = await previewing();
         const real = globalThis.setTimeout;
         if (!answer) t.mock.method(globalThis, 'setTimeout', (run, ms, ...args) => real(run, ms >= 5000 ? 1 : ms, ...args));

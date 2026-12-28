@@ -1,4 +1,5 @@
 /** Lock (contract 3b): the server ends this page's token, then the page forgets it and shows the locked state whatever the answer was. */
+import { noAnswer } from './api.js';
 import { LOCK_LEAVES } from './connect-words.js';
 
 const KEY_GONE = 'The key this page held is no longer kept in this browser; it ends when AnnZarro stops.';
@@ -20,7 +21,7 @@ export function createLock({ api, ownerStore, visit, begun, locked, late, done }
     let out = null;              // a Lock that has no answer yet
 
     async function lock() {
-        const answer = api.lockOwner().then(() => LOCKED, (error) => (!error || error.status === undefined ? NOT_ANSWERED : error.code === 'locked' ? ALREADY : NOT_LOCKED));
+        const answer = api.lockOwner().then(() => LOCKED, (error) => (!error || noAnswer(error) ? NOT_ANSWERED : error.code === 'locked' ? ALREADY : NOT_LOCKED));
         const key = ownerStore && ownerStore.get(), at = visit();
         begun();
         let timer = null;
