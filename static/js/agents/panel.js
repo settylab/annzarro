@@ -10,6 +10,7 @@
  * The part changes only by the user's press. What waits is counted in every part and on the button, which opens and closes the panel.
  * In a wide window the view makes room for the panel (agents.css, `data-agents-room` of the body).
  */
+import { guardPresses } from './press-guard.js';
 import { h, button, repaint, clock } from './dom.js';
 import { agentsSection } from './panel-agents.js';
 import { waitingSection, drawingSection, drawnSection } from './panel-waiting.js';
@@ -78,6 +79,7 @@ export function createPanel(ctx) {
     const waits = h('div', { class: 'agents-waits', attrs: { hidden: true } }, waitsText,
         button('Show', () => { showPart('you'); hosts.waiting.querySelector('.agents-heading').focus(); }, { kind: 'primary', focusKey: 'show-waiting' }));
     root.append(header, warning, visiting, locks, hosts.drawing, foot, tablist, waits, h('div', { class: 'tab-content' }, ...Object.values(panes)));
+    guardPresses(root, panes.you);
     const keys = typeof window === 'undefined' ? document : window;      // Node tests have no window
     // Escape closes the panel wherever the focus is, except where Escape means something else: a dialog, an open menu, a field outside it
     const onEscape = (e) => {

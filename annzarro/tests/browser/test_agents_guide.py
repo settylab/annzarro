@@ -13,7 +13,7 @@ from annzarro.server.agent.guide_controls import CHOOSER, CONTROLS, HEADER
 from annzarro.tests.browser.test_agents_page import _panel
 from annzarro.tests.browser.test_agents_proposals import P1, P2, T1, _mock, _open, browser, server  # noqa: F401  (fixtures)
 from annzarro.tests.browser.test_what_will_change import plot, table
-from annzarro.tests.browser.waits import expect_stays
+from annzarro.tests.browser.waits import card_stood, expect_stays
 
 playwright = pytest.importorskip("playwright.sync_api")
 expect = playwright.expect
@@ -822,6 +822,7 @@ def test_nothing_starts_when_something_came_between_the_press_and_the_dataset(op
 def test_declining_takes_the_card_away_and_keeps_the_focus_in_the_panel(offered):
     page, mock = offered(("plot.options", "Open it."))
     _panel(page)
+    card_stood(page)
     page.focus(".agents-guide-card button:text-is('Decline')")
     page.keyboard.press("Enter")
     expect(page.locator(".agents-guide-card")).to_have_count(0, timeout=30000)
@@ -866,6 +867,7 @@ def test_the_second_press_of_a_double_press_on_start_guide_reaches_nothing_benea
         _panel(page)
         page.evaluate(AROUND_THE_FOLD)
         x, y = middle(page.locator(".agents-guide-card button:text-is('Start guide')"))
+        card_stood(page)             # a press of the mouse alone: a new card takes none yet
         page.mouse.click(x, y)
         page.wait_for_selector("#agents-panel", state="hidden")
         page.mouse.down(click_count=2)
@@ -886,6 +888,7 @@ def test_after_start_guide_by_the_keyboard_every_press_counts(offered):
     page.evaluate(AROUND_THE_FOLD)
     button = page.locator(".agents-guide-card button:text-is('Start guide')")
     x, y = middle(button)
+    card_stood(page)
     button.focus()
     page.keyboard.press("Enter")
     page.wait_for_selector("#agents-panel", state="hidden")

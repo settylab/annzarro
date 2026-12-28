@@ -10,7 +10,7 @@ from annzarro.tests.browser import test_agents_page as tp
 from annzarro.tests.browser.agents_mock import OWNER_KEY, AgentMock, grant
 from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_page import browser, on_server  # noqa: F401
-from annzarro.tests.browser.waits import dialog_open
+from annzarro.tests.browser.waits import card_stood, dialog_open
 
 HOLD = """(() => { const real = window.fetch; window.__held = []; window.__hold = null; window.__early = window.__lost = false;
  window.fetch = async (...a) => { const url = String(a[0] && a[0].url || a[0]), hold = window.__hold && url.includes(window.__hold), early = window.__early, lost = window.__lost;
@@ -307,15 +307,22 @@ def test_a_deny_while_the_allow_is_sent_leaves_the_agent_without_access(panel):
     page.click("[data-focus-key='review-g1']")
     page.wait_for_function("() => { const d = document.querySelector('.agents-dialog'); return d && d.contains(document.activeElement); }")
     dialog_open(page)
+    # the server has allowed it, and the next state would take the card away before a press on it counts: no state comes until Deny is pressed
+    page.evaluate("""() => { const real = window.fetch, held = window.__states = []; let sent = false;
+        window.fetch = async (...a) => { const url = String(a[0] && a[0].url || a[0]); sent = sent || url.includes('/allow');
+            const reply = await real(...a); if (sent && url.includes('/agent/state')) await new Promise((r) => held.push(r)); return reply; }; }""")
     _hold(page, "/allow", lambda: page.click(".agents-dialog [data-focus-key='allow-confirm']"))
     page.wait_for_selector(".agents-dialog", state="detached")
     page.click("[data-focus-key='deny-w-g1']")
+    page.wait_for_function("() => window.__states.length > 0")
+    page.evaluate("() => { for (const r of window.__states.splice(0)) r(); window.__states.push = (r) => r(); }")
     _release(page)
     assert [g["status"] for g in mock.grants if g["id"] == "g1"] in ([], ["revoked"])
 
 
 def test_enter_twice_on_review_asks_one_question(panel):
     page = panel(AgentMock(), [grant("g1", name="One", status="pending", datasets=[], scopes={})])
+    card_stood(page)
     page.evaluate("() => { const b = document.querySelector(\"[data-focus-key='review-g1']\"); b.click(); b.click(); }")
     dialog_open(page)
     assert _facts(page)["dialogs"] == 1

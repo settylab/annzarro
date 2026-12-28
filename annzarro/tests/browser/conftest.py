@@ -9,10 +9,12 @@ counted. A test that injects a script to see it refused says so with ``@pytest.m
 """
 import pytest
 
+from annzarro.tests.browser.waits import card_stood
+
 try:
-    from playwright.sync_api import Browser, BrowserContext
+    from playwright.sync_api import Browser, BrowserContext, ElementHandle, Error, Locator, Page
 except ImportError:      # no Playwright: the tests skip themselves
-    Browser = BrowserContext = None
+    Browser = BrowserContext = ElementHandle = Error = Locator = Page = None
 
 SCRIPT_REFUSAL = ("script-src", "Refused to execute", "Refused to evaluate", "Refused to load the script")
 
@@ -39,3 +41,77 @@ def _the_page_policy_refused_nothing(request, monkeypatch):
     if request.node.get_closest_marker("expects_script_refusal"):
         return
     assert not found, "the page's script policy refused something the app needs:\n" + "\n".join(found[:5])
+
+
+#: what the tests see of a card by themselves, ten times a second and without the program's word: how long each button of a card has stood as it is.
+#: A flicker between two looks is none a user could have pressed on. It begins anew where the card was out of sight: panel, part, dialog, tab.
+STANDS = """() => { const seen = window.__stands = new Map();
+    const text = (n) => [...n.childNodes].map((c) => c.nodeType === 3 ? c.data : c.classList && !c.classList.contains('text-muted') ? text(c) : '').join('');
+    document.addEventListener('visibilitychange', () => seen.clear());
+    setInterval(() => {
+        if (document.querySelector('.modal.show')) { seen.clear(); return; }
+        const there = new Set();
+        for (const el of document.querySelectorAll('#agents-pane-you .agents-card button, #agents-pane-you .agents-card input')) {
+            const box = el.getBoundingClientRect(), card = el.closest('.agents-card');
+            if (!box.width) continue;
+            const key = JSON.stringify(card.dataset.render || card.dataset.proposal || card.dataset.offer || card.dataset.grant || card.dataset.drawn) + (el.dataset.focusKey || el.id || el.textContent);
+            const now = [text(card), Math.round(box.left), Math.round(box.top + document.getElementById('agents-panel').scrollTop), el.disabled].join('|'), was = seen.get(key);
+            there.add(key);
+            if (!was || was.now !== now) seen.set(key, { now, since: performance.now() });
+            el.__stood = () => { const at = seen.get(key); return at ? performance.now() - at.since : 0; };      // out of sight between two looks: as new
+        }
+        for (const key of [...seen.keys()]) if (!there.has(key)) seen.delete(key);
+    }, 100); }"""
+#: more than the program asks for, and the look before
+STOOD_LONG_MS = 900
+
+
+@pytest.fixture(autouse=True)
+def _a_press_that_came_too_soon_is_given_again(request, monkeypatch):
+    """A card of the Agents panel takes a press only once it has stood a moment (press-guard.js), and Playwright presses within milliseconds. So in the tests
+    of the agents a press is given at once, as ever, and once more only where the page says that it came too soon. Then the card must have been new: a page
+    that refuses a press on a card that stood fails the test, and so does one on which the card never stands."""
+    if Page is None or not request.node.path.name.startswith("test_agent"):
+        return
+    for cls in (Browser, BrowserContext):
+        made = cls.new_page
+
+        def new_page(self, *args, _made=made, **kwargs):
+            page = _made(self, *args, **kwargs)
+            page.add_init_script(f"({STANDS})()")
+            return page
+        monkeypatch.setattr(cls, "new_page", new_page)
+    refused = "() => { const said = document.querySelector('.agents-too-soon'); return !!said && !!said.textContent; }"
+
+    def again(cls, name, element):
+        original = getattr(cls, name)
+
+        def press(self, *args, **kwargs):
+            page = self if cls is Page else self.page if cls is Locator else self.owner_frame().page
+            if kwargs.get("trial") or not page.evaluate("() => !!document.querySelector('#agents-panel:not([hidden])')"):
+                return original(self, *args, **kwargs)
+            for _ in range(4):
+                original(self, *args, **{**kwargs, "trial": True})          # it is there and can be pressed
+                stood = element(self, args, kwargs).evaluate("""(el) => { const said = document.querySelector('.agents-too-soon'), card = el.closest('#agents-pane-you .agents-card');
+                    if (said) said.textContent = '';
+                    return card ? (el.__stood ? el.__stood() : 0) : null; }""")
+                if stood is None:
+                    return original(self, *args, **kwargs)
+                try:
+                    done = original(self, *args, **kwargs)
+                except Error:          # `check` finds the box as it was
+                    if not page.evaluate(refused):
+                        raise
+                else:
+                    if page.is_closed() or not page.evaluate(refused):
+                        return done
+                # refused: again, for it may have moved or changed once more (another card above it went), but never where it had stood
+                assert stood < STOOD_LONG_MS, f"an honest press was refused: the card had stood {stood:.0f} ms"
+                page.evaluate("() => { document.querySelector('.agents-too-soon').textContent = ''; }")
+                card_stood(page)
+            raise AssertionError("a card that never stands: four presses were refused")
+        monkeypatch.setattr(cls, name, press)
+    for name in ("click", "dblclick", "check"):
+        again(Page, name, lambda page, args, kwargs: page.locator(args[0] if args else kwargs["selector"]).first)
+        again(Locator, name, lambda found, args, kwargs: found)
+        again(ElementHandle, name, lambda handle, args, kwargs: handle)

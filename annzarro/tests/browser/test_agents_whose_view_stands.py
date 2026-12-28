@@ -470,10 +470,12 @@ def test_a_switch_before_the_way_back_has_ended_takes_no_proposal_along(server, 
 
 PANELS = "() => window.PanelManager.getAllPanels().map((p) => p.getId())"
 CHANGING = "Your view is changing. Try again in a moment."
-#: presses the button of these words on this card as soon as it can be pressed
-PRESS_SOON = """([card, words]) => { window.__pressed = 0;
-    const timer = setInterval(() => { const button = [...document.querySelectorAll(card + ' button')].find((b) => b.textContent === words && !b.disabled);
-        if (button) { clearInterval(timer); window.__pressed += 1; button.click(); } }, 10); }"""
+#: presses what accepts this card as soon as a press on it counts: it must have stood a moment (press-guard.js), so it is the button that stands while
+#: the proposal is being left ("Open ... and accept", for no dataset is open then), not the one that is there between two states
+PRESS_SOON = """(card) => { window.__pressed = 0; let on = 0, was = null;
+    const timer = setInterval(() => { const button = [...document.querySelectorAll(card + ' button')].find((b) => /\\b(accept|add)\\b/i.test(b.textContent) && !b.disabled);
+        if (!button || button.textContent !== was) { on = performance.now(); was = button ? button.textContent : null; }
+        if (button && performance.now() - on > 700) { clearInterval(timer); window.__pressed += 1; button.click(); } }, 10); }"""
 
 
 def _let_it_change(page):
@@ -500,7 +502,7 @@ def test_another_proposal_is_not_accepted_while_one_is_being_left_and_waits_as_a
     propose = lambda: mock.propose(_doc({P4: plot(P4)}), dataset=a, mode=mode)      # noqa: E731
     if by == "a press":      # its card is there already
         second = propose()
-        page.evaluate(PRESS_SOON, [_card(page, second, ready=False), words])
+        page.evaluate(PRESS_SOON, _card(page, second, ready=False))
         expect_stays(lambda: page.evaluate("() => window.__pressed") == 0, "nothing is pressed during the preview", page=page, seconds=1.0)
     page.go_back()
     _wait(page, lambda: page.evaluate(IDX) == 0 and cells.routes, "the step has landed, its view is on its way")

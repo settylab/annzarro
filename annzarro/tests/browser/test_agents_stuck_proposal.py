@@ -15,7 +15,7 @@ from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the f
     browser, server)
 from annzarro.tests.browser.test_plot_options import _close_menu, _menu
 from annzarro.tests.browser.test_what_will_change import link, plot, view_of
-from annzarro.tests.browser.waits import expect_stays
+from annzarro.tests.browser.waits import card_stood, expect_stays
 from annzarro.tests.ui_helpers import choose_in_browser, dataset_path, start_open_dataset, wait_for_open
 
 
@@ -380,7 +380,9 @@ def test_a_retry_pressed_during_a_later_preview_opens_the_users_view_as_theirs(s
     page.wait_for_function(f"() => ({IDX})() === 0", timeout=20000)
     page.unroute("**/api/v1/data/subset*")
     row = mock.propose(_doc(CHANGED), dataset=a)
-    page.evaluate("(s) => [...document.querySelectorAll(s + ' button')].find((b) => b.textContent.trim() === 'Preview').click()", _card(page, row))
+    card = _card(page, row)
+    card_stood(page)
+    page.evaluate("(s) => [...document.querySelectorAll(s + ' button')].find((b) => b.textContent.trim() === 'Preview').click()", card)
     page.wait_for_selector("#agents-preview-bar button:has-text('Keep'):not([disabled])", timeout=60000)
     page.click(retry)
     _stands(page, a, [P4], "it opens")

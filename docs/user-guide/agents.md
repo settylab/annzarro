@@ -145,6 +145,8 @@ company that runs the model. Names, labels and pictures can identify a person, s
 ## Views it proposes
 
 A proposal appears as a card under **For you**. It shows who proposed it, why, and what will change.
+A card takes a press only after it has stood still for a moment, so that a press never meets a card that came under your finger just then. If
+one does, AnnZarro says so: press again.
 
 - **Preview** opens the view with a bar at hand: **Keep** it or **Discard** it. A reload discards it too.
   Until you press **Keep**, nothing is saved, and no panel set, file or share link can be made of the view.

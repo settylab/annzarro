@@ -14,7 +14,7 @@ from annzarro.tests.browser.agent_standin import StandIn, takes_page
 from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_levels import World, browser, owner_server  # noqa: F401  (fixtures)
 from annzarro.tests.browser.test_agents_proposals import _store
-from annzarro.tests.browser.waits import dialog_open, expect_stays
+from annzarro.tests.browser.waits import card_stood, dialog_open, expect_stays
 from annzarro.tests.ui_helpers import BROWSER, browser_row
 
 GIVE = "#dsb-several-give"
@@ -369,6 +369,7 @@ def test_while_the_user_chooses_the_request_still_counts_and_no_second_question_
     assert page.evaluate(count) == waits and page.locator(f".agents-card[data-grant='{first.grant}']").count() == 1
     second = StandIn.here(world.state_dir, tmp_path, "Second agent")
     page.wait_for_function(f"(n) => ({count})() === n", arg=waits + 1, timeout=30000)
+    card_stood(page)      # else the press would be refused for that, and this would show nothing
     page.evaluate("(id) => [...document.querySelectorAll(`.agents-card[data-grant='${id}'] button`)].find((b) => b.textContent.startsWith('Review')).click()", second.grant)
     expect_stays(lambda: page.locator(".agents-dialog").count() == 0 and page.is_visible(BROWSER), "a second question never comes", page=page)
     page.click("#dsb-several-cancel")

@@ -16,7 +16,7 @@ from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (`serv
 from annzarro.tests.browser.test_a_step_writes_nothing import CAN, HOLD, _harmless
 from annzarro.tests.browser.test_back_while_a_change_is_written import HELD
 from annzarro.tests.browser.test_what_will_change import plot
-from annzarro.tests.browser.waits import expect_stays
+from annzarro.tests.browser.waits import card_stood, expect_stays
 from annzarro.tests.ui_helpers import start_open_dataset, wait_for_open
 
 #: the step out waits for the test
@@ -460,6 +460,7 @@ def test_the_users_change_just_before_preview_is_theirs(server, browser, way):  
     _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SETTLED), "the first preview is over")
     row = mock.propose(_doc(CHANGED), dataset=server[1])
     card = _card(page, row)
+    card_stood(page)
     page.evaluate("""([tile, card]) => { document.querySelector(tile).click();
         [...document.querySelectorAll(card + ' button')].find((b) => b.textContent.includes('Preview')).click(); }""", [f".tile[data-tile-id='{P1}'] .tile-close", card])
     page.wait_for_selector("#agents-preview-bar")

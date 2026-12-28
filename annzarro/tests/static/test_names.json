@@ -2906,6 +2906,24 @@
   "test_the_room_for_the_panel_is_no_step_of_the_view",
   "test_what_waits_is_counted_in_every_part_and_changes_neither_the_part_nor_the_focus"
  ],
+ "annzarro/tests/browser/test_agents_press_guard.py": [
+  "test_a_card_that_came_under_a_dialog_has_its_time_when_the_dialog_goes",
+  "test_a_card_that_moved_up_under_the_finger_takes_no_press_at_once",
+  "test_a_card_that_stands_takes_the_press_right_after_the_part_is_drawn_anew",
+  "test_a_card_under_a_proposal_takes_the_press_right_after_the_part_is_drawn_anew",
+  "test_a_key_and_a_screen_reader_press_after_the_same_time_and_a_held_key_presses_once",
+  "test_a_key_let_go_elsewhere_is_no_longer_held",
+  "test_a_key_on_a_card_that_is_exchanged_under_the_focus_does_nothing",
+  "test_a_press_meant_for_the_card_before_does_nothing_and_an_honest_one_counts",
+  "test_a_press_must_begin_after_the_cards_time_and_not_only_end_there",
+  "test_a_screen_readers_press_has_no_pointer_and_counts",
+  "test_space_must_go_down_after_the_cards_time_and_not_only_come_up_there",
+  "test_the_line_covers_no_word_of_the_card_also_at_the_lower_edge",
+  "test_the_time_begins_when_the_card_can_be_seen",
+  "test_the_time_of_a_proposal_runs_from_when_its_document_stands",
+  "test_the_users_own_scrolling_costs_no_time",
+  "test_what_takes_an_agent_away_never_waits"
+ ],
  "annzarro/tests/browser/test_agents_preview_meets_a_step.py": [
   "test_a_back_right_after_preview_ends_it",
   "test_a_back_right_after_the_opening_ends_it",
@@ -18299,6 +18317,10 @@
  ],
  "annzarro/tests/server/test_agent_check_malformed.py": [
   "test_the_check_tool_refuses_a_malformed_set_with_findings"
+ ],
+ "annzarro/tests/server/test_agent_content_stays.py": [
+  "test_nothing_that_happens_to_a_drawing_changes_what_was_asked",
+  "test_nothing_that_happens_to_a_guide_changes_what_it_shows_until_it_is_over"
  ],
  "annzarro/tests/server/test_agent_dataset_refused.py": [
   "test_a_dataset_that_can_be_used_again_is_used_again",

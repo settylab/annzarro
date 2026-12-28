@@ -111,6 +111,7 @@ export function proposalCard(proposal, ctx) {
 
     const say = (text) => { problem.textContent = text; problem.removeAttribute('hidden'); };
     const drawn = ctx.cache.get(proposal.id);
+    if (drawn && drawn.key === ctx.key) host.append(drawn.node);      // at once, so that nothing under the card moves while the document is read again
     proposals.load(proposal).then((got) => {
         if (!got.document) { say(got.problem === 'insecure' ? INSECURE : NOT_INTACT); return; }
         // while this proposal is previewed the view on screen is the proposal's: the comparison drawn before stays

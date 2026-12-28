@@ -1,0 +1,370 @@
+"""A press counts for the card the user saw (static/js/agents/press-guard.js): what an agent brings under the finger takes no press until it has stood there
+a moment, what stood takes the first one, and what stops an agent never waits. The agent routes are the mock's.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import os
+
+import pytest
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") != "1":
+    pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser.agents_mock import grant  # noqa: E402
+from annzarro.tests.browser.test_agents_page import _render  # noqa: E402
+from annzarro.tests.browser.test_agents_proposals import CHANGED, _doc, _mock, _open, _wait, browser, server  # noqa: E402,F401  (fixtures)
+from annzarro.tests.browser.waits import card_stood, expect_stays  # noqa: E402
+
+SAID = "This card has just changed. Read it, then press again."
+
+
+class Kind:
+    """One sort of card with a button that gives something: how an agent makes it, and what a press of it does."""
+
+    def __init__(self, button, make, done, attr):
+        self.button, self.make, self.done, self.attr = button, make, done, attr
+
+
+def _drawing(mock, n, a):
+    mock.renders.append(_render(f"r{n}", dataset=a, always_offered=True))
+    mock.bump()
+    return f"r{n}"
+
+
+def _proposal(mode):
+    return lambda mock, n, a: mock.propose(_doc(CHANGED), dataset=a, mode=mode, pid=f"{n:032x}")["id"]
+
+
+def _guide(mock, n, a):
+    guide = mock.offer_guide(("open-dataset", "Press it."), dataset=a)
+    guide["id"] = f"{n:032x}"
+    return guide["id"]
+
+
+def _request(mock, n, a):
+    mock.grants.append(grant(f"p{n}", name="Agent", status="pending", datasets=[], scopes={}))
+    mock.bump()
+    return f"p{n}"
+
+
+def _sent(tail):
+    return lambda page, mock, cid: len(mock.count("POST", f"{cid}/{tail}"))
+
+
+KINDS = {
+    "draw": Kind("Draw", _drawing, _sent("consent"), "render"),
+    "always, by its label": Kind("Always allow", _drawing, lambda page, mock, cid: int(page.is_checked(f"#agents-always-{cid}")), "render"),
+    "decline": Kind("Decline", _drawing, _sent("decline"), "render"),
+    "accept": Kind("Accept", _proposal("replace"), _sent("accept"), "proposal"),
+    "add": Kind("Add", _proposal("add"), _sent("accept"), "proposal"),
+    "start a guide": Kind("Start guide", _guide, _sent("start"), "offer"),
+    "review a request": Kind("Review…", _request, lambda page, mock, cid: page.locator(".modal.show").count(), "grant"),
+    "deny a request": Kind("Deny", _request, _sent("deny"), "grant"),
+}
+
+
+@pytest.fixture
+def world(browser, server):  # noqa: F811
+    contexts = []
+
+    class World:
+        a = server[1]
+        mock = _mock(server[1])
+
+        def open(self):
+            ctx, self.page = _open(browser, server, self.mock)
+            contexts.append(ctx)
+            return self.page
+
+        def show(self):
+            self.page.click("#btn-agents")
+            self.page.wait_for_selector("#agents-panel:not([hidden])")
+
+        def button(self, kind, cid):
+            tag = "label" if kind.button.startswith("Always") else "button"
+            return self.page.locator(f".agents-card[data-{kind.attr}='{cid}'] {tag}", has_text=kind.button)
+
+        def middle(self, found):
+            found.wait_for(timeout=30000)
+            box = found.bounding_box()
+            return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+        def forget(self, cid):
+            for rows in (self.mock.renders, self.mock.proposals, self.mock.guides, self.mock.grants):
+                rows[:] = [row for row in rows if row["id"] != cid]
+            self.mock.bump()
+
+        def takes(self, kind, cid):
+            _wait(self.page, lambda: kind.done(self.page, self.mock, cid) >= 1, "the press counted")
+
+        def refused(self, kind, cid):
+            """The press did nothing, and the page says so in a line that a screen reader is told too."""
+            expect_stays(lambda: kind.done(self.page, self.mock, cid) == 0, "the press counted", page=self.page, seconds=0.4)
+            assert self.page.locator(".agents-too-soon[role=status]").inner_text(timeout=3000) == SAID
+    yield World()
+    for ctx in contexts:
+        ctx.close()
+
+
+@pytest.mark.parametrize("name", KINDS)
+def test_a_press_meant_for_the_card_before_does_nothing_and_an_honest_one_counts(world, name):
+    kind, page = KINDS[name], world.open()
+    old = kind.make(world.mock, 1, world.a)
+    world.show()
+    page.mouse.move(*world.middle(world.button(kind, old)))
+    card_stood(page)
+    world.forget(old)
+    new = kind.make(world.mock, 2, world.a)
+    page.mouse.click(*world.middle(world.button(kind, new)))
+    world.refused(kind, new)
+    card_stood(page)
+    page.mouse.click(*world.middle(world.button(kind, new)))
+    world.takes(kind, new)
+
+
+@pytest.mark.parametrize("name", ["draw", "accept", "start a guide"])
+def test_a_card_that_moved_up_under_the_finger_takes_no_press_at_once(world, name):
+    kind, page = KINDS[name], world.open()
+    above, card = _request(world.mock, 9, world.a), kind.make(world.mock, 1, world.a)
+    world.show()
+    was = world.middle(world.button(kind, card))
+    card_stood(page)
+    world.forget(above)
+    page.wait_for_selector(f"[data-grant={above}]", state="detached", timeout=20000)
+    now = world.middle(world.button(kind, card))
+    assert now[1] < was[1] - 20
+    page.mouse.click(*now)
+    world.refused(kind, card)
+    card_stood(page)
+    page.mouse.click(*now)
+    world.takes(kind, card)
+
+
+def _one(world, name="draw"):
+    """A page with the panel shut, and one card that waits in it."""
+    page, kind = world.open(), KINDS[name]
+    return page, kind, kind.make(world.mock, 1, world.a)
+
+
+def test_a_press_must_begin_after_the_cards_time_and_not_only_end_there(world):
+    page, kind, card = _one(world)
+    world.show()
+    page.mouse.move(*world.middle(world.button(kind, card)))
+    page.mouse.down()
+    card_stood(page)
+    page.mouse.up()
+    world.refused(kind, card)
+
+
+def test_a_key_and_a_screen_reader_press_after_the_same_time_and_a_held_key_presses_once(world):
+    page, kind, card = _one(world)
+    world.show()
+    found = world.button(kind, card)
+    found.focus()
+    page.keyboard.press("Enter")
+    world.refused(kind, card)
+    page.keyboard.down("Enter")
+    card_stood(page)
+    page.evaluate("() => { document.querySelector('.agents-too-soon').textContent = ''; }")
+    page.keyboard.down("Enter")                      # the key repeats: the first press has said why
+    expect_stays(lambda: kind.done(page, world.mock, card) == 0 and page.locator(".agents-too-soon").inner_text() == "", "a repeat does nothing and says nothing", page=page)
+    page.keyboard.up("Enter")
+    page.keyboard.press("Enter")
+    world.takes(kind, card)
+
+
+def test_a_screen_readers_press_has_no_pointer_and_counts(world):
+    page, kind, card = _one(world)
+    world.show()
+    found = world.button(kind, card)
+    found.evaluate("(b) => b.click()")
+    world.refused(kind, card)
+    card_stood(page)
+    found.evaluate("(b) => b.click()")
+    world.takes(kind, card)
+
+
+def test_space_must_go_down_after_the_cards_time_and_not_only_come_up_there(world):
+    page, kind, card = _one(world)
+    world.show()
+    world.button(kind, card).focus()
+    page.keyboard.down("Space")
+    card_stood(page)
+    page.keyboard.up("Space")
+    world.refused(kind, card)
+    page.keyboard.press("Space")
+    world.takes(kind, card)
+
+
+def test_a_key_let_go_elsewhere_is_no_longer_held(world):
+    page, kind, card = _one(world)
+    world.show()
+    found = world.button(kind, card)
+    found.focus()
+    page.keyboard.down("Enter")
+    page.keyboard.down("Enter")
+    page.focus("#btn-agents")
+    page.keyboard.up("Enter")
+    card_stood(page)
+    found.evaluate("(b) => b.click()")
+    world.takes(kind, card)
+
+
+def test_a_key_on_a_card_that_is_exchanged_under_the_focus_does_nothing(world):
+    page, kind, card = _one(world)
+    world.show()
+    world.button(kind, card).focus()
+    card_stood(page)
+    world.forget(card)
+    new = kind.make(world.mock, 2, world.a)
+    world.button(kind, new).wait_for(timeout=20000)
+    card_stood(page)
+    page.keyboard.press("Enter")
+    expect_stays(lambda: kind.done(page, world.mock, new) == 0, "the focus went to the card, not to its button", page=page)
+
+
+def test_the_time_begins_when_the_card_can_be_seen(world):
+    page, kind, card = _one(world)
+    _wait(page, lambda: "waiting" in (page.get_attribute("#btn-agents", "aria-label") or ""), "the page knows of the card")
+    card_stood(page)
+    world.show()
+    page.mouse.click(*world.middle(world.button(kind, card)))
+    world.refused(kind, card)
+    page.click("#agents-tab-activity")
+    card_stood(page)
+    page.click("#agents-tab-you")
+    page.mouse.click(*world.middle(world.button(kind, card)))
+    world.refused(kind, card)
+    card_stood(page)
+    page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")      # the tab comes back
+    page.mouse.click(*world.middle(world.button(kind, card)))
+    world.refused(kind, card)
+
+
+def _redrawn(world, n):
+    """A stranger's request changes its address, so the part is drawn anew, and nothing of the other cards changed."""
+    next(row for row in world.mock.grants if row["id"] == "p9").update(last_address=f"10.0.0.{n}", last_used=f"2026-12-11T14:00:0{n}Z")
+    world.mock.bump()
+    world.page.wait_for_function("(a) => document.querySelector('[data-grant=p9]').textContent.includes(a)", arg=f"10.0.0.{n}", timeout=20000)
+
+
+@pytest.mark.parametrize("name", KINDS)
+def test_a_card_that_stands_takes_the_press_right_after_the_part_is_drawn_anew(world, name):
+    page, kind = world.open(), KINDS[name]
+    _request(world.mock, 9, world.a)
+    card = kind.make(world.mock, 1, world.a)
+    world.show()
+    found = world.button(kind, card)
+    found.wait_for(timeout=20000)
+    page.wait_for_function("() => [...document.querySelectorAll('#agents-pane-you .agents-card button')].every((b) => !b.disabled)", timeout=20000)
+    found.scroll_into_view_if_needed()
+    card_stood(page)
+    for n in (1, 2):
+        _redrawn(world, n)
+    page.wait_for_function("() => [...document.querySelectorAll('#agents-pane-you .agents-card button')].every((b) => !b.disabled)", timeout=20000)
+    page.mouse.click(*world.middle(found))
+    world.takes(kind, card)
+    assert page.locator(".agents-too-soon").inner_text() == ""
+
+
+def test_a_card_under_a_proposal_takes_the_press_right_after_the_part_is_drawn_anew(world):
+    page, kind = world.open(), KINDS["start a guide"]
+    _request(world.mock, 9, world.a)
+    KINDS["accept"].make(world.mock, 1, world.a)
+    card = kind.make(world.mock, 2, world.a)
+    world.show()
+    found = world.button(kind, card)
+    world.button(KINDS["accept"], f"{1:032x}").wait_for(timeout=20000)
+    page.wait_for_function("() => [...document.querySelectorAll('#agents-pane-you .agents-card button')].every((b) => !b.disabled)", timeout=20000)
+    found.scroll_into_view_if_needed()
+    card_stood(page)
+    _redrawn(world, 1)
+    page.mouse.click(*world.middle(found))
+    world.takes(kind, card)
+
+
+def test_a_card_that_came_under_a_dialog_has_its_time_when_the_dialog_goes(world):
+    page, kind = world.open(), KINDS["draw"]
+    _request(world.mock, 9, world.a)
+    world.show()
+    found = world.button(KINDS["review a request"], "p9")
+    found.wait_for(timeout=20000)
+    card_stood(page)
+    page.mouse.click(*world.middle(found))
+    page.wait_for_selector(".modal.show")
+    card = kind.make(world.mock, 1, world.a)
+    world.button(kind, card).wait_for(timeout=20000)
+    card_stood(page)
+    page.click(".modal.show button:text-is('Cancel')")
+    page.wait_for_function("() => !document.querySelector('.modal.show, .modal-backdrop')")
+    page.mouse.click(*world.middle(world.button(kind, card)))
+    world.refused(kind, card)
+
+
+def test_the_time_of_a_proposal_runs_from_when_its_document_stands(world):
+    page, kind = world.open(), KINDS["accept"]
+    world.mock.hold, world.mock.hold_end = True, f"{1:032x}"
+    card = kind.make(world.mock, 1, world.a)
+    world.show()
+    _wait(page, lambda: world.mock.held is not None, "the page asks for the document")
+    card_stood(page)
+    world.mock.release()
+    page.mouse.click(*world.middle(world.button(kind, card)))
+    world.refused(kind, card)
+
+
+def test_the_users_own_scrolling_costs_no_time(world):
+    page = world.open()
+    for n in range(1, 7):
+        _drawing(world.mock, n, world.a)
+    world.show()
+    page.set_viewport_size({"width": 1500, "height": 600})
+    kind = KINDS["draw"]
+    world.button(kind, "r6").wait_for(timeout=20000)
+    card_stood(page)
+    box = page.locator("#agents-panel").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, 400)
+    at = page.evaluate("() => document.getElementById('agents-panel').scrollTop")
+    page.mouse.wheel(0, 260)
+    page.wait_for_function("(at) => document.getElementById('agents-panel').scrollTop > at + 100", arg=at)
+    page.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    shown = next(n for n in range(1, 7) if 200 < world.middle(world.button(kind, f"r{n}"))[1] < 560)
+    page.mouse.click(*world.middle(world.button(kind, f"r{shown}")))
+    world.takes(kind, f"r{shown}")
+
+
+def test_what_takes_an_agent_away_never_waits(world):
+    page = world.open()
+    world.mock.grants[0].update(page="here", way="encrypted", connected={"what": "connected", "at": "2026-12-11T14:00:00Z", "address": "127.0.0.1"})
+    world.mock.bump()
+    world.show()
+    page.mouse.click(*world.middle(page.locator("#agents-pane-you .agents-card button:text-is('Remove')")))
+    _wait(page, lambda: len(world.mock.count("POST", "g1/revoke")) == 1, "Remove counted at once")
+
+
+@pytest.mark.parametrize("width", [390, 1440])
+@pytest.mark.parametrize("name", ["draw", "accept"])
+def test_the_line_covers_no_word_of_the_card_also_at_the_lower_edge(world, name, width):
+    page, kind = world.open(), KINDS[name]
+    if name == "draw":
+        for n in range(1, 5):
+            _drawing(world.mock, n, world.a)
+    card = kind.make(world.mock, 5, world.a)
+    page.set_viewport_size({"width": width, "height": 700})
+    world.show()
+    found = world.button(kind, card)
+    found.wait_for(timeout=20000)
+    found.evaluate("(b) => b.scrollIntoView({ block: 'end' })")                     # its button is the last thing in sight
+    page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")      # the card has just come into sight
+    page.mouse.click(*world.middle(found))
+    world.refused(kind, card)
+    said, shown, whole = page.evaluate("""(css) => {
+        const box = (r) => [r.left, r.top, r.right, r.bottom], card = document.querySelector(css), said = box(document.querySelector('.agents-too-soon').getBoundingClientRect());
+        const range = document.createRange(), words = document.createTreeWalker(card, NodeFilter.SHOW_TEXT), met = [];
+        for (let node = words.nextNode(); node; node = words.nextNode()) {
+            range.selectNodeContents(node);
+            for (const r of range.getClientRects()) if (r.width && r.left < said[2] && r.right > said[0] && r.top < said[3] && r.bottom > said[1]) met.push(node.data);
+        }
+        return [said, met, said[0] >= 0 && said[2] <= innerWidth && said[3] <= innerHeight];
+    }""", f".agents-card[data-{kind.attr}='{card}']")
+    assert shown == [] and whole, (said, shown)

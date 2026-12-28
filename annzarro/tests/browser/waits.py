@@ -57,3 +57,12 @@ DIALOG_STATE = """() => [...document.querySelectorAll('.agents-dialog')].map((el
     return { classes: el.className, isShown: modal && modal._isShown, isTransitioning: modal && modal._isTransitioning, dialog: of(el), box: of(el.querySelector('.modal-dialog')),
         reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, visibility: document.visibilityState, focus: document.hasFocus(),
         msSinceShow: el.__shownSince ? Math.round(performance.now() - el.__shownSince) : null }; })"""
+
+
+#: a little more than static/js/agents/press-guard.js asks for
+CARD_STOOD_MS = 700
+
+
+def card_stood(page):
+    """Let the cards of the Agents panel stand as long as a press on one needs (press-guard.js). There the time itself is the condition."""
+    page.evaluate("(ms) => new Promise((done) => setTimeout(done, ms))", CARD_STOOD_MS)

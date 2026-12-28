@@ -45,6 +45,17 @@ PRESS = """async ([gid, what, arg]) => {
   const at = (key) => document.querySelector(`#agents-panel [data-focus-key="${key}"]`);
   const sent = async (ms) => { for (const end = Date.now() + ms; Date.now() < end; await pause(5)) { const i = gate.calls.findIndex((c, n) => n >= before && c.what !== 'GET state'); if (i >= 0) return i; } return -1; };
   const click = (el) => { if (!el || el.disabled || el.hidden) return false; el.click(); return true; };
+  // a card that has just come or moved takes no press yet and says so (press-guard.js): pressed again after its time, as a user does
+  const onCard = async (key) => {
+    for (let i = 0; i < 4; i++) {
+      const said = document.querySelector('.agents-too-soon');
+      if (said) said.textContent = '';
+      if (!click(at(key))) return false;
+      if (!said || !said.textContent) return true;
+      await pause(700);
+    }
+    throw new Error(`the card of ${key} never stands`);
+  };
   const yes = (word) => { const b = [...document.querySelectorAll('#agents-panel .session-card-ask button')].find(x => x.textContent === word); if (b) b.click(); };
   const set = (end, value) => { const el = document.querySelector(`#agents-panel [data-grant="${gid}"] [id$="${end}"]`); if (!el || el.disabled) return false;
     if (el.type === 'checkbox') { if (el.checked === value) return false; el.click(); } else { if (el.value === value) return false; el.value = value; el.dispatchEvent(new Event('change')); } return true; };
@@ -59,7 +70,7 @@ PRESS = """async ([gid, what, arg]) => {
   }
   if (document.querySelector('.agents-dialog') || !document.querySelector('#agents-panel:not([hidden])')) return -1;
   if (what === 'allow') {
-    if (!click(at(`review-${gid}`))) return -1;
+    if (!await onCard(`review-${gid}`)) return -1;
     let shown = false;
     document.querySelector('.agents-dialog').addEventListener('shown.bs.modal', () => { shown = true; });
     await gate.until(() => shown || document.activeElement && document.activeElement.closest('.agents-dialog'));
@@ -69,8 +80,8 @@ PRESS = """async ([gid, what, arg]) => {
     await gate.until(() => !document.querySelector('.agents-dialog'));
     return sent(1000);
   }
-  const done = { level: () => { const ok = click(at(`level-${arg}-${gid}`)); if (ok) yes('Let it'); return ok; }, stop: () => click(at(`stop-${gid}`)),
-    deny: () => click(at(`deny-w-${gid}`)), revoke: () => { const ok = click(at(`revoke-${gid}`)); if (ok) yes('Revoke'); return ok; },
+  const done = await { level: () => { const ok = click(at(`level-${arg}-${gid}`)); if (ok) yes('Let it'); return ok; }, stop: () => click(at(`stop-${gid}`)),
+    deny: () => onCard(`deny-w-${gid}`), revoke: () => { const ok = click(at(`revoke-${gid}`)); if (ok) yes('Revoke'); return ok; },
     pause: () => { const b = at(`pause-${gid}`); return !!b && b.textContent === (arg ? 'Pause' : 'Resume') && click(b); },
     all: () => { const b = at('pause-all'); return !!b && b.textContent.startsWith(arg ? 'Pause' : 'Resume') && click(b); },
     images: () => set('-images', arg), values: () => set('-values', arg), view: () => set(`agents-view-${gid}`, arg), lock: () => click(at('lock')) }[what]();

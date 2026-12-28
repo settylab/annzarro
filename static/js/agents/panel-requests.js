@@ -61,7 +61,7 @@ export function arrivalCards(state, ctx) {
             other ? h('div', { class: 'small fw-semibold' }, 'You already have an agent named ', agentName(other.name || grant.name), `${otherWords(other)}. This is another one.`) : null,
             ...calls.map((d) => h('div', { class: 'small agents-calls' }, 'The agent calls ', datasetElement(d, ctx.names), ` ${agentCalls(grant, d)}.`)),
             h('div', { class: 'd-flex gap-2 mt-1' }, button(came ? 'Yes' : 'OK', dismiss, { kind: 'primary', focusKey: `came-${grant.id}` }),
-                button('Remove', () => ctx.act(grant.id, (api) => api.revoke(grant.id)), { kind: 'danger', focusKey: `remove-${grant.id}` })));
+                button('Remove', () => ctx.act(grant.id, (api) => api.revoke(grant.id)), { kind: 'danger', focusKey: `remove-${grant.id}`, attrs: { 'data-stops': '' } })));
     });
 }
 

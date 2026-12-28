@@ -17,7 +17,7 @@
 .agents-button[data-state="waiting"] { border-color: var(--az-link); color: var(--az-link); }
 .agents-button[data-state="locked"] { opacity: 0.85; }
 
-.agents-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(26rem, 100vw); z-index: 1045; overflow-y: auto; padding: 0.75rem 1rem 1.5rem;
+.agents-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(26rem, 100vw); z-index: 1045; overflow-y: auto; padding: 0.75rem 1rem 5rem;
     background: var(--az-surface); color: var(--az-text); border-left: 1px solid var(--az-border-strong); box-shadow: -4px 0 16px rgba(0, 0, 0, 0.15); }
 .agents-panel[hidden] { display: none; }
 /* In a wide window the view makes room for the panel, so that no plot lies under it; menus and pop-overs of the view and the header stand above it. */
@@ -83,3 +83,5 @@ body:has(#agents-preview-bar) #agents-notices { display: none; }
 .agents-way { font-size: 0.85rem; }
 .agents-way-http { font-weight: 600; }
 .agents-page-line { margin: 0.25rem 0; }
+.agents-too-soon { position: fixed; z-index: 3; max-width: min(24rem, calc(100vw - 2rem)); padding: 0.35rem 0.55rem; font-size: 0.85rem; pointer-events: none; color: var(--az-page-bg); background: var(--az-text); border-radius: 0.25rem; }
+.agents-too-soon:empty { padding: 0; }
