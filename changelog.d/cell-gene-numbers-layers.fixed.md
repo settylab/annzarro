@@ -1,0 +1,1 @@
+- The numbers an agent reads of a Cell-Gene Plot are given only where the page draws them: no fraction of cells or mean of expressing cells over a layer with negative values, and a panel that names no layer is told to name one.

@@ -60,9 +60,29 @@ ROW_RULE = {
 _RECIPE_KEYS = ("down_weight", "clip", "seed", "bins", "controls", "detect_above")
 
 
-def _refused(reason, message=None, limit=None):
+def _refused(reason, message=None, limit=None, hint=None):
     from annzarro.agent.plotspec.evaluate import Refused          # imported late: evaluate imports this package
-    return Refused(reason, message, limit)
+    return Refused(reason, message, limit, hint)
+
+
+#: the statistics the page cannot compute on a layer with negative values (``statisticAvailability``, utils/cell-gene-model.js)
+_NEEDS_NO_NEGATIVES = ("fraction_of_cells", "mean_expressing")
+
+
+def _refuse_layers_that_cannot(ctx, specs):
+    """Refuse the panel where the page draws nothing: a statistic of ``_NEEDS_NO_NEGATIVES`` on a layer whose KIND is signed
+    (``core/matrix_kind``, from a sample of the layer, never from the cells asked for), or whose kind cannot be read."""
+    from annzarro.core import gene_score
+    for spec in specs:
+        if not spec or spec["stat"] not in _NEEDS_NO_NEGATIVES:
+            continue
+        try:
+            kind = gene_score.kind_of(ctx.reader, ctx.path, spec.get("layer") or DEFAULT_LAYER)["kind"]
+        except Exception as error:                       # a kind that is not known is not taken to be a harmless one
+            raise _refused("kind_unknown", str(error), hint="What the layer holds could not be read, so this statistic is not given.") from error
+        if kind == "signed":
+            raise _refused("negative_values", hint="Fraction of cells and mean of expressing cells cannot be computed on a layer with "
+                                                    "negative values: name another layer.")
 
 
 def _is_number(v):
@@ -482,6 +502,7 @@ def _make(ctx, panel):
     height = None
     if config.get("view") == "3d" and isinstance(config.get("height"), dict):
         height = _with_grouping_threshold(_statistic(config["height"]), threshold)
+    _refuse_layers_that_cannot(ctx, (color, size, height))
 
     def fits(source):
         return not height and all(_row_rule(s["stat"], source["down"])["plan"] in ("count", "score", "any") for s in (color, size) if s)

@@ -436,7 +436,7 @@ ANSWER_WORDS = frozenset({
     "blocked", "cyclic", "not_allowed", "not_applied",
     # the codes that no table lists (``test_every_code_the_code_writes_is_protected`` finds them by their source)
     "loop", "not_specified", "subset_not_applied", "not_a_set", "reference_unreadable", "subset_ignored_in_add", "answer_truncated", "errors_not_listed",
-    "path_left", "path_left_out",
+    "path_left", "path_left_out", "no_layer_named",
 })
 _WORDS: Optional[frozenset] = None
 

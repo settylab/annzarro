@@ -619,6 +619,12 @@
   "test_the_boxes_equal_the_numpy_summary",
   "test_the_numbers_equal_the_products"
  ],
+ "annzarro/tests/agent/plotspec/test_numbers_cellgene_layers.py": [
+  "test_a_layer_whose_kind_cannot_be_read_gives_no_count",
+  "test_a_panel_that_names_no_layer_is_told_to_name_one",
+  "test_nothing_is_counted_over_a_layer_with_negative_values",
+  "test_the_layers_that_can_are_read_and_named"
+ ],
  "annzarro/tests/agent/plotspec/test_numbers_cellgene_page.py": [
   "test_a_group_turned_off_in_an_upstream_grouping_is_refused",
   "test_a_group_turned_off_in_any_stored_way_is_refused",

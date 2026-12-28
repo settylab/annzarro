@@ -45,6 +45,9 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES,
             continue
         cfg = configs[pid] if isinstance(configs[pid], dict) else {}
         panels[pid] = {"type": ptype, "read": el.read_panel(schema, methods, ptype, pid, cfg, reads, registry, values), "home": el.Home(schema["panelTypes"][ptype], methods), "cfg": cfg}
+        if ptype == "cell-gene" and "color" not in cfg and "size" not in cfg:     # the page's own rule for a new plot
+            findings.append(_finding("warning", "no_layer_named", pid, "This panel names no layer; name one. The page chooses the layers of "
+                                     "such a plot by what they hold, so no statistic of it is given here."))
         panels[pid]["named"] = {r for n in panels[pid]["read"]["nodes"].values() for b in n["binds"] if not b["selector"] for r in b["rules"]}
 
     nodes = {}
