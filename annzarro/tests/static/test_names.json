@@ -20259,6 +20259,11 @@
   "test_what_is_pressed_while_the_disk_is_asked_counts_for_that_answer",
   "test_what_is_taken_while_a_step_asks_the_disk_is_taken_for_that_step"
  ],
+ "annzarro/tests/server/test_agent_stops_rerun.py": [
+  "test_a_level_chosen_is_recorded_once_and_with_the_grant_as_it_is",
+  "test_a_new_proposal_removes_only_what_its_last_run_dropped",
+  "test_a_result_removes_only_what_its_last_run_dropped"
+ ],
  "annzarro/tests/server/test_agent_store_parts.py": [
   "test_a_part_nobody_has_named_is_not_written",
   "test_a_visitor_who_left_is_in_no_part_but_the_rows_that_tell_why",

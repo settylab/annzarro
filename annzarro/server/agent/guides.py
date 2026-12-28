@@ -20,7 +20,6 @@ from . import datasets, forms, grants, outside, proposals, store
 from .instance import state_dir
 from .proposal_form import OPENED, iso
 from .shape import PAGE_ID, Shape
-from . import outside
 
 DIR = "agent-guides"
 EMPTY = {"version": 1, "guides": {}}

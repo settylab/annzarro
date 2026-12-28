@@ -183,6 +183,7 @@ def create(config, row, text, findings) -> list:
     dropped = []
 
     def add(data):
+        dropped.clear()     # a step may run more than once (outside.py)
         mine = [r for r in data["proposals"].values() if r["user"] == row["user"] and r["grant"] == row["grant"] and r["status"] == form.PENDING]
         waiting = [r["id"] for r in sorted(mine, key=lambda r: (r["created_ts"], r["id"]))]
         if len(waiting) >= MAX_WAITING:
@@ -436,6 +437,7 @@ def result(config, user, pid, upload) -> bool:
     cut = form.own_result(now_kept, upload, pairs)      # before the lock: cutting paths looks at the disk, and nothing of it changes under it
 
     def run(data):
+        dropped.clear()     # a step may run more than once (outside.py)
         row = find(data, user, pid)
         if upload["sha256"] != row["sha256"]:
             raise ProposalError("hash_mismatch", 409)

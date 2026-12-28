@@ -302,7 +302,9 @@ def choose(config, user, gid, level, page, seen=None, address=None, images=False
         if not error.keeps:
             raise
         refusal = error
-    grant, changed = done[0]
+    # a step may run more than once (outside.py): the grant as the last run has it, and what changed from the run that changed it, for the
+    # level is written within the step and a later run finds it so
+    grant, changed = done[-1][0], next((word for _, word in done if word), None)
     if changed:
         _record(config, grant, changed, ASKS_AGAIN if changed == "ask" else (TEXT_IMAGES if images else TEXT)[changed], address=address,
                 images=images and changed != "ask")
