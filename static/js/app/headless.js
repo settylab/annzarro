@@ -322,7 +322,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
     /**
      * The size a staged plot is exported at: its own Export settings (as the Export button reads them) with the caller's overrides.
      * Read from the closed panel's saved configuration, so the driver can size its window before the plot is opened. `refused`: the browser
-     * cannot draw an image of that size.
+     * cannot draw an image of that size; `numbers`: the same with the sizes. An agent without Values is told no sentence with a number in it.
      */
     function sizeOf(id, { width, height, scale, transparent } = {}) {
         const panel = PanelManager.getPanel(id);
@@ -331,7 +331,8 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         maxSide = maxSide ?? webglInfo().maxTexture;
         const over = maxSide > 0 && Math.max(o.width, o.height) * o.scale > maxSide;
         return { width: o.width, height: o.height, scale: o.scale,
-            ...(over ? { refused: `This browser cannot draw an image larger than ${maxSide} pixels a side: ${o.width} x ${o.height} at scale ${o.scale}. Lower the size or the scale.` } : {}) };
+            ...(over ? { refused: 'The image is too large to be drawn. Lower its size or its scale.',
+                numbers: `This browser cannot draw an image larger than ${maxSide} pixels a side: ${o.width} x ${o.height} at scale ${o.scale}.` } : {}) };
     }
 
     /**

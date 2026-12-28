@@ -47,7 +47,7 @@ export function createRun({ open, settled, sizeOf, stage, unstage, clearCache, e
             const staged = size.refused ? { status: 'refused', message: size.refused } : stage(id, size.width ? { width: size.width, height: size.height, scale: size.scale || 1 } : {});
             if (staged.status !== 'success') {
                 record.reason = String(staged.message || 'the panel could not be opened');
-                if (size.refused) record.state = 'refused';
+                if (size.refused) Object.assign(record, { state: 'refused', message: size.numbers || '' });
             } else {
                 try {
                     let done = await settled([id], { timeoutMs });

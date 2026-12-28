@@ -36,13 +36,12 @@ from annzarro.tests.browser.test_headless_api import _doc  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import _serve  # noqa: E402
 
 
-@pytest.fixture(scope="module")
-def agents(tmp_path_factory):
+def app_server(tmp_path_factory, config):
     """The same server as test_agent_stage.py's, as the desktop app's own (its endpoint file goes under a home of the test's)."""
     before = {name: os.environ.get(name) for name in ("ANNZARRO_ELECTRON_MODE", "HOME")}
     os.environ.update(ANNZARRO_ELECTRON_MODE="1", HOME=str(tmp_path_factory.mktemp("apphome")))
     try:
-        root, proc = _serve(tmp_path_factory, CONFIG)
+        root, proc = _serve(tmp_path_factory, config)
     finally:
         for name, value in before.items():
             os.environ.pop(name, None) if value is None else os.environ.__setitem__(name, value)
@@ -52,6 +51,11 @@ def agents(tmp_path_factory):
     finally:
         proc.terminate()
         proc.wait(10)
+
+
+@pytest.fixture(scope="module")
+def agents(tmp_path_factory):
+    yield from app_server(tmp_path_factory, CONFIG)
 
 
 @pytest.fixture

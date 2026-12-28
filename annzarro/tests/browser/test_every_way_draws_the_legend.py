@@ -24,7 +24,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro import export  # noqa: E402
-from annzarro.tests.browser.test_agent_lane import _agent_with_the_view_tick, _http, agents, page  # noqa: E402,F401  (fixtures)
+from annzarro.tests.browser.test_agent_lane import CONFIG, _agent_with_the_view_tick, _http, app_server, page  # noqa: E402,F401  (fixtures)
 from annzarro.tests.browser.test_memory_guard import DATA_DIR, _serve, until  # noqa: E402
 from annzarro.tests.browser.test_python_file import DRAWN, POPOVER, run  # noqa: E402
 from annzarro.tests.browser.test_render_drift import NONE, _encode  # noqa: E402
@@ -151,11 +151,21 @@ def test_the_file_of_copy_python(button, tmp_path, pid):
     assert _other(run(button[pid]["script"], tmp_path / "run"), button[pid]["png"]) == 0
 
 
-def _drawn_by_an_agent(agents, page, tmp_path, doc, **options):  # noqa: F811
+@pytest.fixture(scope="module")
+def agents(tmp_path_factory):
+    """A server that offers Values; an agent has them only where a test gives them."""
+    yield from app_server(tmp_path_factory, CONFIG.replace("  connections: true\n", "  connections: true\n  values: true\n"))
+
+
+def _drawn_by_an_agent(agents, page, tmp_path, doc, values=False, **options):
     root, state = agents
     agent, owner, _ = _agent_with_the_view_tick(root, state, tmp_path)
     now = _http(root, "GET", "/api/v1/agent/state", headers=owner)
-    dataset = next(g for g in now["grants"] if g["status"] == "allowed")["datasets"][0]
+    row = next(g for g in now["grants"] if g["status"] == "allowed" and g["id"] == agent.grant)
+    dataset = row["datasets"][0]
+    if values:
+        name = dataset if isinstance(dataset, str) else dataset["path"]
+        _http(root, "POST", f"/api/v1/agent/grants/{row['id']}/scope", {"dataset": name, "values": True, "version": row["version"]}, owner)
     made = agent.tool("render", dataset=dataset if isinstance(dataset, str) else dataset["path"], set=doc, **options)["structuredContent"]
     assert made.get("id"), made
     _http(root, "POST", f"/api/v1/agent/renders/{made['id']}/consent", {}, owner)
@@ -190,9 +200,12 @@ def test_a_set_size_over_the_browsers_limit_is_refused_by_the_command_line(tmp_p
     assert not list(tmp_path.glob("out/*")), "found before anything is drawn"
 
 
-def test_a_set_size_over_the_browsers_limit_is_refused_in_an_agents_drawing(page, agents, tmp_path):  # noqa: F811
-    """The plot is refused before it is opened, and the others are drawn."""
-    _, got, _ = _drawn_by_an_agent(agents, page, tmp_path, _huge(AGENTS))
+@pytest.mark.parametrize("values", [False, True], ids=["without Values", "with Values"])
+def test_a_set_size_over_the_browsers_limit_is_refused_in_an_agents_drawing(page, agents, tmp_path, values):  # noqa: F811
+    """The plot is refused before it is opened, and the others are drawn. Without Values the agent is told why, and no number."""
+    _, got, _ = _drawn_by_an_agent(agents, page, tmp_path, _huge(AGENTS), values)
     assert (got["ok"], got["total"]) == (len(AGENTS) - 1, len(AGENTS)), got
     assert next(p["state"] for p in got["panels"] if p["id"] == "cell-count-c") == "refused", got
-    assert "cannot draw an image larger than" in json.dumps(got), got
+    told = next(r for r in got["results"] if "refused" in json.dumps(r) or not r["ok"])
+    assert told["reason"] == "The image is too large to be drawn. Lower its size or its scale.", told
+    assert ("cannot draw an image larger than" in told["message"] and "8000 x 400 at scale 2" in told["message"]) if values else told["message"] == "", told
