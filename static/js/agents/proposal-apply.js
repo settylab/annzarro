@@ -49,10 +49,10 @@ export const WAY = Object.freeze({ open: 'open', here: 'here' });
 /** What differs between two views of the dataset on screen, an agent's one the second; `from` null: the view on screen. */
 export const compareViews = async (from, to) => active.compare(from, to);
 
-/** Accept `proposal` (the card form of `state.proposals`). `auto`: applied by a level above Ask; `still`: asked once the server has said yes, whether it may open; `undisturbed`: the same, from then until its entry is made. */
-export function acceptProposal(proposal, { auto = false, still, undisturbed } = {}) {
+/** Accept `proposal` (the card form of `state.proposals`). `auto`: applied by a level above Ask; `still`: asked once the server has said yes, whether it may open; `undisturbed`: the same, from then until its entry is made; `opened`: called as its view stands, before anything else is waited for. */
+export function acceptProposal(proposal, { auto = false, still, undisturbed, opened } = {}) {
     if (!active) return Promise.resolve({ status: 'unavailable' });
-    return active.accept(proposal, { auto, still, undisturbed });
+    return active.accept(proposal, { auto, still, undisturbed, opened });
 }
 
 /**
@@ -447,7 +447,7 @@ export function createProposals(env) {
     }
 
     /** `way` (WAY): the button the user pressed where the proposal is for another dataset than the one on screen; never with `auto`. */
-    async function accept(proposal, { auto = false, still, undisturbed, way = null } = {}) {
+    async function accept(proposal, { auto = false, still, undisturbed, opened, way = null } = {}) {
         if (busy || preview) return { status: 'busy' };
         // one that is being left is still on screen: its end would take this one for it, and the view that comes back would put it away
         if (previewEnding() && auto) return { status: 'busy' };
@@ -467,11 +467,11 @@ export function createProposals(env) {
             }
             return first ? acceptOpen(first.proposal, first) : { status: 'other_dataset' };
         }
-        return acceptOpen(proposal, { auto, still, undisturbed });
+        return acceptOpen(proposal, { auto, still, undisturbed, opened });
     }
 
     /** Accept a proposal of the dataset on screen. `into`: the history entry it joins (app/proposal-host.js `openDataset`); `chosen`: what the user had chosen at the press. */
-    async function acceptOpen(proposal, { auto = false, still = () => true, undisturbed = () => true, into = null, chosen = host().chosen() } = {}) {
+    async function acceptOpen(proposal, { auto = false, still = () => true, undisturbed = () => true, opened = () => {}, into = null, chosen = host().chosen() } = {}) {
         if (!onItsDataset(proposal)) return { status: 'other_dataset' };
         busy = true;
         const on = host().dataset(), mine = gaveUp, then = known;
@@ -533,6 +533,7 @@ export function createProposals(env) {
                 await failed(got.document, done.failed ? 'its data could not be loaded. Your view is unchanged.' : undefined);
                 return { status: 'cancelled' };
             }
+            opened();
             if (auto) await send(proposal, PHASE.accepted, null, null, on);      // at once: until then the agent hears "pending"
             await host().keep(done.position, done.pruned);
             if (!auto) acceptedNotice(proposal, done.losses);

@@ -145,7 +145,7 @@ async function world(over = {}) {
         now: () => w.now, setTimer: (fn) => { w.waits += 1; if (w.landed && w.waits > 3) { w.landed(w); w.landed = null; } setImmediate(fn); },
         watch: createViewWatch({ target: w.user, view: () => host.seen() }),
         accept: async (proposal, options) => {
-            const { still, undisturbed, ...rest } = options;
+            const { still, undisturbed, opened, ...rest } = options;
             if (w.answered) { w.answered(w); w.answered = null; }
             if (!still()) { w.refused.push(proposal.id); return { status: 'changed' }; }
             w.accepted.push({ id: proposal.id, ...rest });
@@ -153,6 +153,8 @@ async function world(over = {}) {
             if (proposal.mode === 'add') { w.ids.push('cell-plot-new'); return { status: 'accepted', position: null }; }
             w.step(1);
             const at = w.position;
+            opened();
+            if (w.meanwhile) w.meanwhile(w);
             return { status: 'accepted', position: at, told: w.lines ? { filters: w.filters || [], reach: [], losses: [], others: w.lines } : null };
         },
     });
@@ -178,6 +180,17 @@ test('a proposal under a level of this page is accepted with auto, announced wit
     assert.equal(w.auto.acting(), 'Claude');
     w.now += 3001;
     assert.equal(w.auto.acting(), null);
+});
+
+test('what the user changes once the change stands, before the server has heard of it, is not the agent\'s: Undo in the notice leaves it', async () => {
+    const w = await world({ meanwhile: (it) => { it.view = 'the change, and a size of the user\'s'; } });
+    await w.propose();
+    await w.auto.settled();
+    const at = w.position;
+    w.asked[0].answer('undo');
+    await tick();
+    assert.equal(w.position, at, 'no step back');
+    assert.deepEqual(w.open().map((n) => n.choices), [['review']], 'the notice stands, without its Undo');
 });
 
 test('why a proposal was not applied when it came is kept: what stood in its way then, also where that ended since', async () => {

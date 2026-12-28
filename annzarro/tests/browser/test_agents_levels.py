@@ -746,6 +746,54 @@ def test_undo_in_the_notice_leaves_an_edit_that_no_event_told_of(world):
     expect_stays(lambda: abs(_size(page) - 12) < 0.5, "the edit is no part of the agent's change", page=page, seconds=2.0)
 
 
+def test_undo_in_the_notice_leaves_an_edit_made_before_the_server_has_heard_of_the_change(world):
+    """The page tells the server that the change stands, and the server is slow to answer. An edit that no event told of (a field that acts late) comes meanwhile: it
+    goes into the entry of the agent's change, and only the page's own look at that change tells the two apart."""
+    page = world.page()
+    _set_level(world, page, "change")
+    held = Held(page, "**/api/v1/agent/proposals/*/result")
+    page.evaluate("""([field, id]) => { const real = window.fetch; window.edited = null;
+        window.fetch = (what, how) => {
+            const input = document.getElementById(field);
+            if (window.edited === null && input && /proposals\\/[^/]+\\/result$/.test(String(what.url || what))) {
+                const before = window.PanelManager.getPanel(id).getConfig().pointSize;
+                input.value = '12';
+                jQuery(input).triggerHandler('change');
+                window.edited = [before, window.PanelManager.getPanel(id).getConfig().pointSize];
+            }
+            return real(what, how);
+        }; }""", [f"point-size-input-{P1}", P1])
+    world.propose(9)
+    _wait(page, lambda: held.routes and page.evaluate("() => window.edited"), "the page tells the server, and the size has changed")
+    before, after = page.evaluate("() => window.edited")
+    assert before == 9 and abs(after - 12) < 0.5, "the edit came after the change and reached the plot"
+    _entry_written(page)
+    held.let_go()
+    page.click(f"{CHANGED} button:text-is('Undo')", timeout=15000)
+    page.wait_for_selector(f"{CHANGED}:has-text('{SINCE}')", timeout=15000)
+    expect_stays(lambda: abs(_size(page) - 12) < 0.5, "the edit is no part of the agent's change", page=page, seconds=2.0)
+
+
+def test_undo_in_the_notice_takes_the_change_back_whatever_its_plot_filled_in_before_the_server_had_heard_of_it(world):
+    """A color and an axis that the plot has not shown before, and a server slow to hear of the change: nobody changed anything meanwhile."""
+    page = world.page()
+    _set_level(world, page, "change")
+    before = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().color", P1)
+    held = Held(page, "**/api/v1/agent/proposals/*/result")
+    changed = plot(P1, pointSize=9, autoPointSize=True, x={"type": "obs", "key": "grp", "column": ""}, color={"type": "obs", "key": "C", "column": ""})
+    world.tool("propose_view", dataset=world.a, set={"view": view_of({P1: changed})}, mode="replace", description="colored by C", reason="to look")
+    _wait(page, lambda: held.routes, "the change stands, and the page has said so")
+    settings = "(id) => JSON.stringify(window.PanelManager.getPanel(id).getConfig())"
+    stood = json.loads(page.evaluate(settings, P1))
+    expect_stays(lambda: page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().color.key", P1) == "C", "the plot fills in what it fills in by itself", page=page, seconds=2.0)
+    later = json.loads(page.evaluate(settings, P1))
+    print("filled in while the server had not heard:", {k: (stood.get(k), later.get(k)) for k in {*stood, *later} if stood.get(k) != later.get(k)}, "| color and x then:", later["color"], later["x"])
+    held.let_go()
+    page.click(f"{CHANGED} button:text-is('Undo')", timeout=15000)
+    _wait(page, lambda: page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().color.key", P1) == before["key"] and _size(page) == 3, "one press takes the change back")
+    assert not page.locator(f"{NOTICE}:has-text('{SINCE}')").count()
+
+
 def test_an_agent_has_one_notice_clear_of_the_agents_button_and_it_goes_with_its_changes(world):
     page = world.page()
     page.set_viewport_size({"width": 1440, "height": 900})
