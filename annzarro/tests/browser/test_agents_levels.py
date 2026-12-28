@@ -109,6 +109,7 @@ class World:
         else:
             assert owner.prepare_run_dir(state) is None
             self.headers = {owner.HEADER: owner.issue_token(state)}
+        self.user("POST", "/api/v1/agent/pause-all", {"paused": False, "version": self.state()["version"]})      # a case before may have left all paused
         for grant in self.state()["grants"]:
             if grant["status"] == "allowed":
                 self.user("POST", f"/api/v1/agent/grants/{grant['id']}/revoke", {})
