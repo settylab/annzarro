@@ -86,6 +86,16 @@ test('a change by a level that nobody pressed for does not open once its agent w
     }
 });
 
+test('a stop that was pressed while the server answers counts before its own answer; what the user accepted opens all the same', async (t) => {
+    for (const auto of [true, false]) {
+        let pressed = false;
+        const { proposals, seen } = decisions(t, { api: { stopping: () => pressed, acceptProposal: async () => { pressed = true; return { status: 'accepted' }; } }, host: { open: async () => { seen.opened = true; return { status: 'ok', position: 1, losses: [], before: {} }; } } });
+        const done = await proposals.accept({ ...PROPOSAL, grant: 'g1' }, { auto });
+        assert.deepEqual([!!seen.opened, done.status, seen.sent[0].phase], auto ? [false, 'cancelled', 'discarded'] : [true, 'accepted', 'accepted']);
+        assert.equal(/closed before it opened/.test(seen.said.join('|')), auto);
+    }
+});
+
 test('a preview that is stopped is taken back, and is the proposal\u2019s until the view before is there', async (t) => {
     let there;
     const { proposals, seen, bar } = decisions(t, { host: { back: () => { seen.back += 1; return new Promise((done) => { there = done; }); } } });

@@ -11240,6 +11240,7 @@
   "a refusal is said in the words the server gives for what to do next, of Accept and of Decline",
   "a step of the user\\u2019s that lands while a preview opens has won: no bar stands, and a preview that was told of is told as left",
   "a step out that lands while Keep waits for that entry has ended the preview: accepted, and said not to be open",
+  "a stop that was pressed while the server answers counts before its own answer; what the user accepted opens all the same",
   "a view of the user\\u2019s own that is still drawn keeps no proposal from being accepted",
   "an accepted proposal (${mode}) that the page fails to open is said to the user and to the agent",
   "panels of a proposal that cannot be taken away do not keep the page from saving: the view before is on screen",
@@ -11459,6 +11460,7 @@
   "an unknown axis type is classified, not crashed on",
   "loadAxisData classifies ${name} instead of crashing",
   "nothing outside the try can throw unclassified",
+  "plot and table agree -- ${c.name}",
   "plot and table agree -- ${c.name}",
   "the plot states an all-blank obsp/layer column rather than drawing nothing"
  ],
@@ -12096,6 +12098,7 @@
  ],
  "annzarro/tests/js/cell-gene-model.test.mjs": [
   "P3: the mean of expressing cells of a group with no expressing cell is 0, flagged, in one place",
+  "ROW_RULE: one rule per statistic, the one place a row\\'s rule is chosen",
   "ROW_RULE: one rule per statistic, the one place a row\\'s rule is chosen",
   "a column header names statistic, layer and scaling",
   "a combined row with no gene having a value in a group has no value there, never 0",

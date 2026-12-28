@@ -15,6 +15,7 @@ import { forAnother, anotherWords } from './other-dataset.js';
 import { beginPreview, keepPreview, closePreview, previewSettled, previewEnding, onceUsersView, isUsersPanel, BY, beforeSwitch, proposalCame, stepOutAwaited, stepUnapplied, stepUnderWay, onPreviewsEntry, onPassedOver, usersViewOn, viewSettled } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { unanswered, refusedWords } from './refused-words.js';
+import { STUCK_WORDS, UNKNOWN_WORDS, NOT_READ, CLOSED_WORDS, NOT_ON_SCREEN, CHANGING, LOADING } from './proposal-words.js';
 import { SWITCH_WAIT_MS, LEFT_WORDS, WAITS_WORDS, TOO_LONG_WORDS, NEVER_CAME_WORDS, STOPPED_WORDS, createGiveWay, endedInTime, isStopped } from './switch-wait.js';
 import { panelSetToView } from '../utils/deeplink.js';
 import { asksForNames, diffOnScreen } from '../app/kept-filter.js';
@@ -26,8 +27,6 @@ const PHASE = named(enums.proposalPhases);
 const ENDED = named(enums.proposalEnded);
 const MODE = named(enums.proposalModes);
 
-const STUCK_WORDS = 'Your own view could not be shown again, so the proposal is still on screen. What you change now is not saved. Discard tries once more.';
-
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
 export const ENDED_WORDS = wordsFor(enums.proposalEnded, {
     withdrawn: 'The agent withdrew this proposal, so the preview was closed.',
@@ -37,12 +36,6 @@ export const ENDED_WORDS = wordsFor(enums.proposalEnded, {
     superseded: 'The agent replaced this proposal with a newer one, so the preview was closed.',
     accepted: 'This proposal was accepted in another tab, so the preview was closed.',
 });
-const UNKNOWN_WORDS = 'AnnZarro did not answer, so this proposal may or may not have been accepted. The preview stays; Keep asks again.';
-const NOT_READ = 'This proposal could not be read, so nothing was added.';
-const CLOSED_WORDS = 'AnnZarro did not take this proposal, so the preview was closed.';
-const NOT_ON_SCREEN = 'Not kept: your own view was on screen, not the proposal. It stays listed as long as it waits.';
-const CHANGING = 'Your view is changing. Try again in a moment.';
-const LOADING = 'The page is still loading. Try again in a moment.';
 /** The view before a proposal is waited for this long from the press on, where no switch waits: then the bar's Discard is there again (chosen: a slow store may end by itself). */
 const VIEW_WAIT_MS = 15000;
 /** How soon it is asked again whether a view is still on its way. */
@@ -483,7 +476,7 @@ export function createProposals(env) {
         busy = true;
         const on = host().dataset(), mine = gaveUp, then = known;
         // nobody pressed for a level: once its agent is stopped, or the page locked, nothing of it comes on screen
-        const stopped = () => auto && (mine !== gaveUp || isStopped(then, known, proposal));
+        const stopped = () => auto && (mine !== gaveUp || !!api.stopping?.(proposal.grant) || isStopped(then, known, proposal));
         const goes = () => host().chosen() === chosen && !stopped() && undisturbed();
         // a press is an acceptance, whatever becomes of it; unasked, the proposal waits for the user again (the server has it as pending until it is on screen)
         const failed = async (document, why = 'the view changed meanwhile.') => {
