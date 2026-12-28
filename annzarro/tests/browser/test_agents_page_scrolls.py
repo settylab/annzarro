@@ -597,8 +597,8 @@ def test_a_page_that_paints_twice_a_second_takes_a_press_all_the_same(panel, wha
     page.locator(css).scroll_into_view_if_needed()
     page.wait_for_selector(f"{css}:not([aria-disabled])")
     card_stood(page)
-    page.evaluate("""(css) => { window.__moved = 0; window.__first = 0; window.__took = [];
-        addEventListener('pointerdown', () => { window.__first ||= performance.now(); }, true);
+    page.evaluate("""(css) => { window.__moved = 0; window.__first = 0; window.__downs = 0; window.__took = [];
+        addEventListener('pointerdown', () => { window.__first ||= performance.now(); window.__downs += 1; }, true);
         addEventListener('click', (event) => { if (event.target.matches(css)) window.__took.push(performance.now() - window.__moved); }); }""", css)
     page.evaluate(SLOW)
     page.evaluate(f"() => {{ {ROOT}.scrollTop -= 40; window.__moved = performance.now(); }}")
@@ -613,6 +613,7 @@ def test_a_page_that_paints_twice_a_second_takes_a_press_all_the_same(panel, wha
         page.evaluate("() => new Promise((done) => setTimeout(done, 50))")
     took = page.evaluate("() => window.__took")
     assert len(mock.count("POST", tail)) == 1 and len(took) == 1, "it counted once"
+    assert what == "Resume" or page.evaluate("() => window.__downs") == 1, "a stop counts by its first press"
     after = took[0] - page.evaluate("() => window.__first - window.__moved")          # of the first press: until that is there, each step of the test waits for a frame in some browsers
     assert after < (3000 if what == "Resume" else 1500), f"{after:.0f} ms after the first press"
     assert what == "Pause" or took[0] > 600, f"after {took[0]:.0f} ms"
