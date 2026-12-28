@@ -7,9 +7,11 @@ import pytest
 from annzarro.server.agent import owner
 from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_keep_over_another_view import BAR, KEEP
+from annzarro.tests.browser.test_agents_levels import _open_panel, _set_level, _size, owner_server, world  # noqa: F401  (the last two are fixtures)
+from annzarro.tests.browser.test_agents_preview_meets_a_step import FIRST_WRITE_WAITS
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (`server` and `browser` are fixtures)
     CELLS, CHANGED, FEWER, ONE, P1, SETTLED, _card, _doc, _entry_written, _open, _results, _sharing, _tiles, _wait, browser, server)
-from annzarro.tests.browser.waits import dialog_open
+from annzarro.tests.browser.waits import dialog_open, expect_stays
 
 #: the button and the request it sends
 STOPS = {"Lock": (".agents-panel-head button:text-is('Lock')", "DELETE", "/agent/owner"),
@@ -63,3 +65,23 @@ def test_the_server_is_asked_while_the_users_cells_still_load(server, browser, s
         page.click(".agents-dialog button:has-text('Unlock')")
         page.wait_for_selector(f"{card} button:has-text('Decline')", timeout=30000)
     ctx.close()
+
+
+def test_nothing_is_applied_without_a_press_once_lock_is_pressed(world):  # noqa: F811
+    """The server has not heard of the Lock yet, and would still say yes to a change that the level allows."""
+    page = world.page()
+    page.evaluate(FIRST_WRITE_WAITS)      # until then nothing is applied
+    _set_level(world, page, "change")
+    proposed = world.propose(9)
+    page.wait_for_selector(f".agents-proposal[data-proposal='{proposed['proposal']}']", state="attached", timeout=30000)
+    held, accepts = [], []
+    page.route("**/agent/owner*", lambda route: held.append(route) if route.request.method == "DELETE" else route.fallback())
+    page.on("request", lambda request: accepts.append(request.url) if request.url.partition("?")[0].endswith("/accept") else None)
+    _open_panel(page)
+    page.click(STOPS["Lock"][0])
+    _wait(page, lambda: held, "the server is asked")
+    page.evaluate("() => window.write()")
+    expect_stays(lambda: not accepts and _size(page) == 3, "nothing is applied", page=page, seconds=5.0)
+    held[0].fallback()
+    page.wait_for_selector("#btn-agents[data-state='locked']")
+    assert _size(page) == 3 and world.status(proposed)["applied"] is None

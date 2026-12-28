@@ -151,9 +151,9 @@ export function createController(env) {
         },
         compare: compareViews, now,
         visible: () => document.visibilityState === 'visible',
-        // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it; nor under a guide
+        // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it; nor under a guide, nor from the press on Lock
         guiding: () => !!guides.running(),
-        blocked: () => !!guides.running() || !!document.querySelector('.modal.show, .session-card-ask, #agents-preview-bar, .az-popover .az-filter-builder')      // the last: a table's open filter
+        blocked: () => lock.waits() || !!guides.running() || !!document.querySelector('.modal.show, .session-card-ask, #agents-preview-bar, .az-popover .az-filter-builder')      // the last: a table's open filter
             || (panelOpen && (latest.grants || []).some((g) => g.status === 'pending')) || (latest.renders || []).some((r) => r.consent_needed),
         changed: () => { if (latest) showButton(); notices.paint(); poller.kick(); },
         noted: () => { if (latest) panel.refresh(latest); },

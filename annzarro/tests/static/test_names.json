@@ -2817,6 +2817,7 @@
   "test_undo_of_an_add_takes_a_panel_that_cannot_be_built_out_of_the_view_and_the_saved_session"
  ],
  "annzarro/tests/browser/test_agents_lock_first.py": [
+  "test_nothing_is_applied_without_a_press_once_lock_is_pressed",
   "test_the_server_is_asked_while_the_users_cells_still_load"
  ],
  "annzarro/tests/browser/test_agents_lost_stop.py": [
