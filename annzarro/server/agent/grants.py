@@ -29,6 +29,7 @@ from annzarro.agent.messages import NAME_CHARS, clean_name, own_name  # noqa: F4
 from annzarro.server.policy import agents as settings
 
 from . import every, levels, machine, pages
+from . import outside
 
 #: At most this many agents per user (amendment 1, limits).
 MAX_AGENTS = 5
@@ -248,6 +249,7 @@ def _shared_files(config, user_name, grant) -> dict:
     return {entry: datasets.file_of(config, user_name, entry) if inode is None or seen[inode] > 1 else None for entry, inode in inodes.items()}
 
 
+@outside.looks
 def _inode(path):
     """What two names of one file share, or None where it cannot be told from the text alone."""
     try:

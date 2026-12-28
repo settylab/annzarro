@@ -29,6 +29,7 @@ from annzarro.agent.schema import drop_user_keys
 from annzarro.server import atomic_store
 from . import datasets, forms, grants, page_text, pages, render_images, set_conditions, told, tokens, view_form
 from .instance import state_dir
+from . import outside
 from annzarro.utils import private_files
 
 STORE_FILE = "agent-renders.json"
@@ -236,7 +237,12 @@ def read(config) -> dict:
 
 
 def update(config, mutate):
-    """``mutate(data)`` under the store's lock, after the clock-driven changes (expiry, lapsed leases, keeping) have been applied."""
+    """``mutate(data)`` under the store's lock, after the clock-driven changes (expiry, lapsed leases, keeping) have been applied. No
+    dataset's disk is asked while the lock is held (:mod:`.outside`)."""
+    return outside.asked_outside(lambda: _update(config, mutate))
+
+
+def _update(config, mutate):
     directory = state_dir(config)
     if not directory.exists():
         private_files.makedirs(directory)

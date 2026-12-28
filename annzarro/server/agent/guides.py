@@ -20,6 +20,7 @@ from . import datasets, forms, grants, proposals, store
 from .instance import state_dir
 from .proposal_form import OPENED, iso
 from .shape import PAGE_ID, Shape
+from . import outside
 
 DIR = "agent-guides"
 EMPTY = {"version": 1, "guides": {}}
@@ -110,6 +111,10 @@ def _sweep(config, data, now, user) -> None:
 
 def update(config, user, mutate):
     """``mutate(data)`` under the store's lock, after the clock and every agent's access were applied. If it raises, nothing is written."""
+    return outside.asked_outside(lambda: _update(config, user, mutate))
+
+
+def _update(config, user, mutate):
     directory = root_dir(config)
     if not directory.exists():
         private_files.makedirs(directory)

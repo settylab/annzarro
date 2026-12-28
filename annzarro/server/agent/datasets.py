@@ -17,6 +17,7 @@ from annzarro.core.remote import is_remote_path
 from annzarro.server import access, confinement, path_display
 from annzarro.server.policy import agents as settings
 from . import errors
+from . import outside
 
 
 def restricted(user_name) -> bool:
@@ -82,6 +83,7 @@ def _as_page_reads(config, user_name, text) -> str:
     return other if os.path.exists(other) else path
 
 
+@outside.looks
 def resolve(config, user_name, text):
     """The real path of dataset ``text`` for the user ``user_name`` (None where login is off), or None when an agent may not use it."""
     if not isinstance(text, str) or not text or len(text) > 1000 or "\x00" in text or is_remote_path(text) or "://" in text:
@@ -104,6 +106,7 @@ def is_open(config, user_name, stored, opened) -> bool:
     return real is not None and file_of(config, user_name, stored) == real
 
 
+@outside.looks
 def real_of(config, stored) -> Optional[str]:
     """The real path that ``stored`` (an entry, a path) names, whether or not anything is there and whoever may read it."""
     if not isinstance(stored, str) or not stored or len(stored) > 1000 or "\x00" in stored or "://" in stored:
@@ -152,6 +155,7 @@ def _whole(root) -> bool:
     return os.path.dirname(root) == root
 
 
+@outside.looks
 def _name(config, user_name, stored) -> str:
     """What an agent is told the grant's dataset ``stored`` is called: the name the dataset button shows (from the data directory; for a
     restricted user from the granted folder down). Outside the data directory, where the button shows the whole path, it is named from the
@@ -216,11 +220,16 @@ def note_told(config, user_name, grant) -> None:
         store.update(config, add)
 
 
+@outside.looks
+def _real(config, stored) -> str:
+    return os.path.realpath(spelled(config, stored))
+
+
 def shown(config, user_name, paths) -> dict:
     """``{path: what the page calls it}``, the same in any order: the name of :func:`names`; two spellings of one dataset share it, and two
     datasets that would bear one name take as many of their parent folders as tell them apart. A restricted user's are numbered in the
     order of their real paths instead: the folders above a grant are not theirs to learn."""
-    real = {p: os.path.realpath(spelled(config, p)) for p in paths}
+    real = {p: _real(config, p) for p in paths}
     out = {p: _name(config, user_name, p) for p in paths}
     numbered = restricted(user_name)
     lengths = {}

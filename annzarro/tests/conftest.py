@@ -5,11 +5,15 @@ the session the committed ``data/fixture_small.zarr`` is replaced by a converted
 ``zarr_compat`` builds its stores in format 3. Unset, nothing here does anything.
 """
 import atexit
+import builtins
+import contextlib
 import hashlib
 import os
 import re
 import shutil
 import tempfile
+import threading
+import traceback
 
 import pytest
 from flask import Flask
@@ -490,3 +494,43 @@ def _wait_for_function_takes_a_function(monkeypatch):
             return _original(self, expression, *args, **kwargs)
 
         monkeypatch.setattr(cls, "wait_for_function", wait_for_function)
+
+
+#: the files of the agents' stores: under the lock of one of these, no dataset's disk is asked
+AGENT_STORES = ("agents.json", "agent-renders.json", os.path.join("agent-proposals", "index.json"), os.path.join("agent-guides", "index.json"))
+DATASET_PATH = re.compile(r"\.(zarr|h5ad)($|[\\/])")
+
+
+@pytest.fixture(autouse=True)
+def _no_dataset_disk_under_an_agent_store_lock(monkeypatch):
+    """Every test is also this one: every stop of every user waits for these locks, so a look at a dataset made while one is held, on a
+    mount that hangs, would take the stops from everybody. A look is recorded and fails the test that made it."""
+    from annzarro.server import atomic_store
+    held, found = threading.local(), []
+    locked = atomic_store.locked
+
+    @contextlib.contextmanager
+    def watched(path, *args, **kwargs):
+        agents = str(path).endswith(AGENT_STORES)
+        with locked(path, *args, **kwargs):
+            held.depth = getattr(held, "depth", 0) + agents
+            try:
+                yield
+            finally:
+                held.depth -= agents
+    monkeypatch.setattr(atomic_store, "locked", watched)
+
+    def looks(module, name):
+        look = getattr(module, name)
+
+        def looked(path=".", *args, **kwargs):
+            if getattr(held, "depth", 0) and not isinstance(path, int) and DATASET_PATH.search(os.fsdecode(path)):
+                frames = [f for f in traceback.extract_stack(limit=30)[:-1] if f"{os.sep}server{os.sep}" in f.filename]
+                found.append(" > ".join(f"{os.path.basename(f.filename)}:{f.lineno}:{f.name}" for f in frames[-7:]))
+            return look(path, *args, **kwargs)
+        monkeypatch.setattr(module, name, looked)
+    for name in ("stat", "lstat", "listdir", "scandir", "readlink"):
+        looks(os, name)
+    looks(builtins, "open")
+    yield
+    assert not found, "a dataset's disk was asked under an agents' store lock: " + " | ".join(sorted(set(found)))

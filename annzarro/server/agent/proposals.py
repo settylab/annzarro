@@ -18,6 +18,7 @@ from annzarro.server import atomic_store
 
 from . import activity, datasets, forms, grants, levels, proposal_form as form, store, table_filters, tokens, views
 from .instance import state_dir
+from . import outside
 from annzarro.utils import private_files
 
 DIR = "agent-proposals"
@@ -91,7 +92,12 @@ def read(config) -> dict:
 
 
 def update(config, mutate):
-    """``mutate(data)`` under the store's lock, after :func:`sweep`. If it raises, nothing is written."""
+    """``mutate(data)`` under the store's lock, after :func:`sweep`. If it raises, nothing is written. No dataset's disk is asked while
+    the lock is held (:mod:`.outside`)."""
+    return outside.asked_outside(lambda: _update(config, mutate))
+
+
+def _update(config, mutate):
     directory = root_dir(config)
     if not directory.exists():
         private_files.makedirs(directory)

@@ -20,6 +20,7 @@ from annzarro.server import atomic_store
 from . import forms, grants, key_grants
 from .files import cached
 from .instance import state_dir
+from . import outside
 from annzarro.utils import private_files
 
 FILE = "agents.json"
@@ -49,6 +50,13 @@ def read(config) -> dict:
 
 
 def update(config, mutate):
+    """``mutate(data)`` under the store's lock; what it returns is returned. If it raises or changes nothing, nothing is written, except
+    where the refusal says that what was changed before it stands (``GrantError.keeps``). No dataset's disk is asked while the lock is
+    held, so ``mutate`` may run more than once before the one write (:mod:`.outside`)."""
+    return outside.asked_outside(lambda: _update(config, mutate))
+
+
+def _update(config, mutate):
     """``mutate(data)`` under the store's lock; what it returns is returned. If it raises or changes nothing, nothing is written, except
     where the refusal says that what was changed before it stands (``GrantError.keeps``)."""
     directory = state_dir(config)

@@ -20249,6 +20249,9 @@
   "test_annzarro_stop_removes_the_run_file_and_the_owner_tokens",
   "test_sigterm_removes_the_run_file_and_the_owner_tokens"
  ],
+ "annzarro/tests/server/test_agent_stops_lock.py": [
+  "test_a_change_on_a_dead_mount_holds_no_other_stop"
+ ],
  "annzarro/tests/server/test_agent_store_parts.py": [
   "test_a_part_nobody_has_named_is_not_written",
   "test_a_visitor_who_left_is_in_no_part_but_the_rows_that_tell_why",

@@ -16,6 +16,7 @@ from flask import current_app
 
 from annzarro.server import access, confinement, store_walk
 from annzarro.server.policy import agents as settings
+from . import outside
 
 DAYS = 7
 KEPT_S = 60.0           # chosen: how old the answer to "which datasets are there" may be
@@ -302,6 +303,7 @@ def was_read(config, user, grant, dataset, name, address=None) -> None:
                         action="agent.every_first", grant=grant["id"], agent=grant["name"], via="agent", address=address)
 
 
+@outside.looks
 def _number(path) -> tuple:
     """``(file number, device)``; a file system without file numbers gives 0, which is nobody's."""
     try:
@@ -319,6 +321,7 @@ def _root_of(config, real) -> Optional[str]:
     return next((root for root in roots if datasets._below(real, root)), roots[0] if roots else None)
 
 
+@outside.looks
 def identity(config, real) -> dict:
     """What a dataset taken away is known by. The device's number is not kept: it may change with every mount and on every computer."""
     return {"path": real, "number": _number(real)[0], "root": _root_of(config, real)}
