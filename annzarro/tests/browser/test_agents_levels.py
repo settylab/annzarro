@@ -458,7 +458,7 @@ def test_a_change_by_its_level_keeps_its_place_only_for_what_stands_below(world,
     _set_level(world, page, "change")
     page.evaluate("() => { if (document.querySelector('#agents-panel').hidden) document.getElementById('btn-agents').click(); }")
     page.click("#agents-tab-you")
-    page.evaluate("() => { window.__busy = setInterval(() => window.dispatchEvent(new Event('pointermove')), 200); }")
+    page.evaluate("() => { window.__busy = setInterval(() => window.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, clientY: 300 })), 200); }")          # with a place, as a browser's own has
     proposed = world.propose(9)
     page.wait_for_selector(f"[data-proposal='{proposed['proposal']}']", timeout=20000)
     asks = below and world.propose(7, subset=None)["proposal"]      # one that names the cells shown always asks
@@ -530,7 +530,7 @@ def test_a_hidden_tab_a_busy_page_and_a_filter_keep_the_card(world):
     assert world.status(hidden)["status"] == "pending"
     page.evaluate("() => { delete document.visibilityState; }")
     # the hand is there at once, not only 200 ms later: a change heard of before it may come
-    page.evaluate("() => { const move = () => window.dispatchEvent(new Event('pointermove')); move(); window.__busy = setInterval(move, 200); }")
+    page.evaluate("() => { const move = () => window.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, clientY: 300 })); move(); window.__busy = setInterval(move, 200); }")
     busy = world.propose(8)
     _heard_of(page, busy)
     _keeps_size(page, 3, "nothing changes under the user's hand")

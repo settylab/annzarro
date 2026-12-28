@@ -15,7 +15,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") != "1":
 from annzarro.tests.browser.test_agents_levels import P1, browser, owner_server, plot, view_of, world  # noqa: E402,F401  (fixtures)
 from annzarro.tests.browser.test_agents_proposals import _wait  # noqa: E402
 
-MOVING = "() => { window._moves = setInterval(() => window.dispatchEvent(new PointerEvent('pointermove')), 100); }"
+MOVING = "() => { window._moves = setInterval(() => window.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, clientY: 300 })), 100); }"
 ROW = ".agents-drawing"
 
 
