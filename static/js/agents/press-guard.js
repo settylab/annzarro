@@ -15,8 +15,12 @@ import { h } from './dom.js';
 export const STILL_MS = 600;      // contract-value-ok: how long a card stands before a press counts, in the page alone
 const NEAR_PX = 4;            // a line that is laid out anew by a pixel is not a move
 const SAID_MS = 2500;
-const MOMENT_MS = 300;      // contract-value-ok: chosen, in the page alone: a click so soon after a key came up is taken for that key's, not for a screen reader's
+const MOMENT_MS = 300;      // contract-value-ok: chosen, in the page alone: a click so soon after a key came up is taken for that key's, not for a screen reader's; and one so soon after a click made here for the same press
+const LATE_MS = 1000;         // chosen, in the page alone: how much later than a click made here a finger's own may still come, counted from the end of its press
 const CARD_TOO_SOON = 'This card has just changed. Read it, then press again.';
+const NOT_STOPPED = 'This was drawn anew under your press, so the press did not count. Press again.';
+/** Where the next press there would give something (Pause has become Resume), nobody is told to press again. */
+const CHANGED_UNDER = 'This changed under your press, so the press did not count. Look at how it stands now.';
 const ROW_TOO_SOON = 'This has just changed. Look at it, then press again.';      // in an agent's row: a button or a tick, not a card
 
 /** A control was shown by a press on something else (`detail`: nothing): its time begins now, wherever it stood before. */
@@ -95,8 +99,8 @@ export function guardPresses(root, host, plain) {
     const afresh = () => { seen = new Map(); look(); };
     const stood = (key, time) => { const it = seen.get(key); return !!it && time - it.since >= STILL_MS; };
 
-    function tell(el) {
-        said.textContent = cardOf(el) ? CARD_TOO_SOON : ROW_TOO_SOON;
+    function tell(el, words = cardOf(el) ? CARD_TOO_SOON : ROW_TOO_SOON) {
+        said.textContent = words;
         const about = cardOf(el) || questionOf(el) || el.closest('.form-check') || el;
         const { width, height } = said.getBoundingClientRect(), under = () => about.getBoundingClientRect().bottom + 2;
         const missing = under() + height + 4 - Math.min(innerHeight, root.querySelector('.agents-below').getBoundingClientRect().top);
@@ -143,6 +147,63 @@ export function guardPresses(root, host, plain) {
         event.stopPropagation();
         if (event.detail || !(held || start?.again)) tell(el);      // the first press of a held key has said it
     }
+    // What takes something from an agent never waits, and no drawing takes its press: where the browser gives no click, for the button was built
+    // anew, taken out and put back, or slid away meanwhile, the one at the same place gets it: the same agent's or card's, with the same key, wherever it
+    // stands now, if it still takes away. The user slid off, and means no, where the press ends outside the box the button had as it went down.
+    const stops = new Map();     // pointer id, or ' ' for the space bar -> {el, key, box}: the stop its press went down on, and where that stood
+    let ended = null;            // {key, at, ok, done}: the last such press that ended, whether it counts, and whether a click was made for it here
+    const stopOf = (at) => { const el = at && at.closest && root.contains(at) ? worked(at) : null; return el && !el.disabled && takesAway(el) ? el : null; };
+    function stopBegins(id, at) {
+        const el = stopOf(at);
+        if (el) stops.set(id, { el, key: placeOf(el), box: (at.closest('label') || el).getBoundingClientRect() }); else stops.delete(id);
+    }
+    /** The control that stands at the place `key` now. */
+    const standing = (key) => [...root.querySelectorAll(CONTROL)].find((it) => it.getClientRects().length && placeOf(it) === key);
+    function notCounted(key, at) {
+        const near = standing(key), about = near || (at && root.contains(at) ? at : null);
+        if (about) tell(about, near && takesAway(near) ? NOT_STOPPED : CHANGED_UNDER);
+    }
+    function stopEnds(id, at, { clientX: x, clientY: y } = {}) {
+        const press = stops.get(id);
+        stops.delete(id);
+        if (!press) return;
+        const under = stopOf(at), { left, right, top, bottom } = press.box;
+        const stayed = id === ' ' ? !root.contains(press.el) : x >= left && x <= right && y >= top && y <= bottom;      // a key's focus goes with its button
+        const el = under && placeOf(under) === press.key ? under : stayed ? stopOf(standing(press.key)) : null;
+        const end = ended = { key: press.key, at: performance.now(), ok: !!el, done: false };
+        if (!el) {
+            if (root.contains(press.el) && !stayed) return;
+            notCounted(press.key, at);
+            return;
+        }
+        let own = false;
+        const heard = () => { own = true; };
+        el.addEventListener('click', heard, true);
+        setTimeout(() => {           // a mouse's or a key's own click has come by now
+            el.removeEventListener('click', heard, true);
+            if (own) return;
+            const it = root.contains(el) ? el : standing(press.key);      // drawn anew once more since
+            if (!it || it.disabled || !takesAway(it)) { notCounted(press.key, at); return; }
+            end.done = true;
+            it.click();
+        }, 0);
+    }
+    for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { ended = null; }, true);      // a new press, wherever it is
+    root.addEventListener('pointerdown', (event) => { if (event.button === 0) stopBegins(event.pointerId, event.target); }, true);
+    addEventListener('pointerup', (event) => stopEnds(event.pointerId, document.elementFromPoint(event.clientX, event.clientY), event), true);
+    addEventListener('pointercancel', (event) => { stops.delete(event.pointerId); }, true);
+    root.addEventListener('keydown', (event) => { if (nameOf(event) === ' ' && !event.repeat) stopBegins(' ', event.target); }, true);
+    addEventListener('keyup', (event) => { if (nameOf(event) === ' ') stopEnds(' ', document.activeElement); }, true);
+    addEventListener('blur', (event) => { if (event.target === window) stops.clear(); }, true);
+    addEventListener('click', (event) => {
+        // the browser's own click for that press: a finger's goes to what lies there now, which may be another agent's, and may come after the one made here
+        if (!event.isTrusted || !ended) return;
+        const { key, at, ok, done } = ended, on = event.target.closest && root.contains(event.target) ? worked(event.target) : null;
+        ended = null;
+        if (performance.now() - at > (event.detail ? LATE_MS : MOMENT_MS) || (ok && !done && on && placeOf(on) === key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+    }, true);
     // a key that is held down presses again and again: only its first press is the user's
     let held = '';               // Space or Enter, while it repeats: no other key presses anything
     const keys = new Map();      // Space or Enter, while it is down -> its press: only its own end takes it away, whatever else ends or loses the focus meanwhile

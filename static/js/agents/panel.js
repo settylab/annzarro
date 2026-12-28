@@ -23,7 +23,7 @@ import { createGiveSection } from './panel-give.js';
 import { requestsSection, messageCount, elsewhere, arrivals } from './panel-requests.js';
 import { agentName } from './frame.js';
 import { waitingCount, waitingWords } from './button-state.js';
-import { CONNECTED_HERE, NEW_KEY, QUESTION_GONE, VISITORS_AGENTS, VISITORS_MAY } from './connect-words.js';
+import { CONNECTED_HERE, NEW_KEY, QUESTION_GONE, STOP_QUESTION_GONE, VISITORS_AGENTS, VISITORS_MAY } from './connect-words.js';
 import { canMakeKey } from './api.js';
 import { createActivitySection } from './panel-activity.js';
 import { GUIDE_URL, offersOtherWays } from './facts.js';
@@ -34,9 +34,10 @@ import { inOrder } from './proposal-check.js';
 const OWNER_WARNING = 'This AnnZarro has no sign-in: other users of this machine can open it and see its data.';
 const OWNER_WARNING_TAIL = 'Agents work only in a browser tab you unlocked.';
 const PARTS = { you: 'For you', agents: 'Agents', activity: 'Activity' };
-/** Of a row without what no question is about: when it was last used, and whether it is of the open dataset, where its agent is gone or it is not.
+/** Of a row without what no question is about: when it was last used and from where (its `connected` says that again), and whether it is of the open dataset, where its agent is gone or it is not.
  * A question in a card of "For you" would be about that too: were one asked there, `is_open` would have to count again. */
-function withoutPassing(key, value) {
+export function withoutPassing(key, value) {      // export-unused-ok: asked by its Node test (agents-passing.test.mjs)
+    if (key === 'connected' && value) return { ...value, address: undefined };
     const gone = this.status !== 'allowed';
     return key === 'last_used' || key === 'last_address' || (key === 'is_open' && gone) || (key === 'held_against' && (gone || !this.is_open)) ? undefined : value;
 }
@@ -155,7 +156,7 @@ export function createPanel(ctx) {
         // a question is about the state it was written from: it goes with that, and the row says so
         if (asked) {
             if (said) dialogNote(said.host, '');
-            said = { place: { name, at: -1, id: about ? about.dataset.grant || about.dataset.render : null }, text: QUESTION_GONE };
+            said = { place: { name, at: -1, id: about ? about.dataset.grant || about.dataset.render : null }, text: 'takes' in asked.dataset ? STOP_QUESTION_GONE : QUESTION_GONE };
         }
         if (said && said.place.name === name) saySo();
     }

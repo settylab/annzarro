@@ -61,7 +61,7 @@ export function askInCard(card, question, yes, kind = 'danger', stops = false) {
         confirmBtn.type = 'button';
         confirmBtn.className = `btn btn-sm btn-${kind}`;
         confirmBtn.textContent = yes;
-        if (stops) confirmBtn.dataset.stops = '';
+        if (stops) { confirmBtn.dataset.stops = ''; bar.dataset.takes = ''; }
         confirmBtn.addEventListener('click', (e) => { e.stopPropagation(); answer(true); });
         const cancelBtn = document.createElement('button');
         cancelBtn.type = 'button';
