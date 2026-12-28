@@ -37,8 +37,12 @@ export function createPlaces({ now = () => Date.now() } = {}) {
     return {
         /** The user pressed on the card of `key`, or allowed what applied it: its going moves nobody by surprise. */
         answered: (key) => answered.set(key, now()),
-        /** The user's level lets this change through, without a press. */
-        applied: (key) => applied.add(key),
+        /** The user's level lets this change through, without a press; `is` false: it did not go through after all, so its card waits like any other. */
+        applied(key, is = true) {
+            if (is) { applied.add(key); return; }
+            applied.delete(key);
+            for (const it of row) if (it.key === key && it.over === APPLIED) it.over = OVER;
+        },
         /** The user pauses or revokes this agent, or all, here: what that ends goes at once and is told in a line of its own (ended.js). */
         stopped(about) { for (const it of row) if (it.key && (about === 'all' || it.who === about)) answered.set(it.key, now()); },
         /** The user moved on: the cards may stand in their own order again. */

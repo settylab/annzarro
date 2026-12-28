@@ -33,6 +33,10 @@ import { endChoosing } from '../utils/dataset-choosing.js';
 import { isOfOpen, stillHeld } from './open-dataset.js';
 import { createGuides } from './guide-run.js';
 import { guideCard } from './guide-card.js';
+import { enums } from './contract.js';
+import { named } from './enum-names.js';
+
+const PHASE = named(enums.proposalPhases);
 
 /**
  * Proposals need the running page (its session, its panels), so they are passed in (`env.proposalPage`, boot.js) and this module imports
@@ -137,7 +141,13 @@ export function createController(env) {
     const auto = createAutoApply({
         api, page: pageId, holder: { holds: holder.holds, choose: (grant, level) => ask((a) => a.level(grant, level, pageId)) },
         gate: createIdleGate({ target: win, loads: loadsInFlight }), watch: onScreen, state: () => latest, host: proposalHost,
-        accept: (proposal, options) => { panel.applied(proposal.id); return acceptProposal(proposal, options); }, compare: compareViews, now,
+        accept: async (proposal, options) => {
+            let result = null;
+            panel.applied(proposal.id);      // before the answer: the card may go sooner
+            try { result = await acceptProposal(proposal, options); } finally { if (!result || result.status !== PHASE.accepted) panel.applied(proposal.id, false); }
+            return result;
+        },
+        compare: compareViews, now,
         visible: () => document.visibilityState === 'visible',
         // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it; nor under a guide
         blocked: () => !!guides.running() || !!document.querySelector('.modal.show, .session-card-ask, #agents-preview-bar, .az-popover .az-filter-builder')      // the last: a table's open filter

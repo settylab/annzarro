@@ -304,6 +304,23 @@ def test_a_change_by_its_level_keeps_its_place_only_for_what_stands_below(world,
     assert abs(page.locator(f"[data-proposal='{asks}']").bounding_box()["y"] - top) < 1
 
 
+def test_a_change_its_level_did_not_apply_after_all_ends_like_any_other_request(world):
+    page = world.page()
+    _set_level(world, page, "change")
+    page.evaluate("() => { if (document.querySelector('#agents-panel').hidden) document.getElementById('btn-agents').click(); }")
+    page.click("#agents-tab-you")
+    tried = []
+    page.route("**/api/v1/agent/proposals/*/accept", lambda route: (tried.append(1), route.fulfill(status=503, json={"error": "busy"})))
+    proposed = world.propose(9)
+    _wait(page, lambda: tried, "the page tried to apply it")
+    card = page.locator(f"[data-proposal='{proposed['proposal']}']")
+    expect_stays(lambda: card.count() == 1, "it waits for the user now", page=page, seconds=1.0)
+    world.tool("withdraw_proposal", proposal=proposed["proposal"])
+    over = page.locator(".agents-over")
+    over.wait_for(timeout=20000)
+    assert "This no longer waits for you" in over.inner_text() and "applied" not in over.inner_text()
+
+
 def test_the_level_counts_for_an_open_dataset_the_agent_has_under_every_dataset(world):
     grant = world.grant()
     world.user("POST", f"/api/v1/agent/grants/{world.gid}/every", {"every": True, "version": grant["version"]})

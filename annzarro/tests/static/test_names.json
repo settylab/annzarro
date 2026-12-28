@@ -2787,6 +2787,7 @@
  ],
  "annzarro/tests/browser/test_agents_levels.py": [
   "test_a_change_by_its_level_keeps_its_place_only_for_what_stands_below",
+  "test_a_change_its_level_did_not_apply_after_all_ends_like_any_other_request",
   "test_a_change_opens_unasked_as_one_step_with_a_notice_and_undo_returns",
   "test_a_dialog_that_opens_does_not_answer_the_notice_of_a_change",
   "test_a_hidden_tab_a_busy_page_and_a_filter_keep_the_card",

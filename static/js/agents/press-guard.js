@@ -62,9 +62,9 @@ export function guardPresses(root, host) {
         }
         seen = next;
     }
-    // what stood there for less than a frame nobody saw: a card that is built anew and filled at once has not changed
     /** At a press: its scrolling may have come in the same moment, before the page is told of it (a screen reader, a tool). It is told from a move by what else changed. */
     const lookNow = () => look(!due);
+    // what stood there for less than a frame nobody saw: a card that is built anew and filled at once has not changed
     const lookSoon = () => { if (!due) due = requestAnimationFrame(() => look()); };
     const afresh = () => { seen = new Map(); look(); };
     const stood = (key, time) => { const it = seen.get(key); return !!it && time - it.since >= STILL_MS; };
