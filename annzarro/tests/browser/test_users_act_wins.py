@@ -142,3 +142,32 @@ def test_the_retry_of_a_panel_set_is_a_press_of_its_own(server, page):  # noqa: 
     _wait(page, lambda: _tiles(page) == [P3] and page.evaluate(SETTLED), "the set opens", timeout=30)
     page.evaluate("() => window.goOnThere()")
     expect_stays(lambda: dataset_path(page) == a and _tiles(page) == [P3], "the switch, pressed before, opens nothing over it", page=page, seconds=2.0)
+
+
+#: the first question for the list of datasets waits; what is pressed after it has its own answer
+SET_WAITS = """async () => { const { DataManager } = await import('/static/js/data-manager.js'); const real = DataManager.loadDatasets, gate = new Promise((open) => { window.goOn = open; });
+    DataManager.loadDatasets = async (...args) => { if (!window.asked) { window.asked = true; await gate; } return real.apply(DataManager, args); }; }"""
+
+
+@pytest.mark.parametrize("then", ["nothing", "Back", "a link", "a switch"])
+def test_a_panel_set_that_waits_gives_way_to_what_the_user_does_since(server, page, then):  # noqa: F811
+    _, a, b = server
+    page.evaluate(SET_WAITS)
+    _open_mine(page, "panel set", a, P3)
+    page.wait_for_function("() => window.asked", timeout=30000)
+    if then == "Back":
+        page.go_back()
+        _wait(page, lambda: page.evaluate(SIZE, P1) == 3 and page.evaluate(SETTLED), "the view before")
+    elif then == "a link":
+        _open_mine(page, "link", a, P4)
+        _wait(page, lambda: _tiles(page) == [P4] and page.evaluate(SETTLED), "the link opens", timeout=30)
+    elif then == "a switch":
+        start_open_dataset(page, b)
+        _wait(page, lambda: dataset_path(page) == b and page.evaluate(SETTLED), "the dataset opens", timeout=30)
+    store, tiles, at = dataset_path(page), _tiles(page), page.evaluate(IDX)
+    page.evaluate("() => window.goOn()")
+    if then == "nothing":
+        _wait(page, lambda: _tiles(page) == [P3] and page.evaluate(SETTLED), "the set opens", timeout=30)
+        return
+    page.wait_for_selector("text=Panel set not opened", timeout=30000)
+    expect_stays(lambda: (dataset_path(page), _tiles(page), page.evaluate(IDX)) == (store, tiles, at), "what they did last stands", page=page, seconds=2.0)

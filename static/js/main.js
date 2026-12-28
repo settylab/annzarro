@@ -1605,17 +1605,13 @@ const App = (function() {
             return { status: 'success', message: `Applied the style of "${name}"` };
         }
         if (add) return _addPanelSet(plan, name);
-        userOpens();
+        userOpens(); const acts = usersActs();
         // A store the user chose (the open one, or one picked) is opened
         // as asked; otherwise the set's own
         const chosen = keepDataset ? current : onDataset;
-        if (keepDataset && !current) {
-            return { status: 'error', message: `No dataset is open to load "${name}" onto.` };
-        }
+        if (keepDataset && !current) return { status: 'error', message: `No dataset is open to load "${name}" onto.` };
         const target = chosen || plan.datasetPath || current;
-        const located = target
-            ? await _locateStore(target, plan.view, { exact: !!chosen })
-            : { path: null };
+        const located = target ? await _locateStore(target, plan.view, { exact: !!chosen }) : { path: null };
         const listing = await DataManager.loadDatasets().catch(() => []);
         if (!target) {
             return { status: 'error', message: `"${name}" names no dataset, and none is open.` };
@@ -1624,20 +1620,23 @@ const App = (function() {
         const stuck = await leaveForView(); let progress = null;      // as before a link (app/open-view.js)
         // From here the page says what is loading: its name, the named tiles, the line in the dataset bar
         const layout = plan.view && plan.view.layout, ids = layout ? collectTileIds(layout.hierarchy) : [];
+        // what the user did since the press has won; said as for a link
+        const still = () => usersActs() === acts;
+        const gaveWay = () => { _showNotification('Panel set not opened', `${still() ? 'The page went back to your view before it opened.' : 'You went to another view while it was opening.'} Load "${name}" again to see it.`, 'info'); return { status: 'cancelled' }; };
         try {
+            if (!still()) return gaveWay();
             progress = LoadProgress.begin({ kind: 'set', name, ids });
             if (ids.length) LoadProgress.showSkeleton(document.getElementById('tile-container'), layout, 'Looking for the dataset…');
-            return await _applyPanelSetOpen({ plan, panelSet, name, current, located, target, listing, total, chosen, stuck });
+            return await _applyPanelSetOpen({ plan, panelSet, name, current, located, target, listing, total, chosen, stuck, still, gaveWay });
         } finally {
-            if (stuck) stuck.gone();
-            LoadProgress.end(progress);
+            if (stuck) stuck.gone(); LoadProgress.end(progress);
         }
     }
 
     /** The part of _applyPanelSet that opens the dataset and the panels. @private */
-    async function _applyPanelSetOpen({ plan, panelSet, name, current, located, target, listing, total, chosen, stuck }) {
-        const pushed = await _history.begin({ path: _labelOf(located.path || target), view: plan.view, label: `load panel set ${name}`, own: !!stuck || previewEnding() });
-        if (pushed === null) return { status: 'cancelled' };
+    async function _applyPanelSetOpen({ plan, panelSet, name, current, located, target, listing, total, chosen, stuck, still, gaveWay }) {
+        const pushed = await _history.begin({ path: _labelOf(located.path || target), view: plan.view, label: `load panel set ${name}`, own: !!stuck || previewEnding(), still });
+        if (pushed === null) return gaveWay();
         // The set replaces the open view. Open panels are closed (they stay
         // available to reopen); a panel with an id the set brings is removed,
         // so the set's panel gets that id back unchanged.
