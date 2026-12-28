@@ -151,7 +151,7 @@ def test_a_pause_that_did_not_work_is_said_and_can_be_pressed_again(pausing, how
             route.fulfill(status=500, body="{}" if how == "a bare 500" else '{"error": "test"}', content_type="application/json")
     page.route(url, fails)
     page.click(at)
-    page.wait_for_selector(f"#agents-panel :text('{NOT_PAUSED[how]}')", timeout=15000)
+    page.wait_for_selector(f"#agents-panel :text('{NOT_PAUSED[how]}')", timeout=30000)          # the pointer rests on the stop: what would come over it waits ten seconds
     page.wait_for_selector(f"{at}:text-is('{pause}')")
     assert not is_paused() and len(first) == 1
     page.click(at)
