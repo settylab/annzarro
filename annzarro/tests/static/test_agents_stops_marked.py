@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 AGENTS = Path(__file__).resolve().parents[3] / "static" / "js" / "agents"
-STOPS = re.compile(r"(Cancel|Decline|Deny|Discard|Dismiss|End|Lock|Pause|Remove|Revoke|Stop|Take)\b")
+STOPS = re.compile(r"(Cancel|Decline|Deny|Discard|Dismiss|End|Lock|New key|Pause|Remove|Revoke|Stop|Take)\b")
 DIALOG = "closes a dialog, and nothing was given yet; it stands as long as the dialog"
 WITHOUT = {
     ("allow-dialog.js", "Cancel"): DIALOG,

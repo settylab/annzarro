@@ -202,7 +202,7 @@ export function createPanel(ctx) {
             // without sign-in the page is the owner's; whose press it is with sign-in is the route's to say
             const newKey = (ctx.canMakeKey ?? canMakeKey) && state.login === false && !state.visitor ? button('New key\u2026', async () => {
                 if (await askInCard(foot, NEW_KEY, 'Make a new key', 'danger', true)) await ctx.act('all', (api) => api.newKey());
-            }, { kind: 'danger', focusKey: 'new-key' }) : null;
+            }, { kind: 'danger', focusKey: 'new-key', attrs: { 'data-stops': '' } }) : null;
             theirStop = theirs === undefined ? null : button('', async () => {
                 if (await askInCard(foot, REVOKE_VISITORS, 'Revoke visitors’ agents', 'danger', true)) await ctx.act('all', (api) => api.revokeVisitors());
             }, { kind: 'danger', focusKey: 'revoke-visitors', attrs: { 'data-stops': '' } });
