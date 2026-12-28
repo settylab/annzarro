@@ -387,3 +387,36 @@ def test_undo_between_the_users_changes_in_a_proposal_that_is_the_view_on_screen
         page.wait_for_selector(BAR, state="detached", timeout=30000)
         assert not mock.count("POST", "/accept") and row["status"] == "pending" and page.evaluate(CONFIGS)[P1].get("pointOpacity") != 0.41
     ctx.close()
+
+
+def test_a_step_that_lands_elsewhere_while_the_page_steps_out_is_shown(server, browser):  # noqa: F811
+    """Forward meets the entry of a discarded proposal, and the user goes back two entries before the step out lands: each entry reached from there on shows its own view."""
+    _, a, _ = server
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock, {**ONE, P2: plot(P2)})
+    _entry_written(page)
+    page.evaluate(CHANGE, [P1, 0.3])
+    _wait(page, lambda: page.evaluate(IDX) == 1 and page.evaluate(WRITTEN, P1) == 0.3, "a change in an entry of its own")
+    page.click(f"{_card(page, mock.propose(_doc(CHANGED), dataset=a))} button:has-text('Preview')")
+    page.wait_for_selector(KEEP, timeout=60000)
+    page.wait_for_function(f"() => ({IDX})() === 2", timeout=20000)
+    page.click(f"{BAR} button:has-text('Discard')")
+    page.wait_for_selector(BAR, state="detached", timeout=30000)
+    _wait(page, lambda: page.evaluate(IDX) == 1 and _tiles(page) == [P1, P2] and page.evaluate(SETTLED), "the user's view is there again")
+    page.evaluate("""() => { const { go } = history, at = navigation.currentEntry.index, { key } = navigation.entries()[at], first = navigation.entries()[at - 1].key;
+        history.go = () => { window.land = () => { history.go = go; navigation.traverseTo(key); }; };
+        window.toTheFirst = () => { navigation.traverseTo(first); }; }""")
+    page.go_forward()
+    page.wait_for_function("() => window.land", timeout=20000)
+
+    def shown(at, why):
+        _wait(page, lambda: page.evaluate(IDX) == at and page.evaluate(SETTLED) and _tiles(page) == [P1, P2]
+              and (page.evaluate(CONFIGS)[P1].get("pointOpacity") == 0.3) == (at == 1), why)
+
+    page.evaluate("() => window.toTheFirst()")
+    shown(0, "the entry the user went to")
+    page.evaluate("() => window.land()")
+    shown(1, "the entry the step out lands on")
+    page.click("#view-undo")
+    shown(0, "and the next step as any other")
+    ctx.close()
