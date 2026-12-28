@@ -2964,8 +2964,12 @@
   "test_a_change_made_while_a_preview_opens_is_the_users",
   "test_a_change_made_while_the_cells_of_a_proposal_load_is_kept",
   "test_a_change_whose_write_outlives_the_opening_is_never_the_content_of_the_proposals_entry",
+  "test_a_preview_keeps_its_entry_when_the_dataset_gets_another_name",
   "test_a_preview_pressed_while_a_back_is_read_does_not_open",
+  "test_a_proposal_that_opens_before_the_first_write_has_its_own_entry",
   "test_other_cells_chosen_while_a_proposal_opens_end_its_opening",
+  "test_the_view_the_page_opened_with_is_never_taken_from_a_proposal",
+  "test_undo_between_the_users_changes_in_a_proposal_that_is_the_view_on_screen",
   "test_undo_inside_a_preview_still_shows_the_proposal_and_keep_is_a_yes"
  ],
  "annzarro/tests/browser/test_agents_prompt_helper.py": [
@@ -10933,8 +10937,12 @@
   "Keep takes the mark off an entry of its own proposal alone: that of another stays nobody\\u2019s",
   "a preview that begins on the entry of a discarded one leads back to the user\\u2019s entry, and its address is not given as theirs",
   "a proposal on screen is never written onto the entry of another: it gets one of its own, which leads back to the user\\u2019s",
+  "a proposal shown while the address had ${name} has an entry of its own all the same; the user\\u2019s view on the entry before it has no mark",
   "a proposal\\u2019s own entry is rewritten and keeps its mark; the user\\u2019s view takes the mark off",
-  "over the entry of a kept proposal, which is the user\\u2019s, the next one has its own and leads back there"
+  "over the entry of a kept proposal, which is the user\\u2019s, the next one has its own and leads back there",
+  "the entry of a proposal keeps its mark where the dataset is spelled in another way from now on, and is stepped out of once it is over",
+  "the entry of a proposal that an earlier version of the page marked, in a tab open over the update, is stepped out of",
+  "what was taken from a proposal that the user kept meanwhile is theirs"
  ],
  "annzarro/tests/js/agents-proposal-apply.test.mjs": [
   "Accept without an answer does not say that it was not accepted",
@@ -23096,6 +23104,9 @@
  "annzarro/tests/static/test_bundle_size.py": [
   "test_bundle_within_budget",
   "test_planted_oversize_is_found"
+ ],
+ "annzarro/tests/static/test_datasets_compared_by_address.py": [
+  "test_datasets_are_compared_by_their_address_only_where_it_decides_nothing_about_an_entry"
  ],
  "annzarro/tests/static/test_deeplink_no_spinner_hang.py": [
   "test_autosave_spinner_suppressed_for_deeplink",

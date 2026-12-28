@@ -95,17 +95,17 @@ export function createViewHistory(host) {
      * @param {string} url
      * @param {{label?: ?string}} [options]
      */
-    function _writeEntry(mode, url, { label, preview, own } = {}) {
+    function _writeEntry(mode, url, { label, of = null } = {}) {
         const old = history.state || {};
-        if (!own && needsOwnEntry(old, url)) mode = 'push';
+        if (needsOwnEntry(old, of)) mode = 'push';
         const named = label !== undefined ? label : (mode === 'replace' ? old.azDid : undefined);
         const did = typeof named === 'string' && named.length > 60 ? named.slice(0, 59) + '\u2026' : named;
         if (mode === 'push') {
             _historyIndex = (old.azIdx || 0) + 1;
-            ownNavigation(() => history.pushState(noted({ ...stateFor(old, url, preview, own), azIdx: _historyIndex, azDid: did }, url), '', url));
+            ownNavigation(() => history.pushState(noted({ ...stateFor(old, url, of), azIdx: _historyIndex, azDid: did }, url), '', url));
             ledger.pushed(_historyIndex, did);
         } else {
-            _replace(noted({ ...stateFor(old, url), azDid: did }, url), url);
+            _replace(noted({ ...stateFor(old, url, of), azDid: did }, url), url);
             ledger.replaced(old.azIdx || 0, did);
         }
         ledger.stamp(did);
@@ -160,7 +160,7 @@ export function createViewHistory(host) {
     }
     /**
      * The view the page opened with, as the first history entry holds it: what is on screen when a dataset is open (or
-     * opening) with panels and no restore running, else the link the page was asked to open; null when neither can be named.
+     * opening) with panels and no restore running, and is the user's, else the link the page was asked to open; null when neither can be named.
      * @returns {{path: string, json: string}|null}
      * @private
      */
@@ -170,7 +170,7 @@ export function createViewHistory(host) {
         // are live the view is the one the link asked for, though the first loads may still be reading: that is when a
         // user can act, and what they did is the change after it.
         const building = !!document.querySelector('[data-axis-controls="loading"]');
-        if (current && !host.noDataView() && !building) {
+        if (current && !host.noDataView() && !building && !viewIsOf()) {
             const view = SessionManager.captureView();
             if (Object.keys((view.layout && view.layout.panelConfigs) || {}).length > 0) {
                 return { path: current, json: viewJson(view) };
@@ -377,24 +377,24 @@ export function createViewHistory(host) {
                 // the address holds this view already: an entry for it would be a Back that does nothing
                 _historyPolicy.baseline({ path });
             } else if (next && !_revertLate && _urlSyncView !== null && sameButFilledIn(key, _urlSyncView)) {
-                _writeEntry('replace', next);      // the store's fingerprint came, or an automatic size: the address takes it, no entry of its own
+                _writeEntry('replace', next, { of: from });      // the store's fingerprint came, or an automatic size: the address takes it, no entry of its own
             } else if (next) {
                 // A settled change starts a history entry, or rewrites the one it continues (utils/url-history.js)
                 const now = Date.now();
                 const openingUrl = opening ? syncedLocation(window.location.href, opening.path, openingPayload) : null;
                 if (openingUrl) {
                     // both history calls are one synchronous stretch: no popstate falls between them
-                    _writeEntry('replace', openingUrl);
+                    _writeEntry('replace', openingUrl);      // the user's, whatever is on screen by now
                     _historyPolicy.written({ now, path: opening.path, key: null });
                 }
                 // what the user changes while a long change's load runs is part of its entry: the write after the load rewrites it
                 if (_revertLate || !_begun && _historyPolicy.decide({ now, path, key: action, acted: _actionAt > _landedAt }) === 'push') {
                     // named from the view the address held until now; the changes of the same action rewrite the name from there
                     _entryBase = _urlSyncView !== null ? _urlSyncView : _openedViewKey;
-                    _writeEntry('push', next, { label: describeFrom(_entryBase, view, path) });
+                    _writeEntry('push', next, { of: from, label: describeFrom(_entryBase, view, path) });
                 } else {
                     // a step's panels settling must not rename it: after a step the base is unknown and the name stays
-                    _writeEntry('replace', next, _entryBase !== undefined && !_labelFixed ? { label: describeFrom(_entryBase, view, path) } : {});
+                    _writeEntry('replace', next, { of: from, ...(_entryBase !== undefined && !_labelFixed ? { label: describeFrom(_entryBase, view, path) } : {}) });
                 }
                 _historyPolicy.written({ now, path, key: valueEvent ? _actionKey : action, capped });   // a select's value is already set when its input event flushes the key before: the view written holds the change of the action now current
             } else {
@@ -486,7 +486,7 @@ export function createViewHistory(host) {
         if (!next) return false;
         if (!joined) _entryBase = _urlSyncView !== null ? _urlSyncView : _openedViewKey;
         _labelFixed = !!label;
-        _writeEntry(joined ? 'replace' : 'push', next, { label: label || describeFrom(_entryBase, view, path), preview, own });
+        _writeEntry(joined ? 'replace' : 'push', next, { label: label || describeFrom(_entryBase, view, path), of: preview || from });
         _historyPolicy.written({ now: Date.now(), path, key: _actionKey, capped: true });
         _urlSyncView = `${path}\n${hasPanels ? viewJson(view) : ''}`;
         _begun = true;

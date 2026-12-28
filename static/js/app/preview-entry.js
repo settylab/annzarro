@@ -29,10 +29,10 @@ const STEP_WAIT_MS = 3000;
 const STEP_GIVE_UP_MS = 30000;
 
 /**
- * Whose view the page last put on screen: null for the user's, else the undecided proposal `{id, leaving, path, home}`. It is the user's again
+ * Whose view the page last put on screen: null for the user's, else the undecided proposal `{id, leaving, home}`. It is the user's again
  * by Keep, or once a view of theirs has been applied in its place; no entry, no time and no missing answer makes it so. The write of an entry, the
- * autosave, panel sets, links and uploads ask it. `leaving`: the bar has gone, or Discard was pressed. `path`, `home`: the dataset as the
- * address names it, and the address of the user's view, from when the user's last change was written (`proposalShown`).
+ * autosave, panel sets, links and uploads ask it. `leaving`: the bar has gone, or Discard was pressed. `home`: the address
+ * of the user's view, from when the user's last change was written (`proposalShown`).
  */
 let shown = null;
 /** How the view that came on screen last came there, `BY.step` or `BY.view`, where it is one of the user's; null: it is the proposal's. One that was overtaken, or did not open, changes nothing. */
@@ -96,15 +96,15 @@ export function beginPreview() {
     serial += 1;
     usersPanels.clear();
     theirs = BY.step;
-    shown = { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, leaving: false, path: undefined, home: null };
+    shown = { id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`, leaving: false, home: null };
     return shown.id;
 }
 
 /** The user's last change is written, and the proposal's view is about to be applied: what is written from here is the proposal. */
-export function proposalShown(url = window.location.href) {
+export function proposalShown() {
     if (!shown || shown.home) return;
     const another = passedOver(markOf(window.history.state));      // that address holds another proposal
-    Object.assign(shown, { path: datasetIn(url), home: another ? bareUrl(window.location) : window.location.href });
+    shown.home = another ? bareUrl(window.location) : window.location.href;
 }
 
 /** The address of the user's view: not the proposal's, while one is on screen. */
@@ -233,28 +233,27 @@ export function stepsOutOfPreview(state = window.history.state, url = window.loc
     return mark.back - (state.azIdx || 0);
 }
 
+/** The proposal `of`, where nobody kept it: what is taken from one that was kept is the user's. */
+const undecided = (of) => (of && !keptNow.has(of) ? of : null);
+
 /**
- * The state an entry written from `old` to `url` starts from (app/view-history.js, its one write). `preview`: the preview whose entry this
- * push is, which marks it. A mark otherwise stays only on entries the running preview writes on its dataset. Where the view before a preview
- * did not come back the page stands on the user's own entry and shows the proposal: what is written from there is marked too (`needsOwnEntry`), but
- * not the entry of a view the user opens from there (`own`). From the entry of another proposal, nobody's, the way back is that one's: to the user's.
+ * The state an entry written from `old` to `url` starts from (app/view-history.js, its one write). `of`: the proposal the view that is written was taken
+ * from (`viewIsOf`, asked as it was taken), null for a view of the user's. That alone decides whether the entry is marked, never the address: a dataset has
+ * several spellings there, and before the page's first write none may stand in it. A proposal that has no entry yet, or shows while the page stands on the
+ * user's, is marked too (`needsOwnEntry`). From the entry of another proposal, nobody's, the way back is that one's: to the user's.
  */
-export function stateFor(old, url, preview = null, own = false) {
-    const id = preview || (!own && needsOwnEntry(old, url) ? shown.id : null);
-    if (id) {
-        if (preview) proposalShown(url);
-        const at = (old.azIdx || 0) + 1;
-        setWalls([...readWalls().filter((wall) => wall.at < at), { at, id }]);
-        const other = markOf(old);
-        return { ...old, azPreview: { id, back: passedOver(other) ? other.back : old.azIdx || 0, path: datasetIn(url) } };
-    }
-    const mark = markOf(old);
-    if (!mark || (shown && mark.id === shown.id && mark.path === datasetIn(url))) return old;
-    return unmarked(old);
+export function stateFor(old, url, of = null) {
+    const id = undecided(of), mark = markOf(old), path = datasetIn(url);
+    if (!id) return mark ? unmarked(old) : old;
+    if (mark && mark.id === id) return mark.path === path ? old : { ...old, azPreview: { ...mark, path } };
+    proposalShown();
+    const at = (old.azIdx || 0) + 1;
+    setWalls([...readWalls().filter((wall) => wall.at < at), { at, id }]);
+    return { ...old, azPreview: { id, back: passedOver(mark) ? mark.back : old.azIdx || 0, path } };
 }
 
-/** Whether a write from `old` to `url` would put a proposal nobody decided on an entry that is not its own, the user's or another proposal's: it has to be a new one. */
-export const needsOwnEntry = (old, url) => !!shown && (markOf(old) || {}).id !== shown.id && datasetIn(url) === shown.path;
+/** Whether a write of a view taken from `of` would put a proposal nobody decided on an entry that is not its own, the user's or another proposal's: it has to be a new one. */
+export const needsOwnEntry = (old, of) => !!undecided(of) && (markOf(old) || {}).id !== of;
 
 /** The state an entry is about to be written with, as it is; that of an undecided preview is remembered with its address (see the top). */
 export function noted(state, url) {

@@ -2,6 +2,8 @@
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 """
+import os
+
 import pytest
 
 from annzarro.tests.browser.test_agents_keep_over_another_view import BAR, KEEP, SLOW_ADDRESS, WHOSE
@@ -27,6 +29,10 @@ EACH_HELD = """() => { const Own = window.CompressionStream; window.streams = []
     window.CompressionStream = function (format) { const c = new Own(format); let gate = null;
         return { writable: c.writable, readable: c.readable.pipeThrough(new TransformStream({ async transform(chunk, to) {
             gate = gate || new Promise((open) => { window.streams.push(open); }); await gate; to.enqueue(chunk); } })) }; }; }"""
+#: the page's first write of its address waits until `write()`, for the reason the page itself has: panels that are still drawn. The history alone is told so.
+#: Answers with the address
+FIRST_WRITE_WAITS = """() => { const session = window.sessionManager, marker = session.restoreMarker, asks = () => new Error().stack.split('\\n')[3].includes('/view-history.js');
+    session.restoreMarker = () => (asks() ? { ...(marker() || {}), hold: 1 } : marker()); window.write = () => { session.restoreMarker = marker; }; return location.href; }"""
 #: the addresses written with a proposal's mark, and the views they hold
 MARKED = """() => { window.marked = []; for (const name of ['pushState', 'replaceState']) { const write = history[name].bind(history);
     history[name] = (state, title, url) => { if (url && state && state.azPreview) window.marked.push(new URL(url, location.href).href); return write(state, title, url); }; } }"""
@@ -232,4 +238,135 @@ def test_other_cells_chosen_while_a_proposal_opens_end_its_opening(server, brows
     _reloaded(page)
     page.wait_for_function("() => document.getElementById('subset-part-input').value === '2'", timeout=60000)
     assert P3 not in _tiles(page)
+    ctx.close()
+
+
+#: the plots the address holds, a closed one too, and the size of the first
+IN_ADDRESS = """async (id) => { const deep = await import('/static/js/utils/deeplink.js'), link = deep.parseDeepLinkLocation(new URL(location.href));
+    const { panelConfigs } = (await deep.decodeViewPayload(link.payload)).layout; return [Object.keys(panelConfigs).sort(), panelConfigs[id].pointSize]; }"""
+MARKED_NOW = "() => !!(history.state || {}).azPreview"
+
+
+@pytest.mark.parametrize("left", ["Undo", "Discard"])
+@pytest.mark.parametrize("spelled", ["whole path", "name"])
+def test_a_proposal_that_opens_before_the_first_write_has_its_own_entry(server, browser, spelled, left):  # noqa: F811
+    """As on a slow computer. The entry the page opened with stays the user's, however the link names the dataset; the proposal's is behind it, and is nobody's once it is left."""
+    _, a, _ = server
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock, {**ONE, P2: plot(P2)}, dataset=a if spelled == "whole path" else os.path.basename(a))
+    address = page.evaluate(FIRST_WRITE_WAITS)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector(KEEP, timeout=60000)
+    assert page.evaluate("() => location.href") == address, "the case: nothing was written before the preview"
+    page.evaluate("() => window.write()")
+    page.wait_for_function(f"() => ({IDX})() === 1", timeout=20000)
+    assert page.evaluate(MARKED_NOW) and page.evaluate(IN_ADDRESS, P1) == [[P1, P2, P3], 9], "the entry is the proposal's"
+    page.evaluate(CHANGE, [P1, 0.41])
+    page.wait_for_function(f"() => ({IDX})() === 2", timeout=20000)
+    assert page.evaluate(MARKED_NOW)
+    if left == "Undo":
+        page.click("#view-undo")
+        _wait(page, lambda: page.evaluate(IDX) == 1 and page.evaluate(CONFIGS)[P1].get("pointOpacity") != 0.41, "Undo takes the change back")
+        assert _tiles(page) == [P1, P3] and page.evaluate(CONFIGS)[P1]["pointSize"] == 9 and page.query_selector(BAR) is not None and page.evaluate(WHOSE), "the proposal, under its bar"
+    page.click("#view-undo" if left == "Undo" else f"{BAR} button:has-text('Discard')")
+    page.wait_for_selector(BAR, state="detached", timeout=30000)
+    _wait(page, lambda: page.evaluate(IDX) == 0 and _tiles(page) == [P1, P2] and page.evaluate(SETTLED), "the user's view is there again")
+    assert not page.evaluate(MARKED_NOW) and page.evaluate(IN_ADDRESS, P1) == [[P1, P2], 3] and page.evaluate(CONFIGS)[P1]["pointSize"] == 3 and not page.evaluate(WHOSE)
+    assert not mock.count("POST", "/accept") and row["status"] == "pending"
+    for _ in range(2):      # the second time after a reload
+        page.go_forward()
+        expect_stays(lambda: P3 not in _tiles(page), "Forward shows nothing of the proposal", page=page, seconds=2.0)
+        _wait(page, lambda: page.evaluate(IDX) == 0 and _tiles(page) == [P1, P2] and page.evaluate(SETTLED), "it is stepped out of")
+        _reloaded(page)
+    ctx.close()
+
+
+@pytest.mark.parametrize("left", ["Back", "Discard"])
+@pytest.mark.parametrize("opened", ["a link with a view", "the dataset alone"])
+def test_the_view_the_page_opened_with_is_never_taken_from_a_proposal(server, browser, opened, left):  # noqa: F811
+    """Preview is pressed while a panel is still built, or there is none, so the page has not seen the view it opened with; the next thing the user does is in the proposal."""
+    _, a, _ = server
+    mock = _sharing(a)
+    name, mine = os.path.basename(a), [P1, P2] if opened == "a link with a view" else []
+    ctx, page = _open(browser, server, mock, {**ONE, P2: plot(P2)} if mine else {}, dataset=name)
+    page.evaluate(FIRST_WRITE_WAITS)
+    page.evaluate("() => { const row = document.createElement('i'); row.id = 'built'; row.dataset.axisControls = 'loading'; document.body.append(row); }")
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector(KEEP, timeout=60000)
+    page.evaluate("() => document.getElementById('built').remove()")
+    page.click(f".tile[data-tile-id='{P1}'] .tile-close")      # a press, which the page notes before what it changes
+    page.wait_for_selector(f".tile[data-tile-id='{P1}']", state="detached")
+    page.evaluate("() => window.write()")
+    page.wait_for_function(f"() => ({IDX})() > 0", timeout=20000)
+    assert page.evaluate(MARKED_NOW) and page.evaluate(WHOSE)
+    if left == "Back":
+        page.evaluate(f"() => history.go(-({IDX})())")
+    else:
+        page.click(f"{BAR} button:has-text('Discard')")
+    page.wait_for_selector(BAR, state="detached", timeout=30000)
+    for _ in range(2):      # the second time after a reload
+        _wait(page, lambda: page.evaluate(IDX) == 0 and _tiles(page) == mine and page.evaluate(SETTLED), "the first entry shows what the page opened with")
+        assert not page.evaluate(MARKED_NOW) and not page.evaluate(WHOSE) and P3 not in page.evaluate(CONFIGS)
+        _reloaded(page)
+    ctx.close()
+
+
+def test_a_preview_keeps_its_entry_when_the_dataset_gets_another_name(server, browser):  # noqa: F811
+    """The address names a dataset by the listing, which is read again while the preview is on screen."""
+    ctx, page, _, _, card = _two_views(server, browser)
+    page.click(f"{card} button:has-text('Preview')")
+    page.wait_for_selector(KEEP, timeout=60000)
+    _entry_written(page)
+
+    def listing(route):
+        answer = route.fetch()
+        rows = answer.json()
+        for one in rows if isinstance(rows, list) else rows["datasets"]:
+            one["rel_path"] = "renamed/" + os.path.basename(one["path"])
+        route.fulfill(response=answer, json=rows)
+    page.route("**/api/v1/datasets", listing)
+    page.route("**/api/v1/datasets?*", listing)
+    page.evaluate("() => document.getElementById('refresh-dataset').click()")
+    page.wait_for_function("() => decodeURIComponent(location.search).includes('renamed/')", timeout=60000)
+    page.evaluate(CHANGE, [P1, 0.41])
+    _wait(page, lambda: page.evaluate(OPACITY_IN_ADDRESS) == 0.41, "the change is written", timeout=20.0)
+    assert page.evaluate(MARKED_NOW) and page.evaluate(WHOSE) and page.query_selector(BAR) is not None
+    page.click(f"{BAR} button:has-text('Discard')")
+    page.wait_for_selector(BAR, state="detached", timeout=30000)
+    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SETTLED), "the user's view stands")
+    assert not page.evaluate(MARKED_NOW) and not page.evaluate(WHOSE) and P3 not in page.evaluate(CONFIGS)
+    ctx.close()
+
+
+@pytest.mark.parametrize("undos", [1, 2])
+def test_undo_between_the_users_changes_in_a_proposal_that_is_the_view_on_screen(server, browser, undos):  # noqa: F811
+    """Such a preview has no entry of its own where it opens before the page has written its address for the first time, as on a slow computer; what the user
+    changes in it has. One Undo stays inside it, and Keep is a yes; two leave it."""
+    _, a, _ = server
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock, {**ONE, P2: plot(P2)})
+    address = page.evaluate(FIRST_WRITE_WAITS)
+    row = mock.propose({"view": page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView()")}, dataset=a)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector(KEEP, timeout=60000)
+    assert page.evaluate("() => location.href") == address, "the case: nothing was written before the preview"
+    page.evaluate("() => window.write()")
+    assert page.evaluate(IDX) == 0 and not page.evaluate("() => !!history.state.azPreview"), "no entry of its own"
+    page.evaluate(CHANGE, [P1, 0.41])
+    page.wait_for_function(f"() => ({IDX})() === 1 && history.state.azPreview", timeout=20000)
+    page.click(f".tile[data-tile-id='{P2}'] .tile-close")
+    page.wait_for_function(f"() => ({IDX})() === 2 && history.state.azPreview", timeout=20000)
+    for at in range(1, undos + 1):
+        page.click("#view-undo")
+        _wait(page, lambda: page.evaluate(IDX) == 2 - at and _tiles(page) == [P1, P2], "Undo has landed")  # noqa: B023
+    if undos == 1:
+        expect_stays(lambda: page.query_selector(KEEP) is not None, "the proposal is still on screen", page=page, seconds=1.0)
+        page.click(KEEP)
+        page.wait_for_selector(BAR, state="detached", timeout=30000)
+        assert len(mock.count("POST", "/accept")) == 1 and page.evaluate(CONFIGS)[P1].get("pointOpacity") == 0.41
+    else:
+        page.wait_for_selector(BAR, state="detached", timeout=30000)
+        assert not mock.count("POST", "/accept") and row["status"] == "pending" and page.evaluate(CONFIGS)[P1].get("pointOpacity") != 0.41
     ctx.close()

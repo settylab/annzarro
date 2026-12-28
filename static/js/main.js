@@ -2983,7 +2983,7 @@ const App = (function() {
             return _applyView({ datasetPath, view: _noDataView.view }, { exact: true })
                 .then(() => PanelManager.ensureWelcomeFallback());
         }
-        if (chosen && _history.isSwitch(datasetPath)) _history.beginSwitch(datasetPath);     // its entry follows at once, the load does not wait for it
+        if (chosen && _history.isSwitch(datasetPath)) _history.beginSwitch(datasetPath);     // its entry follows at once, the load does not wait for it; what is on screen is the user's: over a proposal that could not be left the way above was taken
         // a switch under open panels redraws them all: the restore marker stands until they are drawn
         const reads = !(source === 'view' && datasetPath === _lastLoadedDatasetPath && !_isLoadingDataset);
         if (reads && PanelManager.getActivePanels().length) {
