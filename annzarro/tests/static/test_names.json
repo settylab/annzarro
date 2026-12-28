@@ -3006,6 +3006,19 @@
   "test_what_an_agent_drew_to_check_its_work_stands_in_activity_with_the_pictures_sent",
   "test_wrong_keys_are_not_counted_the_page_says_the_key_did_not_work_and_the_right_one_still_unlocks"
  ],
+ "annzarro/tests/browser/test_agents_panel_beside_a_zoom.py": [
+  "test_a_colour_with_a_legend_taken_back_beside_the_panel",
+  "test_a_step_onto_a_marked_cell_beside_the_panel_leaves_redo",
+  "test_a_zoom_by_hand_while_the_panel_is_open_is_stored",
+  "test_an_undo_beside_the_open_panel_does_not_jump",
+  "test_an_undo_moves_the_plot_it_is_about_alone",
+  "test_an_undo_of_a_zoom_shows_the_zoom_before_as_it_was",
+  "test_one_undo_is_enough_after_the_window_got_smaller",
+  "test_redo_at_once_as_the_panel_closes",
+  "test_the_first_ranges_are_drawn_again_as_the_panel_closes",
+  "test_the_panel_beside_a_zoomed_plot_leaves_redo",
+  "test_what_is_drawn_does_not_jump_while_the_panel_is_open"
+ ],
  "annzarro/tests/browser/test_agents_panel_parts.py": [
   "test_a_decision_that_fails_is_said_also_after_the_user_went_to_another_part",
   "test_a_drawing_that_a_pause_ended_is_told_in_for_you_until_the_user_dismisses_it",
@@ -18176,6 +18189,20 @@
   "the desktop notice drops the command sentence and keeps the rest",
   "the notices after a clear, an undo and a refusal",
   "what a flagged file is shown, by its state"
+ ],
+ "annzarro/tests/js/zoom-for-size.test.mjs": [
+  "a hand's zoom or pan is never taken for it, however small, and the same ranges by hand later are a hand's",
+  "a new size stores nothing: the zoom stays the user's to the digit, and a redraw starts from what is drawn",
+  "a step onto a zoom: as it was made, whatever stood there; one nobody has noted: null",
+  "a zoom stored anew is drawn as stored",
+  "a zoom that came by a link: noted as its rectangle is first drawn whole, and no drawing writes over a note",
+  "built anew with the same stored zoom: at the size it stands at from what was drawn there, at another at the same centre and scale",
+  "nothing to ask for, nothing noted; no zoom stored: not the page's to keep",
+  "the first of two events never comes: the second is the page's, and nothing is left that a hand could meet",
+  "the first size again: the first ranges, as drawn and as stored",
+  "the ranges the page puts back after a mark are its own: the stored zoom stays",
+  "two new sizes before the first event has come: both are the page's",
+  "what is another plot's or another picture has no note: another panel, no Equal aspect, a flipped axis"
  ],
  "annzarro/tests/server/test_access_account_gone.py": [
   "test_a_session_that_ends_during_its_request_changes_nothing_in_the_answer",

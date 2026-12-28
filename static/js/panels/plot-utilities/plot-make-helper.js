@@ -13,6 +13,8 @@ import { proxyMarkerSize, proxiesInOrder } from '../../utils/legend-options.js';
 import { axisName } from '../../utils/plot-titles.js';
 import { axisOrder } from './grouping-look.js';
 import { pointerPaused } from './resize-stretch.js';
+import { equalAspectZoom, rangesForSize, askForSize, drawnForSize, noteZoom, zoomAsDrawn, zoomAsMade } from './zoom-for-size.js';
+export { equalAspectZoom, rangesForSize, askForSize, zoomAsDrawn, zoomAsMade };
 import { axisKind, fitKeys, fitExtents, sceneExtents, drawnSceneExtents, sceneFlatKeys, sceneAspectKeys, sceneAnchors, applySceneFlat, pendingBounds, loneRangeKeys, exportBounds } from './axis-fit.js';
 export { axisKind };
 import { grouped, frequencyRanks } from '../../utils/categories.js';
@@ -339,12 +341,9 @@ export function createLayout(settings) {
     delete layout.yaxis;
   } else if (viewportFitsAxes(settings)) {
     // Restore 2D axis ranges if available (only for the fields they were made on)
-    if (settings.viewport2D.xrange) {
-      layout.xaxis.range = orientRange(settings.viewport2D.xrange, isFlipped(settings, 'x'));
-    }
-    if (settings.viewport2D.yrange) {
-      layout.yaxis.range = orientRange(settings.viewport2D.yrange, isFlipped(settings, 'y'));
-    }
+    const { xrange, yrange } = zoomAsDrawn(settings);
+    if (xrange) layout.xaxis.range = orientRange(xrange, isFlipped(settings, 'x'));
+    if (yrange) layout.yaxis.range = orientRange(yrange, isFlipped(settings, 'y'));
   }
 
   return layout;
@@ -823,10 +822,6 @@ export function attachViewportTracking(plotContainer, settings) {
     plotContainer.removeListener('plotly_afterplot', plotContainer.__azAreaHandler);
   }
   const followView = () => { if (typeof plotContainer.__azFollowView === 'function') plotContainer.__azFollowView(); };
-  // The zoom as drawn under Equal aspect: its centre and data units per pixel
-  const noteZoom = () => {
-    plotContainer.__azZoom = settings.viewport2D && !settings.z ? equalAspectZoom(plotContainer._fullLayout) : null;
-  };
   let fixing = false;       // a range set alone under Equal aspect is being completed (axis-fit.js loneRangeKeys)
   const onRelayout = (eventData) => {
     if (!eventData) return;
@@ -839,15 +834,16 @@ export function attachViewportTracking(plotContainer, settings) {
     // The plot was resized (its pane opened, closed or moved): Plotly widens one
     // axis of a zoom to keep the aspect, and never narrows it back (a fit that sets both ranges itself has kept the zoom: resize-zoom.js)
     if ((eventData.autosize !== undefined || eventData.width !== undefined || eventData.height !== undefined) && !(eventData['xaxis.range'] && eventData['yaxis.range'])) {
-      const kept = rangesForSize(plotContainer.__azZoom, plotContainer._fullLayout);
+      const kept = askForSize(plotContainer, rangesForSize(plotContainer.__azZoom, plotContainer._fullLayout));
       if (kept) Plotly.relayout(plotContainer, kept).catch(() => {});
       // automatic point size and opacity for the new plot area (plot-make.js)
       followView();
       return;
     }
+    if (drawnForSize(plotContainer, settings, eventData)) { followView(); return; }      // the page's own ranges for a new size: no zoom of the user's
     // automatic point size and opacity for the points now in view (listeners.js)
     if (trackView(eventData) && !settings.z) {
-      noteZoom();
+      noteZoom(plotContainer, settings, true);
       followView();
     }
   };
@@ -869,13 +865,14 @@ export function attachViewportTracking(plotContainer, settings) {
     if (!xrange && !yrange) return false;
     // A zoom along one axis (a drag on its edge) keeps the other as drawn
     const fl = plotContainer._fullLayout || {};
+    const kept = settings.viewport2D ? zoomAsDrawn(settings) : {};
     const shown = (axis) => (fl[axis] && Array.isArray(fl[axis].range) ? [...fl[axis].range] : null);
     // rounded to 4 digits of the span: the same view is always the same value, so float noise
     // is no new history entry and no new link
     settings.viewport2D = {
       axes: axesSignature(settings),
-      xrange: roundedRange(xrange ? [...xrange] : (settings.viewport2D && settings.viewport2D.xrange) || shown('xaxis')),
-      yrange: roundedRange(yrange ? [...yrange] : (settings.viewport2D && settings.viewport2D.yrange) || shown('yaxis'))
+      xrange: roundedRange(xrange ? [...xrange] : kept.xrange || shown('xaxis')),
+      yrange: roundedRange(yrange ? [...yrange] : kept.yrange || shown('yaxis'))
     };
     return true;
   };
@@ -890,48 +887,13 @@ export function attachViewportTracking(plotContainer, settings) {
   };
   plotContainer.__azAreaHandler = onAfterPlot;
   plotContainer.on('plotly_afterplot', onAfterPlot);
-  noteZoom();
+  const asMade = noteZoom(plotContainer, settings);     // drawn at another size than its zoom was: at that centre and scale
+  if (asMade) drawKeys(plotContainer, asMade);
   refreshScaleBar(plotContainer, settings);
   // the graph drawn: its plot area is known now (the legend's width with
   // it), and a redraw that keeps a zoomed view was drawn with the style for
   // every point. Restyles the markers only if a value changes.
   startFollowing(plotContainer, settings, followView);     // and a 3D scene the browser cannot blend by depth gets opacity 1
-}
-
-/**
- * The zoom drawn on a 2D graph with Equal aspect (y anchored to x): the
- * centre and the data units per pixel of each axis, at the size it has.
- * Null when Equal aspect is off, an axis is fitted, or an axis holds text.
- * @param {Object} fl - the graph's _fullLayout
- * @returns {{centre: number[], perPixel: number[], size: number[]}|null}
- */
-export function equalAspectZoom(fl) {
-  const x = fl && fl.xaxis, y = fl && fl.yaxis;
-  if (!x || !y || y.scaleanchor !== 'x' || x.autorange || y.autorange) return null;
-  if (x.type !== 'linear' || y.type !== 'linear' || !x._length || !y._length) return null;
-  if (!Array.isArray(x.range) || !Array.isArray(y.range)) return null;
-  return {
-    centre: [(x.range[0] + x.range[1]) / 2, (y.range[0] + y.range[1]) / 2],
-    perPixel: [(x.range[1] - x.range[0]) / x._length, (y.range[1] - y.range[0]) / y._length],
-    size: [x._length, y._length]
-  };
-}
-
-/**
- * The ranges that show `zoom` at the size the graph has now: the same centre
- * and units per pixel, so only the extent shown grows or shrinks with the plot,
- * and the size it had gives back the ranges it had. Null when nothing changed.
- * @param {Object|null} zoom - from equalAspectZoom, before the resize
- * @param {Object} fl - the graph's _fullLayout, after it
- * @returns {Object|null} relayout keys
- */
-export function rangesForSize(zoom, fl) {
-  const x = fl && fl.xaxis, y = fl && fl.yaxis;
-  if (!zoom || !x || !y || y.scaleanchor !== 'x' || !x._length || !y._length) return null;
-  if (Math.abs(x._length - zoom.size[0]) < 1 && Math.abs(y._length - zoom.size[1]) < 1) return null;
-  // perPixel is negative on a flipped axis, so the span keeps running the same way
-  const span = (i, length) => [zoom.centre[i] - zoom.perPixel[i] * length / 2, zoom.centre[i] + zoom.perPixel[i] * length / 2];
-  return { 'xaxis.range': span(0, x._length), 'yaxis.range': span(1, y._length) };
 }
 
 /**
@@ -959,9 +921,8 @@ function forgetInitialRanges(gd) {
  * @returns {Object|null}
  */
 export function keptViewRanges(settings) {
-  const v = !settings.z && viewportFitsAxes(settings) && settings.viewport2D;
-  if (!v) return null;
-  const out = {};
+  if (settings.z || !viewportFitsAxes(settings)) return null;
+  const v = zoomAsDrawn(settings), out = {};
   if (Array.isArray(v.xrange)) out['xaxis.range'] = orientRange(v.xrange, isFlipped(settings, 'x'));
   if (Array.isArray(v.yrange)) out['yaxis.range'] = orientRange(v.yrange, isFlipped(settings, 'y'));
   return Object.keys(out).length ? out : null;

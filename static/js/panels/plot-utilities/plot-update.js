@@ -29,7 +29,7 @@ import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
 import { colourSeriesFields } from './colour-entries-load.js';
 import { clearColourTags } from '../../utils/colour-entries-table.js';
-import { processCategories, isLegendProxy, keepsOwnMarker, axisTitle, axisChangeRelayout, syncBounds, viewportFitsAxes, orientRange, isFlipped, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
+import { processCategories, isLegendProxy, keepsOwnMarker, axisTitle, axisChangeRelayout, syncBounds, viewportFitsAxes, orientRange, isFlipped, askForSize, zoomAsDrawn, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
 import { isDrawn, axisLengths, fitExtents, noteExtent, noteFocusPoint, extentsOf } from './axis-fit.js';
 import { greyMarker } from '../../utils/point-style.js';
 import { applyAllAestheticSettings } from './plot-aesthetics-menu.js';
@@ -687,7 +687,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 // awaited: the highlight below snapshots the layout and puts it
                 // back, which would otherwise undo this
                 try {
-                    await Plotly.relayout(plotContainer, pinned);
+                    await Plotly.relayout(plotContainer, askForSize(plotContainer, pinned));
                 } catch (err) {
                     console.warn('Axis range update skipped:', err && err.message);
                 }
@@ -1216,12 +1216,12 @@ function restoreView(plotContainer, currentLayout, settings, xTitle, yTitle) {
   for (const axis of ['xaxis', 'yaxis']) {
     const ax = currentLayout[axis];
     if (!ax) continue;
-    if (Array.isArray(ax.range)) restore[`${axis}.range`] = !settings.z && viewportFitsAxes(settings) && settings.viewport2D[axis === 'xaxis' ? 'xrange' : 'yrange'] ? orientRange(settings.viewport2D[axis === 'xaxis' ? 'xrange' : 'yrange'], isFlipped(settings, axis[0])) : ax.range;
+    if (Array.isArray(ax.range)) restore[`${axis}.range`] = !settings.z && viewportFitsAxes(settings) && zoomAsDrawn(settings)[axis === 'xaxis' ? 'xrange' : 'yrange'] ? orientRange(zoomAsDrawn(settings)[axis === 'xaxis' ? 'xrange' : 'yrange'], isFlipped(settings, axis[0])) : ax.range;
     if (ax.autorange !== undefined) restore[`${axis}.autorange`] = ax.autorange;
     if (ax.title) restore[`${axis}.title.text`] = settings.showAxisTitles ? (axis === 'xaxis' ? xTitle : yTitle) : "";
   }
   if (currentLayout.scene && currentLayout.scene.camera) restore['scene.camera'] = currentLayout.scene.camera;
-  return Object.keys(restore).length ? Plotly.relayout(plotContainer, restore) : undefined;
+  return Object.keys(restore).length ? Plotly.relayout(plotContainer, askForSize(plotContainer, restore)) : undefined;
 }
 
 /** Axis types whose value is the cell's own: a ring can be placed on them. */

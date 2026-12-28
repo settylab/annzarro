@@ -21,7 +21,7 @@ import { Policy } from './policy.js';
 import * as LayoutMotion from './utils/layout-motion.js';
 import { viewOf } from './utils/url-history.js';
 import { dropSkeleton, panelReady } from './utils/load-progress.js';
-import { orientRange, isFlipped, autorangeValue } from './panels/plot-utilities/plot-make-helper.js';
+import { orientRange, isFlipped, autorangeValue, zoomAsMade } from './panels/plot-utilities/plot-make-helper.js';
 import { TableResolver } from './utils/table-resolver.js';
 import { attachCloseMenu } from './ui/close-menu.js';
 import { referencesTo } from './utils/panel-references.js';
@@ -1300,9 +1300,9 @@ const PanelManager = (function() {
         if (settings.z) {
             update = { 'scene.camera': (view && view.camera) || JSON.parse(JSON.stringify(CLOUD_CAMERA)) };
         } else if (view && (view.x || view.y)) {
-            update = {};
-            if (view.x) update['xaxis.range'] = orientRange(view.x, isFlipped(settings, 'x'));
-            if (view.y) update['yaxis.range'] = orientRange(view.y, isFlipped(settings, 'y'));
+            settings.viewport2D = config.viewport2D; update = zoomAsMade(gd, settings) || {};      // at the scale it was made with (zoom-for-size.js)
+            if (view.x) update['xaxis.range'] ||= orientRange(view.x, isFlipped(settings, 'x'));
+            if (view.y) update['yaxis.range'] ||= orientRange(view.y, isFlipped(settings, 'y'));
         } else {
             update = { 'xaxis.autorange': autorangeValue(settings, 'x'), 'yaxis.autorange': autorangeValue(settings, 'y') };
         }
