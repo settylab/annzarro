@@ -135,10 +135,9 @@ def update(config, mutate):
     they are) and may return a value. Raises if the file is corrupt rather
     than replace it.
 
-    **No data folder is looked at while the file is held**, by ``mutate``
-    neither: every setting of the site is saved into the same one. What a
-    change needs to know of them is asked before, and ``mutate`` may run
-    more than once."""
+    ``mutate`` looks at no data folder: the file is held, and every setting
+    of the site is saved into the same one. What a change needs to know of
+    them is asked before, and ``mutate`` may run more than once."""
     os.makedirs(state_dir(config, create=True), exist_ok=True)
     watcher = _watcher(config)
 
