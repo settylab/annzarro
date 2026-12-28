@@ -24,11 +24,10 @@ test('S13: RANK is the order of the server levels, CHOICES names each, ELSEWHERE
     assert.deepEqual(sorted(Object.keys(CHOICES)), sorted(enums.levels), 'CHOICES (panel-levels.js) must name every level of enums.levels');
     assert.deepEqual(sorted(Object.keys(ELSEWHERE)), sorted(UPPER), 'ELSEWHERE (panel-levels.js) must name the levels above ask');
     assert.deepEqual(sorted(Object.keys(QUESTION)), sorted(UPPER), 'QUESTION (panel-levels.js) must name the levels above ask');
-    assert.deepEqual(CHOICES, { ask: 'Ask each time', add: 'Add panels without asking', change: 'Change this view without asking' });
-    assert.equal(ELSEWHERE.add, 'adds panels without asking, in another tab');
-    assert.equal(ELSEWHERE.change, 'changes the view without asking, in another tab');
-    assert.equal(QUESTION.add, ' add panels to Current panels without asking? ');
-    assert.equal(QUESTION.change, ' change this view without asking? ');
+    assert.deepEqual(CHOICES, { ask: 'nothing', add: 'add panels', change: 'change my view' });
+    assert.equal(ELSEWHERE.add, 'panels are added there, not here');
+    assert.equal(ELSEWHERE.change, 'your view is changed there, not here');
+    assert.deepEqual({ ...QUESTION }, { add: 'It may add panels, closed, without asking.', change: 'It may change your view at once, without asking.' });
 });
 
 test('S19: the lease renewal of the page is levelRenewS of the server', async () => {

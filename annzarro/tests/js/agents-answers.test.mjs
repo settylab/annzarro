@@ -28,7 +28,8 @@ beforeEach(() => {
 afterEach(() => { if (open) { open.poller.stop(); open.panel.close(); } open = null; globalThis.window.dispatchEvent(new Event('pagehide')); delete globalThis.window; delete globalThis.document; delete globalThis.bootstrap; delete globalThis.location; });
 
 const grant = (over = {}) => ({ id: 'g1', name: 'Claude', status: 'allowed', created: '2026-12-11T14:00:00Z', datasets: ['a.zarr'], level: 'ask', level_page: null, max_level: 'change',
-    see_view: false, scopes: { 'a.zarr': { images: 'ask', values: false } }, paused: false, version: 'v1', ...over });
+    see_view: false, scopes: { 'a.zarr': { images: 'ask', values: false } }, paused: false, version: 'v1',
+    images: { now: { datasets: { 'a.zarr': 'ask' }, others: null }, by_level: { datasets: { 'a.zarr': 'level' }, others: null }, lifted: false }, ...over });
 const refusal = (status, code, data) => Object.assign(new Error(code), { status, code, data });
 
 /** A controller on a server of one's own: every call waits in `out` until it is answered by hand; `GET state` answers `now` at once unless `slow`. */
@@ -48,8 +49,8 @@ async function page(first = grant()) {
     w.c.openPanel();
     await settle();
     w.text = () => w.c.panel.el.textContent;
-    w.press = (label) => w.c.panel.el.all().find((n) => n.tagName === 'BUTTON' && n.textContent === label).click();
-    w.level = () => (w.c.panel.el.all().find((n) => n.className.includes('agents-level small')) || { dataset: {} }).dataset.level;
+    w.press = (label) => w.c.panel.el.all().find((n) => n.tagName === 'BUTTON' && n.textContent.replace(' \u00b7 now', '') === label).click();
+    w.level = () => (w.c.panel.el.all().find((n) => n.className === 'agents-level') || { dataset: {} }).dataset.level;
     w.answer = async (name, ok, value) => { const i = w.out.findIndex((o) => o.name === name); w.out.splice(i, 1)[0][ok ? 'resolve' : 'reject'](value); await settle(); };
     return w;
 }
@@ -57,37 +58,37 @@ async function page(first = grant()) {
 async function raise(w, label) {
     w.press(label);
     await settle();
-    w.press('Let it');
+    w.press('Allow until this tab closes');
     await settle();
 }
 
 test('every press is sent once, with the version that was painted, and the level shown is sent too', async () => {
     const w = await page();
     w.slow = true;
-    await raise(w, 'Change this view without asking');
-    w.press('Ask each time');
-    w.press('Ask each time');
+    await raise(w, 'draw images and change my view');
+    w.press('nothing');
+    w.press('nothing');
     await settle();
-    assert.deepEqual(w.out.filter((o) => o.name === 'level').map((o) => [o.args[1], o.args[3]]), [['change', { version: 'v1' }], ['ask', { version: 'v1' }], ['ask', { version: 'v1' }]], 'and none is a renewal');
+    assert.deepEqual(w.out.filter((o) => o.name === 'level').map((o) => [o.args[1], o.args[3]]), [['change', { version: 'v1', images: true }], ['ask', { version: 'v1', images: false }], ['ask', { version: 'v1', images: false }]], 'and none is a renewal');
 });
 
 test('a reply is painted before the state is asked again, and the next choice carries its version', async () => {
     const w = await page();
     w.slow = true;
-    await raise(w, 'Add panels without asking');
+    await raise(w, 'draw images and add panels');
     const mine = w.out[0].args[2];
     await w.answer('level', true, grant({ level: 'add', level_page: mine, version: 'v2' }));
     assert.equal(w.level(), 'add');
-    await raise(w, 'Change this view without asking');
+    await raise(w, 'draw images and change my view');
     assert.equal(w.out.find((o) => o.name === 'level').args[3].version, 'v2');
 });
 
 test('a reply that comes after a later one was shown is not shown; the state is asked again', async () => {
     const w = await page();
     w.slow = true;
-    await raise(w, 'Change this view without asking');
+    await raise(w, 'draw images and change my view');
     const mine = w.out[0].args[2];
-    w.press('Ask each time');
+    w.press('nothing');
     const [first, second] = w.out.splice(0);
     second.resolve(grant({ version: 'v3' }));
     await settle();
@@ -120,7 +121,7 @@ const RESUME_COUNTS = () => new Promise((resolve) => { setTimeout(resolve, 1550)
 test('a refused choice shows the new state at once and one sentence, which stays through a repaint and goes with the next choice', async () => {
     const w = await page();
     w.slow = true;
-    await raise(w, 'Change this view without asking');
+    await raise(w, 'draw images and change my view');
     w.now.grants = [grant({ version: 'v2', paused: true, last_used: '2026-12-11T14:00:00Z' })];
     await w.answer('level', false, refusal(409, 'state_moved', { error: 'state_moved', grant: grant({ version: 'v2', paused: true }) }));
     assert.match(w.text(), /Paused: its requests are refused/, 'the new state, before the next one is read');
@@ -163,7 +164,7 @@ test('without an answer the page does not say that nothing was done', async () =
 test('an answer that comes after Lock shows nothing and ends no later unlock', async () => {
     for (const late of [[true, grant({ level: 'change', version: 'v2' })], [false, refusal(409, 'state_moved', { grant: grant({ version: 'v2' }) })], [false, refusal(403, 'locked')], [false, new TypeError('x')]]) {
         const w = await page();
-        await raise(w, 'Change this view without asking');
+        await raise(w, 'draw images and change my view');
         w.press('Lock');
         await settle();
         await w.answer('lockOwner', true, { locked: true });

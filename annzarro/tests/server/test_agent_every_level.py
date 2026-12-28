@@ -42,12 +42,12 @@ def test_the_level_counts_under_the_rule_as_for_a_dataset_given_by_name(site):  
     for dataset in ("a.zarr", "b.zarr"):
         made = ask(agent, "propose_view", dataset=dataset, set=doc(), mode="replace", description="d", reason="r")
         pid = made["proposal"]
-        body = {"sha256": tab.get(f"proposals/{pid}").get_json()["sha256"], "page": tab.page, "auto": True, "names_compared": True, "filters": {}, "dataset": dataset}
+        body = {"sha256": tab.get(f"proposals/{pid}").get_json()["sha256"], "page": tab.load, "auto": True, "names_compared": True, "filters": {}, "dataset": dataset}
         refused = tab.post(f"proposals/{pid}/accept", body)
         assert (refused.status_code, refused.get_json()["why"]) == (403, "level_ask"), dataset
-        assert decide(tab, gid, "level", level="change", page=tab.page).status_code == 200
+        assert decide(tab, gid, "level", level="change", page=tab.load).status_code == 200
         assert tab.post(f"proposals/{pid}/accept", body).status_code == 200, dataset
-        assert decide(tab, gid, "level", level="ask", page=tab.page).status_code == 200
+        assert decide(tab, gid, "level", level="ask", page=tab.load).status_code == 200
 
 
 @pytest.mark.parametrize("end", ["taken away", "switched off"])
@@ -56,8 +56,8 @@ def test_the_level_applies_nothing_once_the_dataset_is_out(site, end):  # noqa: 
     app.config["agent"]["max_level"] = "change"
     agent, gid, _ = connected(app, tab, every=True)
     pid = ask(agent, "propose_view", dataset="b.zarr", set=doc(), mode="replace", description="d", reason="r")["proposal"]
-    body = {"sha256": tab.get(f"proposals/{pid}").get_json()["sha256"], "page": tab.page, "auto": True, "names_compared": True, "filters": {}, "dataset": "b.zarr"}
-    assert decide(tab, gid, "level", level="change", page=tab.page).status_code == 200
+    body = {"sha256": tab.get(f"proposals/{pid}").get_json()["sha256"], "page": tab.load, "auto": True, "names_compared": True, "filters": {}, "dataset": "b.zarr"}
+    assert decide(tab, gid, "level", level="change", page=tab.load).status_code == 200
     if end == "taken away":
         assert take_away(tab, gid, tab.row(gid)["every"]["read"][0]).status_code == 200
     else:
@@ -212,17 +212,11 @@ def test_each_datasets_drawing_is_named_beyond_those_whose_first_use_is(site, mo
     assert sorted(asked) == ["a.zarr", "b.zarr"] and not [r for r in told["records"] if "for the first time" in r["text"]]
 
 
-def test_the_card_offers_always_only_where_the_press_has_a_dataset_to_hold_for(site):  # noqa: F811
-    app, _, tab = site
-    agent, gid, _ = connected(app, tab, every=True)
-    assert card(tab, draws(agent, "a.zarr"))["always_offered"] is True and card(tab, draws(agent, "b.zarr"))["always_offered"] is False
-
-
 def test_a_level_ends_when_the_cap_falls_before_the_next_accept(site):  # noqa: F811
     app, _, tab = site
     app.config["agent"]["max_level"] = "change"
     _, gid, _ = connected(app, tab, every=True)
-    assert decide(tab, gid, "level", level="change", page=tab.page).status_code == 200
+    assert decide(tab, gid, "level", level="change", page=tab.load).status_code == 200
     app.config["agent"]["max_level"] = "ask"
     grant = store.read(app.config)["grants"][gid]
-    assert levels.may_apply(app.config, grant, {}, tab.page) == (False, "above_cap")
+    assert levels.may_apply(app.config, grant, {}, tab.load) == (False, "above_cap")

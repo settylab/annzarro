@@ -170,7 +170,7 @@ def _render_reply(store, monkeypatch, document, values):
     def create(config, user, grant, *, document, shown=None, stored=False, **k):
         plots, as_told = renders.split_shown(renders.plots_of(document, shown))      # the real create keeps the ids and titles as shown
         return {"withheld": as_told and {"panels": as_told}, "stored": stored, "id": "r1", "grant": "g1", "agent": "agent", "dataset": "plot.zarr", "status": "queued", "why": "", "reason": "", "purpose": "figure",
-                "panels": plots, "conditions": [], "results": {}, "consent": True, "claim": None, "current": None, "created_ts": 0, "formats": ["png"],
+                "panels": plots, "conditions": [], "results": {}, "consent": True, "mark": None, "claim": None, "current": None, "created_ts": 0, "formats": ["png"],
                 "user": "u", "sha256": "0" * 64}
     monkeypatch.setattr(renders, "create", create)
     monkeypatch.setattr(renders, "page_open", lambda *a: True)

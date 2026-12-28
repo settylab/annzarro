@@ -149,7 +149,7 @@ def test_of_two_choices_in_one_body_the_lowering_one_applies_on_an_older_state(w
     held = shown(page, gid)["version"]
     reply = send(page, gid, ("scope", {"dataset": "a.zarr", "images": "off", "values": True}), version="old")
     assert (reply.status_code, reply.get_json()["error"]) == (409, "state_moved")
-    assert reply.get_json()["grant"]["scopes"][kept(page, "a.zarr")] == {"images": "off", "values": False} and reply.get_json()["grant"]["version"] != held
+    assert reply.get_json()["grant"]["scopes"][kept(page, "a.zarr")] == {"images": "off", "values": False, "apart": True} and reply.get_json()["grant"]["version"] != held
 
 
 def test_a_renewal_a_lapse_and_a_use_by_the_agent_move_no_version(world, monkeypatch):
@@ -229,24 +229,6 @@ def test_a_level_is_judged_and_written_in_one_step_against_another_decision(worl
     levels.choose(app.config, user, gid, "change", A, seen)
     threads[0].join(10)
     assert ended and levels.of(app.config, store.read(app.config)["grants"][gid])["level"] == "ask"
-
-
-def test_always_on_a_drawing_is_a_raise_and_draw_alone_is_not(world):
-    from annzarro.server.agent import renders
-    from annzarro.tests.server.test_agent_renders import Env
-    app, page, _ = world
-    with app.app_context():
-        env = Env(app, page)
-        gid = env.agent()
-        one = env.make(gid)["id"]
-        reply = page.post(f"renders/{one}/consent", {"always": True, "version": "old"})
-        assert (reply.status_code, reply.get_json()) == (409, {"error": "state_moved"})
-        assert not renders.read(app.config)["requests"][one]["consent"] and shown(page, gid)["scopes"][kept(page, "a.zarr")]["images"] == "ask"
-        assert page.post(f"renders/{one}/consent", {"always": False, "version": "old"}).status_code == 200
-        env.end(one)
-        two = env.make(gid)["id"]
-        assert page.post(f"renders/{two}/consent", {"always": True}).get_json()["always"] is True
-        assert shown(page, gid)["scopes"][kept(page, "a.zarr")]["images"] == "on"
 
 
 @pytest.mark.parametrize("op, wide, narrow", [("level", "change", "add"), ("images", "on", "ask"), ("view", True, False)])

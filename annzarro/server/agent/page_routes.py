@@ -30,8 +30,9 @@ ALLOW_BODY = Shape({"datasets": {"type": "array", "maxItems": MAX_DATASETS, "ite
                    required=("datasets",), closed=False, about="the datasets the user ticked (at least one, but with ``every``: every dataset the user can open), whether the agent may see "
                                                                 "the view, and the page they are in")
 LEVEL_BODY = Shape({"level": {"type": "string", "enum": list(levels.LEVELS)}, "page": {"type": "string", "pattern": PAGE_ID},
-                    "renew": {"type": "boolean", "default": False}, **SEEN},
-                   required=("level", "page"), about="the level this page lets the agent have, or the page keeping it (renew)")
+                    "renew": {"type": "boolean", "default": False}, "images": {"type": "boolean", "default": False}, **SEEN},
+                   required=("level", "page"), about="the level this page lets the agent have, or the page keeping it (renew); images: the question the user "
+                                                     "answered said that images are then drawn without asking")
 SCOPE_ADD_BODY = Shape({"dataset": {"type": "string"}, "add": {"type": "boolean", "enum": [True]}, **SEEN}, required=("dataset", "add"),
                        about="add this dataset to an allowed grant")
 SCOPE_ADD_SEVERAL_BODY = Shape({"datasets": {**ALLOW_BODY.properties["datasets"], "minItems": 1}, "add": {"type": "boolean", "enum": [True]}, **SEEN},
@@ -43,7 +44,7 @@ SCOPE_KEEP_OUT_BODY = Shape({"datasets": SCOPE_ADD_SEVERAL_BODY.properties["data
                             about="keep datasets out of every dataset the user can open: all of these or none")
 SCOPE_LET_BACK_BODY = Shape({"let_back": {"type": "array", "items": MARK, "minItems": 1, "maxItems": ALLOW_BODY.properties["datasets"]["maxItems"]}, **SEEN}, required=("let_back",),
                             about="datasets kept out, by their marks, are no longer: all of these or none")
-SCOPE_EVERY_IMAGES_BODY = Shape({"every_images": {"type": "string", "enum": list(grants.IMAGE_SCOPES)}, **SEEN}, required=("every_images",),
+SCOPE_EVERY_IMAGES_BODY = Shape({"every_images": {"type": "string", "enum": [*grants.IMAGE_SCOPES, grants.FOLLOW]}, **SEEN}, required=("every_images",),
                                 about="Images of all that the agent has under every dataset the user can open")
 EVERY_BODY = Shape({"every": {"type": "boolean"}, **SEEN}, required=("every",),
                    about="let the agent read every dataset the user can open, for 7 days from now, or no longer")
@@ -370,13 +371,15 @@ def level(gid):
     body = guard.body()
     if LEVEL_BODY.refusal(body) is not None:
         return guard.refuse("bad_level", 400)
-    chosen, page, renew = (LEVEL_BODY.clean(body)[key] for key in ("level", "page", "renew"))
+    chosen, page, renew, images = (LEVEL_BODY.clean(body)[key] for key in ("level", "page", "renew", "images"))
     try:
         if renew and chosen != "ask":
             grant = levels.renew(_config(), _user(), gid, chosen, page)
         else:
-            grant = levels.choose(_config(), _user(), gid, chosen, page, body.get("version"), request.remote_addr)
+            grant = levels.choose(_config(), _user(), gid, chosen, page, body.get("version"), request.remote_addr, images)
+            _stop_drawings()
     except grants.GrantError as error:
+        _stop_drawings()          # a refused choice may have lowered what another page holds
         return _error(error, gid)
     return jsonify(_now(gid, grant))
 
@@ -488,8 +491,11 @@ def _every_images(gid, body):
     if SCOPE_EVERY_IMAGES_BODY.refusal(body) is not None:
         return guard.refuse("bad_scope", 400)
     images, cap = body["every_images"], settings.setting(_config(), "agent.images")
-    reply = _decide(gid, "scope", lambda data: grants.set_every_images(data, _user(), gid, images, images_cap=cap, seen=body.get("version")),
-                    'You changed what "{name}" may receive.', {"every_images": images})
+
+    def run(data):
+        widens = images == grants.FOLLOW and grants.follow_widens(_config(), data, grants.owned(data, _user(), gid), None)
+        return grants.set_every_images(data, _user(), gid, images, images_cap=cap, seen=body.get("version"), widens=widens)
+    reply = _decide(gid, "scope", run, 'You changed what "{name}" may receive.', {"every_images": images})
     _stop_drawings()
     return reply
 
@@ -565,8 +571,10 @@ def scope(gid):
     cap, values_on = settings.setting(_config(), "agent.images"), settings.setting(_config(), "agent.values")
 
     def run(data):
-        entry = datasets.named_in_grant(_config(), g.agent_user, grants.owned(data, _user(), gid), dataset, kept=True) or dataset
-        return grants.set_scope(data, _user(), gid, entry, images, values, images_cap=cap, values_on=values_on, seen=body.get("version"))
+        grant = grants.owned(data, _user(), gid)          # a row of the page sends its own entry, also where another one leads to the same file
+        entry = dataset if dataset in grant["datasets"] else datasets.named_in_grant(_config(), g.agent_user, grant, dataset, kept=True) or dataset
+        widens = images == grants.FOLLOW and entry in grant["datasets"] and grants.follow_widens(_config(), data, grant, entry)
+        return grants.set_scope(data, _user(), gid, entry, images, values, images_cap=cap, values_on=values_on, seen=body.get("version"), widens=widens)
     reply = _decide(gid, "scope", run,
                     'You changed what "{name}" may receive.', {"dataset": datasets.audited(dataset), "images": images, "values": values})
     if reply.status_code == 404 and reply.get_json()["error"] == "dataset_not_in_grant":

@@ -522,31 +522,6 @@ test('of the levels this page holds the strongest is told, whatever their order'
     assert.equal(h.strongest(), undefined);
 });
 
-test('the row offers the levels under the cap, the other tab its Stop, and Add this dataset only outside the grant', async () => {
-    const { levelLines } = await load('agents/panel-levels.js');
-    const ctx = { pageId: PAGE, openPath: '/data/proj-x/b.zarr', policy: { images: 'on' } };
-    const grant = { id: 'g1', name: 'Claude', datasets: ['/data/proj-x/a.zarr'], level: 'ask', level_page: null, max_level: 'add' };
-    const draw = (g, c = ctx) => { const host = globalThis.document.createElement('div'); host.append(...levelLines(g, c, host)); return host; };
-    const values = (host) => host.all().filter((n) => n.tagName === 'BUTTON' && n.dataset.level).map((n) => n.dataset.level);
-    assert.equal(draw(grant).all().filter((n) => n.tagName === 'SELECT').length, 0, 'the row\'s only selects are its datasets\' image scopes');
-    assert.deepEqual(values(draw(grant)), ['ask', 'add']);
-    assert.deepEqual(values(draw({ ...grant, max_level: 'change' })), ['ask', 'add', 'change']);
-    assert.deepEqual(values(draw({ ...grant, max_level: 'ask' })), []);
-    const off = (max_level) => /(Adding panels or changing|Changing) this view without asking: not offered on this AnnZarro\. Its administrator can allow it \(agent\.max_level\)\./.exec(draw({ ...grant, max_level }).textContent);
-    assert.deepEqual(['ask', 'add', 'change'].map((level) => off(level) && off(level)[0].split(':')[0]),
-        ['Adding panels or changing this view without asking', 'Changing this view without asking', null]);
-    const elsewhere = draw({ ...grant, level: 'change', level_page: OTHER, max_level: 'change' });
-    assert.match(elsewhere.textContent, /changes the view without asking, in another tab/);
-    assert.ok(elsewhere.all().some((n) => n.tagName === 'BUTTON' && n.textContent === 'Stop'));
-    assert.ok(!/another tab/.test(draw({ ...grant, level: 'change', level_page: PAGE, max_level: 'change' }).textContent));
-    assert.match(draw(grant).textContent, /Add this dataset/);
-    const held = { ...grant, is_open: true, held_against: '/data/proj-x/a.zarr' };
-    assert.ok(!/Add this dataset/.test(draw(held, { ...ctx, openPath: '/data/proj-x/a.zarr' }).textContent));
-    assert.match(draw(held).textContent, /Add this dataset/, 'an answer about another open dataset says nothing of this one');
-    assert.match(draw({ ...grant, datasets: ['x.zarr'] }, { ...ctx, openPath: '/more/x.zarr' }).textContent, /Add this dataset/, 'another dataset of the same name');
-    assert.ok(!/Add this dataset/.test(draw(grant, { ...ctx, openPath: null }).textContent));
-});
-
 test('no agents module saves, deletes or renames, or reaches Settings or the administrator (contract 8.4)', () => {
     const dir = new URL('../../../static/js/agents/', import.meta.url);
     const forbidden = /save|delete|write-flag|session-manager-dialog|inline-rename|admin|account|panelset-load-ui/i;

@@ -29,7 +29,7 @@ else:
 
 from annzarro.tests.browser.waits import dialog_open, expect_stays
 from annzarro.tests.browser.agents_mock import INSTANCE, OWNER_KEY, OWNER_TOKEN, AgentMock, grant
-from annzarro.tests.browser.agents_parts import show_part
+from annzarro.tests.browser.agents_parts import show_part, unfold_datasets
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -425,6 +425,7 @@ def test_deny_pause_resume_revoke_and_the_scopes(on_server, browser):
     _panel(page)
     row = ".agents-row[data-grant=g1]"
     show_part(page, "Agents")
+    unfold_datasets(page, row)
     page.select_option(f"{row} select", "ask")
     page.wait_for_function("() => document.querySelector('.agents-row[data-grant=g1] select').value === 'ask'")
     assert _chosen(mock.count("POST", "grants/g1/scope")[-1]) == {"dataset": "fixture_small.zarr", "images": "ask"}
@@ -866,30 +867,11 @@ def test_a_drawing_that_needs_consent_is_a_card_with_the_consent_words(on_server
     card = page.inner_text(".agents-card[data-render=r1]")
     assert "wants to draw 2 plots of fixture_small.zarr and receive the images." in card
     assert "leaves this AnnZarro" in card and "Cell Plot “UMAP by cell type”" in card
-    assert "Always allow images of this dataset for this agent" in card
+    assert "Always" not in card and page.query_selector(".agents-card[data-render=r1] input") is None, "a right that lasts is given in the agent's row alone"
     assert page.evaluate("window.__pwned") is None and page.query_selector(".agents-card img") is None
-    page.check("input[id=agents-always-r1]")
     page.click(".agents-card button:has-text('Draw')")
     page.wait_for_function("() => document.querySelector('.agents-card[data-render=r1]') === null")
-    assert _chosen(mock.count("POST", "renders/r1/consent")[0]) == {"always": True}
-    assert mock.count("POST", "grants/g1/scope") == [], "with the tick the server sets the scope itself"
-    ctx.close()
-
-
-def test_under_the_administrators_ask_cap_the_consent_card_has_no_always_tick(on_server, browser):
-    """C6: the server ignores `always` under the cap `ask`, so the page does not offer it and sends false."""
-    root, _ = on_server
-    mock = AgentMock(policy={"images": "ask", "values": False})
-    mock.grants = [grant("g1")]
-    mock.renders = [_render()]
-    ctx, page = _open(browser, root, mock)
-    _wait_state(page, "waiting")
-    _panel(page)
-    page.wait_for_selector(".agents-card[data-render=r1]")
-    assert page.query_selector("input[id=agents-always-r1]") is None
-    page.click(".agents-card button:has-text('Draw')")
-    page.wait_for_function("() => document.querySelector('.agents-card[data-render=r1]') === null")
-    assert _chosen(mock.count("POST", "renders/r1/consent")[0]) == {"always": False}
+    assert len(mock.count("POST", "renders/r1/consent")) == 1 and mock.count("POST", "grants/g1/scope") == [], "one drawing, and no right beyond it"
     ctx.close()
 
 
@@ -981,23 +963,6 @@ def test_a_network_name_agents_cannot_use_makes_no_code_and_says_so(tls_server, 
     assert 'Agents cannot connect to this AnnZarro under the name lab.example.org. An administrator has to set "Address agents should use" first.' in text
     assert page.query_selector("#agents-make-code") is None and page.query_selector(".agents-prompt") is None and page.query_selector(".agents-connect input") is None
     expect_stays(lambda: mock.count("POST", "pairing") == [], "no code is made, so there is no request to wait for", page=page, seconds=1.0)
-    ctx.close()
-
-
-def test_the_always_tick_follows_the_render_record_not_the_page_s_own_guess(on_server, browser):
-    """The server says whether "always" is on offer (`always_offered`); with `false` the card has no tick even under a policy that would allow it."""
-    root, _ = on_server
-    mock = AgentMock(policy={"images": "on", "values": False})
-    mock.grants = [grant("g1")]
-    mock.renders = [_render(always_offered=False)]
-    ctx, page = _open(browser, root, mock)
-    _wait_state(page, "waiting")
-    _panel(page)
-    page.wait_for_selector(".agents-card[data-render=r1]")
-    assert page.query_selector("input[id=agents-always-r1]") is None
-    page.click(".agents-card button:has-text('Draw')")
-    page.wait_for_function("() => document.querySelector('.agents-card[data-render=r1]') === null")
-    assert _chosen(mock.count("POST", "renders/r1/consent")[0]) == {"always": False}
     ctx.close()
 
 
@@ -1392,6 +1357,7 @@ def test_the_ticks_of_an_agents_row_have_one_size_and_images_stands_off_its_menu
     _ready(page)
     page.click("#btn-agents")
     show_part(page, "Agents")
+    unfold_datasets(page)
     page.wait_for_selector(".agents-row input[id$=-values]")
     page.set_viewport_size({"width": width, "height": 900})
     page.wait_for_function("(w) => window.innerWidth === w", arg=width)

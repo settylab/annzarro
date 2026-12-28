@@ -16,8 +16,10 @@ place that changes it. A grant with a ``key`` is of an agent that proves itself 
 from __future__ import annotations
 
 import base64
+import collections
 import hashlib
 import hmac
+import os
 import secrets
 import time
 from datetime import datetime, timezone
@@ -38,6 +40,7 @@ SEEN_S = 60               # an address recorded this recently is not written aga
 MAX_SEEN = 16             # addresses remembered per grant for that (chosen)
 STATUSES = ("awaited", "pending", "allowed", "denied", "revoked")      # awaited: a pasted request whose agent has not come yet
 IMAGE_SCOPES = ("off", "ask", "on")
+FOLLOW = "follow"         # in a choice, never stored: the user takes their own word for Images back, and the agent's level counts (:mod:`.levels`)
 OWNER = "owner"
 VISITOR = "visitor:"         # and 16 hex characters (:mod:`.visitors`)
 VISITOR_LEFT = "visitor_left"
@@ -195,22 +198,123 @@ def same_name_as(data, grant, now):
 
 def scope_of(config, user_name, grant, dataset) -> dict:
     """What the agent may receive of ``dataset``. What the user chose for that file by name counts, whatever path leads to it, and of several entries
-    of one file the stricter; else, under the rule (:mod:`.every`), its one choice for Images, and never Values. That the agent may read the dataset
-    at all is asked elsewhere (``datasets.refusal``)."""
+    of one file the stricter; else, under the rule (:mod:`.every`), its one choice for Images, and never Values. ``apart``: the user chose Images
+    themselves, so no level lifts an Ask; their Ask or Off for all under the rule is such a choice for one given by name too, and stays one when the
+    rule ends, until they say for that dataset that a level counts (``apart: False`` in its row). That the agent may read the dataset at all is
+    asked elsewhere (``datasets.refusal``)."""
     from . import datasets
-    real = datasets.file_of(config, user_name, dataset)
-    chosen = [grant["scopes"].get(entry) or {} for entry in grant["datasets"]
-              if entry == dataset or (real is not None and datasets.file_of(config, user_name, entry) == real)]
-    if chosen:
-        return {"images": min((scope.get("images", "off") for scope in chosen), key=lambda images: CAP_RANK.get(images, 0)),
+    return _scope(grant, dataset, datasets.file_of(config, user_name, dataset), {entry: datasets.file_of(config, user_name, entry) for entry in grant["datasets"]})
+
+
+def _scope(grant, dataset, real, files) -> dict:
+    """``files``: the file of each dataset the grant has by name."""
+    chosen = [grant["scopes"].get(entry) or {} for entry, file in files.items() if entry == dataset or (real is not None and file == real)]
+    rule = grant.get("every") or {}
+    if chosen:          # the user's word for all counts for these also once the rule has ended: to take away a right never gives another
+        return {"apart": any(scope.get("apart", _all_apart(grant)) for scope in chosen),
+                "images": min((scope.get("images", "off") for scope in chosen), key=lambda images: CAP_RANK.get(images, 0)),
                 "values": all(scope.get("values") for scope in chosen)}
-    return {"images": every.images(grant) if (grant.get("every") or {}).get("until") else "off", "values": False}
+    return {"images": every.images(grant) if rule.get("until") else "off", "values": False, "apart": bool(rule.get("until") and rule.get("apart"))}
+
+
+def _all_apart(grant) -> bool:
+    """Whether the user's last word for all the datasets of the rule sets apart one that has no word of its own."""
+    return every.images(grant) == "off" or bool((grant.get("every") or {}).get("apart")) and every.images(grant) != "on"
+
+
+def images_stand(scope, cap, mark) -> str:
+    """How the images of a dataset stand for the agent: ``off``, ``ask`` (the user's press for each drawing), ``level`` (none while the level
+    holds that has ``mark``) or ``always``. ``scope``: :func:`scope_of`; ``cap``: ``agent.images``. ``renders.may_draw`` decides by it."""
+    rank = min(CAP_RANK.get(scope["images"], 0), CAP_RANK[cap])
+    if rank == CAP_RANK["ask"]:
+        return "level" if mark and cap == "on" and not scope["apart"] else "ask"
+    return "always" if rank else "off"
+
+
+def _shared_files(config, user_name, grant) -> dict:
+    """The file of each dataset the grant has by name where another of them can be the same file, else None. The page asks every few seconds, so
+    the full look (``datasets.file_of``) is only for those: two names of one file have one inode."""
+    from . import datasets
+    entries = grant["datasets"]
+    if len(entries) < 2:
+        return dict.fromkeys(entries)
+    inodes = {entry: _inode(entry) for entry in entries}
+    seen = collections.Counter(inodes.values())
+    return {entry: datasets.file_of(config, user_name, entry) if inode is None or seen[inode] > 1 else None for entry, inode in inodes.items()}
+
+
+def _inode(path):
+    """What two names of one file share, or None where it cannot be told from the text alone."""
+    try:
+        found = os.stat(path) if os.path.isabs(path) else None
+    except (OSError, ValueError):
+        return None
+    return found and (found.st_dev, found.st_ino)
+
+
+def images_told(config, data, grant) -> dict:
+    """:func:`images_stand` for the user's page: ``now``, and ``by_level``, as it would be under a level. Each has ``datasets``, every one the grant
+    has by name, ``others``, all else under the rule (:mod:`.every`), None where it does not hold, and what a press would bring: ``added``, a dataset
+    given by name, ``ruled``, the rule set or renewed. ``follow``: ``by_level`` once the user has the images of all under the rule follow the level, which counts for
+    those given by name without a word of their own too. ``follow_one``: for each given by name what its own "as above" changes of ``by_level``, other
+    names of its file included. ``always`` and ``always_one``: the same of Always, against ``now``. ``lifted``: a level lets images through now. The page says what a press does by these, and works out none of it."""
+    from . import datasets
+    files = _shared_files(config, datasets._user_name(grant), grant)
+    twins = {entry: real for entry, real in files.items() if real}
+    cap, mark = settings.setting(config, "agent.images"), levels.images_mark(config, data, grant["id"], clock())
+    ruled = every.in_force(config, grant, clock())
+
+    def scopes(grant):
+        return {entry: _scope(grant, entry, real, twins if real else {entry: None}) for entry, real in files.items()}, _scope(grant, None, None, {})
+    now = scopes(grant)
+
+    def for_all(images, apart):
+        return scopes({**grant, "every": {**_set_apart(dict(grant["every"]), apart), "images": images}}) if ruled else now
+    renewed = _scope({**grant, "every": every.new(clock(), grant.get("every"))}, None, None, {})
+    added = {"images": default_images(cap), "apart": _all_apart(grant)}
+
+    def stand(mark, those=now):
+        named, others = those
+        return {"datasets": {entry: images_stand(scope, cap, mark) for entry, scope in named.items()}, "others": images_stand(others, cap, mark) if ruled else None,
+                "added": images_stand(added, cap, mark), "ruled": images_stand(renewed, cap, mark)}
+    same = collections.defaultdict(list)
+    for entry, real in twins.items():
+        same[real].append(entry)
+    held, by_level = stand(mark), stand("a level")
+
+    def alone(dataset, images, apart, mark, before):
+        own = dict(grant["scopes"].get(dataset) or {})
+        back = images == every.IMAGES and own.get("images") == "on"          # Always taken back leaves it to the word for all, as in _set_scope
+        group = {entry: files[entry] for entry in same.get(files[dataset], [dataset])}
+        after = {**grant, "scopes": {**{entry: grant["scopes"].get(entry) or {} for entry in group}, dataset: _set_apart({**own, "images": images}, None if back else apart)}}
+        words = {entry: images_stand(_scope(after, entry, real, group), cap, mark) for entry, real in group.items()}
+        return {entry: word for entry, word in words.items() if word != before["datasets"][entry]}
+    return {"now": held, "by_level": by_level, "lifted": bool(mark and cap == "on"),
+            "follow": stand("a level", for_all(every.IMAGES, None)), "always": stand(mark, for_all("on", True)),
+            "follow_one": {entry: changed for entry in files if (changed := alone(entry, every.IMAGES, False, "a level", by_level))},
+            "always_one": {entry: changed for entry in files if (changed := alone(entry, "on", True, mark, held))}}
+
+
+def follow_widens(config, data, grant, dataset) -> bool:
+    """Whether "as above" for ``dataset`` (None: for all under the rule) lets images through now that are not let through before it. From Always it
+    mostly takes away, but another name of the same file may have held the Always back."""
+    told = images_told(config, data, grant)
+    after = told["follow"] if dataset is None else {"datasets": told["follow_one"].get(dataset, {}), "others": None}
+    before, drawn = told["now"], ("level", "always")
+    return told["lifted"] and (any(word in drawn and before["datasets"][entry] not in drawn for entry, word in after["datasets"].items())
+                               or after["others"] in drawn and before["others"] not in drawn)
 
 
 def scopes_now(config, grant) -> dict:
     """What the agent may receive of each dataset as it is now: a Values tick counts only while ``agent.values`` offers it."""
     offered = config is None or settings.setting(config, "agent.values")
     return {d: {**s, "values": bool(s.get("values") and offered)} for d, s in grant["scopes"].items()}
+
+
+def scopes_told(config, grant) -> dict:
+    """:func:`scopes_now` as the agent is told them: Images as they are in force under ``agent.images``, and nothing of who chose them."""
+    cap = settings.setting(config, "agent.images")
+    return {d: {"images": min(s["images"], cap, key=lambda word: CAP_RANK.get(word, 0)), "values": s["values"]} for d, s in scopes_now(config, grant).items()}
 
 
 def shown(name):
@@ -240,6 +344,7 @@ def public(grant, user_paused=False, data=None, config=None, page=None) -> dict:
             out["ended"], out["same_name_as"] = grant.get("ended_by"), same_name_as(data, grant, clock())
     if data is not None:
         out["version"] = version(data, grant)
+        out["images"] = images_told(config, data, grant)
         out["marks"] = marks(grant, [*out["datasets"], *(out["every"] or {}).get("read", ())])
     return out
 
@@ -455,25 +560,41 @@ def end_requests(data, user, event, now):
             move(data, grant, event, now)
 
 
-def set_every_images(data, user, gid, images, *, images_cap, seen=None):
-    """The one choice of Images for all that the agent has under the rule, while it has it."""
+def set_every_images(data, user, gid, images, *, images_cap, seen=None, widens=False):
+    """The one choice of Images for all that the agent has under the rule, while it has it. A new one counts for each dataset the user let follow before."""
     grant = owned(data, user, gid)
     rule = grant.get("every") or {}
+
+    def put(scope):
+        _set_apart(rule, scope.get("apart")).update(images=scope["images"])
+        for one in grant["scopes"].values():
+            if one.get("apart") is False:
+                del one["apart"]
     return _set_scope(data, grant, {**rule, "images": every.images(grant), "values": False} if rule.get("until") else None, images, None, images_cap, False, seen,
-                      put=lambda scope: rule.update(images=scope["images"]))
+                      put=put, widens=widens)
 
 
-def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap="on", values_on=False, seen=None):
+def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap="on", values_on=False, seen=None, widens=False):
     """The user's choice for one dataset of an allowed grant. ``images_cap`` is ``agent.images`` (``on`` lets the user choose any,
     ``ask`` refuses ``on``, ``off`` refuses all but ``off``, save a choice below the stored one); ``values`` can be turned on only where
-    ``agent.values`` is on. Where one of the two lowers and the other is refused, the first applies and the refusal is for the second."""
+    ``agent.values`` is on. Where one of the two lowers and the other is refused, the first applies and the refusal is for the second.
+    ``FOLLOW`` as ``images``: what a dataset starts with, and the agent's level counts for it, also against the user's word for all; it raises unless
+    the choice was Always. ``widens``: :func:`follow_widens`, then it does from Always too."""
     grant = owned(data, user, gid)
-    return _set_scope(data, grant, grant["scopes"].get(dataset), images, values, images_cap, values_on, seen)
+    return _set_scope(data, grant, grant["scopes"].get(dataset), images, values, images_cap, values_on, seen, all_apart=_all_apart(grant), widens=widens)
 
 
-def _set_scope(data, grant, scope, images, values, images_cap, values_on, seen, put=lambda scope: None):
-    """:func:`set_scope` for ``scope``, what the grant holds now (None: nothing to choose for); ``put`` is given it as it was changed."""
-    if images is not None and images not in IMAGE_SCOPES:
+def _set_apart(row, apart) -> dict:
+    """``apart`` stands in a row only where the user chose Images themselves; False: they let this dataset follow against their word for all."""
+    row.pop("apart", None)
+    row.update({} if apart is None else {"apart": apart})
+    return row
+
+
+def _set_scope(data, grant, scope, images, values, images_cap, values_on, seen, put=lambda scope: None, all_apart=False, widens=False):
+    """:func:`set_scope` for ``scope``, what the grant holds now (None: nothing to choose for); ``put`` is given it as it was changed;
+    ``all_apart``: :func:`_all_apart`, which counts where the scope has no word of its own."""
+    if images is not None and images not in (*IMAGE_SCOPES, FOLLOW):
         raise GrantError("bad_images", 400)
     if values is not None and not isinstance(values, bool):
         raise GrantError("bad_values", 400)
@@ -481,12 +602,15 @@ def _set_scope(data, grant, scope, images, values, images_cap, values_on, seen, 
         scope = {"images": "off", "values": False}
     if scope is None:
         raise GrantError("dataset_not_in_grant", 404)
+    follows, own = images == FOLLOW, scope.get("apart")
+    images = default_images(images_cap) if follows else images
     in_force = min(CAP_RANK[scope["images"]], CAP_RANK[images_cap])
     # below the stored choice it lowers, also where the administrator's cap holds even less for now: the cap may rise again
     less = images is not None and CAP_RANK[images] < CAP_RANK[scope["images"]]
-    raises = {"images": images is not None and CAP_RANK[images] > in_force and not less,
+    raises = {"images": widens or images is not None and not less and (CAP_RANK[images] > in_force or follows and (all_apart if own is None else own)),
               "values": bool(values) and not (values_on and scope["values"])}
     asked = {key: value for key, value in (("images", images), ("values", values)) if value is not None}
+    chosen = True if not follows else False if all_apart and not less else None          # Always taken back gives nothing: the word for all counts again
     moved = [key for key in asked if raises[key] and seen != version(data, grant)]
     if moved and len(moved) == len(asked):
         refused(grant)
@@ -496,12 +620,12 @@ def _set_scope(data, grant, scope, images, values, images_cap, values_on, seen, 
         "values_not_offered" if values and not values_on else None
     if barred:
         kept = {key: value for key, value in asked.items() if not raises[key]}
-        scope.update(kept)
+        _set_apart(scope, chosen if "images" in kept else own).update(kept)
         put(scope)
         if kept:
             decided(grant)
         raise GrantError(barred, 403, keeps=bool(kept), lowered=grant if kept else None)
-    scope.update({key: value for key, value in asked.items() if key not in moved})
+    _set_apart(scope, chosen if "images" in asked and "images" not in moved else own).update({key: value for key, value in asked.items() if key not in moved})
     put(scope)
     if moved:
         refused(grant, lowered=True)
@@ -537,7 +661,8 @@ def set_every(data, user, gid, on, now, seen=None):
     if on:
         grant["every"] = every.new(now, grant.get("every"))
     elif grant.get("every"):
-        grant["every"] = every.none(grant["every"]) if grant["every"]["out"] else None
+        left = every.none(grant["every"])
+        grant["every"] = left if left["out"] or left.get("apart") else None
     decided(grant)
     return grant
 

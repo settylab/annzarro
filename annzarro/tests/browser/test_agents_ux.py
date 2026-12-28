@@ -65,9 +65,10 @@ def test_a_dataset_is_named_not_pathed(view):
     _panel(page)
     show_part(page, "Agents")
     row = page.locator(".agents-row[data-grant=g1]")
-    name = row.locator(".agents-dataset")
+    name = row.locator(".agents-scope-name .agents-dataset")
     assert name.inner_text() == "atlas/bm_aging_annzarro.zarr" and name.get_attribute("title") == LONG
-    assert "Can read: column, gene and group names, how many cells each group has, and a column\u2019s lowest and highest value; not the values cell by cell" in row.inner_text()
+    row.locator(".agents-about-datasets summary").click()
+    assert "Of each dataset it can read: column, gene and group names, how many cells each group has, and a column\u2019s lowest and highest value; not the values cell by cell" in row.inner_text()
     assert row.locator(".agents-images-note").inner_text() == "Images can show the names of groups, numbers and the values of single cells."
     assert page.locator("#agents-panel [data-drawn=r1] .agents-condition").all_inner_texts() == ["Only cells where age > 41.5."]
     for part in ("#agents-panel [data-drawn]", ".agents-activity-list"):

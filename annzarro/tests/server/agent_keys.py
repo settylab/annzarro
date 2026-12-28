@@ -35,7 +35,7 @@ class Tab(Page):
 
     def __init__(self, app, page, user=None, load=None):
         super().__init__(app, user)
-        self.page, self.load = page * 16, (load or page) * 16
+        self.page, self.load = page * 16, load * 16 if load else "0" + page * 15          # two ids, as in a browser: a level carries the load's
 
     def state(self, **kw):
         return self.get(f"state?page={self.page}&load={self.load}{f'&open={quote(self.opened)}' if self.opened else ''}", **kw)
@@ -141,7 +141,7 @@ class Visitor(Tab):
 
     def __init__(self, app, page, secret=None, load=None):
         self.app, self.user, self.client = app, None, app.test_client()
-        self.page, self.load = page * 16, (load or page) * 16
+        self.page, self.load = page * 16, load * 16 if load else "0" + page * 15
         if secret is None:
             reply = self.client.post(f"{API}visitor")
             assert reply.status_code == 200, reply.get_data()

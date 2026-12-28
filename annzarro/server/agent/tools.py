@@ -16,7 +16,7 @@ from annzarro.agent.describe import label, plain_label
 from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.utils.host_words import hw
 
-from . import activity, datasets, every, grants, levels, limits, pages, pair as pairing_tool, store, told, view_form, views
+from . import activity, datasets, every, grants, levels, limits, may_now, pages, pair as pairing_tool, store, told, view_form, views
 from . import errors as codes
 from .shape import violation
 from .errors import CANNOT_CHECK, CANNOT_READ, NO_SUCH_SET
@@ -327,8 +327,8 @@ def whoami(ctx, args):
     names, more = _names_after(ctx, args.get("after") or "")
     return {"grant": grant["id"], "name": grant["name"], "status": grant["status"], "paused": bool(grant["paused"] or ctx.user_paused),
             "datasets": names, **more, **({"unusable": unusable} if unusable else {}), "see_view": bool(grant["see_view"]),
-            "scopes": {told[d]: scope for d, scope in grants.scopes_now(ctx.config, grant).items() if d in told},
-            **{k: v for k, v in levels.of(ctx.config, grant).items() if k != "level_page"}, "expires": grants.iso(grant["expires_ts"]),
+            "scopes": {told[d]: scope for d, scope in grants.scopes_told(ctx.config, grant).items() if d in told},
+            **{k: v for k, v in levels.of(ctx.config, grant).items() if k != "level_page"}, "may_now": may_now.whole(ctx.config, grant), "expires": grants.iso(grant["expires_ts"]),
             "limits": _limits(ctx.config)}
 
 
@@ -554,7 +554,7 @@ TOOLS = {
                     "note": "What that means.",
                     "unusable": "Present where one of them cannot be used now: for each, why, and what to tell the user.",
                     "see_view": "Whether the user let this agent see their open view.", "scopes": "For each dataset, what the agent may receive of it.",
-                    "level": "How much the agent may do without asking.", "max_level": "The most the user's settings allow it.",
+                    "level": "How much the agent may do without asking.", "max_level": "The most the user's settings allow it.", "may_now": "What that means now, in two sentences.",
                     "expires": "When this grant ends.", "limits": "The calls a minute each budget allows, how many of your proposals may wait for the user (`proposals_waiting`), how many "
                               "drawings may wait beside the one being drawn (`renders_waiting`), and the drawings an hour."},
                    (), "Who the token is, whether it is allowed and not paused, the datasets by name, what each lets it do, and when it ends. "
@@ -807,7 +807,7 @@ RETURNS_STATE = {
 RETURNS_RESULT = {**RETURNS_STATE, "results": "Once drawn: for each plot its title, whether it drew, notices, findings and image references.",
                   "layout": "The reference of the composed layout image, when one was made."}
 DRAW_ERRORS = ("not_in_scope", "not_found")
-READ_ERRORS = ("images_off", "images_not_offered", "values_scope_needed", "values_not_offered")
+READ_ERRORS = ("images_off", "needs_consent", "images_not_offered", "values_scope_needed", "values_not_offered")
 RENDER_ERRORS = ("no_page", "dataset_not_in_grant", "set_not_found", "source_refused", "bad_set", "not_available", "images_not_offered",
                  "values_scope_needed", "values_not_offered", "too_many_requests", "drawing_waits", "too_many_plots", "no_plots", "unknown_panel", "not_a_plot", "bad_panels", "bad_purpose",
                  "bad_formats", "bad_width", "bad_height", "bad_scale")

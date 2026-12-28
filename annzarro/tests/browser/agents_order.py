@@ -80,11 +80,11 @@ PRESS = """async ([gid, what, arg]) => {
     await gate.until(() => !document.querySelector('.agents-dialog'));
     return sent(1000);
   }
-  const done = await { level: () => { const ok = click(at(`level-${arg}-${gid}`)); if (ok) yes('Let it'); return ok; }, stop: () => click(at(`stop-${gid}`)),
+  const done = await { level: () => { const ok = click(at(`level-${arg}-${gid}`)); if (ok) yes('Allow until this tab closes'); return ok; }, stop: () => click(at(`stop-${gid}`)),
     deny: () => onCard(`deny-w-${gid}`), revoke: () => { const ok = click(at(`revoke-${gid}`)); if (ok) yes('Revoke'); return ok; },
     pause: () => { const b = at(`pause-${gid}`); return !!b && b.textContent === (arg ? 'Pause' : 'Resume') && click(b); },
     all: () => { const b = at('pause-all'); return !!b && b.textContent.startsWith(arg ? 'Pause' : 'Resume') && click(b); },
-    images: () => set('-images', arg), values: () => set('-values', arg), view: () => set(`agents-view-${gid}`, arg), lock: () => click(at('lock')) }[what]();
+    images: () => { const ok = set('-images', arg); if (ok && arg === 'on') yes('Allow always'); return ok; }, values: () => set('-values', arg), view: () => set(`agents-view-${gid}`, arg), lock: () => click(at('lock')) }[what]();
   return done ? sent(300) : -1;
 }"""
 

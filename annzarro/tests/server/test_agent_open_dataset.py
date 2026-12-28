@@ -49,9 +49,9 @@ def test_a_proposal_is_accepted_only_on_its_own_dataset(two, which, auto):  # no
     _, gid, pid, sha256 = proposal_of(app, tab, given, which)
     if auto:
         app.config["agent"] = {**app.config["agent"], "max_level": "change"}
-        reply = tab.post(f"grants/{gid}/level", {"level": "change", "page": tab.page, "version": tab.row(gid)["version"]})
+        reply = tab.post(f"grants/{gid}/level", {"level": "change", "page": tab.load, "version": tab.row(gid)["version"]})
         assert reply.status_code == 200, reply.get_data()
-    body = {"sha256": sha256, "page": tab.page, "auto": auto, **({"filters": {}, "names_compared": True} if auto else {})}
+    body = {"sha256": sha256, "page": tab.load, "auto": auto, **({"filters": {}, "names_compared": True} if auto else {})}
     for wrong in ({}, {"dataset": None}, {"dataset": given[1 - which]}, {"dataset": "x.zarr"}):
         reply = tab.post(f"proposals/{pid}/accept", {**body, **wrong})
         assert (reply.status_code, reply.get_json()["error"]) == (409, "other_dataset"), wrong
@@ -60,7 +60,7 @@ def test_a_proposal_is_accepted_only_on_its_own_dataset(two, which, auto):  # no
     status = lambda: tab.get(f"proposals/{pid}").get_json()["status"]  # noqa: E731
     assert tab.post(f"proposals/{pid}/accept", {**body, "dataset": given[which]}).get_json() == ({"status": "pending", "filters": []} if auto else {"status": "accepted"})
     if auto:                # accepted once the page says that it is on screen, and it can say so of the proposal's own dataset only
-        said = {"sha256": sha256, "page": tab.page, "phase": "accepted"}
+        said = {"sha256": sha256, "page": tab.load, "phase": "accepted"}
         for wrong in ({}, {"dataset": given[1 - which]}):
             assert tab.post(f"proposals/{pid}/result", {**said, **wrong}).get_json() == {"kept": False} and status() == "pending"
         assert tab.post(f"proposals/{pid}/result", {**said, "dataset": given[which]}).get_json() == {"kept": True}
@@ -71,7 +71,7 @@ def test_a_proposal_is_accepted_only_on_its_own_dataset(two, which, auto):  # no
 def test_an_agent_reads_nothing_of_a_dataset_it_was_not_given_in_a_result(two, which):  # noqa: F811
     app, tab, given = two
     agent, _, pid, sha256 = proposal_of(app, tab, given, which)
-    body = {"sha256": sha256, "page": tab.page, "panels": {TILE: RECORD}, "subset": SUBSET}
+    body = {"sha256": sha256, "page": tab.load, "panels": {TILE: RECORD}, "subset": SUBSET}
     before = ask(agent, "get_proposal", proposal=pid)
     for phase in ("preview", "accepted"):
         for wrong in ({}, {"dataset": given[1 - which]}):
@@ -186,7 +186,7 @@ def test_the_end_of_a_line_is_not_cut_off_by_long_names(tmp_path):
 def _closed(app, tab, given, press):
     """What the agent is told, whole but for ids and times, of a proposal ended by ``press(proposal id, sha256)`` after a preview on its own dataset."""
     agent, _, pid, sha256 = proposal_of(app, tab, given, 0, see_view=True)
-    body = {"sha256": sha256, "page": tab.page, "panels": {TILE: RECORD}, "subset": SUBSET}
+    body = {"sha256": sha256, "page": tab.load, "panels": {TILE: RECORD}, "subset": SUBSET}
     assert tab.post(f"proposals/{pid}/result", {**body, "phase": "preview", "dataset": given[0]}).get_json() == {"kept": True}
     assert press(pid, sha256) == {"status": "closed"}
     for phase in ("preview", "accepted", "discarded"):
@@ -206,7 +206,7 @@ def _closed(app, tab, given, press):
 
 def test_added_to_the_open_dataset_and_declined_there_are_one_answer_to_the_agent(two):  # noqa: F811
     app, tab, given = two
-    here = {"page": tab.page, "dataset": given[1], "here": True}
+    here = {"page": tab.load, "dataset": given[1], "here": True}
     added = _closed(app, tab, given, lambda pid, sha256: tab.post(f"proposals/{pid}/accept", {**here, "sha256": sha256}).get_json())
     declined = _closed(app, tab, given, lambda pid, sha256: tab.post(f"proposals/{pid}/decline", {"dataset": given[1]}).get_json())
     assert added == declined
@@ -225,8 +225,8 @@ def test_only_the_users_press_adds_a_proposal_to_another_dataset(two):  # noqa: 
     app, tab, given = two
     app.config["agent"] = {**app.config["agent"], "max_level": "change"}
     _, gid, pid, sha256 = proposal_of(app, tab, given, 0)
-    assert tab.post(f"grants/{gid}/level", {"level": "change", "page": tab.page, "version": tab.row(gid)["version"]}).status_code == 200
-    body = {"sha256": sha256, "page": tab.page, "here": True}
+    assert tab.post(f"grants/{gid}/level", {"level": "change", "page": tab.load, "version": tab.row(gid)["version"]}).status_code == 200
+    body = {"sha256": sha256, "page": tab.load, "here": True}
     unasked = tab.post(f"proposals/{pid}/accept", {**body, "dataset": given[1], "auto": True})
     assert (unasked.status_code, unasked.get_json()) == (400, {"error": "bad_body"})
     for opened in (given[0], None, ""):          # its own is open by now, or none
@@ -239,7 +239,7 @@ def test_a_proposal_whose_agent_was_revoked_is_not_added_anywhere(two):  # noqa:
     app, tab, given = two
     _, gid, pid, sha256 = proposal_of(app, tab, given, 0)
     assert tab.post(f"grants/{gid}/revoke", {}).status_code == 200
-    late = tab.post(f"proposals/{pid}/accept", {"sha256": sha256, "page": tab.page, "dataset": given[1], "here": True})
+    late = tab.post(f"proposals/{pid}/accept", {"sha256": sha256, "page": tab.load, "dataset": given[1], "here": True})
     assert (late.status_code, late.get_json()) == (409, {"error": "not_pending", "status": "withdrawn"})
 
 

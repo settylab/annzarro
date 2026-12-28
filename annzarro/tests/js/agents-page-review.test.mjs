@@ -107,9 +107,9 @@ test('where the agent calls a dataset otherwise than the page, its row and the c
     const names = { [one]: 'lab/x.zarr', [two]: 'more/lab/x.zarr', [third]: 'y.zarr' };
     const held = grant({ way: 'http', datasets: [one, two, third], agent_calls: { [one]: 'lab/x.zarr (2)', [two]: 'lab/x.zarr' } });
     const state = { grants: [held], policy: {} };
-    const rows = agentsSection(state, { ...ctx, names })[1].querySelectorAll('.agents-scope-name').map((n) => n.textContent);
+    const rows = agentsSection(state, { ...ctx, names })[1].querySelectorAll('.agents-one-dataset').map((n) => n.querySelector('summary').textContent);
     // the names may be crossed: the agent says for the second what the page says for the first
-    assert.deepEqual(rows, ['lab/x.zarrThe agent calls it \u201clab/x.zarr (2)\u201d.', 'more/lab/x.zarrThe agent calls it \u201clab/x.zarr\u201d.', 'y.zarr']);
+    assert.deepEqual(rows, ['lab/x.zarr: images as aboveThe agent calls it \u201clab/x.zarr (2)\u201d.', 'more/lab/x.zarr: images as aboveThe agent calls it \u201clab/x.zarr\u201d.', 'y.zarr: images as above']);
     const card = text(arrivalCards(state, { ...ctx, names }));
     assert.ok(card.includes('The agent calls lab/x.zarr \u201clab/x.zarr (2)\u201d.') && card.includes('The agent calls more/lab/x.zarr \u201clab/x.zarr\u201d.'), card);
     for (const calls of [{}, undefined]) {
@@ -126,13 +126,13 @@ test('in the row each choice says what it is about, and what is seen is part of 
     const [, shown] = agentsSection(state, { ...ctx, pageId: 'here', names: { [one]: 'lab/x.zarr' } });
     const words = shown.textContent;
     assert.match(words, /Images:.*Ask each time/);
-    assert.match(words, /Changes to your view: Ask each time/);
+    assert.match(words, /Without asking, this agent may\u2026nothing \u00b7 now/);
     assert.ok(!words.includes('Ask every time'));
-    const heard = (tag, start) => shown.querySelectorAll(tag).find((n) => n.textContent.startsWith(start));
-    const away = heard('button', 'Take away'), level = heard('summary', 'Changes');
+    const away = shown.querySelectorAll('button').find((n) => n.textContent.startsWith('Take away'));
     assert.equal(away.textContent, 'Take away this dataset');
     assert.equal(away.getAttribute('aria-label'), 'Take away this dataset: lab/x.zarr, from \u201cClaude Code\u201d');
-    assert.equal(level.getAttribute('aria-label'), 'Changes to your view: Ask each time, for \u201cClaude Code\u201d');
+    const group = shown.querySelector('.agents-level');
+    assert.equal(shown.querySelector(`#${group.getAttribute('aria-labelledby')}`).textContent, 'Without asking, this agent may\u2026');
 });
 
 test('a long name is cut only where no other dataset then reads the same', async () => {

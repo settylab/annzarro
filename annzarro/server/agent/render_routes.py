@@ -16,15 +16,12 @@ from flask import current_app, g, jsonify, request, send_file
 from annzarro.server import atomic_store
 from . import activity, grants, guard, render_linkage, renders, state as state_module, store
 from .shape import Route, Shape
-from annzarro.server.policy import agents as settings
 
 BASE = wire.API + "/renders"
 CLAIM_HEADER = "X-AnnZarro-Claim"
 MAX_BODY = 64 * 1024                   # a body that is not an upload
 DRAWN_SHOWN = 12
 
-CONSENT_BODY = Shape({"always": {"type": "boolean", "default": False}, "version": {}}, closed=False,
-                     about="Draw, and whether to let this agent draw this dataset unasked (then with the version of its grant the user saw)")
 CLAIM_BODY = Shape({"kind": {"type": "string", "enum": list(renders.CLAIM_AFTER_S)}}, required=("kind",), closed=False,
                    about="how this page ranks for the request: a visible tab on the same dataset, any visible tab, a hidden tab")
 # the heartbeat is read leniently: a phase that is none of PHASES, and a current plot that is not one of the request's, change nothing
@@ -100,13 +97,10 @@ def _shown(req):
 
 def consent(rid):
     def run():
-        body = _body()
-        if CONSENT_BODY.refusal(body) is not None:
-            raise renders.RenderError("bad_always")
-        always = CONSENT_BODY.clean(body)["always"]
-        req, applied = renders.consent(_config(), _user(), rid, always, settings.setting(_config(), "agent.images"), body.get("version"))
-        _event(req, 'You let "{agent}" draw {n} of {dataset} and receive the images.', "agent.render_consent", always=applied)
-        return jsonify({"request": _shown(req), "always": applied})
+        _body()                            # its size is held; nothing in it counts
+        req = renders.consent(_config(), _user(), rid)
+        _event(req, 'You let "{agent}" draw {n} of {dataset} and receive the images.', "agent.render_consent")
+        return jsonify({"request": _shown(req)})
     return _answer(run)
 
 
@@ -184,7 +178,7 @@ def done(rid):
                    "agent.render_failed", n=none, outcome="error", status=req["status"])
         else:
             _event(req, '"{agent}" checked {n} of {dataset} (images sent).' if _checked(req) else 'AnnZarro drew {n} of {dataset} for "{agent}" (images sent).', "agent.render_done",
-                   bytes=req["bytes"], sizes=sizes, n=None if good == wanted else f"{good} of {activity.plots(wanted)}", drawn=good, status=req["status"])
+                   bytes=req["bytes"], sizes=sizes, n=None if good == wanted else f"{good} of {activity.plots(wanted)}", drawn=good, status=req["status"], by=req["by"])
         return jsonify({"request": _shown(req)})
     return _answer(run)
 
@@ -244,12 +238,7 @@ def _renders_for(config, user):
     renders.stop_paused(config, user)      # the state a page polls shows a paused agent's drawing as ended at once
     data = renders.read(config)
     mine = sorted((r for r in data["requests"].values() if r["user"] == user), key=lambda r: r["created_ts"])
-    # the "always" tick is offered only where the site lets a user choose "on" (agent.images "on"; under "ask" every drawing asks)
-    always, held = settings.setting(config, "agent.images") == "on", store.read(config)["grants"]
-
-    def offered(row):       # one the agent has under the rule alone has no choice of its own
-        return always and row["dataset"] in (held.get(row["grant"]) or {}).get("datasets", ())
-    return [{**renders.shown(config, r), "consent_needed": r["status"] == "queued" and not r["consent"], "always_offered": offered(r),
+    return [{**renders.shown(config, r), "consent_needed": r["status"] == "queued" and not r["consent"],
              "conditions": r.get("conditions", []), "behind": renders.behind(config, data, r)} for r in mine]
 
 
@@ -279,7 +268,7 @@ def _drawn_for(config, user):
 
 
 ROUTES = (
-    Route("render_consent", "POST", "<rid>/consent", consent, CONSENT_BODY),
+    Route("render_consent", "POST", "<rid>/consent", consent),
     Route("render_decline", "POST", "<rid>/decline", decline),
     Route("render_claim", "POST", "<rid>/claim", claim, CLAIM_BODY),
     Route("render_heartbeat", "POST", "<rid>/heartbeat", heartbeat, HEARTBEAT_BODY),

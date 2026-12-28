@@ -6,7 +6,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 import time
 
 from annzarro.tests.browser.agent_standin import StandIn
-from annzarro.tests.browser.agents_parts import show_part
+from annzarro.tests.browser.agents_parts import show_part, unfold_datasets
 from annzarro.tests.browser.test_agents_choose_datasets import (ALLOW, GIVE, IN_DIALOG, agents, browser_row, choosing, closed, granted, made, tick,  # noqa: F401
                                                                 waiting, world)
 from annzarro.tests.browser.test_agents_levels import browser, owner_server  # noqa: F401  (fixtures)
@@ -90,6 +90,7 @@ def test_the_row_sets_it_shows_what_was_used_takes_away_and_ends_it(world):  # n
     confirm(page, "Take away")
     page.locator(RULE, has_text="Kept out: 1 dataset").wait_for()
     assert not reads(world.agent, "b.zarr") and reads(world.agent, "a.zarr") and page.locator(RULE, has_text="Used:").count() == 0
+    unfold_datasets(page)
     press(page, ".agents-row", "Take away")          # the one given by name
     confirm(page, "Take away")
     page.locator(RULE, has_text="Kept out: 2 datasets").wait_for()
@@ -107,9 +108,11 @@ def test_one_choice_for_images_counts_for_a_dataset_that_was_never_named(world):
     confirm(page, "Let it")
     images = page.locator(f"{RULE} select")
     images.wait_for()
-    assert images.input_value() == "ask" and "Also datasets that are added later" in page.inner_text(RULE)
+    assert images.input_value() == "follow" and "Also datasets that are added later" in page.inner_text(RULE)
     with page.expect_response(lambda r: "/scope" in r.url and r.request.method == "POST") as answered:
         images.select_option("on")
+        assert "and of new ones, are then always drawn without asking, also after this tab is closed" in page.inner_text(f"{RULE} .session-card-ask")
+        confirm(page, "Allow always")
     assert answered.value.status == 200 and world.grant()["every"]["images"] == "on"
     press(page, RULE, "Renew for 7 days")
     page.wait_for_function("() => document.querySelector('.agents-every select')?.value === 'on'")
@@ -189,6 +192,7 @@ def test_its_rows_have_their_names_while_the_next_state_is_on_its_way(world, mad
     browser_row(page, south).locator(".dsb-name").click()
     names, of_used = late(lambda: page.click(GIVE), 2)
     assert "south" in names[1] and len(of_used) == 1 and "south" not in of_used[0], (names, of_used)
+    unfold_datasets(page)
     page.locator(".agents-row button[aria-label*='south']", has_text="Take away").click()
     names, of_used = late(lambda: confirm(page, "Take away"), 1)
     assert "a.zarr" in names[0] and "b.zarr" in of_used[0] and "south" not in of_used[0], (names, of_used)

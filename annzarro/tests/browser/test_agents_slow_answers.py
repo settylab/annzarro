@@ -163,10 +163,8 @@ def test_after_a_refused_key_the_right_one_unlocks(asked):
 def test_ask_every_time_takes_back_a_level_that_is_still_being_sent(panel):
     mock = AgentMock()
     page = panel(mock, [grant("g1")])
-    page.click(".agents-level summary")
     page.click("[data-focus-key='level-change-g1']")
-    _hold(page, "/level", lambda: page.click(".session-card-ask button:has-text('Let it')"))
-    page.click(".agents-level summary")
+    _hold(page, "/level", lambda: page.click(".session-card-ask button:has-text('Allow until this tab closes')"))
     page.click("[data-focus-key='level-ask-g1']")
     _release(page)
     assert _sent(mock) == ["change", "ask"] and mock.grants[0]["level"] == "ask" and _row(page) == "ask"
@@ -181,10 +179,8 @@ def _row(page):
 
 
 def _raise(page, early):
-    page.click(".agents-level summary")
     page.click("[data-focus-key='level-change-g1']")
-    _hold(page, "/level", lambda: page.click(".session-card-ask button:has-text('Let it')"), early=early)
-    page.click(".agents-level summary")
+    _hold(page, "/level", lambda: page.click(".session-card-ask button:has-text('Allow until this tab closes')"), early=early)
 
 
 def test_ask_every_time_holds_where_the_raise_reaches_the_server_after_it(panel):
@@ -199,21 +195,19 @@ def test_ask_every_time_holds_where_the_raise_reaches_the_server_after_it(panel)
 def test_the_level_shown_takes_back_a_wider_one_that_is_still_being_sent(panel):
     mock = AgentMock()
     page = panel(mock, [grant("g1")])
-    page.click(".agents-level summary")
     page.click("[data-focus-key='level-add-g1']")
-    page.click(".session-card-ask button:has-text('Let it')")
+    page.click(".session-card-ask button:has-text('Allow until this tab closes')")
     page.wait_for_selector(".agents-level[data-level='add']")
     _raise(page, early=False)
     page.click("[data-focus-key='level-add-g1']")
-    page.click(".session-card-ask button:has-text('Let it')")
+    page.click(".session-card-ask button:has-text('Allow until this tab closes')")
     _release(page)
     assert _sent(mock) == ["add", "change", "add"] and mock.grants[0]["level"] == "add" and _row(page) == "add"
 
 
 def _choose(page, level, **hold):
-    page.click(".agents-level summary")
     page.click(f"[data-focus-key='level-{level}-g1']")
-    send = lambda: page.click(".session-card-ask button:has-text('Let it')")  # noqa: E731
+    send = lambda: page.click(".session-card-ask button:has-text('Allow until this tab closes')")  # noqa: E731
     _hold(page, "/level", send, **hold) if hold else send()
 
 
@@ -248,7 +242,6 @@ def test_a_lost_raise_that_reaches_the_server_after_ask_every_time_raises_nothin
     mock = AgentMock()
     page = panel(mock, [grant("g1")])
     _choose(page, "change", early=True, lost=True)
-    page.click(".agents-level summary")
     page.click("[data-focus-key='level-ask-g1']")
     _release(page)
     assert _sent(mock) == ["ask", "change"] and mock.grants[0]["level"] == "ask" and _row(page) == "ask"
@@ -263,7 +256,7 @@ def test_a_tick_at_values_leaves_the_images_choice_alone(panel):
     name = row["datasets"][0]
     row["scopes"][name]["images"] = "on"
     page = panel(mock, [row])
-    page.wait_for_selector("#agents-panel input[id$='-values']", timeout=30000)
+    page.wait_for_selector("#agents-panel input[id$='-values']", state="attached", timeout=30000)
     page.evaluate("() => { const at = (end) => document.querySelector(`#agents-panel [id$='${end}']`), images = at('-images'), values = at('-values');"
                   " images.value = 'ask'; images.dispatchEvent(new Event('change')); values.checked = true; values.dispatchEvent(new Event('change')); }")
     for _ in range(50):

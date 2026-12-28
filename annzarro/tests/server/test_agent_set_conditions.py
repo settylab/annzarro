@@ -177,6 +177,6 @@ def test_the_page_is_told_before_and_after_and_in_activity_and_the_agent_is_not(
     assert "conditions" not in out and "41.5" not in str(out), "its set may be the dataset's own, which it reads without the values"
     assert [r["conditions"] for r in world.page.get("state").get_json()["renders"]] == [said]
     assert activity.of(config, world.user)[0][0]["text"].endswith(f" {said[0]}")
-    renders.consent(config, world.user, out["id"], False, "ask")
+    renders.consent(config, world.user, out["id"])
     finish(world, out["id"], world.claim(out["id"])[1], (PLOT,))
     assert [d["conditions"] for d in world.page.get("state").get_json()["drawn"]] == [said]

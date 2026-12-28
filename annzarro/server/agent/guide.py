@@ -26,7 +26,7 @@ A panel set is a document that describes plots. panel_schema lists the panel typ
 you draw or propose it: the findings say what to change. plot_spec gives the rules behind each plot.
 
 render asks the user's browser for pictures, and the user may be asked first. It answers with an id for wait_for_render or get_render. \
-propose_view shows the user a set; nothing on their screen changes until they accept. wait_for_decision says what became of it.
+propose_view shows the user a set; nothing on their screen changes until they accept, unless they let you act without asking (whoami says so). wait_for_decision says what became of it.
 
 get_view answers with the view of the page you belong to, if the user lets you see it. get_view, render and propose_view need that page \
 open; the other calls do not. If a call answers no_page, tell the user to press Use here beside your name in Agents.

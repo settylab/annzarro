@@ -107,6 +107,11 @@ def open_datasets(config, user, page=None) -> list:
             for held in _entry(config, user, one)["loads"].values() if not held["bye"] and held.get("open") and now - held["seen"] < OPEN_S]
 
 
+def left(config, user, load) -> bool:
+    """Whether this load of a page of the user said goodbye and was not heard of since."""
+    return any(entry["loads"][load]["bye"] for entry in _all(config).get(user, {}).values() if load in entry.get("loads", {}))
+
+
 def _change(config, user, page, mutate, make=True):
     """``mutate(entry, now)`` on the page's entry, under the file's lock; None where there is no such page and none is to be made."""
     path = _path(config)

@@ -62,6 +62,8 @@ ERRORS = {code: Error(*row) for code, row in {
     "not_available": (None, "Drawing is not available.", "drawing is not available here"),
     "not_found": (None, "not found", "no such drawing, proposal or guide of this agent"),
     "datasets_not_ready": (503, "AnnZarro is still looking for the datasets of the user. Ask again in a few seconds.", "AnnZarro is still looking for the datasets"),
+    "needs_consent": (None, "The user no longer lets you receive these images without asking. Ask for the drawing again.",
+                      "the images were drawn without the user's press, and what let that be has ended"),
     "images_off": (None, "Images were turned off for this dataset.", "the user turned drawings of this dataset off"),
     "images_not_offered": (None, "{ThisActor} does not let agents receive drawings.", "this installation does not let agents receive drawings"),
     "values_not_offered": (None, "This AnnZarro does not offer Values (exact coordinates and the numbers of plots) to agents. The user cannot switch them "

@@ -61,21 +61,30 @@ test('the question says that what the agent may do without asking counts there t
         assert.match(card.textContent, /read every dataset you can open here, now and later\?/);
         assert.equal(card.textContent.includes('What it may do without asking counts for these datasets too, while one is open.'), said, level);
     }
+    const card = globalThis.document.createElement('div');
+    const nodes = everyLines(grant({ level: 'add', images: { now: { datasets: {}, others: null, ruled: 'level' }, lifted: true } }), { act() {}, policy: { every_dataset: true }, names: {} }, card);
+    [...nodes[0].querySelectorAll('button')].find((b) => b.textContent.startsWith('Every dataset I can open')).listeners.click[0]({ stopPropagation() {} });
+    await settle();
+    assert.match(card.textContent, /counts for these datasets too: their images are drawn without asking\./);
+    assert.doesNotMatch(card.textContent, /Images ask each time/);
 });
 
-test('while the rule holds, one choice of Images is there for all of them, within what the administrator allows', () => {
+test('while the rule holds, one choice of Images is there for all of them, within what the administrator allows', async () => {
     const sent = [];
     const select = (images, policy, until = '2026-12-31T10:00:00Z') => {
         const ctx = { policy: { every_dataset: true, ...policy }, names: {}, act: (id, call) => call({ everyImages: (...a) => sent.push(a) }) };
         const nodes = everyLines(grant({ every: { until, begun: true, out: 0, used: 0, read: [], images } }), ctx, null);
-        return [nodes[0].querySelector('select'), text(nodes)];
+        return [nodes[0].querySelector('select'), text(nodes), nodes];
     };
     const options = (node) => [...node.querySelectorAll('option')].map((o) => [o.attrs.value, o.attrs.selected !== undefined]);
-    const [all, words] = select('ask', { images: 'on' });
-    assert.deepEqual(options(all), [['off', false], ['ask', true], ['on', false]]);
+    const [all, words, nodes] = select('ask', { images: 'on' });
+    assert.deepEqual(options(all), [['off', false], ['ask', false], ['follow', true], ['on', false]]);
     assert.match(words, /Images of all of them.*Off.*Ask each time.*Always.*Images can show the names of groups, numbers and the values of single cells\..*Also datasets that are added later/);
     all.value = 'on';
     all.listeners.change[0]();
+    assert.deepEqual(sent, [], 'Always asks first');
+    nodes.map((n) => n.querySelector('.session-card-ask')).find(Boolean).all().find((n) => n.tagName === 'BUTTON').click();
+    await new Promise((r) => setImmediate(r));
     assert.deepEqual(sent, [['a1', 'on', '1']]);
     assert.deepEqual(options(select('on', { images: 'ask' })[0]), [['off', false], ['ask', true]]);
     assert.ok(!select('on', { images: 'off' })[0] && !select('on', { images: 'on' }, null)[0]);

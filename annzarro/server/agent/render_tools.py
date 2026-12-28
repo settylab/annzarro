@@ -15,7 +15,7 @@ import time
 from annzarro.agent.describe import label
 from annzarro.agent.wait import WAIT_MAX_S
 
-from . import activity, datasets, errors, every, grants, page_text, render_images, render_linkage, renders, told
+from . import activity, datasets, errors, every, grants, may_now, page_text, render_images, render_linkage, renders, told
 
 POLL_S = 0.5
 URI_PREFIX = "annzarro-render://"
@@ -112,7 +112,7 @@ def render(config, user, user_name, grant, args) -> dict:
                     detail={"request": made["id"], "sha256": made["sha256"], "panels": [label(p["id"]) for p in made["panels"]]})
     choice, values = told.choose(config, made)
     findings = [f for f in answer["findings"] if f["code"] in SAID_OF_A_DRAWING] + (page_text.cut_findings(cut, named=choice == told.RAW) if cut else [])
-    return {**_shown(config, grant, made, choice, values), **({"findings": findings} if findings else {}), "next": NEXT_AFTER_RENDER}
+    return {**_shown(config, grant, made, choice, values), **({"findings": findings} if findings else {}), "next": " ".join([*may_now.drawing(made), NEXT_AFTER_RENDER])}
 
 
 subset_not_applied = told.subset_not_applied
@@ -158,8 +158,11 @@ def _shown(config, grant, req, choice, values) -> dict:
 
 
 def _need_may_draw(config, grant, req):
-    """Nothing of a drawing is given to an agent that may not draw its dataset now (3h item 5)."""
-    verdict = renders.may_draw(config, grant, req["dataset"])
+    """Nothing of a drawing is given to an agent that may not draw its dataset now (3h item 5), nor images that were drawn without the user's
+    press once what let that be has ended."""
+    verdict = renders.may_go_on(config, req)
+    if verdict.answer == "ask" and not req.get("clicked") and any(got.get("images") for got in req["results"].values()):
+        raise ToolRefusal("needs_consent", sentence("needs_consent"), 403)
     if verdict.answer == "no":
         if verdict.refused is not None:
             raise _dataset_refused(verdict.refused)

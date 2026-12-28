@@ -260,7 +260,7 @@ def test_with_sign_in_what_one_users_agent_does_changes_no_byte_of_another_users
     changed("collect")
     activity.record(app.config, user="user:alice", text="Something was read.", action="agent.read", grant=gid, agent="Agent A")
     changed("a record")
-    sent = {"level": "add", "page": alice.page, "version": alice.row(gid)["version"]}
+    sent = {"level": "add", "page": alice.load, "version": alice.row(gid)["version"]}
     assert alice.post(f"grants/{gid}/level", sent).status_code == 200
     changed("a level")
     assert agent.tool("propose_view", dataset="a.zarr", set=document(), mode="replace", description="d", reason="r") == (200, None)

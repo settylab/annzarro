@@ -262,7 +262,7 @@ def test_a_name_told_only_while_the_user_was_restricted_is_never_another_dataset
 
 
 def test_a_grant_of_an_earlier_version_with_a_short_name_goes_on_working(tmp_path, monkeypatch):
-    """Rights, a drawing with "always", a proposal and the view, for a user who is not restricted."""
+    """Rights, a drawing, a proposal and the view, for a user who is not restricted."""
     from annzarro.server.agent import store
     from annzarro.tests.server.agent_helpers import upload
     from annzarro.tests.server.agent_keys import Tab, connected
@@ -281,8 +281,8 @@ def test_a_grant_of_an_earlier_version_with_a_short_name_goes_on_working(tmp_pat
         assert tab.post(f"grants/{gid}/scope", {"dataset": sent, "values": True, "version": tab.row(gid)["version"]}).status_code == 200
     drawn = ask(agent, "render", dataset="a.zarr", set=doc(), reason="To see.", formats=["png", "svg"])
     assert drawn["status"] == "waiting_for_user"
-    reply = tab.post(f"renders/{drawn['id']}/consent", {"always": True})
-    assert reply.status_code == 200 and reply.get_json()["always"] is True
+    assert tab.post(f"renders/{drawn['id']}/consent").status_code == 200
+    assert tab.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "on", "version": tab.row(gid)["version"]}).status_code == 200
     assert ask(agent, "whoami")["scopes"] == {"a.zarr": {"images": "on", "values": True}}
     assert ask(agent, "propose_view", dataset="a.zarr", set=doc(), mode="replace", description="Two.", reason="To see.")["status"] == "pending"
     for sent in ("a.zarr", whole):
@@ -302,7 +302,7 @@ def test_a_data_folder_given_as_a_dot_leaves_no_mark_in_what_a_grant_keeps(tmp_p
     for sent in ("./a.zarr", whole):
         reply = tab.post(f"grants/{gid}/scope", {"dataset": sent, "images": "on" if sent == whole else "off", "version": tab.row(gid)["version"]})
         assert reply.status_code == 200, reply.get_data()
-    assert tab.row(gid)["scopes"] == {whole: {"images": "on", "values": False}}
+    assert tab.row(gid)["scopes"] == {whole: {"images": "on", "values": False, "apart": True}}
     assert ask(agent, "whoami")["datasets"] == ["a.zarr"]
 
 

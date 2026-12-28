@@ -5,7 +5,7 @@
 import { chooseDatasets } from '../utils/dataset-choosing.js';
 import { bodyOf } from './contract.js';
 import { theAgent } from './dom.js';
-import { datasetWords } from './dataset-name.js';
+import { THEN_READS, datasetWords } from './dataset-name.js';
 
 /** How many datasets one agent may have. The server counts. */
 const MOST = bodyOf('grant_allow').properties.datasets.maxItems;
@@ -31,16 +31,18 @@ const counted = (n) => (n === 1 ? 'Add 1 dataset' : `Add ${n} datasets`);
 /**
  * More datasets for an allowed agent, all in one change or none.
  * @param {object} grant
- * @param {{images: string, names?: object, add: (paths: string[]) => Promise<null | {refused?: string[], message: string}>}} o
+ * @param {{images: string, names?: object, add: (paths: string[]) => Promise<null | {refused?: string[], message: string, images?: string}>}} o - `images`:
+ *     what holds for the images of a dataset it gets now; in an answer, what holds since, for the next press is made on that
  */
 export function chooseForAgent(grant, { images, names, add }) {
+    const note = (said) => `${THEN_READS}${said} Nothing is opened here.`;
     return chooseDatasets({
         title: `Choose datasets for ${theAgent(grant.name)}`,
-        note: `It will see the structure of each dataset you add.${images === 'off' ? '' : ' Images ask each time.'} Nothing is opened here.`,
+        note: note(images),
         given: grant.datasets || [], givenWords: 'has it already', max: MOST, action: counted,
         accept: async (paths) => {
             const answer = await add(paths);
-            return answer && answer.refused ? { ...answer, message: refusedWords(answer.refused, names) } : answer;
+            return answer && { ...answer, ...(answer.refused ? { message: refusedWords(answer.refused, names) } : {}), ...(answer.images === undefined ? {} : { note: note(answer.images) }) };
         },
     });
 }

@@ -7,16 +7,19 @@ import { h, button, clock, framed, quoted } from './dom.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { enums, limits } from './contract.js';
 import { named } from './enum-names.js';
-import { agentCalls, datasetElement, datasetWords } from './dataset-name.js';
+import { THEN_READS, agentCalls, datasetElement, datasetWords } from './dataset-name.js';
 import { IMAGES_SHOW, imagesSelect } from './images-select.js';
+import { givesImages, imagesBy } from './panel-levels.js';
+import { standing } from './images-reach.js';
 
 const DAYS = limits.everyDatasetS / 86400;
 const LABEL = 'Every dataset I can open here, now and later';
 const READS = 'The agent can read the names of all of them. What it reads leaves this AnnZarro for wherever the agent runs and for the service behind it.';
-const ENDS = `It ends by itself after ${DAYS} days. Images ask each time until you choose otherwise in its row, and Values are not included.`;
+const ENDS = `It ends by itself after ${DAYS} days. Values are not included.`;
+const ASKS_IMAGES = ' Images ask each time until you choose otherwise in its row.';
 const KEEP_ONE = 'To keep a dataset out, allow the agent first without this, then choose in its row.';
 const LEVEL = named(enums.levels);
-const COUNTS_THERE = 'What it may do without asking counts for these datasets too, while one is open.';
+const COUNTS_THERE = 'What it may do without asking counts for these datasets too';
 const ALL_USERS = 'You are an administrator: these are the datasets of all users.';
 
 /** What the server says it would reach. */
@@ -35,7 +38,7 @@ export function everyTick({ policy, checked = false, look }) {
     if (!policy || !policy.every_dataset) return { nodes: [], on: () => false, onChange: () => {} };
     const input = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: 'agents-allow-every', checked, 'aria-describedby': 'agents-allow-every-about' } });
     const found = h('div', { attrs: { 'aria-live': 'polite' } });
-    const about = h('div', { class: 'form-text', attrs: { id: 'agents-allow-every-about' } }, `${READS} ${ENDS} ${KEEP_ONE}`,
+    const about = h('div', { class: 'form-text', attrs: { id: 'agents-allow-every-about' } }, `${READS} ${ENDS}${ASKS_IMAGES} ${KEEP_ONE}`,
         ...(policy.every_of_all_users ? [h('div', { class: 'fw-semibold', text: ALL_USERS })] : []), found);
     let asked = false;
     const show = async () => {
@@ -82,25 +85,28 @@ const line = (...parts) => h('div', { class: 'agents-scope' }, ...parts);
 
 /** "Keep datasets out…", and those kept out, each with its way back. */
 function keptOut(grant, ctx, live) {
-    const { act, everyLists, keepOut } = ctx;
+    const { act, everyLists, keepOut, policy } = ctx;
     const n = grant.every ? grant.every.out : 0;
     const back = live ? 'Let the agent read it' : 'No longer keep out';      // while the rule holds, the agent has it at once
     return [button('Keep datasets out\u2026', () => keepOut(grant), { focusKey: `every-out-${grant.id}` }),
         ...(n ? [fold(`every-kept-${grant.id}`, `Kept out: ${n} dataset${n === 1 ? '' : 's'}`, async () => {
             const { out, dataset_names: names, marks } = await everyLists(grant);
-            return out.map((d) => line(datasetElement(d, names), ' ', button(back, () => act(grant.id, (api) => api.letBack(grant.id, [marks[d]], grant.version)),
-                { focusKey: `back-${grant.id}-${d}`, attrs: { 'aria-label': `${back}: ${datasetWords(d, names)}` } })));
+            const then = live ? [h('div', { class: 'form-text', text: `The agent can read it at once.${imagesBy(standing(grant).others, policy)}` })] : [];
+            return [...then, ...out.map((d) => line(datasetElement(d, names), ' ', button(back, () => act(grant.id, (api) => api.letBack(grant.id, [marks[d]], grant.version)),
+                { focusKey: `back-${grant.id}-${d}`, attrs: { 'aria-label': `${back}: ${datasetWords(d, names)}` } })))];
         })] : [])];
 }
 
 /** Images of all that the agent has under the rule. */
-function imagesOfAll(grant, { act, policy }) {
+function imagesOfAll(grant, ctx) {
+    const { act, policy } = ctx;
     if (policy.images === 'off') return [];
-    const id = `agents-every-${grant.id}-images`;
-    return [h('div', { class: 'agents-scope' }, h('label', { class: 'me-2', text: 'Images of all of them:', attrs: { for: id } }), ' ',
-        imagesSelect({ id, label: `Images of every dataset ${quoted(grant.name)} can read this way`, chosen: grant.every.images, policy,
+    const id = `agents-every-${grant.id}-images`, box = h('div', { class: 'agents-scope' });
+    box.append(h('label', { class: 'me-2', text: 'Images of all of them:', attrs: { for: id } }), ' ',
+        imagesSelect({ id, label: `Images of every dataset ${quoted(grant.name)} can read this way`, chosen: grant.every.images, apart: !!grant.every.apart, policy, gives: givesImages(grant, ctx, box, null),
             set: (images) => act(grant.id, (api) => api.everyImages(grant.id, images, grant.version)) }),
-        h('div', { class: 'form-text', text: `${IMAGES_SHOW} Also datasets that are added later. One you gave by name keeps its own choice.` }))];
+        h('div', { class: 'form-text', text: `${IMAGES_SHOW} Also datasets that are added later. One you gave by name keeps its own choice. Without one, it asks after Ask or Off here, and after Always or As above it follows the choice above.` }));
+    return [box];
 }
 
 /** @returns {HTMLElement[]} what the row of an allowed agent says of the rule */
@@ -111,7 +117,8 @@ export function everyLines(grant, ctx, card) {
     if (!rule && !offered) return [];
     const set = (on) => act(grant.id, (api) => api.everyDataset(grant.id, on, grant.version));
     const ask = async () => {
-        if (await askInCard(card, ['Let ', framed(grant.name), ` read every dataset you can open here, now and later? ${READS} ${ENDS}${grant.level && grant.level !== LEVEL.ask ? ` ${COUNTS_THERE}` : ''}${policy.every_of_all_users ? ` ${ALL_USERS}` : ''}`], 'Let it')) set(true);
+        const word = standing(grant).ruled, drawn = word === 'level' || word === 'always';
+        if (await askInCard(card, ['Let ', framed(grant.name), ` read every dataset you can open here, now and later? ${THEN_READS} ${READS} ${ENDS}${drawn || policy.images === 'off' ? '' : ASKS_IMAGES}${grant.level && grant.level !== LEVEL.ask ? ` ${COUNTS_THERE}${drawn ? ': their images are drawn without asking' : ', while one is open'}.` : ''}${policy.every_of_all_users ? ` ${ALL_USERS}` : ''}`], 'Let it')) set(true);
     };
     const live = !!(rule && rule.until);
     const over = !!(rule && rule.begun && !live);

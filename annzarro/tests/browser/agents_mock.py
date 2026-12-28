@@ -158,7 +158,7 @@ class AgentMock:
                 was = rows.pop(row["id"], {})
                 if row["level"] != "ask":
                     same = (was.get("level"), was.get("page")) == (row["level"], row["level_page"])
-                    rows[row["id"]] = was if same else {"level": row["level"], "page": row["level_page"], "until": now + levels.LEASE_S}
+                    rows[row["id"]] = was if same else {"level": row["level"], "page": row["level_page"], "until": now + levels.LEASE_S, "images": "a mark"}
         levels._update(config, hold)
 
     def _from_store(self):
@@ -173,7 +173,8 @@ class AgentMock:
     def _shown(self, row):
         """A row as ``GET state`` and the replies give it."""
         data = store.read(self.app.config)
-        return {**row, "paused": bool(row["paused"] or self.paused), "version": grant_rules.version(data, data["grants"][row["id"]])}
+        return {"images": grant_rules.images_told(self.app.config, data, data["grants"][row["id"]]), **row,
+                "paused": bool(row["paused"] or self.paused), "version": grant_rules.version(data, data["grants"][row["id"]])}
 
     def _decide(self, method, path, url, headers, body):
         """The server's own answer to a decision, each grant in it as the test's row shows it."""
@@ -260,7 +261,7 @@ class AgentMock:
         unlock = state_module._unlock(self.app.config, token)      # when the asking page's unlock ends, as the server says it
         return {**({"owner": unlock} if unlock else {}),
                 "policy": {**self.policy, "reach": self.reach}, "login": self.login, "owner_warning": not self.login and not self.reach["desktop"],
-                "version": grant_rules.user_version(store.read(self.app.config), grant_rules.OWNER), "grants": [self._shown(g) for g in self.grants], "pairing": ({"live": True, "expires": self.pairing["expires"]} if self.pairing else None), "renders": [{"always_offered": self.policy.get("images") != "ask", **r} for r in self.renders], "drawn": self.drawn,
+                "version": grant_rules.user_version(store.read(self.app.config), grant_rules.OWNER), "grants": [self._shown(g) for g in self.grants], "pairing": ({"live": True, "expires": self.pairing["expires"]} if self.pairing else None), "renders": list(self.renders), "drawn": self.drawn,
                 "proposals": [proposal_form.public(p, "card", now=time.time()) for p in self.proposals if p["status"] == "pending"],
                 "guides": self.guides,
                 "activity_tail": self.activity, "paused": self.paused,
@@ -390,14 +391,6 @@ class AgentMock:
             r = next((r for r in self.renders if r["id"] == m.group(1)), None)
             if r is None:
                 return 404, {"error": "no_such_render"}, {}
-            if m.group(2) == "consent" and (body or {}).get("always") and self.policy["images"] == "on":      # renders.py consent
-                self._to_store()
-                try:
-                    store.update(self.app.config, lambda data: grant_rules.set_scope(data, grant_rules.OWNER, r["grant"], r["dataset"], images="on",
-                                                                                     seen=body.get("version")))
-                except grant_rules.GrantError as error:
-                    return error.status, {"error": error.code}, {}
-                self._from_store()
             r["status"] = {"consent": "queued", "decline": "declined", "cancel": "cancelled"}[m.group(2)]
             self.bump()
             return 200, r, {}

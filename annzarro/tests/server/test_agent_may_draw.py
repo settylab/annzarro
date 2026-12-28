@@ -154,7 +154,7 @@ def test_an_upload_and_the_end_ask_too_when_no_route_saw_the_switch(w, monkeypat
     assert w.record(rid)["status"] in ("declined", "cancelled") and w.record(rid)["results"] == {}
 
 
-def test_ask_after_on_shows_a_card_for_what_was_queued_and_keeps_what_was_drawn(w):
+def test_ask_after_on_shows_a_card_for_what_was_queued_and_gives_nothing_more_of_what_was_drawn(w):
     token, gid = w.agent()
     drawn = w.render(token)["id"]
     w.draw(drawn)
@@ -163,8 +163,8 @@ def test_ask_after_on_shows_a_card_for_what_was_queued_and_keeps_what_was_drawn(
     shown = w.shown(queued)
     assert shown["status"] == "waiting_for_user" and shown["consent_needed"] is True
     assert w.claim(queued)[1]["error"] == "needs_consent"
-    assert w.read(token, drawn) == "served"
-    assert w.page.post(f"renders/{queued}/consent", {"always": False}).status_code == 200
+    assert w.read(token, drawn) == "needs_consent", "it was drawn without a press, and what let that be has ended"
+    assert w.page.post(f"renders/{queued}/consent").status_code == 200
     assert w.claim(queued)[0] == 200
 
 
@@ -216,7 +216,7 @@ def test_a_revoked_agents_card_is_gone_and_consent_to_it_is_refused(w):
     rid = w.render(token)["id"]
     assert w.page.post(f"grants/{gid}/revoke").status_code == 200
     before = len(activity.of(w.app.config, w.key)[0])
-    reply = w.page.post(f"renders/{rid}/consent", {"always": True})
+    reply = w.page.post(f"renders/{rid}/consent")
     assert reply.status_code == 409 and reply.get_json()["error"] == "grant_ended"
     assert len(activity.of(w.app.config, w.key)[0]) == before
 

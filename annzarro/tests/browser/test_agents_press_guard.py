@@ -26,7 +26,7 @@ class Kind:
 
 
 def _drawing(mock, n, a):
-    mock.renders.append(_render(f"r{n}", dataset=a, always_offered=True))
+    mock.renders.append(_render(f"r{n}", dataset=a))
     mock.bump()
     return f"r{n}"
 

@@ -578,7 +578,8 @@
               "enum": [
                 "off",
                 "ask",
-                "on"
+                "on",
+                "follow"
               ]
             },
             "version": {}
@@ -669,6 +670,10 @@
             "type": "boolean",
             "default": false
           },
+          "images": {
+            "type": "boolean",
+            "default": false
+          },
           "version": {}
         },
         "required": [
@@ -676,7 +681,7 @@
           "page"
         ],
         "additionalProperties": false,
-        "about": "the level this page lets the agent have, or the page keeping it (renew)"
+        "about": "the level this page lets the agent have, or the page keeping it (renew); images: the question the user answered said that images are then drawn without asking"
       }
     },
     "pause_all": {
@@ -1053,19 +1058,7 @@
     "render_consent": {
       "method": "POST",
       "path": "<rid>/consent",
-      "body": {
-        "type": "object",
-        "properties": {
-          "always": {
-            "type": "boolean",
-            "default": false
-          },
-          "version": {}
-        },
-        "required": [],
-        "additionalProperties": true,
-        "about": "Draw, and whether to let this agent draw this dataset unasked (then with the version of its grant the user saw)"
-      }
+      "body": null
     },
     "render_decline": {
       "method": "POST",

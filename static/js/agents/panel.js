@@ -21,17 +21,22 @@ import { createConnectSection } from './panel-connect.js';
 import { createGiveSection } from './panel-give.js';
 import { requestsSection, messageCount, elsewhere } from './panel-requests.js';
 import { waitingCount, waitingWords } from './button-state.js';
-import { NEW_KEY, VISITORS_AGENTS, VISITORS_MAY } from './connect-words.js';
+import { NEW_KEY, QUESTION_GONE, VISITORS_AGENTS, VISITORS_MAY } from './connect-words.js';
 import { canMakeKey } from './api.js';
 import { createActivitySection } from './panel-activity.js';
 import { GUIDE_URL, offersOtherWays } from './facts.js';
-import { dialogNote, askInCard } from '../ui/card-dialog.js';
+import { dialogNote, askInCard, leaveQuestions } from '../ui/card-dialog.js';
 import { UNLOCK_WORDS } from './unlock-dialog.js';
 import { inOrder } from './proposal-check.js';
 
 const OWNER_WARNING = 'This AnnZarro has no sign-in: other users of this machine can open it and see its data.';
 const OWNER_WARNING_TAIL = 'Agents work only in a browser tab you unlocked.';
 const PARTS = { you: 'For you', agents: 'Agents', activity: 'Activity' };
+/** Of a row without what no question is about: when it was last used, and whether it is of the open dataset, where its agent is gone or it is not. */
+function withoutPassing(key, value) {
+    const gone = this.status !== 'allowed';
+    return key === 'last_used' || key === 'last_address' || (key === 'is_open' && gone) || (key === 'held_against' && (gone || !this.is_open)) ? undefined : value;
+}
 /** The part of a section; one that is not here stands above the parts. */
 const PART_OF = { waiting: 'you', requests: 'you', drawn: 'you', agents: 'agents' };
 
@@ -131,11 +136,17 @@ export function createPanel(ctx) {
         if (sigs[name] === sig) return;
         // an agent at work changes its own row all the time: a question the user is reading in it stays until something else changes
         // (nor does the order of its fields count: the answer to a press builds the row in another order than the state)
-        const still = JSON.stringify(inOrder(slice), (key, value) => (key === 'last_used' || key === 'last_address' ? undefined : value));
+        const still = JSON.stringify(inOrder(slice), withoutPassing);
         if (host.querySelector('.session-card-ask') && stills[name] === still) return;
         stills[name] = still;
         sigs[name] = sig;
+        const asked = host.querySelector('.session-card-ask'), about = asked && asked.closest('[data-grant], [data-render]');
         repaint(host, build);
+        // a question is about the state it was written from: it goes with that, and the row says so
+        if (asked) {
+            if (said) dialogNote(said.host, '');
+            said = { place: { name, at: -1, id: about ? about.dataset.grant || about.dataset.render : null }, text: QUESTION_GONE };
+        }
         if (said && said.place.name === name) saySo();
     }
 
@@ -283,6 +294,7 @@ export function createPanel(ctx) {
         ctx.onOpen && ctx.onOpen(true);
     }
     function close() {
+        leaveQuestions(root);
         place(false);
         give.forget();
         pauses.forget();

@@ -28,7 +28,7 @@ def test_the_colour_theme_reference_lands_on_the_colour_theme_section():
 
 def test_the_guide_says_that_a_drawing_need_not_ask_where_always_was_chosen():
     text = " ".join(PAGE.read_text(encoding="utf-8").split())
-    assert "Each drawing asks you first, unless you chose Always for that dataset" in text
+    assert "Each drawing asks you first, because the picture leaves AnnZarro for the agent, unless you [let the agent draw without asking]" in text
 
 
 def test_the_desktop_section_ties_drawing_to_the_last_window_not_to_one():

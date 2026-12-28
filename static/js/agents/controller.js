@@ -29,6 +29,7 @@ import { createEnded } from './ended.js';
 import { messageCount } from './panel-requests.js';
 import { STATE_MOVED, REQUEST_GONE } from './connect-words.js';
 import { chooseToKeepOut, allowWithDatasets, chooseForAgent } from './choose-datasets.js';
+import { imagesOfNew } from './panel-levels.js';
 import { endChoosing } from '../utils/dataset-choosing.js';
 import { isOfOpen, stillHeld } from './open-dataset.js';
 import { createGuides } from './guide-run.js';
@@ -274,17 +275,18 @@ export function createController(env) {
         chooseFor: async (grant) => {
             const place = panel.placeOf(grant.id);
             let { version } = grant;
+            const imagesOf = (row) => imagesOfNew(row, { policy: (latest && latest.policy) || {} });
             await chooseForAgent(grant, {
-                images: latest && latest.policy && latest.policy.images, names: latest && latest.dataset_names,
+                images: imagesOf(grant), names: latest && latest.dataset_names,
                 add: async (paths) => {
                     panel.say(null);
                     try { await ask((a) => a.addDatasets(grant.id, paths, version)); return null; } catch (error) {
                         if (error.code === 'locked') return null;
                         if (error.data && error.data.refused) return { refused: error.data.refused };
-                        // the next press is made on what the user has been told
-                        const now = latest && latest.grants.find((g) => g.id === grant.id);
-                        if (error.code === 'state_moved' && now) version = now.version;
-                        return { message: error.code === 'too_many_datasets' ? 'Nothing was added: that is more than one agent may have.' : notDone(error) };
+                        // the next press is made on what the user has been told: the version and the words of one row
+                        const now = error.code === 'state_moved' && latest && latest.grants.find((g) => g.id === grant.id);
+                        if (now) version = now.version;
+                        return { ...(now ? { images: imagesOf(now) } : {}), message: error.code === 'too_many_datasets' ? 'Nothing was added: that is more than one agent may have.' : notDone(error) };
                     }
                 },
             });
@@ -311,6 +313,7 @@ export function createController(env) {
             panel.focusAfter(place);
         },
         everyLists: (grant) => api.everyLists(grant.id),
+        everyFound: () => api.everyFound(),
         told, ended, toldKey: () => dismissed,
         repaint: (about) => {
             const place = panel.placeOf(about);
@@ -321,12 +324,17 @@ export function createController(env) {
         },
         usePage: (grant) => act(grant.id, (a) => a.usePage(grant.id, ownPage(), grant.version)),
         paste: createPasting({ found: () => api.everyFound(), state: () => latest, datasets: () => env.openDatasets(), page: () => ownPage(), ask, look, notDone, shown: (id) => panel.showRequest(id), watch }),
-        draw: (render, always, version) => act(render.id, (a) => a.consent(render.id, { always, version })),
+        draw: (render) => act(render.id, (a) => a.consent(render.id)),
         decline: (render) => act(render.id, (a) => a.decline(render.id)),
         pageId,
         freshDrawn: (id) => freshRow('drawn', id), openName,
         openPath: () => { const d = env.openDatasets()[0]; return d ? d.path : null; },
-        chooseLevel: (grant, level) => act(grant.id, (a) => a.level(grant.id, level, pageId, { version: grant.version })),
+        chooseLevel: (grant, level, images = false) => act(grant.id, (a) => a.level(grant.id, level, pageId, { version: grant.version, images })),
+        // two decisions of one press: the images follow, and the level the page holds is chosen again with the images in it, on the state the first one made
+        followAndDraw: (grant, send) => act(grant.id, async (a) => {
+            const answer = await send(a);
+            return a.level(grant.id, grant.level, pageId, { version: (answer.grant || answer).version, images: true });
+        }),
         addDataset: (grant, dataset) => act(grant.id, (a) => a.addDataset(grant.id, dataset, grant.version)),
         cancel: (render) => act(render.id, (a) => a.cancelRender(render.id)),
         proposalCard: (proposal) => proposalCard(proposal, cardEnv),

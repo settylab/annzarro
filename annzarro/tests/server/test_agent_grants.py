@@ -19,7 +19,7 @@ from annzarro.tests.server.agent_helpers import OTHER_SITE, PAGE_ID, Page, keep_
 
 CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
 STATE_KEYS = {"open_name", "requests", "policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "guides", "activity_tail", "paused", "view_held", "proposals", "dataset_names", "version"}
-GRANT_KEYS = {"every", "id", "marks", "agent_calls", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires", "version"}
+GRANT_KEYS = {"every", "images", "id", "marks", "agent_calls", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires", "version"}
 PENDING_KEYS = {"via", "code_made", "same_name_as"}
 STATE_ONLY = {"is_open"}           # an answer to a decision does not say it: only the state is asked with the open dataset
 REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "machine", "elsewhere", "program", "desktop", "local_connect", "host_known", "hosted"}
@@ -599,8 +599,8 @@ def test_scope_sets_images_and_values_per_dataset_within_the_admins_limits(tmp_p
     page = Page(app)
     token, gid = allowed(page)
     reply = page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "on", "values": True})
-    assert reply.status_code == 200 and reply.get_json()["scopes"] == {kept(app, "a.zarr"): {"images": "on", "values": True}}
-    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "ask"}).get_json()["scopes"][kept(app, "a.zarr")] == {"images": "ask", "values": True}
+    assert reply.status_code == 200 and reply.get_json()["scopes"] == {kept(app, "a.zarr"): {"images": "on", "values": True, "apart": True}}
+    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "ask"}).get_json()["scopes"][kept(app, "a.zarr")] == {"images": "ask", "values": True, "apart": True}
     for body, code in (({"dataset": "b.zarr", "images": "on"}, 404), ({"dataset": "a.zarr", "images": "always"}, 400),
                        ({"dataset": "a.zarr", "values": "yes"}, 400), ({"dataset": "a.zarr"}, 400), ({"images": "on"}, 400),
                        ({"dataset": 5, "images": "on"}, 400)):

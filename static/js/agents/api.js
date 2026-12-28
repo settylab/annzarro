@@ -145,8 +145,8 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         pause: (grant) => decide(`grants/${id(grant)}/pause`),
         resume: (grant, version) => decide(`grants/${id(grant)}/resume`, { version }),
         /** A level for this page, or keeping the one it holds (`renew`); `keepalive` for the request a closing page sends. */
-        level: async (grant, level, page, { version, renew = false, keepalive = false } = {}) => json(await call('POST', asPage(`grants/${id(grant)}/level`),
-            { level, page, version, ...(renew ? { renew: true } : {}) }, {}, keepalive ? { keepalive: true } : {})),
+        level: async (grant, level, page, { version, images = false, renew = false, keepalive = false } = {}) => json(await call('POST', asPage(`grants/${id(grant)}/level`),
+            { level, page, version, ...(images ? { images: true } : {}), ...(renew ? { renew: true } : {}) }, {}, keepalive ? { keepalive: true } : {})),
         /** "Add this dataset": the one way a grant gains a dataset. */
         addDataset: (grant, dataset, version) => decide(`grants/${id(grant)}/scope`, { dataset, add: true, version }),
         /** "Choose datasets…" of an allowed agent: all of them in one change, or none (`refused` names those that cannot be opened). */
@@ -168,7 +168,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         /** The row's tick after Allow: `{see_view}` alone (contract C9). */
         seeView: (grant, seeView, version) => decide(`grants/${id(grant)}/scope`, { see_view: !!seeView, version }),
         scope: (grant, { dataset, images, values, version }) => decide(`grants/${id(grant)}/scope`, { dataset, images, values, version }),
-        consent: (render, { always, version }) => post(`renders/${id(render)}/consent`, { always: !!always, version }),
+        consent: (render) => post(`renders/${id(render)}/consent`),
         cancelRender: (render) => post(`renders/${id(render)}/cancel`),
         decline: (render) => post(`renders/${id(render)}/decline`),
         /** The page form of a proposal: the card form with `document` (text) and `findings`. */

@@ -12,11 +12,10 @@ from annzarro.agent.describe import label
 from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.core.dataset_panel_sets import PanelSetError
 
-from . import activity, datasets, limits, page_text, proposal_form as form, proposals, renders, store, told, tools
+from . import activity, datasets, limits, may_now, page_text, proposal_form as form, proposals, renders, store, told, tools
 
 POLL_S = 0.5
 MAX_FINDINGS = 25
-NEXT_AFTER_PROPOSE = "The user has been told. Call wait_for_decision. Nothing changes on the user's screen until they accept."
 NEXT_UNWAITED = "AnnZarro is busy, so this answer did not wait. Call get_proposal in 10 seconds."
 
 NEXT_BESIDE = "{n} proposals of yours wait for the user now, this one included. wait_for_decision waits for one of them: pass its id."
@@ -138,9 +137,10 @@ def propose_view(ctx, args):
     ctx.take_back = lambda: proposals.withdraw(ctx.config, ctx.user, ctx.grant["id"], row["id"])
     _record(ctx, '"{agent}" proposed a change to {dataset}.', "agent.proposal", proposal=row["id"], sha256=row["sha256"],
             mode=row["mode"], description=label(row["description"], 100), panels=len(row["panels"]))
+    said, waits = may_now.proposing(ctx.config, ctx.grant, row)
     return {"proposal": row["id"], "status": row["status"], "sha256": row["sha256"], "expires": form.iso(row["expires_ts"]),
             "findings": findings, "waiting": waiting,
-            "next": " ".join([NEXT_AFTER_PROPOSE, *([NEXT_BESIDE.format(n=len(waiting) + 1)] if waiting else []), NEXT_CANNOT_WAIT])}
+            "next": " ".join([said, *([NEXT_BESIDE.format(n=len(waiting) + 1)] if waiting else []), NEXT_CANNOT_WAIT if waits else may_now.LATER])}
 
 
 # ---- reading, waiting, withdrawing ----------------------------------------------------------------------------------------------
@@ -174,7 +174,8 @@ def _told(ctx, pid) -> dict:
     row = _own(ctx, pid)
     _need_dataset(ctx, row)
     # decided at the hand-out (contract 4.3): a panel's state is always told, the rest only where its images or its view would be
-    detail = bool(ctx.grant["see_view"]) or renders.may_draw(ctx.config, ctx.grant, row["dataset"]).answer == "on"
+    may = renders.may_draw(ctx.config, ctx.grant, row["dataset"])
+    detail = bool(ctx.grant["see_view"]) or may.answer == "on" and not may.mark          # for a level the user was asked of images alone
     choice, values = told.choose(ctx.config, row)
     return {**form.public(row, "agent", now=proposals.clock(), detail=detail, choice=choice, values=values),
             "dataset": datasets.told_as(ctx.config, ctx.user_name, ctx.grant, row["dataset"])}
@@ -246,7 +247,7 @@ _PROPOSED = {
 TEXT = {"type": "string", "minLength": 1, "on": {"minLength": ("text_required", "{key} is required: say what you propose and why.")}}
 
 tools.register("propose_view", propose_view,
-               "Propose a panel set to the user, who decides. Nothing changes on their screen until they accept. `replace` opens it in "
+               "Propose a panel set to the user, who decides, unless they let you act without asking: whoami and the answer say what holds now. `replace` opens it in "
                "place of the view; `add` puts its panels, closed, into Current panels. Leave `subset` out of the set unless changing "
                "the cells shown is the point. To show a picture with it, draw the same set with render (purpose check) first and pass its id.",
                {"dataset": tools.DATASET, "set": tools.SET,

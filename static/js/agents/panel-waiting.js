@@ -25,19 +25,15 @@ const STATUS_PENDING = 'pending';
 /** `Cell Plot “UMAP by cell type”`: the kind is AnnZarro's word for the type (never the raw id), the title is the agent's (cleaned, cut to 100). */
 const panelWords = (p) => `${kindLabel(p.type)} ${quoted(p.title, 100)}`;
 
-function consentCard(render, version, ctx) {
-    // the server decides whether "always" is on offer (the admin cap `ask` ignores it): the tick shows only when the render record says so
-    const alwaysOffered = render.always_offered === true;
+function consentCard(render, ctx) {
     const count = (render.panels || []).length || render.total || 0;
-    const always = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `agents-always-${render.id}` } });
     const card = h('div', { class: 'agents-card', attrs: { tabindex: '-1' }, data: { render: render.id, status: render.status } },
         h('div', {}, agentName(render.agent), ` wants to draw ${count} plot${count === 1 ? '' : 's'} of `, datasetElement(render.dataset, ctx.names), ' and receive the images.'),
         h('div', { class: 'small text-muted', text: `A drawing is a picture of your data. It leaves this AnnZarro, to wherever the agent runs. ${IMAGES_SHOW}` }),
         ...conditionLines(render),
         agentRequest(render.agent, { why: render.why, lines: (render.panels || []).map((p) => panelWords(p)), label: [framed(render.agent), render.why ? '’s reason' : '’s plots'] }),
-        alwaysOffered ? h('div', { class: 'form-check mb-1' }, always, h('label', { class: 'form-check-label small', text: 'Always allow images of this dataset for this agent', attrs: { for: `agents-always-${render.id}` } })) : null,
         h('div', { class: 'd-flex gap-2' },
-            button('Draw', () => ctx.draw(render, alwaysOffered && always.checked, version), { kind: 'primary', focusKey: `draw-${render.id}` }),
+            button('Draw', () => ctx.draw(render), { kind: 'primary', focusKey: `draw-${render.id}` }),
             button('Decline', () => ctx.decline(render), { focusKey: `decline-${render.id}`, attrs: { 'data-stops': '' } })));
     return card;
 }
@@ -81,7 +77,7 @@ function senderIn(state) {
 export function waitingSection(state, ctx) {
     const pending = (state.grants || []).filter((g) => g.status === 'pending');
     const consent = (state.renders || []).filter((r) => r.status === STATUS.waiting_for_user);
-    const cards = [...(ctx.told ? arrivalCards(state, ctx) : []), ...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ((state.grants || []).find((g) => g.id === r.grant) || {}).version, ctx)), ...(state.proposals || []).map((p) => ctx.proposalCard(p)),
+    const cards = [...(ctx.told ? arrivalCards(state, ctx) : []), ...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ctx)), ...(state.proposals || []).map((p) => ctx.proposalCard(p)),
         ...waitingGuides(state).map((guide) => ctx.guideCard(guide))];
     const lines = elsewhereLines(state, ctx), ended = ctx.ended ? ctx.ended.shown() : [], { places } = ctx;
     const placed = places ? places.arrange(cards, { ...ctx.eyes, senderOf: senderIn(state), show: ctx.moveOn, why: (key) => (ended.find((line) => line.id === key) || {}).text }) : cards;

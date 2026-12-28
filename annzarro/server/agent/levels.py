@@ -4,7 +4,7 @@ A level is held by one page for one grant, for ``LEASE_S`` seconds from its last
 stored level is always Ask. Whether a proposal may be applied without the user is decided here, at the accept (:func:`may_apply`), from what
 holds at that moment; the page's own word is not asked (invariants 8 and 12).
 
-A level ends with its lease, at Lock and at a start of the server (the file goes), and when its grant is revoked, paused or past its life, or
+A level ends with its lease, when its page says goodbye (:func:`.pages.left`), at Lock and at a start of the server (the file goes), and when its grant is revoked, paused or past its life, or
 the cap falls below it. :func:`sweep` removes such a row and records the fall; reading never depends on the sweep having run.
 
 The page sends the same body to choose a level and to keep one. ``renew`` tells them apart: a renewal extends a live lease of that page at
@@ -12,10 +12,15 @@ that level and never creates one (ruled 2026-12-12), so a Stop, a Pause, a resta
 
 A choice is one step against any other decision of the user, in any worker: it is judged and written while the grant store's lock is held, and
 this file's lock is taken inside it (the order of :mod:`.store`). What raises needs the version the user saw (:mod:`.grants`).
+
+While a level holds, images need no question either, where the page's question named them: the row then has a mark in ``images``, which stays
+over renewals and is new after every end. A drawing keeps the mark it was made under (:func:`.renders.may_draw`), so a later level gives
+nothing of an earlier one.
 """
 from __future__ import annotations
 
 import os
+import secrets
 
 from annzarro.server import atomic_store
 from annzarro.server.policy import agents as settings
@@ -35,6 +40,7 @@ UNDO_WINDOW_S = 3600
 MAX_UNASKED_PANELS = 24
 
 TEXT = {"add": 'You let "{name}" add panels without asking.', "change": 'You let "{name}" change this view without asking.'}
+TEXT_IMAGES = {"add": 'You let "{name}" draw images and add panels without asking.', "change": 'You let "{name}" draw images and change this view without asking.'}
 ASKS_AGAIN = 'You set "{name}" to ask again.'
 FELL = '"{name}" asks again.'
 
@@ -67,16 +73,37 @@ def _ended(config, data, gid, row, now):
         return "lapsed"
     if _rank(row["level"]) > _rank(max_level(config)):
         return "above_cap"
+    if _of_another_page(config, grant, row["page"]):
+        return "other_page"
+    if pages.left(config, grant["user"], row["page"]):
+        return "closed"
     return None
+
+
+def _of_another_page(config, grant, load) -> bool:
+    """An agent with a key belongs to one page (:mod:`.key_grants`); no other holds a level for it, also not one that did before it moved. A level is
+    held by one ``load`` of a page, so that it ends with a reload; which loads are the agent's page's, :mod:`.pages` knows."""
+    return bool(grant.get("key") and grant.get("page") and load not in pages.loads(config, grant["user"], grant["page"]))
+
+
+def held(config, data, gid, now):
+    """The row of the level that ``gid`` has now, or None. ``data``: the grant store."""
+    row = _rows(config).get(gid)
+    return row if row is not None and _ended(config, data, gid, row, now) is None else None
+
+
+def images_mark(config, data, gid, now):
+    """The mark of the level under which ``gid`` draws without a question now, or None."""
+    row = held(config, data, gid, now)
+    return row.get("images") if row and _rank(row["level"]) > 0 else None
 
 
 def of(config, grant) -> dict:
     """``{"level", "level_page", "max_level"}``: the level in force now; without a configuration (no server to hold one) Ask."""
     if config is None:
         return {"level": "ask", "level_page": None, "max_level": "ask"}
-    row = _rows(config).get(grant["id"])
-    held = row is not None and _ended(config, store.read(config), grant["id"], row, grants.clock()) is None
-    return {"level": row["level"] if held else "ask", "level_page": row["page"] if held else None, "max_level": max_level(config)}
+    row = held(config, store.read(config), grant["id"], grants.clock())
+    return {"level": row["level"] if row else "ask", "level_page": row["page"] if row else None, "max_level": max_level(config)}
 
 
 def may_apply(config, grant, proposal, page):
@@ -95,17 +122,27 @@ def may_apply(config, grant, proposal, page):
         return False, why
     if row["page"] != page:
         return False, "other_page"
+    why = _beyond(row["level"], proposal)
+    return why is None, why
+
+
+def _beyond(level, proposal):
+    """Why ``level`` does not let ``proposal`` through, whichever page shows it, or None."""
     replace = proposal["mode"] != "add"
-    if replace and row["level"] != "change":
-        return False, "mode"
+    if replace and level != "change":
+        return "mode"
     if replace and proposal["has_subset"]:
-        return False, "subset"                # the cells shown are the user's: any "subset" key asks
+        return "subset"                       # the cells shown are the user's: any "subset" key asks
     count = proposal["tiles"] if replace else len(proposal["panels"])
     if not proposal.get("counted") or not count:
-        return False, "level_ask"             # a count that is not the set's own, or zero, never means few enough
-    if count > MAX_UNASKED_PANELS:
-        return False, "too_many_panels"
-    return True, None
+        return "level_ask"                    # a count that is not the set's own, or zero, never means few enough
+    return "too_many_panels" if count > MAX_UNASKED_PANELS else None
+
+
+def outlook(config, grant, proposal):
+    """What :func:`may_apply` would say of ``proposal`` now to the page that holds the level: a fixed word, or None where it may pass."""
+    row = held(config, store.read(config), grant["id"], grants.clock())
+    return "level_ask" if row is None else _beyond(row["level"], proposal)
 
 
 # ---- changes ----------------------------------------------------------------------------------------------------------------
@@ -122,8 +159,8 @@ def _update(config, mutate):
         return result
 
 
-def _record(config, grant, level, template, why=None, address=None):
-    detail = {"level": level} if why is None else {"level": level, "why": why}
+def _record(config, grant, level, template, why=None, address=None, images=False):
+    detail = {"level": level, **({"why": why} if why is not None else {}), **({"images": True} if images else {})}
     activity.record(config, user=grant["user"], text=activity.phrase(template, name=grant["name"]), action="agent.level",
                     grant=grant["id"], agent=grant["name"], via="web", address=address, detail=detail)
 
@@ -214,10 +251,11 @@ def renew(config, user, gid, level, page) -> dict:
     return grant
 
 
-def choose(config, user, gid, level, page, seen=None, address=None) -> dict:
+def choose(config, user, gid, level, page, seen=None, address=None, images=False) -> dict:
     """The user's choice of a level for ``page``; returns the grant as it was decided. ``GrantError`` for another's grant (404), a raise on an older state, a grant that is not
     allowed or paused (409) and a level above the cap (403). A level that another page holds is a raise also where it is lower: it gives
-    this page something. On an older state the other page's level is then lowered to it, and this page gets none."""
+    this page something. On an older state the other page's level is then lowered to it, and this page gets none. So it is from a page that is
+    not the agent's own, whatever the state: that page would not keep the level. ``images``: the question the user answered named the images."""
     sweep(config)
 
     def put(data, rows):
@@ -226,28 +264,33 @@ def choose(config, user, gid, level, page, seen=None, address=None) -> dict:
             del rows[gid]
             old = None
         if level == "ask":
-            return grant, "ask" if rows.pop(gid, None) else None, False
+            return grant, "ask" if rows.pop(gid, None) else None, None
         have, elsewhere = _rank(old["level"]) if old else 0, old is not None and old["page"] != page
-        moved = (_rank(level) > have or elsewhere) and seen != grants.version(data, grant)
-        if moved and _rank(level) >= have:
-            return grant, None, True
+        mark = old.get("images") if old else None
+        moved = (_rank(level) > have or elsewhere or (images and not mark)) and seen != grants.version(data, grant)
+        refusal = grants.MOVED if moved else "other_page" if _of_another_page(config, grant, page) or pages.left(config, user, page) else None
+        if refusal and _rank(level) >= have:
+            return grant, None, refusal
         if grant["status"] != "allowed" or not grants.live(grant, now):
             raise grants.GrantError("not_allowed", 409)
         if grant["paused"] or data["paused"].get(user):
             raise grants.GrantError("paused", 409)
         if _rank(level) > _rank(max_level(config)):
             raise grants.GrantError("above_cap", 403)
-        rows[gid] = {**old, "level": level} if moved else {"level": level, "page": page, "until": now + LEASE_S}
-        return grant, None if old and (old["page"], old["level"]) == (page, level) else level, moved
+        if refusal:
+            rows[gid] = {**old, "level": level, "images": mark if images else None}
+        else:
+            rows[gid] = {"level": level, "page": page, "until": now + LEASE_S, "images": (mark or secrets.token_hex(8)) if images else None}
+        return grant, None if old and (old["page"], old["level"], bool(mark)) == (page, level, bool(images)) else level, refusal
 
     done, refusal = [], None
 
     def run(data):
-        grant, changed, moved = _update(config, lambda rows: put(data, rows))
+        grant, changed, code = _update(config, lambda rows: put(data, rows))
         grants.decided(grant)
         done.append((dict(grant), changed))
-        if moved:
-            raise grants.GrantError(grants.MOVED, 409, keeps=True)      # the version moves with every choice, a refused one too
+        if code:
+            raise grants.GrantError(code, 409, keeps=True)      # the version moves with every choice, a refused one too
     try:
         store.update(config, run)
     except grants.GrantError as error:
@@ -256,7 +299,8 @@ def choose(config, user, gid, level, page, seen=None, address=None) -> dict:
         refusal = error
     grant, changed = done[0]
     if changed:
-        _record(config, grant, changed, ASKS_AGAIN if changed == "ask" else TEXT[changed], address=address)
+        _record(config, grant, changed, ASKS_AGAIN if changed == "ask" else (TEXT_IMAGES if images else TEXT)[changed], address=address,
+                images=images and changed != "ask")
     if refusal is not None:
         raise refusal
     return grant

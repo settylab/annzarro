@@ -23,7 +23,7 @@ from annzarro.tests.server.test_agent_renders import CLAIM, Env, png, uri
 
 SHA = hashlib.sha256(b"SAMPLE_A").hexdigest()
 PAGE = PAGE_ID
-GRANT_KEYS = {"every", "marks", "agent_calls", "created", "datasets", "expires", "id", "last_address", "last_used", "level", "level_page", "max_level", "name", "paused",
+GRANT_KEYS = {"every", "images", "marks", "agent_calls", "created", "datasets", "expires", "id", "last_address", "last_used", "level", "level_page", "max_level", "name", "paused",
               "scopes", "see_view", "status", "version"}
 
 
@@ -768,43 +768,27 @@ def _raw(page, method, path, body, **kw):
 SHOWN_KEYS = {"agent", "created", "current", "dataset", "done", "formats", "grant", "id", "ok", "panels"}
 
 
-def test_consent_valid_bodies_answer_the_request_and_the_applied_always(env):
+def test_consent_answers_the_request(env):
     rid = env.make(env.agent())["id"]
-    reply = env.page.post(f"renders/{rid}/consent", {"always": False})
+    reply = env.page.post(f"renders/{rid}/consent")
     body = reply.get_json()
-    assert reply.status_code == 200 and set(body) == {"request", "always"} and body["always"] is False
+    assert reply.status_code == 200 and set(body) == {"request"}
     assert SHOWN_KEYS <= set(body["request"]) and body["request"]["id"] == rid
 
 
-@pytest.mark.parametrize("body", [{}, {"zzz": 1}, [], "text", 5, None])
-def test_consent_reads_an_absent_unknown_or_non_object_body_as_always_false(env, body):
-    """SURPRISE: unknown keys and non-objects are not refused; ``always`` defaults to false."""
+@pytest.mark.parametrize("body", [{}, {"zzz": 1}, {"always": "yes"}, [], "text", 5, None])
+def test_consent_takes_nothing_from_its_body(env, body):
     rid = env.make(env.agent())["id"]
     reply = _raw(env.page, "post", f"renders/{rid}/consent", body)
-    assert reply.status_code == 200 and reply.get_json()["always"] is False
+    assert reply.status_code == 200 and set(reply.get_json()) == {"request"}
 
 
-@pytest.mark.parametrize("always", ["yes", "true", 1, 0, None, [], {}])
-def test_consent_always_must_be_a_bool(env, always):
-    rid = env.make(env.agent())["id"]
-    refused(env.page.post(f"renders/{rid}/consent", {"always": always}), 400, "bad_always")
-
-
-def test_consent_always_true_is_applied_where_the_site_setting_is_on(env):
-    gid = env.agent()
-    rid = env.make(gid)["id"]
-    reply = env.page.post(f"renders/{rid}/consent", {"always": True})
-    assert reply.status_code == 200 and reply.get_json()["always"] is True
-    assert env.grant(gid)["scopes"][kept(env.app, "a.zarr")]["images"] == "on"
-
-
-def test_consent_after_the_claim_is_not_waiting_and_the_body_is_read_first(env):
+def test_consent_after_the_claim_is_not_waiting(env):
     rid = env.make(env.agent())["id"]
     assert env.page.post(f"renders/{rid}/consent", {}).status_code == 200
     assert env.page.post(f"renders/{rid}/consent", {}).status_code == 200, "a second consent while still queued is taken"
     assert env.page.post(f"renders/{rid}/claim", {"kind": "same"}).status_code == 200
     refused(env.page.post(f"renders/{rid}/consent", {}), 409, "not_waiting")
-    refused(env.page.post(f"renders/{rid}/consent", {"always": "x"}), 400, "bad_always")
 
 
 def test_consent_body_over_64_kib_is_body_too_large(env):

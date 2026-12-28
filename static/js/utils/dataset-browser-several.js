@@ -9,8 +9,8 @@
  * @property {string} [givenWords] - what their badge says ("has it already")
  * @property {number} max - how many there may be with the given ones. The server counts again
  * @property {(n: number) => string} action - what the button says for `n` datasets
- * @property {(paths: string[]) => Promise<null|{refused?: string[], message: string}>} accept - takes the choice: null closes the dialog, an
- *     answer keeps it open; `refused` are no longer ticked, so that the next press goes on without them
+ * @property {(paths: string[]) => Promise<null|{refused?: string[], message: string, note?: string}>} accept - takes the choice: null closes the dialog, an
+ *     answer keeps it open; `refused` are no longer ticked, so that the next press goes on without them; `note` takes the place of the note above
  */
 import { el } from './dataset-browser-text.js';
 
@@ -97,6 +97,7 @@ export function createBar(footer, { several, ticks, close, repaint }) {
         if (gone) return;          // the dialog was closed meanwhile
         if (!answer) { close(); return; }
         ticks.refuse(answer.refused || []);
+        if (answer.note) several.note = answer.note;
         said.textContent = answer.message;
         repaint();
     });

@@ -132,13 +132,12 @@ def _proposal(store, monkeypatch, doc, values, result):
 
 def _get_proposal(ctx, row, monkeypatch):
     """proposal_tools.get_proposal -> _told, with its store reads answered from ``row`` and ``ctx.grant``."""
-    from types import SimpleNamespace
     from annzarro.server.agent import proposal_tools, proposals, renders
     monkeypatch.setattr(proposal_tools.store, "read", lambda config: {"grants": {ctx.grant["id"]: ctx.grant}, "paused": {}})
     monkeypatch.setattr(proposals, "stop_ended", lambda *a, **k: None)
     monkeypatch.setattr(proposal_tools, "_own", lambda c, pid: row)
     monkeypatch.setattr(proposal_tools, "_need_dataset", lambda c, r: None)
-    monkeypatch.setattr(renders, "may_draw", lambda *a, **k: SimpleNamespace(answer="on", code="", why=""))
+    monkeypatch.setattr(renders, "may_draw", lambda *a, **k: renders.Verdict("on"))
     return proposal_tools.get_proposal(ctx, {"proposal": row["id"]})
 
 

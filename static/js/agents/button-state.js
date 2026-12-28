@@ -14,7 +14,7 @@ import { named } from './enum-names.js';
 const RENDER = named(enums.renderActive);
 
 /** What an agent may do in this page without asking, by the level it has. */
-const MAY = wordsFor(enums.levels.slice(1), { add: 'An agent may add panels without asking.', change: 'An agent may change this view without asking.' });
+const MAY = wordsFor(enums.levels.slice(1), { add: 'add panels', change: 'change this view' });
 const ACTIVE_MS = 5 * 60 * 1000;
 
 /** The agent's name as it may stand in a label: agent-chosen text, so one short plain line. */
@@ -66,7 +66,9 @@ export function buttonState(state, now, acted = null, messages = 0, level = unde
     const allowed = grants.filter((g) => g.status === 'allowed');
     const renders = (state && state.renders) || [];
     const drawing = renders.filter((r) => r.status === RENDER.drawing);
-    const result = (kind, label, extra = {}) => ({ state: kind, label: `Agents: ${label}${level ? `. ${MAY[level]}` : ''}`, badge: null, dot: 'none', ring: null, acts: !!level, announce: `Agents: ${label}`, ...extra });
+    const draws = allowed.some((g) => g.level === level && g.images && g.images.lifted);
+    const may = level ? `. An agent may ${draws ? 'draw images and ' : ''}${MAY[level]} without asking.` : '';
+    const result = (kind, label, extra = {}) => ({ state: kind, label: `Agents: ${label}${may}`, badge: null, dot: 'none', ring: null, acts: !!level, announce: `Agents: ${label}`, ...extra });
 
     if (acted) return result('acting', `${agentLabel(acted)} changed this view`, { dot: 'green' });
     // a pause keeps what waits (M3 contract 4.2), so it is counted before the pause is said

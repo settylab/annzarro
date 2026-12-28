@@ -222,14 +222,13 @@ def _open_panel(page, part="Agents"):
 
 
 def _choose(page, level):
-    page.click(f"{LEVEL} summary")
     page.click(f"{LEVEL} button[data-level='{level}']")
 
 
 def _set_level(world, page, level):
     _open_panel(page)
     _choose(page, level)
-    page.click(".session-card-ask button:has-text('Let it')")
+    page.click(".session-card-ask button:has-text('Allow until this tab closes')")
     _shown(page, level)
     assert world.grant()["level"] == level
     page.evaluate("() => document.querySelector('#agents-panel .btn-close').click()")
@@ -238,7 +237,7 @@ def _set_level(world, page, level):
 @pytest.mark.parametrize("level, may", [("add", "add panels"), ("change", "change this view")])
 def test_the_button_says_what_an_agent_may_do_without_asking_and_no_more_after_a_pause(world, level, may):
     page = world.page()
-    said, sign = f"An agent may {may} without asking.", page.locator("#btn-agents .agents-acts")
+    said, sign = f"An agent may draw images and {may} without asking.", page.locator("#btn-agents .agents-acts")
     assert said not in page.get_attribute("#btn-agents", "aria-label") and sign.is_hidden()
     _set_level(world, page, level)
     assert page.is_hidden("#agents-panel") and sign.is_visible(), "a sign of its own, not a color"
@@ -252,13 +251,14 @@ def test_the_button_says_what_an_agent_may_do_without_asking_and_no_more_after_a
     assert sign.is_hidden() and world.grant()["level"] == "ask", "a pause ends the level, and the end of the pause does not give it back"
 
 
-def test_the_menu_asks_first_and_a_cancel_leaves_ask(world):
+def test_a_wider_choice_asks_first_and_a_cancel_leaves_nothing(world):
     page = world.page()
     _open_panel(page)
     assert page.eval_on_selector_all(f"{LEVEL} button", "bs => bs.map(b => b.dataset.level)") == ["ask", "add", "change"]
     _choose(page, "change")
     question = page.text_content(".session-card-ask")
-    assert "change this view without asking?" in question and "only while the tab is visible" in question
+    assert "It may change your view at once, without asking." in question and "in this tab alone, while you see it" in question
+    assert "It may draw images of its one dataset without asking: of anything in them" in question and "cannot be called back" in question
     page.click(".session-card-ask button:has-text('Cancel')")
     assert page.get_attribute(LEVEL, "data-level") == "ask" and world.grant()["level"] == "ask"
 
@@ -616,7 +616,7 @@ def test_a_second_tab_shows_stop_and_applies_nothing_and_closing_the_holder_ends
     other = world.page()
     _set_level(world, holder, "change")
     _open_panel(other)
-    other.wait_for_selector(".agents-level-elsewhere:has-text('changes the view without asking, in another tab')", timeout=20000)
+    other.wait_for_selector(".agents-level-elsewhere:has-text('Set in another tab: your view is changed there, not here')", timeout=20000)
     other.click(".agents-level-elsewhere button:has-text('Stop')")
     other.wait_for_selector(".agents-level-elsewhere", state="detached", timeout=20000)
     assert world.grant()["level"] == "ask"
@@ -647,6 +647,33 @@ def test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so(world)
     page.wait_for_selector("#btn-agents[data-state='locked']", timeout=45000)
     page.click("#btn-agents")
     page.wait_for_selector("text=This page’s unlock has reached its end, so it is locked again.", timeout=15000)
+
+
+def test_the_question_to_add_this_dataset_stays_when_the_server_first_hears_which_one_is_open(world, owner_server, browser, tmp_path):
+    """The page has its dataset open before an answer about the agents was made for it. An agent that is gone had the dataset."""
+    world.user("POST", f"/api/v1/agent/grants/{world.gid}/scope", {"dataset": world.b, "add": True, "version": world.grant()["version"]})
+    (tmp_path / "next").mkdir()
+    world = World(owner_server, browser, "The next agent", tmp_path / "next")          # which revokes the one before
+    page = world.page(dataset=world.b)
+    state, early, late = "**/api/v1/agent/state*", [], []
+    page.evaluate("""async () => { const { DatasetState } = await import('/static/js/utils/dataset-state.js'); const now = DatasetState.get;
+        window.__opened = () => { DatasetState.get = now; }; DatasetState.get = () => ({ ...now(), status: 'opening' }); }""")
+    page.route(state, lambda route: (late if "open=" in route.request.url else early).append(route))
+    _open_panel(page)
+    _wait(page, lambda: early, "the page asks while its dataset is still opening")
+    page.evaluate("() => window.__opened()")
+    early[0].continue_()
+    page.click("button:has-text('Add this dataset')")
+    question = page.locator(".session-card-ask")
+    question.wait_for()
+    _wait(page, lambda: late, "it asks again, now with the dataset it opened")
+    with page.expect_response(lambda r: "/agent/state" in r.url):
+        page.unroute(state)          # which lets go what is held
+    expect_stays(question.is_visible, "nothing the question is about has changed", page=page, seconds=1.0)
+    question.locator("button:has-text('Add it')").click()
+    page.wait_for_selector("button:has-text('Add this dataset')", state="detached", timeout=15000)
+    assert world.b in world.grant()["datasets"]
+    world.close()
 
 
 def test_add_this_dataset_asks_and_then_the_agent_may_work_with_it(world):

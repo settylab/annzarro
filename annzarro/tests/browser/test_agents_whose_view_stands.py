@@ -482,9 +482,8 @@ def _let_it_change(page):
     """The level above Ask, set as the user sets it."""
     page.evaluate("() => { if (document.querySelector('#agents-panel').hidden) document.getElementById('btn-agents').click(); }")
     show_part(page, "Agents")
-    page.click(".agents-level summary")
     page.click(".agents-level button[data-level='change']")
-    page.click(".session-card-ask button:has-text('Let it')")
+    page.click(".session-card-ask button:has-text('Allow until this tab closes')")
     page.wait_for_selector(".agents-level[data-level='change']", state="attached", timeout=45000)
     page.evaluate("() => document.querySelector('#agents-panel .btn-close').click()")
 

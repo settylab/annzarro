@@ -1717,7 +1717,7 @@ export function createDatasetBrowser(services) {
         const { several } = options;
         S.note = (several && several.note) || '';
         S.givenWords = (several && several.givenWords) || 'chosen already';
-        if (S.ticks) S.bar = createBar(root.querySelector('.modal-footer'), { several, ticks: S.ticks, close: hide, repaint: () => { S.detailsFor = undefined; render(); } });
+        if (S.ticks) S.bar = createBar(root.querySelector('.modal-footer'), { several, ticks: S.ticks, close: hide, repaint: () => { S.note = several.note || ''; setBanner(); S.detailsFor = undefined; render(); } });
         root.classList.toggle('dsb-ticking', !!S.ticks);
         dom.title.textContent = several ? several.title : S.mode === 'change' ? 'Open a dataset' : S.mode === 'set' ? 'Choose a dataset for this panel set' : 'Choose a dataset for this view';
         dom.search.value = S.query;

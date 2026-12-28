@@ -61,7 +61,7 @@ def offered(config, user) -> bool:
 def new(now, before=None) -> dict:
     """The rule as it is set or renewed at ``now``. What the user took away before stays out; their choice of Images stays only where the rule still holds."""
     holds = bool(before and before.get("until") and before["from"] <= now < before["until"])
-    return {**(before or none()), "from": now, "until": now + DAYS * 86400, "images": images({"every": before}) if holds else IMAGES}
+    return {**(before or none()), "from": now, "until": now + DAYS * 86400, "images": images({"every": before}) if holds else IMAGES, **_apart(before)}
 
 
 def images(grant) -> str:
@@ -73,7 +73,12 @@ def images(grant) -> str:
 
 def none(before=None) -> dict:
     """The mark without the rule: it holds only what the user keeps out, for when they set the rule. ``in_force`` alone says whether the rule holds."""
-    return {"from": None, "until": None, "out": list((before or {}).get("out") or ()), "read": {}}
+    return {"from": None, "until": None, "out": list((before or {}).get("out") or ()), "read": {}, **_apart(before)}
+
+
+def _apart(before) -> dict:
+    """That the user chose Images for all themselves outlives the rule, also an Off from before that was written down."""
+    return {"apart": True} if before and (before.get("apart") or images({"every": before}) == "off") else {}
 
 
 def keep_out(rule, known, called) -> None:
@@ -95,14 +100,15 @@ def let_in(rule, known) -> None:
 
 def shown(config, grant, now) -> Optional[dict]:
     """The mark as the page has it, or None: ``until`` (None: the rule does not hold), ``begun`` (it was set and not switched off), how many datasets the
-    user keeps out, how many the agent has used under it, and the last of them, the last used first; ``images``: the one choice for all of them."""
+    user keeps out, how many the agent has used under it, and the last of them, the last used first; ``images``: the one choice for all of them, ``apart``: there where the
+    user made it themselves."""
     from . import grants
     rule = grant.get("every")
     if not rule:
         return None
     used = _used(grant)
     return {"until": grants.iso(min(rule["until"], grant["expires_ts"])) if config is not None and in_force(config, grant, now) else None, "begun": rule["from"] is not None,
-            "out": len(rule["out"]), "used": len(used), "read": used[:READ_SHOWN], "images": images(grant)}
+            "out": len(rule["out"]), "used": len(used), "read": used[:READ_SHOWN], "images": images(grant), **({"apart": True} if rule.get("apart") else {})}
 
 
 def _used(grant) -> list:

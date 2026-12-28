@@ -10,7 +10,7 @@ from flask import current_app, g, jsonify, request
 from annzarro.agent import fingerprint, wire
 from annzarro.server.policy import agents as settings
 
-from . import activity, datasets, every, grants, guard, identity, key_change, key_grants, page_routes, pages, store, tokens
+from . import activity, datasets, every, grants, guard, identity, key_change, key_grants, levels, page_routes, pages, store, tokens
 from .shape import PAGE_ID, Route, Shape
 
 BASE = wire.API
@@ -123,6 +123,8 @@ def use_here(gid):
         return _still(grant, page)
     activity.record(config, user=user, text=activity.phrase('You moved "{name}" to this page.', name=grant["name"]), action="agent.page",
                     grant=gid, agent=grant["name"], via="web", address=request.remote_addr)
+    levels.sweep(config)          # a level of the page before ends with the move
+    page_routes._stop_drawings()
     return jsonify(page_routes._now(gid, grant, page))
 
 
@@ -133,6 +135,7 @@ def goodbye(page):
     said = BYE_BODY.clean(body)
     if not pages.goodbye(page_routes._config(), page_routes._user(), page, said["load"], said["count"]):
         return guard.refuse("not_found", 404)
+    levels.sweep(page_routes._config())          # what this page let its agents do ends with it, also if it comes back
     return jsonify({"bye": True})
 
 

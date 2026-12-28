@@ -46,19 +46,6 @@ def test_the_second_press_on_the_version_of_the_refusal_is_taken(world):
         assert send(page, gid, step, version=reply.get_json()["grant"]["version"]).status_code == 200
 
 
-def test_a_refused_always_tells_nothing_and_the_state_after_it_lets_the_second_through(world):
-    app, page, _ = world
-    env = Env(app, page)
-    gid = env.agent()
-    rid = env.make(gid)["id"]
-    etag = page.get("state").headers["ETag"]
-    assert page.post(f"renders/{rid}/consent", {"always": True, "version": "old"}).get_json() == {"error": "state_moved"}
-    state = page.get("state", headers={"If-None-Match": etag})
-    assert state.status_code == 200, "the version moved, so a conditional poll is answered in full"
-    assert env.record(rid)["consent"] is False and shown(page, gid)["scopes"][kept(page, "a.zarr")]["images"] == "ask"
-    assert page.post(f"renders/{rid}/consent", {"always": True, "version": shown(page, gid)["version"]}).get_json()["always"] is True
-
-
 # ---- levels ----
 
 @pytest.mark.parametrize("held, asked, page_id, fresh", list(itertools.product([None, ("add", A), ("change", A), ("add", B), ("change", B)],

@@ -910,6 +910,78 @@
   },
   {
    "body": {
+    "images": false,
+    "level": "ask",
+    "page": "0123456789abcdef"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "images": null,
+    "level": "ask",
+    "page": "0123456789abcdef"
+   },
+   "refusal": "images"
+  },
+  {
+   "body": {
+    "images": true,
+    "level": "ask",
+    "page": "0123456789abcdef"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "images": 0,
+    "level": "ask",
+    "page": "0123456789abcdef"
+   },
+   "refusal": "images"
+  },
+  {
+   "body": {
+    "images": 1.5,
+    "level": "ask",
+    "page": "0123456789abcdef"
+   },
+   "refusal": "images"
+  },
+  {
+   "body": {
+    "images": "",
+    "level": "ask",
+    "page": "0123456789abcdef"
+   },
+   "refusal": "images"
+  },
+  {
+   "body": {
+    "images": "x",
+    "level": "ask",
+    "page": "0123456789abcdef"
+   },
+   "refusal": "images"
+  },
+  {
+   "body": {
+    "images": [],
+    "level": "ask",
+    "page": "0123456789abcdef"
+   },
+   "refusal": "images"
+  },
+  {
+   "body": {
+    "images": {},
+    "level": "ask",
+    "page": "0123456789abcdef"
+   },
+   "refusal": "images"
+  },
+  {
+   "body": {
     "level": "ask",
     "page": "0123456789abcdef",
     "version": "x"
@@ -5476,136 +5548,6 @@
     "kind": "nope"
    },
    "refusal": "kind"
-  }
- ],
- "render_consent": [
-  {
-   "body": {},
-   "refusal": null
-  },
-  {
-   "body": {
-    "unknown_key": 1
-   },
-   "refusal": null
-  },
-  {
-   "body": null,
-   "refusal": ""
-  },
-  {
-   "body": [],
-   "refusal": ""
-  },
-  {
-   "body": "x",
-   "refusal": ""
-  },
-  {
-   "body": 1,
-   "refusal": ""
-  },
-  {
-   "body": {
-    "always": false
-   },
-   "refusal": null
-  },
-  {
-   "body": {
-    "always": null
-   },
-   "refusal": "always"
-  },
-  {
-   "body": {
-    "always": true
-   },
-   "refusal": null
-  },
-  {
-   "body": {
-    "always": 0
-   },
-   "refusal": "always"
-  },
-  {
-   "body": {
-    "always": 1.5
-   },
-   "refusal": "always"
-  },
-  {
-   "body": {
-    "always": ""
-   },
-   "refusal": "always"
-  },
-  {
-   "body": {
-    "always": "x"
-   },
-   "refusal": "always"
-  },
-  {
-   "body": {
-    "always": []
-   },
-   "refusal": "always"
-  },
-  {
-   "body": {
-    "always": {}
-   },
-   "refusal": "always"
-  },
-  {
-   "body": {
-    "version": "x"
-   },
-   "refusal": null
-  },
-  {
-   "body": {
-    "version": null
-   },
-   "refusal": null
-  },
-  {
-   "body": {
-    "version": true
-   },
-   "refusal": null
-  },
-  {
-   "body": {
-    "version": 0
-   },
-   "refusal": null
-  },
-  {
-   "body": {
-    "version": 1.5
-   },
-   "refusal": null
-  },
-  {
-   "body": {
-    "version": ""
-   },
-   "refusal": null
-  },
-  {
-   "body": {
-    "version": []
-   },
-   "refusal": null
-  },
-  {
-   "body": {
-    "version": {}
-   },
-   "refusal": null
   }
  ],
  "render_heartbeat": [

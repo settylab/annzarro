@@ -131,11 +131,11 @@ def test_a_request_needs_the_users_consent_and_a_claim_is_never_consent(env):
     assert reply.status_code == 409 and reply.get_json()["error"] == "needs_consent" and token is None
 
 
-def test_draw_records_consent_and_always_gives_the_grant_images_on(env):
+def test_draw_records_consent_and_images_on_in_the_row_asks_no_more(env):
     gid = env.agent()
     made = env.make(gid)
-    reply = env.page.post(f"renders/{made['id']}/consent", {"always": True})
-    assert reply.status_code == 200 and reply.get_json()["always"] is True
+    assert env.page.post(f"renders/{made['id']}/consent").status_code == 200
+    assert env.page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "on"}).status_code == 200
     assert env.grant(gid)["scopes"][kept(env.app, "a.zarr")]["images"] == "on"
     env.end(made["id"])
     second = env.make(gid)
@@ -143,10 +143,12 @@ def test_draw_records_consent_and_always_gives_the_grant_images_on(env):
     assert env.record(second["id"])["consent"] is True
 
 
-def test_draw_without_always_leaves_the_scope_alone_and_decline_ends_it(env):
+@pytest.mark.parametrize("body", [None, {"always": True}, {"always": True, "version": "old"}])
+def test_draw_is_for_one_drawing_and_leaves_the_scope_alone_and_decline_ends_it(env, body):
     gid = env.agent()
     a = env.make(gid)
-    assert env.page.post(f"renders/{a['id']}/consent", {"always": False}).get_json()["always"] is False
+    reply = env.page.post(f"renders/{a['id']}/consent", body)
+    assert reply.status_code == 200 and set(reply.get_json()) == {"request"}
     assert env.grant(gid)["scopes"][kept(env.app, "a.zarr")]["images"] == "ask"
     env.claim(a["id"])
     b = env.make(gid)
@@ -155,7 +157,7 @@ def test_draw_without_always_leaves_the_scope_alone_and_decline_ends_it(env):
     assert env.page.post(f"renders/{b['id']}/consent").status_code == 409, "a declined drawing cannot be allowed afterwards"
 
 
-def test_the_site_can_refuse_drawings_and_can_refuse_always(tmp_path, monkeypatch):
+def test_the_site_can_refuse_drawings_and_under_the_ask_cap_draw_is_for_one(tmp_path, monkeypatch):
     off = make_world(tmp_path / "off", auth=False, agent={"connections": True, "images": "off"})
     page = Page(off)
     e = Env(off, page)
@@ -169,7 +171,7 @@ def test_the_site_can_refuse_drawings_and_can_refuse_always(tmp_path, monkeypatc
     with ask.app_context():
         gid = e2.agent()
         made = e2.make(gid)
-        assert e2.page.post(f"renders/{made['id']}/consent", {"always": True}).get_json()["always"] is False
+        assert e2.page.post(f"renders/{made['id']}/consent").status_code == 200 and e2.record(made["id"])["consent"] is True
         assert e2.grant(gid)["scopes"][kept(e2.app, "a.zarr")]["images"] == "ask"
 
 
@@ -702,7 +704,7 @@ def test_the_agents_word_check_changes_the_place_alone(env):
         env.page.post(f"renders/{rid}/done", {}, headers={CLAIM: token})
         log = "".join(p.read_text(errors="ignore", encoding="utf-8") for p in Path(admin_dir(env.app.config)).rglob("*") if p.is_file())
         entry = [json.loads(line[line.index("{"):]) for line in log.splitlines() if '"agent.render_done"' in line][-1]
-        seen[purpose] = [asked["status"], asked["consent_needed"], asked["always_offered"], refused.status_code, refused.get_json()["error"], drawing["status"],
+        seen[purpose] = [asked["status"], asked["consent_needed"], refused.status_code, refused.get_json()["error"], drawing["status"],
                          drawing["total"], reply.get_json()["limits"], entry["action"], entry["via"], sorted(entry["detail"]), entry["detail"]["bytes"], entry["detail"]["drawn"]]
     assert seen["check"] == seen["figure"] and seen["figure"][1] is True
 
@@ -870,22 +872,6 @@ def test_a_dataset_the_user_turned_off_declines_at_once_with_no_card(env):
     assert env.page.get("state").get_json()["renders"][0]["consent_needed"] is False
     assert env.claim(made["id"])[0].status_code == 409, "a declined request is never claimable"
     assert env.make(gid)["id"] != made["id"], "it holds no queue place"
-
-
-def test_under_the_ask_cap_always_is_ignored_and_the_page_does_not_offer_it(tmp_path):
-    app = make_world(tmp_path, auth=False, agent={"connections": True, "images": "ask"})
-    e = Env(app, Page(app))
-    with app.app_context():
-        gid = e.agent()
-        made = e.make(gid)
-        assert e.page.get("state").get_json()["renders"][0]["always_offered"] is False
-        assert e.page.post(f"renders/{made['id']}/consent", {"always": True}).get_json()["always"] is False
-        assert e.grant(gid)["scopes"][kept(e.app, "a.zarr")]["images"] == "ask" and e.record(made["id"])["consent"] is True
-    on = make_world(tmp_path / "on", auth=False, agent={"connections": True, "images": "on"})
-    e2 = Env(on, Page(on))
-    with on.app_context():
-        e2.make(e2.agent())
-        assert e2.page.get("state").get_json()["renders"][0]["always_offered"] is True
 
 
 # ---- a pause stops a drawing that is under way (review H1) ------------------------------------------------------------------------

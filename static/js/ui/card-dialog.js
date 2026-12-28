@@ -26,6 +26,11 @@ export function dialogNote(host, text) {
 // card -> cancels the question open in it
 const openQuestions = new WeakMap();
 
+/** Every open question below `root` is left, as by its Cancel. */
+export function leaveQuestions(root) {
+    for (const bar of root.querySelectorAll('.session-card-ask')) openQuestions.get(bar.parentElement)?.();
+}
+
 /**
  * Ask in a card, before something that cannot be undone: the card's
  * footer is replaced by the question and two buttons until answered.
@@ -36,7 +41,7 @@ const openQuestions = new WeakMap();
  * @param {string} yes - label of the confirming button
  * @returns {Promise<boolean>}
  */
-export function askInCard(card, question, yes) {
+export function askInCard(card, question, yes, kind = 'danger') {
     return new Promise(resolve => {
         openQuestions.get(card)?.();
         dialogNote(card, '');
@@ -52,7 +57,7 @@ export function askInCard(card, question, yes) {
         openQuestions.set(card, () => answer(false));
         const confirmBtn = document.createElement('button');
         confirmBtn.type = 'button';
-        confirmBtn.className = 'btn btn-sm btn-danger';
+        confirmBtn.className = `btn btn-sm btn-${kind}`;
         confirmBtn.textContent = yes;
         confirmBtn.addEventListener('click', (e) => { e.stopPropagation(); answer(true); });
         const cancelBtn = document.createElement('button');

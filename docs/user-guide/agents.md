@@ -44,8 +44,8 @@ The panel has three parts:
 - **Agents**: the connected agents, each in a row with what it may do, and **Connect an agent**.
 - **Activity**: what you and your agents did.
 
-The number at **For you**, and on the **Agents** button, says how much waits for you. A small pen on the button says that an agent may add
-panels or change this view without asking. The button, or **Escape**, closes the panel.
+The number at **For you**, and on the **Agents** button, says how much waits for you. A small pen on the button says that an agent may act
+without asking. The button, or **Escape**, closes the panel.
 
 ## Connect an agent
 
@@ -105,8 +105,9 @@ are added while it holds. It is off unless you tick it, here or in the agent's r
 - The agent can read the names of all your datasets, and a name can say something about a sample. For an administrator these are the datasets of all
   users.
 - It reaches the datasets that **Search** in the dataset browser can find, not those at web addresses. What you can no longer open, the agent cannot read either.
-- **Images of all of them** in the row is one choice for all, also for datasets that are added later, and starts at **Ask each time**. Values are not included. A dataset you gave by name
-  keeps its own choices, also after the {limit}`every.DAYS` days.
+- **Images of all of them** in the row is one choice for all, also for datasets that are added later. It starts at **As above**. Values are not included. A dataset you gave by name
+  keeps its own choice, also after the {limit}`every.DAYS` days; where you made none, it asks after **Ask each time** or **Off** for all, also once the rule has ended, and after **Always** or **As above** it follows the agent's row.
+  **As above** in that dataset's own line lets it follow the agent's row again.
 - To keep datasets out from the start, allow the agent without this, press **Keep datasets out…** in its row and tick them, then press **Every dataset I can
   open…**. Later, **Take away this dataset** keeps one out. It stays out, also when you renew, until you let it back in where the row lists it, or
   choose it by name. A copy of it is another dataset, which the agent can read.
@@ -129,7 +130,8 @@ It cannot accept a proposal for you or give itself more access, and it changes y
 
 Two choices for each dataset, in the agent's row, decide what more it gets:
 
-- **Images**: whether it may have plots drawn: **Off**, **Ask each time** or **Always**. A picture can show the names of groups, numbers and the values of single
+- **Images**: whether it may have plots drawn. Press the dataset's line to see it. **As above** follows [the one choice in the agent's row](agents-without-asking). **Off** and **Ask each time** set this
+  dataset apart: that choice does not reach it. **Always** asks you once and goes on after the tab is closed, until you take it back. A picture can show the names of groups, numbers and the values of single
   cells, also while **Values** is off.
 - **Values (exact coordinates and the numbers of plots)**: the numbers behind the plots, such as cell counts and
   colour ranges. It is off until you tick it. Without it, the agent is not told how many cells a filter leaves, nor the name of a single cell.
@@ -158,9 +160,28 @@ under your finger; **Put away** closes the gap. An agent that does this again an
 
 Up to {limit}`proposals.MAX_WAITING|words` proposals of one agent can wait, each on its own card.
 
-**Without asking.** The agent's row has a choice for **Changes to your view**. It starts at **Ask each time**. If your site offers them, you can choose
-**Add panels without asking** or **Change this view without asking**. That holds only in this tab, while you see it and are not at work in it, and it counts for every dataset the agent may read. Each change
-is one step of **Undo**. If you changed the view yourself after the proposal came, or another view is still opening, it waits as a card. The choice ends when you close the tab, pause the agent or undo {limit}`levels.UNDOS_MAX|words` of its changes within an hour.
+(agents-without-asking)=
+### What it may do without asking
+
+The first lines of an agent's row hold one choice, **Without asking, this agent may…**:
+
+| Choice | Pictures | Your view |
+|---|---|---|
+| **nothing** | each drawing asks | each proposal asks |
+| **draw images and add panels** | drawn without asking | new panels arrive, closed, in **Current panels** |
+| **draw images and change my view** | drawn without asking | the agent may also replace what you see |
+
+- Below it stands what follows from it: which datasets the images reach, or how many, what is **Always** allowed, what still **Asks**, what is **Off** and what your administrator has **Limited**. A press on
+  something that is off shows you its setting and changes nothing.
+- A wider choice asks you once. The question says of which datasets images are drawn, or of how many: every one the agent may read, but those you set apart by **Ask each time** or **Off**.
+- It holds for this tab alone and ends when you close or reload the tab, lock AnnZarro, pause or revoke the agent, or undo {limit}`levels.UNDOS_MAX|words` of its changes within an hour. If the browser
+  ends without a word, it lapses within {limit}`levels.LEASE_S` seconds.
+- What the agent has received stays with it. A picture it has not fetched when the choice ends is not given any more.
+- Pictures you allowed with **Always** go on after the tab is closed, until you press **Take back** in that line. After it they may still be drawn by the choice above.
+- Where your administrator limits pictures or changes to your view, the choices offer only what is left, and a line says so.
+
+Your view changes only while you see the tab and are not at work in it. Each change
+is one step of **Undo**. If you changed the view yourself after the proposal came, or another view is still opening, it waits as a card.
 The notice of a change names the filters and searches of tables first, with what was there before and the panels they reach, then the first three other
 things AnnZarro found changed, each with its old and its new value. The old value is the one you had: two steps of an agent on one setting are told as one change, and what another
 agent set in between is named as that agent's. An axis title the agent wrote is marked as its own words. Each agent has one notice: its newest
@@ -173,9 +194,9 @@ the table's rows, and so does a new signature, grouping or table whose title rea
 
 ## Plots it draws
 
-Each drawing asks you first, unless you chose Always for that dataset or for all of them, because the picture leaves AnnZarro for the agent.
+Each drawing asks you first, because the picture leaves AnnZarro for the agent, unless you [let the agent draw without asking](agents-without-asking). **Draw** on the card is for that drawing alone.
 The card says which cells it was asked for, such as "Only cells where age > 41.5", in AnnZarro's own words. Your browser tab
-draws it as soon as you press **Draw**; data that is loading comes first. With Always it waits for a moment in which you do nothing, half a minute at
+draws it as soon as you press **Draw**; data that is loading comes first. Where you let it draw without asking, it waits for a moment in which you do nothing, half a minute at
 most while you work. A drawing goes on in a tab in the background; it may start a minute later. **Cancel** stops it.
 
 The results are in the part **For you**, under **Drawn for you**. **Download** saves the picture. **Add to view** opens the plot beside what is
@@ -205,7 +226,7 @@ other; you press everything yourself, and **End guide** stops it. AnnZarro says 
 
 ## Pause and Revoke
 
-**Pause** in the agent's row holds it until you press **Resume**, and sets **Changes to your view** back to asking each time; what you chose for its images stays. **Revoke** asks once and then
+**Pause** in the agent's row holds it until you press **Resume**, and sets what it may do without asking back to **nothing**; what you chose for the images of a dataset stays. **Revoke** asks once and then
 disconnects it; to use it again you connect and allow it again. **Pause all agents** and **Revoke all**, above the three parts, do the same for every agent. Pressing **Pause** twice in a hurry does not resume: **Resume** takes a press a moment after it appears.
 
 Both also end a drawing or a guide that waits for your answer, and **Revoke** ends the agent's waiting proposals. **For you** then says what ended and why, until you

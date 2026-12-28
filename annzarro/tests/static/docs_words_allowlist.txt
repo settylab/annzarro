@@ -58,3 +58,7 @@ closed | how a proposal ends that the user answered with another dataset open (a
 single_cell_levels | how many groups of one cell a column has, told without Values (annzarro/agent/describe.py)
 not_drawn | the open panels of a set that a drawing leaves out (annzarro/server/agent/render_tools.py)
 uvx | uv's program that fetches a Python program and runs it (annzarro/agent/wire.py, PROGRAM_BY_UVX)
+may_now | a key of the answer of whoami (annzarro/server/agent/may_now.py, whole)
+next | a key of the answers of render and propose_view: what to do now (annzarro/server/agent/may_now.py)
+done | a status of a drawing (annzarro/server/agent/renders.py)
+needs_consent | the refusal code for the images of a drawing the user did not press for (annzarro/server/agent/errors.py)

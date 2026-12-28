@@ -7,6 +7,8 @@ import { minutes } from './connect-prompt.js';
 import { agentName } from './frame.js';
 
 export const STATE_MOVED = 'Something changed before this choice arrived, so nothing more was allowed. This is how it stands now: choose again if you still want it.';
+/** A question that was open when what it is about changed. */
+export const QUESTION_GONE = 'Something changed while the question was open, so nothing more was allowed. This is how it stands now: choose again if you still want it.';
 
 // ---- the first prompt
 export const UNENCRYPTED_PAGE = 'This page reached you unencrypted. Somebody on the way could have changed it, and this prompt with it.';

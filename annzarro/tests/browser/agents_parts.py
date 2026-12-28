@@ -11,5 +11,11 @@ def show_part(page, name):
         page.evaluate("() => { document.querySelector('.agents-another').open = true; }")
 
 
+def unfold_datasets(page, where=".agents-row"):
+    """The choices of each dataset in the agents' rows, which stand folded below its line."""
+    page.wait_for_selector(f"{where} .agents-one-dataset > summary")
+    page.evaluate("(where) => document.querySelectorAll(`${where} .agents-one-dataset`).forEach((d) => { d.open = true; })", where)
+
+
 def shown_part(page):
     return next(name for name, part in PARTS.items() if page.query_selector(f"#agents-pane-{part}.active"))

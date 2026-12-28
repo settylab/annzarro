@@ -79,11 +79,12 @@ class RenderError(Exception):
 class Verdict(NamedTuple):
     """``answer``: ``on`` (drawn and handed out without asking), ``ask`` (each drawing needs the user's click) or ``no``. ``code`` and
     ``why`` say why it is ``no``: ``not_in_scope`` (the dataset; ``refused`` says which way), ``paused``, ``not_allowed`` or
-    ``images_off``."""
+    ``images_off``. ``mark``: it is ``on`` by a level of the user (:func:`.levels.images_mark`), not by their choice of Always."""
     answer: str
     code: str = ""
     why: str = ""
     refused: Optional[datasets.Refused] = None
+    mark: Optional[str] = None
 
 
 def _refused(code, why, refused=None) -> Verdict:
@@ -103,7 +104,7 @@ def may_draw(config, grant, dataset) -> Verdict:
     """The one question, asked of the live state at every step: claim, upload, get_render, resources/read (and so inline images) and the
     image route. ``grant`` needs only its ``id`` and ``user``; everything else is read again. ``dataset`` is the name the request holds."""
     from annzarro.server.policy import agents as settings
-    from . import store
+    from . import levels, store
     user = grant["user"]
     name = _name(user)
     refused = datasets.refusal(config, name, None, dataset)
@@ -126,15 +127,22 @@ def may_draw(config, grant, dataset) -> Verdict:
     refused = datasets.refusal(config, name, live, dataset, kept=True)
     if refused is not None:
         return _refused("not_in_scope", refused.ended, refused)
-    images = grants.scope_of(config, name, live, dataset)["images"]
-    rank = min(grants.CAP_RANK.get(images, 0), grants.CAP_RANK[settings.setting(config, "agent.images")])
-    if rank == 0:
+    scope, cap = grants.scope_of(config, name, live, dataset), settings.setting(config, "agent.images")
+    mark = levels.images_mark(config, data, grant["id"], grants.clock())
+    stands = grants.images_stand(scope, cap, mark)
+    if stands == "off":
         return _refused("images_off", "Images were turned off for this dataset.")
-    return Verdict("on" if rank == grants.CAP_RANK["on"] else "ask")
+    return Verdict("on", mark=mark) if stands == "level" else Verdict("on" if stands == "always" else "ask")
+
+
+def may_go_on(config, req) -> Verdict:
+    """:func:`may_draw` for a drawing that was asked for: the level under which it was made still counts, a later one does not."""
+    verdict = may_draw(config, {"id": req["grant"], "user": req["user"]}, req["dataset"])
+    return Verdict("ask") if verdict.mark and verdict.mark != req.get("mark") else verdict
 
 
 def _verdict(config, req) -> Verdict:
-    verdict = may_draw(config, {"id": req["grant"], "user": req["user"]}, req["dataset"])
+    verdict = may_go_on(config, req)
     other = None if verdict.answer == "no" else datasets.moved(config, _name(req["user"]), req)
     return verdict if other is None else _refused("not_in_scope", other.ended, other)
 
@@ -157,7 +165,10 @@ def _overtake(config, req, verdict, now):
             _end(req, "declined", verdict.why, now)
         return
     _forget_results(config, req)
-    req.update(status="queued", consent=False, claim=None, current=None, waiting_ts=now)
+    req.update(status="queued", consent=False, claim=None, current=None, waiting_ts=now, why=ASKED_AFTER_ALL)
+
+
+ASKED_AFTER_ALL = "The user is asked before this drawing: what let you draw without asking has ended."
 
 
 def _forget_results(config, req):
@@ -462,7 +473,7 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
             "filtered": told.has_condition(document), "panels": chosen, "not_drawn": not_drawn(document, chosen, shown), "formats": formats, "width": width, "height": height, "scale": scale,
             "reason": plain_label(reason or "", KEPT_CHARS), "sha256": document_hash(document),
             "set_name": plain_label(document.get("name") or "", KEPT_CHARS), "conditions": set_conditions.words(document, {p["id"] for p in chosen}),
-            "status": "queued", "why": "", "consent": verdict.answer == "on", "clicked": False, "created_ts": now, "claim": None, "current": None,
+            "status": "queued", "why": "", "consent": verdict.answer == "on", "clicked": False, "mark": verdict.mark, "created_ts": now, "claim": None, "current": None,
             "results": {}, "bytes": 0, "cancels_counted": False}
         if verdict.answer == "no":      # the user's own "off": declined at once, with no card
             _end(data["requests"][rid], "declined", "The user has turned drawings off for this dataset.", now)
@@ -613,12 +624,9 @@ def _discard_unuploaded(req):
 
 # ---- the page's side ------------------------------------------------------------------------------------------------------------
 
-def consent(config, user, rid, always, cap_images, seen=None):
-    """The user pressed Draw. With ``always`` the grant's Images scope for the dataset becomes ``on`` (where the site lets it), in the same
-    step: on an older state than the one now (``seen``, :mod:`.grants`) that is refused, and then nothing is drawn either. Draw alone needs
-    no version: what overrules it ends the request."""
+def consent(config, user, rid):
+    """The user pressed Draw: this one drawing, and no right beyond it. It needs no version: what overrules it ends the request."""
     from . import store
-    applied = {"always": False}
 
     def run(data):
         req = find(data, user, rid)
@@ -630,17 +638,10 @@ def consent(config, user, rid, always, cap_images, seen=None):
         verdict = _verdict(config, req)
         if verdict.answer == "no":
             raise RenderError(verdict.code, 409, refused=verdict.refused)
-        if always and cap_images == "on":
-            try:
-                store.update(config, lambda held: grants.set_scope(held, user, req["grant"], req["dataset"], images="on",
-                                                                   images_cap=cap_images, seen=seen))
-                applied["always"] = True
-            except grants.GrantError as error:
-                if error.code == grants.MOVED:
-                    raise RenderError(error.code, error.status)
         req["consent"] = req["clicked"] = True
+        req["why"] = ""
         return dict(req)
-    return update(config, run), applied["always"]
+    return update(config, run)
 
 
 def decline(config, user, rid):
@@ -1028,6 +1029,7 @@ def done(config, user, rid, token):
         wanted = len(req["panels"])
         failed = next((r for k, r in req["results"].items() if not r["ok"] and k != "layout"), None) if good != wanted else None
         why, withheld = ("", "") if failed is None else (f["reason"] or f["message"] for f in (failed, told_facts(failed, told.WITHHELD)))
+        req["by"] = "press" if req.get("clicked") else "level" if verdict.mark else "always"
         _end(req, "done" if good == wanted else "partial" if good else "failed", why, now, withheld)
         data["cancels"].pop(req["grant"], None)
         return dict(req)

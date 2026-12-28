@@ -64,6 +64,9 @@ test("what an agent may do without asking stands behind every state, and is not 
             assert.deepEqual([said.state, said.badge, said.announce], [plain.state, plain.badge, plain.announce]);
         }
     }
+    const draws = (over) => buttonState({ grants: [grant({ level: "add", images: { lifted: true }, ...over })] }, NOW, null, 0, "add").label;
+    assert.match(draws({}), /\. An agent may draw images and add panels without asking\.$/);
+    assert.match(draws({ images: { lifted: false } }), /\. An agent may add panels without asking\.$/);
 });
 
 test("paused: what waits for the user is counted all the same", () => {

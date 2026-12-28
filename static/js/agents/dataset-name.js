@@ -6,6 +6,9 @@
 import { h, quoted } from './dom.js';
 import { oneLine } from './connect-prompt.js';
 
+/** What an agent reads of a dataset it is given, for the questions and dialogs that give it more than the open one. */
+export const THEN_READS = 'It then reads column, gene and group names, which can be sample or patient ids, group sizes and ranges.';
+
 const MAX = 48;      // chosen: one line of the 26 rem panel
 
 /** `text` within `MAX` characters: the start and the longer end, around one ellipsis. */

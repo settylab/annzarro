@@ -703,7 +703,7 @@ An agent that has been allowed changes nothing on the user's screen by itself. I
   of the dataset that colors or places a plot by the cell names. A drawing you asked for before the user turned Values off ends as `failed` for the same reason.
 - To show a picture with the proposal, draw the set with `render` first (`purpose` `check`), then propose the same document and pass the request's id as `render`. The two may differ in `description` only.
 - A proposal waits {limit}`proposal_form.EXPIRES_S|/60` minutes, longer while the user is previewing it. Up to {limit}`proposals.MAX_WAITING` of yours can wait at the same time; each stays until the user decides, you withdraw it or it ends. With that many waiting a new one is refused (`proposals_waiting`), and the answer lists those that wait.
-- What the page reports of each panel is its state. Messages, coverage and notices are told only where the user lets the agent receive drawings of the dataset without asking, or lets it see their view.
+- What the page reports of each panel is its state. Messages, coverage and notices are told only where the user chose **Always** for the images of the dataset, or lets the agent see their view.
 - What a data source is called is the page's to say: `label` and `labelFull` of a source are left out of a set you send. A panel's `title`, an axis title and a column's `name` stay yours.
 - The pictures an agent gets through `annzarro mcp` are saved in `figures` in the folder that holds its key (`~/.annzarro-agent/`), readable by your account only. AnnZarro never removes them; delete them when you no longer need them.
 - An image you get holds the picture alone. To make the plot again, use the panel set: `get_render` gives a Python line and, where the plot's id is plain, a command. Without Values, a plot that follows the cell in focus says so in place of the cell's name.
@@ -719,10 +719,13 @@ a share link.
 (agents-levels)=
 ### What an agent may do without asking
 
-Every proposal waits for the user unless the user says otherwise, in the agent's row of the Agents panel. **Add panels without
-asking** lets a proposal of mode `add` arrive, closed, in Current panels. **Change this view without asking** also lets a
-`replace` proposal open, as one step of Undo. The administrator caps what can be chosen (`agent.max_level`; with sign-in the
-default is that nothing above asking is offered).
+Every drawing and every proposal waits for the user unless the user says otherwise, by one choice in the agent's row of the Agents panel. **draw images and add panels** has
+drawings made without a press and lets a proposal of mode `add` arrive, closed, in Current panels. **draw images and change my view** also lets a
+`replace` proposal open, as one step of Undo. The images are those of every dataset you may read, but the ones the user set apart, which go on asking or are off.
+The administrator caps both: what can be chosen (`agent.max_level`; with sign-in the default is that nothing above asking is offered) and images (`agent.images`).
+
+`may_now` in the answer of `whoami`, and `next` in those of `render` and `propose_view`, say what holds at this moment. It can change between two calls, so go by the answer to the call. A drawing made without a press can be fetched
+only while the choice that let it be made holds: fetch it when it is `done`. Afterwards its status is still told and its images are refused with `needs_consent`; ask for the drawing again.
 
 The **Values (exact coordinates and the numbers of plots)** tick of a dataset in the agent's row lets the agent receive SVG drawings of it, which carry exact coordinates, and the numbers of its plots. It starts off for every grant and dataset. The administrator's setting `agent.values` decides whether the tick is offered at all: by default it is where sign-in is off, and with sign-in only where AnnZarro can tell that one person alone reaches it ({ref}`the signs <agent-values-default>`). Where it is not offered, a refusal says so: the user cannot change that.
 

@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from annzarro.server.agent import activity, grants, limits, proposal_form as form, proposal_tools, proposals, renders, store
+from annzarro.server.agent import activity, grants, limits, may_now, proposal_form as form, proposal_tools, proposals, renders, store
 from annzarro.tests.server.agent_helpers import Page, kept, make_world, owner_headers
 from annzarro.tests.server.test_agent_mcp import allowed, call, new_session, on_disk, rpc
 from annzarro.tests.server.test_agent_renders import CLAIM, Env, document, png
@@ -108,7 +108,7 @@ def at(monkeypatch):
 @pytest.mark.parametrize("mode", ["replace", "add"])
 def test_a_valid_proposal_is_pending_and_its_hash_is_of_the_document_the_page_fetches(world, mode):
     made = world.ok(mode=mode, description="One\ntwo")
-    assert made["status"] == "pending" and made["waiting"] == [] and made["next"] == f"{proposal_tools.NEXT_AFTER_PROPOSE} {proposal_tools.NEXT_CANNOT_WAIT}"
+    assert made["status"] == "pending" and made["waiting"] == [] and made["next"] == f"{may_now.ASKS} {proposal_tools.NEXT_CANNOT_WAIT}"
     assert "get_proposal" in proposal_tools.NEXT_CANNOT_WAIT and "Agents at the top, For you" in proposal_tools.NEXT_CANNOT_WAIT
     fetched = world.page.get(f"proposals/{made['proposal']}")
     assert fetched.headers["Cache-Control"] == "no-store"
