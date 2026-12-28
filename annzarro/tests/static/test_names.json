@@ -20355,6 +20355,7 @@
   "test_five_agents_of_one_leave_five_places_for_the_next",
   "test_it_is_off_unless_an_administrator_turns_it_on",
   "test_new_key_ends_visitors_agents_too",
+  "test_no_later_is_kept_of_a_visitor_who_is_gone",
   "test_nothing_of_a_pasted_request_shows_in_another_page",
   "test_off_nothing_of_it_answers_and_nothing_is_said",
   "test_off_the_owner_is_told_nothing_of_it_either",

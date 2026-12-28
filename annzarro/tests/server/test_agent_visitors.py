@@ -422,6 +422,29 @@ def test_a_visitor_and_the_agents_end_twelve_hours_after_the_last_page(made):
     assert gid not in store.read(app.config)["grants"]
 
 
+@pytest.mark.parametrize("end", ["the stay is over", "the place is taken", "visitors are off"])
+def test_no_later_is_kept_of_a_visitor_who_is_gone(three, tmp_path, end):
+    app, clock = three
+    tab, visitor, bare = Tab(app, "a"), Visitor(app, "b"), Visitor(app, "c")
+    (agent, gid, _), (_, own, _) = connected(app, visitor), connected(app, tab, "Own")
+    for who, named in ((tab, [own]), (visitor, [gid]), (bare, [])):
+        assert who.post("later", {"agents": named, "came": named, "new": True}).status_code == 200
+    assert set(store.read(app.config)["quiet"]) == {grants.OWNER, visitor.key, bare.key}
+    if end == "the stay is over":
+        clock.on(12 * HOUR)
+        Visitor(app, "d")
+    elif end == "the place is taken":
+        visitor.post("revoke-all")          # who has an agent keeps the place
+        for page in ("d", "e", "f"):
+            clock.on(1)
+            assert Visitor(app, page).state().status_code == 200
+    else:
+        agent.app = app = make_agent_app(tmp_path, state_dir=app.config["state_dir"])
+        assert agent.tool("whoami") == (401, "ended")
+    assert not held(app) & {visitor.key, bare.key}
+    assert set(store.read(app.config)["quiet"]) == {grants.OWNER}, "the owner's own stays"
+
+
 def test_what_a_visitor_left_behind_is_removed_and_nobody_elses(made):
     app, clock = made
     app.config["agent"]["guides"] = True

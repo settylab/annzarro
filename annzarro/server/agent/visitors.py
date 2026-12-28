@@ -77,7 +77,7 @@ def _forget(data, user) -> None:
     del data["visitors"][user]
     for gid in [gid for gid, g in data["grants"].items() if g["user"] == user and grants.is_request(g)]:
         del data["grants"][gid]
-    for kept in ("invitations", "paused", "decided"):
+    for kept in ("invitations", "paused", "decided", "quiet"):
         data.get(kept, {}).pop(user, None)
     data.setdefault("visitors_left", []).append(user)
 
