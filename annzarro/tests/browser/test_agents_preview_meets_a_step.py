@@ -6,7 +6,7 @@ import pytest
 
 from annzarro.tests.browser.test_agents_keep_over_another_view import BAR, KEEP, SLOW_ADDRESS, WHOSE
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (`server` and `browser` are fixtures)
-    CELLS, CHANGED, CONFIGS, FEWER, IDX, ONE, P1, P2, P3, SETTLED, _card, _doc, _entry_written, _open, _results, _sharing, _tiles, _wait, browser, server)
+    CELLS, CHANGED, CONFIGS, FEWER, IDX, ONE, P1, P2, P3, SETTLED, _card, _doc, _entry_written, _open, _reloaded, _results, _sharing, _tiles, _wait, browser, server)
 from annzarro.tests.browser.test_what_will_change import plot
 from annzarro.tests.browser.waits import card_stood, expect_stays
 
@@ -22,13 +22,16 @@ PRESS = """[...document.querySelectorAll(card + ' button')].find((b) => b.textCo
 #: presses Preview, and Back `gap` ms later, in the page's own time
 PREVIEW_THEN_BACK = """([card, gap]) => { PRESS
     setTimeout(() => history.back(), gap); }""".replace("PRESS", PRESS)
-#: each view encoded from now waits for its own `open`
+#: each view encoded from now waits for its own `open`; counted once its bytes come, for the page also makes streams only to see that it can
 EACH_HELD = """() => { const Own = window.CompressionStream; window.streams = []; window.allFree = () => { window.CompressionStream = Own; };
-    window.CompressionStream = function (format) { const c = new Own(format); let open; const gate = new Promise((r) => { open = r; }); window.streams.push(open);
-        return { writable: c.writable, readable: c.readable.pipeThrough(new TransformStream({ async transform(chunk, to) { await gate; to.enqueue(chunk); } })) }; }; }"""
+    window.CompressionStream = function (format) { const c = new Own(format); let gate = null;
+        return { writable: c.writable, readable: c.readable.pipeThrough(new TransformStream({ async transform(chunk, to) {
+            gate = gate || new Promise((open) => { window.streams.push(open); }); await gate; to.enqueue(chunk); } })) }; }; }"""
 #: the addresses written with a proposal's mark, and the views they hold
 MARKED = """() => { window.marked = []; for (const name of ['pushState', 'replaceState']) { const write = history[name].bind(history);
     history[name] = (state, title, url) => { if (url && state && state.azPreview) window.marked.push(new URL(url, location.href).href); return write(state, title, url); }; } }"""
+OPACITY_IN_ADDRESS = """async () => { const deep = await import('/static/js/utils/deeplink.js'), link = deep.parseDeepLinkLocation(new URL(location.href));
+    return link && link.payload ? (await deep.decodeViewPayload(link.payload)).layout.panelConfigs['%s'].pointOpacity : null; }""" % P1
 MARKED_VIEWS = """async () => { const deep = await import('/static/js/utils/deeplink.js');
     return Promise.all(window.marked.map((url) => deep.decodeViewPayload(deep.parseDeepLinkLocation(new URL(url)).payload))); }"""
 
@@ -144,6 +147,7 @@ def _discarded_with_the_change(page):
     page.wait_for_selector(BAR, state="detached", timeout=30000)
     _wait(page, lambda: page.evaluate(SETTLED), "the user's view stands")
     assert page.evaluate(CONFIGS)[P1].get("pointOpacity") == 0.37 and P3 not in _tiles(page), "Discard brings the view from before, with their change"
+    _wait(page, lambda: page.evaluate(OPACITY_IN_ADDRESS) == 0.37, "and it is written")
     _changed(page, 0.37)
     assert P3 not in _tiles(page)
 
@@ -193,36 +197,39 @@ def test_a_change_made_while_the_cells_of_a_proposal_load_is_kept(server, browse
         page.wait_for_function("() => document.getElementById('notification-container').textContent.includes('Proposal not opened')", timeout=30000)
         _wait(page, lambda: page.evaluate(SETTLED), "the user's view stands")
         assert page.query_selector(BAR) is None and page.evaluate(CONFIGS)[P1].get("pointOpacity") == 0.37
-        _entry_written(page)
+        _wait(page, lambda: page.evaluate(OPACITY_IN_ADDRESS) == 0.37 and not page.evaluate("() => (history.state || {}).azPreview"), "their change is written, on an entry of theirs")
         _changed(page, 0.37)
     assert page.evaluate(CELLS) == cells
     ctx.close()
 
 
-def test_other_cells_asked_for_while_a_proposal_opens_make_no_entry_under_its_mark(server, browser):  # noqa: F811
-    """The next part of the cells is asked for before the proposal is on screen: that view is the user's, and no entry of the proposal's holds it."""
+@pytest.mark.parametrize("at_once", [False, True], ids=["it hangs", "it goes on at once"])
+def test_other_cells_chosen_while_a_proposal_opens_end_its_opening(server, browser, at_once):  # noqa: F811
+    """The proposal has its entry and is not on screen yet; the user asks for the next part of the cells. That view is theirs, and no entry of the proposal's holds it."""
     _, a, _ = server
     mock = _sharing(a)
     ctx, page = _open(browser, server, mock, ONE, subset={"n": 40, "seed": 0, "part": 0})
     page.wait_for_selector("#subset-part-next:not([disabled])", timeout=30000)
-    row = mock.propose(_doc(CHANGED, subset=FEWER), dataset=a)
+    row = mock.propose(_doc(CHANGED), dataset=a)
     card = _card(page, row)
     _entry_written(page)
-    page.evaluate("""async () => { const { DataManager } = await import('/static/js/data-manager.js');
-        DataManager.previewSubset = async (path, subset) => ({ subset }); DataManager.clearCache(); }""")
+    at = page.evaluate(IDX)
     page.evaluate(MARKED)
-    held, holding = [], [True]
-    page.route("**/api/v1/data/subset*", lambda route: held.append(route) if holding else route.fallback())
+    page.evaluate("""async () => { const { DataManager } = await import('/static/js/data-manager.js'), own = DataManager.loadDatasets;
+        const gate = new Promise((open) => { window.goOn = open; });
+        DataManager.loadDatasets = async (...args) => { if ((history.state || {}).azPreview) { window.opening = true; await gate; } return own(...args); }; }""")
     page.click(f"{card} button:has-text('Preview')")
-    _wait(page, lambda: held, "the cells of the proposal are asked for")
-    page.evaluate("() => document.getElementById('subset-part-next').click()")
+    page.wait_for_function("() => window.opening", timeout=30000)
+    page.evaluate("(now) => { document.getElementById('subset-part-next').click(); if (now) window.goOn(); }", at_once)
+    page.wait_for_function("() => document.getElementById('subset-part-input').value === '2'", timeout=30000)
     expect_stays(lambda: all(P3 in view["layout"]["panelConfigs"] for view in page.evaluate(MARKED_VIEWS)),
                  "an entry with the proposal's mark holds the proposal", page=page, seconds=1.5)
-    holding.clear()
-    for route in held:
-        route.fallback()
-    _wait(page, lambda: page.evaluate("() => window.PanelManager.isReady()") and P3 in _tiles(page), "the proposal is on screen")
+    page.evaluate("() => window.goOn()")
+    _wait(page, lambda: page.evaluate("() => !(history.state || {}).azPreview"), "the entry is the user's")
+    _wait(page, lambda: page.evaluate(SETTLED), "the user's view stands")
+    assert page.query_selector(BAR) is None and P3 not in _tiles(page) and page.evaluate(IDX) > at
     _entry_written(page)
-    held = page.evaluate(MARKED_VIEWS)
-    assert held and all(P3 in view["layout"]["panelConfigs"] for view in held), "nor afterwards"
+    _reloaded(page)
+    page.wait_for_function("() => document.getElementById('subset-part-input').value === '2'", timeout=60000)
+    assert P3 not in _tiles(page)
     ctx.close()

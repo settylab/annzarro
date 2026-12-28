@@ -2615,6 +2615,7 @@
   "test_undo_after_a_lock_never_reaches_the_proposal"
  ],
  "annzarro/tests/browser/test_agents_an_entry_stepped_out_of.py": [
+  "test_a_change_in_a_proposal_that_could_not_be_left_is_not_the_users_on_the_entry_of_a_kept_one",
   "test_a_proposal_on_screen_is_not_written_onto_the_entry_of_another",
   "test_a_view_still_to_be_shown_is_not_the_proposals"
  ],
@@ -2949,6 +2950,7 @@
   "test_a_change_whose_write_outlives_the_opening_is_never_the_content_of_the_proposals_entry",
   "test_a_preview_pressed_while_a_back_is_read_does_not_open",
   "test_other_cells_asked_for_while_a_proposal_opens_make_no_entry_under_its_mark",
+  "test_other_cells_chosen_while_a_proposal_opens_end_its_opening",
   "test_undo_inside_a_preview_still_shows_the_proposal_and_keep_is_a_yes"
  ],
  "annzarro/tests/browser/test_agents_prompt_helper.py": [

@@ -12,7 +12,8 @@ import pytest
 
 from annzarro.tests.browser.test_agents_late_step_out import HELD_STEP, LEAVES, _land, _resize, _saved_by_itself
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the fixtures)
-    CHANGED, IDX, ONE, P1, P2, P3, SETTLED, _card, _discard, _doc, _entry_written, _open, _reloaded, _sharing, _wait, browser, server)
+    CHANGED, CONFIGS, FEWER, IDX, ONE, P1, P2, P3, SETTLED, STUCK, _card, _discard, _doc, _entry_written, _open, _refuse_cells, _reloaded, _sharing, _wait, browser, server)
+from annzarro.tests.browser.test_agents_stuck_proposal import ZS
 from annzarro.tests.browser.test_what_will_change import plot
 from annzarro.tests.browser.waits import card_stood, expect_stays
 
@@ -163,4 +164,49 @@ def test_a_proposal_on_screen_is_not_written_onto_the_entry_of_another(server, b
     _reloaded(page)
     _wait(page, lambda: page.evaluate(SETTLED), "the page is open again")
     assert _theirs(page, mock, since) == []
+    ctx.close()
+
+
+SIZE = "() => window.sessionManager.captureView().layout.panelConfigs['%s'].pointSize" % P1
+
+
+def _previewed(page, mock, dataset, size, subset):
+    row = mock.propose(_doc({P1: plot(P1, pointSize=size, autoPointSize=False)}, subset=subset), dataset=dataset)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector(f"{BAR} button:has-text('Keep'):not([disabled])", timeout=60000)
+    _wait(page, lambda: page.evaluate(SIZE) == size, "the proposal is on screen")
+    _entry_written(page)
+
+
+def test_a_change_in_a_proposal_that_could_not_be_left_is_not_the_users_on_the_entry_of_a_kept_one(server, browser):  # noqa: F811
+    """The first is kept, and Undo goes back to its first entry, which has its mark still. The next is discarded there, and the view before does not load."""
+    _, a, _ = server
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock, {**ONE, P2: plot(P2)}, subset=ZS)
+    page.click(f".tile[data-tile-id='{P2}'] .tile-close")
+    page.wait_for_function(f"() => ({IDX})() === 1", timeout=20000)
+    _entry_written(page)
+    _previewed(page, mock, a, 9.37, ZS)
+    page.evaluate(CHANGE, 0.41)
+    page.wait_for_function(f"() => ({IDX})() === 3", timeout=20000)
+    _entry_written(page)
+    page.click(f"{BAR} button:has-text('Keep')")
+    page.wait_for_selector(BAR, state="detached", timeout=30000)
+    _wait(page, lambda: page.evaluate(SETTLED), "kept")
+    page.click("#view-undo")
+    _wait(page, lambda: page.evaluate(SETTLED) and page.evaluate(IDX) == 2, "Undo has ended")
+    page.evaluate(RECORD)
+    _previewed(page, mock, a, 7.77, FEWER)
+    _refuse_cells(page)
+    _discard(page)
+    page.wait_for_selector(STUCK, timeout=30000)
+    page.evaluate(CHANGE, 0.55)
+    _wait(page, lambda: page.evaluate(CONFIGS)[P1].get("pointOpacity") == 0.55, "the change is on screen")
+    page.wait_for_function(f"() => ({IDX})() === 3", timeout=20000)
+    assert page.evaluate(MARK), "what is on screen is the proposal's, and so is its entry"
+    assert not re.search(r"(?<!\d)7\.77(?!\d)", json.dumps(page.evaluate(WRITTEN))), "no entry without its mark holds it"
+    page.unroute("**/api/v1/data/subset*")
+    _reloaded(page)
+    _wait(page, lambda: page.evaluate(SETTLED), "the page is open again")
+    assert page.evaluate(SIZE) == 9.37 and page.query_selector(BAR) is None, "the user's view, with what they kept"
     ctx.close()

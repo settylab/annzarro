@@ -84,7 +84,7 @@ import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
 import { createViewOpener } from './app/open-view.js';
 import { createProposalHost, noteViewFilterWrite } from './app/proposal-host.js';
-import { leaveUndecidedPreview, takeNoIntent, leaveForSwitch, leaveForView, onUndecidedPreview, previewEnding, proposalOnScreen, usersAddress, usersViewBrings, usersViewStands, viewStood, KEEP_FIRST } from './app/preview-entry.js';
+import { notToBeWritten, viewIsOf, leaveUndecidedPreview, takeNoIntent, leaveForSwitch, leaveForView, onUndecidedPreview, previewEnding, usersAddress, usersViewBrings, usersViewStands, viewStood, KEEP_FIRST } from './app/preview-entry.js';
 import { pageEntries } from './app/page-bridge.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
 import { loadPins, togglePin } from './utils/dataset-pins.js';
@@ -1734,7 +1734,7 @@ const App = (function() {
         if (!datasetPath) return;
         const endWork = beginWork('other cells');       // from Apply on, nothing is saved while the plots still show the cells of before
         try {
-            if (!_isLoadingDataset && await _history.begin({ path: _labelOf(datasetPath), view: { ...SessionManager.captureView(), subset: spec }, from: proposalOnScreen() }) === null) return;
+            if (!_isLoadingDataset) { if (notToBeWritten(viewIsOf())) _supersedeViews(); if (await _history.begin({ path: _labelOf(datasetPath), view: { ...SessionManager.captureView(), subset: spec }, from: viewIsOf() }) === null) return; }      // a proposal still opening ends: the user has chosen something else
             // every Cell Plot redraws: the restore marker stands until they are drawn
             SessionManager.beginRestore('subset');
             try {
