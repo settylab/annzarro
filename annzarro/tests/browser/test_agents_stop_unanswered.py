@@ -6,7 +6,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 import pytest
 
 from annzarro.tests.browser.test_agents_levels import browser, owner_server  # noqa: F401
-from annzarro.tests.browser.test_agents_lost_stop import _stop
+from annzarro.tests.browser.test_agents_lost_stop import _finger, _middle, _stop
 from annzarro.tests.browser.test_agents_page import on_server  # noqa: F401
 from annzarro.tests.browser.test_agents_slow_answers import open_page, panel  # noqa: F401
 from annzarro.tests.browser.waits import card_stood, expect_stays
@@ -110,3 +110,34 @@ def test_a_stop_without_an_answer_is_told_outside_the_panel_while_that_is_shut(p
     notice.wait_for(timeout=5000)
     held[0].fallback()
     notice.wait_for(state="detached", timeout=20000)
+
+
+@pytest.mark.parametrize("how", ["mouse", "finger"])
+@pytest.mark.parametrize("when", ["it is not known", "the answer comes"])
+def test_a_press_on_another_stop_counts_while_the_line_turns(panel, when, how):  # noqa: F811
+    """The line, and with it the panel, is drawn anew as a stop has had no answer for long and at its answer."""
+    _mock, page, held = _press(panel, "Pause")
+    other = []
+    page.route("**/grants/g2/pause*", lambda route: other.append(route))
+    if when == "the answer comes":
+        page.locator(NOT_YET).wait_for(timeout=6000)
+        card_stood(page)
+    button = page.locator("[data-focus-key='pause-g2']")
+    button.scroll_into_view_if_needed()
+    at = _middle(button)
+    if how == "finger":
+        _finger(page, "touchStart", *at)
+    else:
+        page.mouse.move(*at)
+        page.mouse.down()
+    assert page.locator(NOT_YET).is_hidden() == (when == "it is not known"), "the case: the line turns during the press"
+    if when == "it is not known":
+        page.locator(NOT_YET).wait_for(timeout=6000)
+    else:
+        held[0].fallback()
+        page.locator(NOT_YET).wait_for(state="hidden", timeout=20000)
+    assert not other
+    _finger(page, "touchEnd") if how == "finger" else page.mouse.up()
+    page.wait_for_function("(css) => document.querySelector(css).textContent === 'Pausing…'", arg=DOING, timeout=5000)
+    expect_stays(lambda: page.inner_text(DOING) == "Pausing…", "the request of the other is on its way", page=page)
+    assert len(other) == 1

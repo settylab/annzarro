@@ -13,7 +13,8 @@ import { enums, headers, contract, routes } from './contract.js';
 import { heldAgainst } from './open-dataset.js';
 
 export const INSTANCE_HEADER = headers.instance; // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
-/** Whether AnnZarro itself has said nothing: no answer came, or one of a proxy before it, where the request may still wait. AnnZarro's own refusals have a code. */
+/** Whether AnnZarro itself has said nothing: no answer came, or one of a proxy before it, where the request may still wait. AnnZarro's own refusals have a code. Without a status a
+ *  code is the browser's (an aborted request, which may have left): the page has none of its own there. */
 export const noAnswer = (error) => error.status === undefined || (error.status >= 500 && !error.code);
 /** With these a busy AnnZarro says that nothing was kept. */
 const BUSY = [502, 503, 504];
@@ -93,8 +94,8 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
      */
     const stop = async (kind, ask, whom = null) => {
         const it = { whom, since: Infinity, out: true, asked: Date.now() };
+        const answer = ask();       // first: a stop is sent whatever becomes of the line that tells of it; one that throws here has not left, and holds nothing
         if (whom) pressed.add(it);
-        const answer = ask();       // first: a stop is sent whatever becomes of the line that tells of it
         const told = (tell) => { try { return tell(); } catch (error) { console.warn('A stop is not told of:', error); return null; } };
         const over = told(() => begun(kind));
         try {

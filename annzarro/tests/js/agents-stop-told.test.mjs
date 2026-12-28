@@ -69,9 +69,9 @@ test('what gives something is not told of as a stop', async () => {
 function waiting() {
     const out = [];
     const api = createAgentApi({ url: (path) => path, fetchImpl: () => new Promise((done, fail) => {
-        out.push((status = 200, body = undefined) => (status ? done(status === 304 ? new Response(null, { status }) : body ? new Response(JSON.stringify(body), { status }) : answers(status)) : fail(new TypeError('Failed to fetch'))));
+        out.push((status = 200, body = undefined, broken = new TypeError('Failed to fetch')) => (status ? done(status === 304 ? new Response(null, { status }) : body ? new Response(JSON.stringify(body), { status }) : answers(status)) : fail(broken)));
     }) });
-    return { api, answer: async (n, status, body) => { out[n](status, body); await turn(); await turn(); }, count: () => out.length };
+    return { api, answer: async (n, status, body, broken) => { out[n](status, body, broken); await turn(); await turn(); }, count: () => out.length };
 }
 const quiet = (asked) => { asked.catch(() => {}); return asked; };
 const STOPS = {
@@ -191,4 +191,15 @@ test('where the agents of visitors may not be stopped the owner is not told to e
     assert.match(forSure(['pause']), /^ To stop it for sure, .* end the agent before/);
     assert.match(forSure(['pauseAll', 'lock']), /^ To stop an agent for sure, .* end the agent before/);
     assert.equal(forSure(['lock']), '');
+});
+
+test('a stop that never left holds nothing; one the browser broke off may have left', async () => {
+    const { api, answer, count } = waiting();
+    await assert.rejects(api.pause('no id of an agent'), /unexpected form/);
+    assert.deepEqual([count(), api.stopping('no id of an agent')], [0, false]);
+    quiet(api.pause('g1'));
+    await answer(0, 0, null, new DOMException('aborted', 'AbortError'));
+    quiet(api.state(null));
+    await answer(1);
+    assert.deepEqual([api.stopping('g1'), api.unanswered('g1')], [true, true]);
 });
