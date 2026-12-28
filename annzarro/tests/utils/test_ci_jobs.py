@@ -118,6 +118,21 @@ def test_the_nightly_runs_no_branch_unless_the_repository_names_one():
     assert '[ "$ref" = main ] && continue' in runs(plan)
 
 
+def test_the_browser_jobs_let_one_browser_start_its_sandbox_and_no_other_program():
+    """`annzarro export` is tried as a user runs it, with no flag of the tests'. The runner's own rule stays as it is for all the rest."""
+    action = "./.github/actions/chromium-sandbox"
+    full, targeted_jobs = (load(WORKFLOWS / name)["jobs"] for name in ("full-suite.yml", "targeted.yml"))
+    for job, when in ((full["test"], "matrix.browser"), (full["partial"], None), (targeted_jobs["run"], "matrix.browser && runner.os == 'Linux'")):
+        steps = job["steps"]
+        [at] = [i for i, name in enumerate(uses(job)) if name == action]
+        assert steps[at].get("if") == when and re.search("pytest|targeted_tests.py run", steps[at + 1]["run"])
+    assert sorted(name for name, job in full.items() if action in uses(job)) == ["partial", "test"], "these jobs alone"
+    [step] = load(GITHUB / "actions" / "chromium-sandbox" / "action.yml")["runs"]["steps"]
+    assert step["run"].count("profile playwright-headless-shell") == 1 and 'profile playwright-headless-shell "$shell" ' in step["run"], "one program, by its path"
+    assert "sysctl" not in step["run"] and "--no-sandbox" not in step["run"]
+    assert "\nPROFILE\n" in step["run"], "the shell finds the end of the profile"
+
+
 def test_the_agents_run_on_macos_and_the_verdict_waits_for_them():
     jobs = load(WORKFLOWS / "full-suite.yml")["jobs"]
     job = jobs["macos-agents"]

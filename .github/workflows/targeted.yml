@@ -62,6 +62,9 @@ jobs:
       - uses: ./.github/actions/second-user
         if: matrix.second_user
 
+      - uses: ./.github/actions/chromium-sandbox
+        if: matrix.browser && runner.os == 'Linux'
+
       - name: pytest (listed tests)
         shell: bash
         env:

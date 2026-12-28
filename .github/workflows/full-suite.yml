@@ -202,6 +202,9 @@ jobs:
           pip install -c constraints/test-toolchain.txt "zarr<3"
           python -c "import sys, zarr; print(sys.version.split()[0], 'zarr', zarr.__version__); assert zarr.__version__.startswith('2.'), zarr.__version__"
 
+      - uses: ./.github/actions/chromium-sandbox
+        if: matrix.browser
+
       - name: pytest
         env:
           ANNZARRO_REQUIRE_BROWSER: ${{ matrix.browser && '1' || '' }}
@@ -719,6 +722,8 @@ jobs:
           extras: test,remote
           lint: 'false'
           browser: 'true'
+
+      - uses: ./.github/actions/chromium-sandbox
 
       - name: pytest (dispatched tests)
         env:

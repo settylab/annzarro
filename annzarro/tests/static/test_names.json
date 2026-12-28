@@ -23932,6 +23932,7 @@
   "test_the_agents_on_windows_block_nothing",
   "test_the_agents_run_on_macos_and_the_verdict_waits_for_them",
   "test_the_agents_run_with_an_openssl_that_has_the_post_quantum_key_exchange_and_with_one_that_has_not",
+  "test_the_browser_jobs_let_one_browser_start_its_sandbox_and_no_other_program",
   "test_the_browser_tests_of_this_tree_are_recognised",
   "test_the_command_of_a_section",
   "test_the_committed_list_is_the_demonstration",
