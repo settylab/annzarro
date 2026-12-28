@@ -526,7 +526,7 @@ export function createProposals(env) {
             let done = null;
             try {
                 if (adds && into !== null) await host().join(into);
-                done = adds ? await host().addPanels(got.document, `from ${from(proposal)}`) : await host().open(got.document, { into, still: goes });
+                done = adds ? await host().addPanels(got.document, `from ${from(proposal)}`) : await host().open(got.document, { into, still: goes, unasked: auto });
             } catch (error) {
                 console.error('An accepted proposal did not open:', error);
                 await failed(got.document, 'opening it failed. If your view changed, Undo returns to it.');

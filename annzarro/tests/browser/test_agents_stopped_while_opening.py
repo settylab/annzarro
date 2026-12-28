@@ -11,7 +11,7 @@ from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the fixtures)
     CHANGED, FEWER, IDX, ONE, P1, P3, SETTLED, _card, _doc, _entry_written, _open, _sharing, _tiles, _wait, browser, server)
 from annzarro.tests.browser.test_agents_saved_after_a_preview import FILTER_KNOWN, RESIZE, SIZE
-from annzarro.tests.browser.test_agents_stuck_proposal import P4, _open_mine
+from annzarro.tests.browser.test_agents_stuck_proposal import P4, ZS, _open_mine
 from annzarro.tests.browser.test_agents_whose_view_stands import HANGS, Held
 from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.ui_helpers import dataset_path, start_open_dataset
@@ -174,6 +174,8 @@ def test_a_panel_set_or_a_switch_opens_also_where_the_proposal_before_it_is_stop
     ctx.close()
 
 
+#: the cells a link asks for itself
+ITS_OWN = re.compile(r"/api/v1/data/subset\?(?=.*a\.zarr).*%22z%22")
 #: what the user opens meanwhile, how the agent is stopped, when the list of datasets answers, and what becomes of it
 OVER_A_VIEW_THAT_DOES_NOT_COME = [
     *[("link", stop, "late", "opens") for stop in ("none", "pause", "revoke", "withdrawal", "lock", "lock, late")],
@@ -198,7 +200,7 @@ def test_what_the_user_opens_over_a_view_that_does_not_come_back_is_not_ended_by
     if how == "another dataset":
         start_open_dataset(page, b)
     else:
-        _open_mine(page, how, a)
+        _open_mine(page, how, a, **({"subset": ZS} if comes == "fails" else {}))      # cells of its own: they fail, the user's do not
     _wait(page, lambda: page.evaluate("() => !(history.state || {}).azPreview"), "the proposal's time is over", timeout=30)
     page.evaluate("() => { document.getElementById('notification-container').textContent = ''; }")
     if stop in STOPS:
@@ -214,10 +216,12 @@ def test_what_the_user_opens_over_a_view_that_does_not_come_back_is_not_ended_by
     if lists == "late":
         page.evaluate("() => window.goOn()")
     expect_stays(lambda: "not opened" not in page.inner_text("#notification-container"), "it is not ended while its cells are read", page=page, seconds=2.0)
-    cells.let_go(fail=comes == "fails")
     if comes == "fails":
-        page.unroute(WAITS["its cells"])      # those that were asked for have failed; the user's own are read again
-        _wait(page, lambda: page.evaluate("() => /could not|failed|not loaded/i.test(document.getElementById('notification-container').textContent)"), "it is said", timeout=30)
+        _wait(page, lambda: any("%22z%22" in route.request.url for route in cells.routes), "the link asks for its cells")
+        page.route(ITS_OWN, lambda route: route.fulfill(status=500, content_type="application/json", body='{"error": "test"}'))
+        cells.let_go(fail=True)
+        page.unroute(WAITS["its cells"])
+        page.wait_for_selector("text=Link not opened", timeout=30000)
         _wait(page, lambda: not page.query_selector(BAR) and _tiles(page) == [P1] and page.evaluate(SIZE, P1) == 3 and page.evaluate(SETTLED), "the user's own view, and no bar", timeout=60)
         expect_stays(lambda: _tiles(page) == [P1] and not page.query_selector(BAR), "nothing of the proposal is left", page=page, seconds=2.0)
         ctx.close()
@@ -227,6 +231,44 @@ def test_what_the_user_opens_over_a_view_that_does_not_come_back_is_not_ended_by
     expect_stays(lambda: P3 not in _tiles(page) and not page.query_selector(BAR) and page.evaluate("() => !(history.state || {}).azPreview"), "nothing of the proposal is left", page=page, seconds=2.0)
     page.click("#view-undo")
     _wait(page, lambda: page.evaluate(SETTLED) and dataset_path(page) == a and _tiles(page) == [P1] and page.evaluate(SIZE, P1) == 3, "one Undo: the user's view", timeout=30)
+    ctx.close()
+
+
+#: the server is asked what the other dataset can apply of the filter, and does not answer before `goOnThere`; the list of datasets waits for `goOn`
+PLAN_WAITS = """async (path) => { const { DataManager } = await import('/static/js/data-manager.js'); const real = DataManager.getDatasetStructure;
+    const gate = new Promise((open) => { window.goOnThere = open; });
+    DataManager.getDatasetStructure = async (of, ...rest) => { if (of === path) { window.askedThere = true; await gate; } return real(of, ...rest); };
+    DataManager.previewSubset = async (of, subset) => (of !== path ? { subset }
+        : (await fetch('/api/v1/data/subset?' + new URLSearchParams({ dataset_path: of, subset: JSON.stringify(subset), carry: '1' }))).json()); }"""
+#: the filter a switch carries, as if it had been applied by hand
+KEEP_FILTER = "(where) => sessionStorage.setItem(`annzarro.subsetSize:${location.origin}|local`, JSON.stringify({ where }))"
+
+
+@pytest.mark.parametrize("then", ["nothing", "Back"])
+def test_a_switch_that_asks_the_server_goes_on_where_the_pages_own_step_back_is_late(server, browser, then):  # noqa: F811
+    """The step out of the proposal opens the user's dataset while the server is asked about the other one: that ends no switch. A Back of the user's does."""
+    _, a, b = server
+    ctx, page, _, _, cells, _ = _opening(server, browser, "its cells")
+    page.evaluate(KEEP_FILTER, ZS["where"])
+    page.evaluate(PLAN_WAITS, b)
+    page.evaluate(QUESTION_WAITS, ["/api/v1/datasets", ""])
+    page.evaluate("async () => { const { DatasetState } = await import('/static/js/utils/dataset-state.js'); window.opened = []; DatasetState.subscribe((s) => window.opened.push([s.status, s.path])); }")
+    start_open_dataset(page, b)
+    page.wait_for_function("() => window.askedThere", timeout=30000)      # both limits are over, and the switch goes on
+    assert page.evaluate("() => !!window.asked"), "the page's own step back waits for the list"
+    page.evaluate("() => { window.opened.length = 0; window.goOn(); }")
+    page.wait_for_function("(a) => window.opened.some(([, path]) => path === a)", arg=a, timeout=30000)      # that step opens its dataset only now
+    if then == "Back":
+        page.evaluate("() => { window.popped = false; window.addEventListener('popstate', () => { window.popped = true; }); }")
+        page.click("#view-undo")
+        page.wait_for_function("() => window.popped", timeout=30000)
+    page.evaluate("() => window.goOnThere()")
+    if then == "nothing":
+        page.wait_for_function("(b) => window.opened.some(([, path]) => path === b)", arg=b, timeout=30000)
+    cells.let_go()
+    store = b if then == "nothing" else a
+    _wait(page, lambda: dataset_path(page) == store and page.evaluate(SETTLED), "the dataset of the user's last act", timeout=30)
+    expect_stays(lambda: dataset_path(page) == store and P3 not in _tiles(page) and not page.query_selector(BAR), "and nothing of the proposal", page=page, seconds=2.0)
     ctx.close()
 
 

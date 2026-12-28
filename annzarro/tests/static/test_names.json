@@ -2824,6 +2824,7 @@
   "test_add_this_dataset_asks_and_then_the_agent_may_work_with_it",
   "test_an_agent_has_one_notice_clear_of_the_agents_button_and_it_goes_with_its_changes",
   "test_every_panel_type_is_in_the_walk",
+  "test_nothing_is_applied_unasked_while_what_the_user_opens_waits",
   "test_run_6_a_change_applies_unasked_is_undone_and_recorded_and_a_subset_asks",
   "test_the_add_level_brings_panels_closed_and_undo_removes_just_those",
   "test_the_button_says_what_an_agent_may_do_without_asking_and_no_more_after_a_pause",
@@ -3263,6 +3264,7 @@
   "test_a_proposal_of_an_agent_that_was_paused_before_opens_as_any_other",
   "test_a_proposal_that_still_opens_never_comes_once_its_agent_is_stopped",
   "test_a_proposal_the_user_accepted_opens_also_where_its_agent_is_stopped_meanwhile",
+  "test_a_switch_that_asks_the_server_goes_on_where_the_pages_own_step_back_is_late",
   "test_of_a_link_and_a_switch_that_wait_for_a_proposal_the_last_press_wins",
   "test_what_the_user_changes_while_what_they_opened_waits_is_one_undo_away",
   "test_what_the_user_does_while_a_link_waits_after_a_preview_was_left_for_it",
@@ -8059,6 +8061,12 @@
   "test_pan_back_forward",
   "test_ten_wheel_events_in_3d_are_one_entry",
   "test_zoom_then_back_and_forward_restore_the_ranges_exactly"
+ ],
+ "annzarro/tests/browser/test_users_act_wins.py": [
+  "test_a_link_that_waits_is_not_ended_by_one_before_it_that_fails",
+  "test_a_second_back_while_the_first_reads_its_cells_shows_the_view_it_goes_to",
+  "test_a_switch_that_asks_the_server_ends_by_the_users_own_step_alone",
+  "test_of_a_link_that_loads_and_a_switch_that_asks_the_last_press_wins"
  ],
  "annzarro/tests/browser/test_ux_small_band.py": [
   "test_a_3d_plot_keeps_the_same_top",

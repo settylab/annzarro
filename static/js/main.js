@@ -83,7 +83,8 @@ import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
 import { createViewOpener } from './app/open-view.js';
-import { createProposalHost, noteViewFilterWrite, usersSteps } from './app/proposal-host.js';
+import { createProposalHost, noteViewFilterWrite } from './app/proposal-host.js';
+import { userOpens, usersActs, whileOpening } from './app/users-acts.js';
 import { viewIsOf, leaveUndecidedPreview, takeNoIntent, leaveForSwitch, leaveForView, onUndecidedPreview, previewEnding, usersAddress, usersViewBrings, usersViewStands, viewStood, KEEP_FIRST } from './app/preview-entry.js';
 import { pageEntries } from './app/page-bridge.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
@@ -456,7 +457,7 @@ const App = (function() {
         DatasetState.setOpener(_openDataset);
         installOpenCancel({
             state: DatasetState,
-            supersede: _supersedeOpen,
+            supersede: () => { userOpens(); _supersedeOpen(); },
             loading: () => _currentLoadingAbortController,
             reopenBrowser: () => _showChangeDataset()
         });
@@ -719,7 +720,7 @@ const App = (function() {
     const _viewOpener = createViewOpener({
         history: { begin: (target) => _history.begin(target), takeBack: (pushed) => _history.takeBack(pushed), soon: () => _history.soon() }, labelOf: _labelOf, locateStore: _locateStore, listedPath: _listedPathFor,
         applyView: _applyView, makeRoom: (ids) => SessionManager.makeRoom(ids), requestKeptSize: _requestKeptSize, linkSeed: () => _linkDefaults().seed || 0, notify: _showNotification,
-        aboutIt: (description, lead) => _cards.aboutIt(description, lead), keptIntent: () => _keptIntent(), onHere: () => hw.onHere, acts: () => `${_acts}.${usersSteps()}`, chosen: () => `${_viewEpoch}.${_switchSeq}.${_history.steps()}`
+        aboutIt: (description, lead) => _cards.aboutIt(description, lead), keptIntent: () => _keptIntent(), onHere: () => hw.onHere, chosen: () => `${_viewEpoch}.${_switchSeq}.${_history.steps()}`
     });
     const _openLink = _viewOpener.openLink;
 
@@ -898,7 +899,7 @@ const App = (function() {
         // the restore marker stands until every panel is drawn (session-manager.js)
         SessionManager.beginRestore('view');
         // a newer view, or the user choosing a dataset, ends this one (see _viewSuperseded)
-        const epoch = _supersedeViews(); if (!options.step && !options.back) _acts += 1;      // `step`, `back`: the page shows a view again
+        const epoch = _supersedeViews(); if (!options.step && !options.counted) userOpens();
         _returning = options.returning ? target : null;
         try {
             const applied = await _applyViewNow(target, { ...options, epoch });
@@ -924,7 +925,7 @@ const App = (function() {
         _endDatasetLoad();      // before the cells are asked for: the load of the step must not take them
         if (carried) DataManager.setSubsetRequest(carried.request);
         else _requestKeptSize();
-        return _applyView({ datasetPath, view }, { exact: true, returning: true, onArrive: () => SessionManager.makeRoom() });
+        return _applyView({ datasetPath, view }, { exact: true, returning: true, counted: true, onArrive: () => SessionManager.makeRoom() });
     }
     function _adoptViewStyle(view) { adoptViewStyle(view, restyleDefaultPlots); }
     /**
@@ -964,7 +965,7 @@ const App = (function() {
     }
     // Counts the views being applied and the datasets the user chose. A view that finds the count moved
     // on after an await was overtaken: it builds nothing more (no late panels on the wrong dataset).
-    let _viewEpoch = 0, _acts = 0;      // _acts: what the user opened, a view or a dataset; none of the page's own steps, nor what those open
+    let _viewEpoch = 0;
     function _supersedeViews() { return ++_viewEpoch; }   // ends the views being applied (their `gone()` turns true); the epoch of the one that takes over
     const _superseded = { status: 'cancelled', message: 'Another dataset or view was opened first.' };
     const _arrival = createArrival({ currentDataset: () => DataManager.getCurrentDataset(), loading: (path) => (_isLoadingDataset && _lastLoadedDatasetPath === path ? _datasetLoadDone : null) });
@@ -1576,11 +1577,9 @@ const App = (function() {
      * panel's settings. Panel ids are kept, so a plot's tableFilter still
      * names its table.
      *
-     * Nothing asks first: each Load button says what it does, and the open
-     * panels a load replaces stay in the closed list, one click from
-     * reopening. The options are the ablations of a plain Load (which
-     * switches to the set's dataset and opens its panels, as a share link
-     * does):
+     * Nothing asks first: each Load button says what it does, and the open panels a load replaces stay in the closed list, one click from
+     * reopening. The options are the ablations of a plain Load (which switches to the set's dataset and opens its panels, as a share link does):
+     * (what the user did is noted at the press, app/users-acts.js)
      *
      * - `keepDataset` / `onDataset`: load onto the open dataset, or onto the
      *   store the user picked, instead of the set's own (a store the user
@@ -1595,7 +1594,9 @@ const App = (function() {
      * @returns {Promise<{status: string, message: string}>}
      * @private
      */
-    async function _applyPanelSet(plan, panelSet, { add = false, keepDataset = false, onDataset = null } = {}) {
+    function _applyPanelSet(...given) { return whileOpening(_applyPanelSetNow(...given)); }
+    async function _applyPanelSetNow(plan, panelSet, { add = false, keepDataset = false, onDataset = null } = {}) {
+        if (!add) userOpens();
         const name = (panelSet && panelSet.name) || 'panel set';
         const current = DataManager.getCurrentDataset();
         if (isStyleOnly(panelSet) && !(add && plan.closedPanels.length)) {
@@ -1648,7 +1649,7 @@ const App = (function() {
         // keep the open store's own path when the set names it differently
         const asListed = (path) => (listedAs(listing, path) || { path }).path;
         if (current && located.path && asListed(located.path) === asListed(current)) located.path = current;
-        const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, closedPanels: plan.closedPanels, onArrive: () => { usersViewBrings(incoming); SessionManager.makeRoom(incoming); if (stuck) stuck.over(); }, what: 'panel set', retry: async () => _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen, stuck: await leaveForView() }) });
+        const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, counted: true, closedPanels: plan.closedPanels, onArrive: () => { usersViewBrings(incoming); SessionManager.makeRoom(incoming); if (stuck) stuck.over(); }, what: 'panel set', retry: async () => _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen, stuck: await leaveForView() }) });
         if (applied && applied.failed) _history.takeBack(pushed);
         // the user opened something else meanwhile: this set builds nothing more
         if (applied && applied.status === 'cancelled') return applied;
@@ -2756,46 +2757,46 @@ const App = (function() {
     let _listedDatasets = [];
 
     /**
-     * What opening a dataset runs (DatasetState.open): the user's own
-     * choices are remembered for "Recently opened", and a view open without
-     * data opens on the dataset chosen. Every other source loads it as it is.
-     * @private
+     * What opening a dataset runs (DatasetState.open): the user's own choices are remembered for "Recently opened", and a view open without data opens on the dataset
+     * chosen. Every other source loads it as it is. `asked`: at the press, where the user's view was waited for since. @private
      */
-    function _openDataset(datasetPath, { source = 'user', tookBack = false } = {}) {
+    function _openDataset(datasetPath, { source = 'user', asked = null } = {}) {
         if (!datasetPath) return Promise.resolve();
+        const again = asked !== null; if (!again) { if (isUserSource(source)) userOpens(); else if (source !== 'view') _byPage += 1; asked = _askedLast(); }
         // a switch during a preview is a Discard first: the new dataset opens on the user's own layout
-        const leaving = tookBack || source === 'view' ? null : leaveForSwitch(datasetPath);      // asked once per switch; a view has asked before its entry was made
-        if (leaving) return leaving.then((stuck) => {
+        const leaving = again || source === 'view' ? null : leaveForSwitch(datasetPath);      // asked once per switch; a view has asked before its entry was made
+        if (leaving) return whileOpening(leaving.then((stuck) => {
+            if (asked !== _askedLast()) { if (stuck) stuck.gone(); return undefined; }      // what the user did since has won
             const mine = stuck && isUserSource(source) ? { datasetPath: DataManager.getCurrentDataset(), view: stuck.before, stuck: true } : null;      // the user's layout did not come back: it opens there, as in a Back under way
             if (mine) _returning = mine;
-            return _openDataset(datasetPath, { source, tookBack: true }).finally(() => { if (stuck) stuck.gone(); if (mine && _returning === mine) _returning = null; });
-        });
-        const seq = _supersedeOpen(); if (isUserSource(source)) _acts += 1;
+            return _openDataset(datasetPath, { source, asked }).finally(() => { if (stuck) stuck.gone(); if (mine && _returning === mine) _returning = null; });
+        }));
+        _supersedeOpen();
         if (_growthHandle) { _growthHandle.cancel(); _growthHandle = null; }      // a newer switch withdraws the question of the older
         // the dataset's default panel set: asked BEFORE anything is loaded, by the table of design 4.4; an open it cannot apply to goes on as it always did
         if (!offerWanted({ source, panelsOpen: PanelManager.getActivePanels().length || (_returning ? 1 : 0), navigation: _bootNavigation.type, ticks: _offerTicks,
             offerEnabled: Policy.get('dataset.panel_sets.offer_default', true) !== false, datasetPath, current: DataManager.getCurrentDataset() })) {
-            return _openDatasetPlanned(datasetPath, source, seq);
+            return _openDatasetPlanned(datasetPath, source, asked);
         }
-        return _offerDefaultSet(datasetPath, seq).then((taken) => (taken || seq !== _switchSeq ? undefined : _openDatasetPlanned(datasetPath, source, seq)));
+        return whileOpening(_offerDefaultSet(datasetPath, asked).then((taken) => (taken || asked !== _askedLast() ? undefined : _openDatasetPlanned(datasetPath, source, asked))));
     }
 
     /** Open `datasetPath` (the offer, if any, declined or not made): the pre-flight and the growth guard, then the load. @private */
-    function _openDatasetPlanned(datasetPath, source, seq) {
+    function _openDatasetPlanned(datasetPath, source, asked) {
         // the user's own switch to another dataset: ask the server what it can apply of the filter kept, and the growth guard (utils/growth-guard.js)
         // whether the cells it would show are a lot more than the ones shown now, BEFORE anything is marked or loaded: a Cancel leaves everything as it was
         const toAnother = (isUserSource(source) || source === 'default') && datasetPath !== DataManager.getCurrentDataset()
             && !(datasetPath === _lastLoadedDatasetPath && !_isLoadingDataset);
         if (!toAnother || !_switchNeedsPlan()) return _openDatasetMarked(datasetPath, source, null);
-        return _planSwitch(datasetPath).then((plan) => {
-            if (seq !== _switchSeq) return undefined;      // a newer switch took over while this asked
+        return whileOpening(_planSwitch(datasetPath).then((plan) => {
+            if (asked !== _askedLast()) return undefined;      // a newer switch took over while this asked
             if (plan && plan.cancelled) return undefined;  // the user stayed: nothing was touched
             const stepped = _history.steps();
             return _openDatasetMarked(datasetPath, source, plan).then((value) => {
                 if (plan && plan.notice && stepped === _history.steps()) _showNotification(plan.notice.title, plan.notice.message, plan.notice.type);     // not after a Back or Undo left it
                 return value;
             });
-        });
+        }));
     }
 
     /**
@@ -2804,14 +2805,14 @@ const App = (function() {
      * outside) leaves everything to the ordinary open; the tick only stops the question for this dataset. Resolves to whether the set was opened.
      * @private
      */
-    async function _offerDefaultSet(datasetPath, seq) {
+    async function _offerDefaultSet(datasetPath, asked) {
         let offer = null;
         try { offer = await prepareOffer({ client: _setsClient, datasetPath }); } catch (error) { console.warn('The default panel set was not looked for:', error); }
-        if (!offer || seq !== _switchSeq) return false;
+        if (!offer || asked !== _askedLast()) return false;
         const result = await _linkResult({ datasetPath, view: offer.plan.view, host: null, title: offer.name, stored: offer.label });
         const answer = await _linkDialog().ask(result, OFFER_DIALOG);
         if (answer.tick) _offerTicks.suppress(datasetPath);
-        if (answer.pick === 'cancel' || seq !== _switchSeq) return false;
+        if (answer.pick === 'cancel' || asked !== _askedLast()) return false;
         await _openLink({ datasetPath, view: offer.plan.view, host: null }, {
             size: answer.pick === 'sample' ? answer.size : null, grant: answer.grant, closed: offer.plan.closedPanels,
             label: OFFER_OPENED.label, notice: { title: OFFER_OPENED.title, message: OFFER_OPENED.message }
@@ -2844,11 +2845,10 @@ const App = (function() {
     let _growthHandle = null;     // the question open now, to withdraw
     let _growthSkip = false;      // "Don't ask again in this session": the ratio trigger only; gone with a reload
 
-    let _switchSeq = 0;
-    /** A newer open, or a Cancel, ends what an older one is still asking. @private */
-    function _supersedeOpen() {
-        return ++_switchSeq;
-    }
+    let _switchSeq = 0, _byPage = 0;      // _byPage: the opens of the page's own that are no view
+    function _supersedeOpen() { _switchSeq += 1; }
+    /** What ends an open that still asks: a newer one, an act of the user's, a Cancel; not the page's own step, whose dataset may open late. @private */
+    const _askedLast = () => `${_byPage}.${usersActs()}`;
 
     /**
      * What a switch to `datasetPath` loads: `{request, notice}`, `{cancelled: true}` when the user stays, or null for the size-only path
@@ -2982,7 +2982,7 @@ const App = (function() {
         }
         // a view open without data opens on the chosen dataset
         if (chosen && _noDataView) {
-            return _applyView({ datasetPath, view: _noDataView.view }, { exact: true })
+            return _applyView({ datasetPath, view: _noDataView.view }, { exact: true, counted: true })
                 .then(() => PanelManager.ensureWelcomeFallback());
         }
         if (chosen && _history.isSwitch(datasetPath)) _history.beginSwitch(datasetPath);     // its entry follows at once, the load does not wait for it; what is on screen is the user's: over a proposal that could not be left the way above was taken

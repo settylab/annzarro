@@ -12,6 +12,8 @@ import { openDatasetFacts } from './kept-filter.js';
 import { createIntentEntries, intentAfterStep, filterPart } from './proposal-intent.js';
 import { BY, onPreviewsEntry, proposalCame, stepLanded, stepOutAsked, stepOutAwaited, stepsOutOfPreview, usersViewStands, viewBusyWhen, viewSettled, viewStood } from './preview-entry.js';
 import { viewOpening } from './open-view.js';
+import { userSteps, usersOpeningWaits } from './users-acts.js';
+import { wayBackTo } from './step-ledger.js';
 import { viewsDrawing } from './view-arrival.js';
 import { DatasetState } from '../utils/dataset-state.js';
 import { unrecordedChange, viewJson, withoutFilledIn } from '../utils/url-history.js';
@@ -26,10 +28,6 @@ export function noteViewFilterWrite() { viewWrites += 1; }
 export const proposalHost = () => host;
 
 const position = () => (window.history.state || {}).azIdx || 0;
-
-let steps = 0;
-/** Counts each Back or Forward of the user's; not a step the page asked for itself, out of a proposal. */
-export const usersSteps = () => steps;
 
 /**
  * @param {{open: Function, history: {subscribe: Function}, keptIntent: Function, saveIntent: Function, addPanelSet: Function,
@@ -50,7 +48,7 @@ export function createProposalHost(page) {
     };
     // capture: before the view history's own listener applies anything, which may write the intent
     window.addEventListener('popstate', () => {
-        if (!stepOutAwaited()) steps += 1;
+        if (!stepOutAwaited() && position() !== wayBackTo()) userSteps();
         stepOutAsked(false);
         if (!step) step = { from: last, snapshot: page.keptIntent(), writes: viewWrites };
         last = position();
@@ -76,7 +74,7 @@ export function createProposalHost(page) {
         turning: () => page.history.turning(),
         /** The view on screen as one text, without what the page fills in itself, its history entry, and whether nothing is on its way: a view is, until its panels stand, and what they draw then is no other view (agents/view-watch.js). */
         seen: () => (!page.panels.isReady() ? { view: '', position: position(), still: false } : { view: withoutFilledIn(`${DataManager.getCurrentDataset() || ''}\n${viewJson(SessionManager.captureView())}`), position: position(),
-            still: viewSettled(() => applying(viewsDrawing())) && !viewOpening() && !page.history.underWay() }),       // before the panels have their place: not known
+            still: viewSettled(() => applying(viewsDrawing())) && !viewOpening() && !usersOpeningWaits() && !page.history.underWay() }),       // before the panels have their place: not known
         /** How many steps of the user's this page took. */
         steps: () => page.history.steps(),
         /** What changes with each view, dataset or step the user asks for, from the press on. */
@@ -92,9 +90,9 @@ export function createProposalHost(page) {
         ask: page.ask,
 
         /** Open a proposal's checked document on the open dataset; `before` is the view it replaces, `changed` whether the user changed it while this opened (their entry lacks that), `brought` takes the ids of the panels it adds; `into`: see `openDataset`; `since`: `steps()` when it was asked for: a later one ends the opening; `still`: whether it may still open. Nothing is written to the intent. */
-        async open(document, { preview = null, brought, into = null, since = null, still } = {}) {
+        async open(document, { preview = null, brought, into = null, since = null, still, unasked = false } = {}) {
             const before = SessionManager.captureView();
-            const done = await page.open({ datasetPath: DataManager.getCurrentDataset(), document, preview, brought, into, since, still });
+            const done = await page.open({ datasetPath: DataManager.getCurrentDataset(), document, preview, brought, into, since, still, unasked });
             if (done.status === 'ok' && done.position) entries.record(done.position, page.keptIntent());
             const changed = !!done.before && unrecordedChange(done.before, before);
             const { subset, store, ...cells } = before;      // the cells are those of the view it was asked on: as it arrives they may be the proposal's
@@ -132,7 +130,7 @@ export function createProposalHost(page) {
 
         /** Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load; `changed`: `before` has what that entry lacks, and is put on screen there; not at all where its step never lands: who waits says how long. */
         async back(at, before, changed = false) {
-            const put = () => page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false, back: true }).then(viewStood);
+            const put = () => page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false, counted: true }).then(viewStood);
             const by = at ? at - 1 - position() : stepsOutOfPreview();      // what was done on a proposal that could not be left has entries of its own
             // steps add up: with one still to come, a second would leave the view before as well. And where the page stands on that view's entry
             // already, no step shows it. So it is put on screen here

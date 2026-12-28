@@ -28,10 +28,13 @@ from annzarro.tests.browser.agents_parts import show_part  # noqa: E402
 from annzarro.tests.browser.test_agents_page import _free_port  # noqa: E402
 from annzarro.tests.browser.test_agents_preview_meets_a_step import FIRST_WRITE_WAITS  # noqa: E402
 from annzarro.tests.browser.test_agents_proposals import CONFIGS, P1, REPO, SETTLED, _entry_written, _store, _wait  # noqa: E402
+from annzarro.tests.browser.test_agents_stopped_while_opening import KEEP_FILTER  # noqa: E402
+from annzarro.tests.browser.test_agents_stuck_proposal import P4, _open_mine  # noqa: E402
 from annzarro.tests.browser.test_agents_whose_view_stands import Held  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_what_will_change import link, plot, view_of  # noqa: E402
 from annzarro.tests.browser.waits import expect_stays  # noqa: E402
+from annzarro.tests.ui_helpers import dataset_path, start_open_dataset  # noqa: E402
 
 LEVEL = ".agents-level"
 NOTICE = ".notification-ask"
@@ -853,3 +856,28 @@ def test_add_this_dataset_asks_and_then_the_agent_may_work_with_it(world):
     page.wait_for_selector("button:has-text('Add this dataset')", state="detached", timeout=15000)
     assert world.grant()["scopes"][world.b] == {"images": "ask", "values": False}
     assert world.tool("describe_dataset", dataset=world.b)
+
+
+@pytest.mark.parametrize("how", ["switch", "link", "panel set"])
+def test_nothing_is_applied_unasked_while_what_the_user_opens_waits(world, how):
+    """It would come over the view they are about to leave, and end their switch. It waits as a card, and what they chose opens."""
+    page = world.page()
+    _set_level(world, page, "change")
+    _entry_written(page)
+    if how == "switch":
+        page.evaluate(KEEP_FILTER, [{"col": "grp", "op": "<", "value": 50}])
+        waits = Held(page, re.compile(r"(structure|subset).*b\.zarr"))
+        start_open_dataset(page, world.b)
+    else:
+        page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.clearCache('/api/v1/datasets')")
+        waits = Held(page, re.compile(r"/api/v1/datasets(\?|$)"))
+        _open_mine(page, how, world.a)
+    _wait(page, lambda: waits.routes, "what the user chose waits")
+    world.propose(9)
+    page.wait_for_selector(".agents-proposal", state="attached", timeout=30000)
+    expect_stays(lambda: _size(page) == 3, "nobody pressed for it, and what the user chose is on its way", page=page, seconds=5.0)
+    waits.let_go()
+    if how == "switch":
+        _wait(page, lambda: dataset_path(page) == world.b and page.evaluate(SETTLED), "the dataset the user chose opens", timeout=30)
+    else:
+        _wait(page, lambda: page.query_selector(f".tile[data-tile-id='{P4}']") and page.evaluate(SETTLED), "what the user chose opens", timeout=30)
