@@ -14,7 +14,7 @@ from annzarro.tests.browser.test_agents_late_step_out import HELD_STEP, LEAVES, 
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the fixtures)
     CHANGED, IDX, ONE, P1, P2, P3, SETTLED, _card, _discard, _doc, _entry_written, _open, _reloaded, _sharing, _wait, browser, server)
 from annzarro.tests.browser.test_what_will_change import plot
-from annzarro.tests.browser.waits import expect_stays
+from annzarro.tests.browser.waits import card_stood, expect_stays
 
 BAR = "#agents-preview-bar"
 KINDS = {"a plot added": CHANGED, "only a size": {P1: plot(P1, pointSize=9.37, autoPointSize=False)}}
@@ -121,6 +121,42 @@ def test_a_view_still_to_be_shown_is_not_the_proposals(server, browser, kind, st
     _land(page)
     _wait(page, lambda: page.evaluate(SETTLED) and page.evaluate(IDX) == 1, "the user's view stands")
     assert not page.query_selector(f".tile[data-tile-id='{P2}']"), "it is the view of the entry"
+    _resize(page, 4.21)
+    _saved_by_itself(page, mock, since)
+    assert _theirs(page, mock, since) == []
+    _reloaded(page)
+    _wait(page, lambda: page.evaluate(SETTLED), "the page is open again")
+    assert _theirs(page, mock, since) == []
+    ctx.close()
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_proposal_on_screen_is_not_written_onto_the_entry_of_another(server, browser, kind):  # noqa: F811
+    """The first is discarded. While the next opens a Forward lands on the entry of the first, and the page's steps out are late: what is written there is still a proposal's."""
+    _, a, _ = server
+    ctx, page, mock = _discarded(server, browser, kind)
+    since = len(mock.views)
+    row = mock.propose(_doc(KINDS[kind]), dataset=a)
+    page.wait_for_selector(f"{_card(page, row)} button:has-text('Preview')")
+    card_stood(page)
+    page.evaluate(HOLD, "CompressionStream")
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_function("() => window.held", timeout=30000)      # its entry is about to be written
+    _onto_the_proposals_entry(page)
+    page.evaluate("() => window.letGo()")
+    page.wait_for_function(f"() => ({IDX})() === 3", timeout=30000)
+    page.wait_for_selector(f"{BAR} button:has-text('Keep')", timeout=60000)
+    assert page.evaluate("() => history.state.azPreview.back") == 1, "the way back is to the user's entry"
+    page.evaluate(f"() => {{ const land = window.landTheStep; {HELD_STEP} land(); }}")      # the step out: the first one's entry, and one more is asked for
+    page.wait_for_function(f"() => ({IDX})() === 2", timeout=20000)
+    page.evaluate(CHANGE, 0.41)      # in the proposal on screen
+    page.wait_for_function(f"() => ({IDX})() === 3", timeout=20000)
+    assert page.evaluate(MARK), "the change has an entry, and it is the proposal's"
+    assert not THEIRS.search(json.dumps(page.evaluate(WRITTEN))), "no entry without its mark holds it"
+    page.evaluate("() => window.landTheStep()")
+    page.wait_for_selector(BAR, state="detached", timeout=30000)
+    _wait(page, lambda: page.evaluate(SETTLED) and page.evaluate(IDX) == 1, "the user's view stands")
+    page.evaluate("() => window.seen.clear()")
     _resize(page, 4.21)
     _saved_by_itself(page, mock, since)
     assert _theirs(page, mock, since) == []

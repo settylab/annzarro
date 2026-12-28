@@ -12,7 +12,7 @@ import { checkedDocument, outlineIds, filtersOnScreen, changeTold, addedTold } f
 import { isOfOpen } from './open-dataset.js';
 import { datasetWords } from './dataset-name.js';
 import { forAnother, anotherWords } from './other-dataset.js';
-import { beginPreview, keepPreview, closePreview, previewSettled, previewEnding, onceUsersView, isUsersPanel, BY, beforeSwitch, proposalCame, stepOutAwaited, stepUnapplied, stepUnderWay, onPreviewsEntry, usersViewOn, viewSettled } from '../app/preview-entry.js';
+import { beginPreview, keepPreview, closePreview, previewSettled, previewEnding, onceUsersView, isUsersPanel, BY, beforeSwitch, proposalCame, stepOutAwaited, stepUnapplied, stepUnderWay, onPreviewsEntry, onPassedOver, usersViewOn, viewSettled } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { panelSetToView } from '../utils/deeplink.js';
 import { asksForNames, diffOnScreen } from '../app/kept-filter.js';
@@ -392,6 +392,7 @@ export function createProposals(env) {
             env.changed();
             return;
         }
+        if (onPassedOver()) await host().written();      // on another proposal's entry: this one gets its own first
         keepPreview(host().putState);
         clear().removeBar();
         await host().keep(position, pruned);

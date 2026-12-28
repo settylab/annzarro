@@ -158,6 +158,20 @@ test('Keep without an answer leaves the preview up and says that it is not known
     assert.deepEqual([proposals.previewing(), bar(), seen.back, seen.kept], [null, false, 0, 1]);
 });
 
+test('Keep on the entry of another proposal first gives this one its own, while it is still a proposal\u2019s', async (t) => {
+    const { history } = globalThis.window;
+    t.after(() => { globalThis.window.history = history; });
+    const order = [];
+    const { proposals, seen } = decisions(t, { host: { putState: () => order.push('mark off'), written: async () => {
+        order.push(onUndecidedPreview() ? 'written as the proposal' : 'written');
+        globalThis.window.history = { state: { azIdx: 3 } };
+    } } });
+    await proposals.preview(PROPOSAL);
+    globalThis.window.history = { state: { azIdx: 2, azPreview: { id: 'another', back: 1, path: null } } };
+    await proposals.keep();
+    assert.deepEqual([order, seen.kept], [['written as the proposal'], 1]);
+});
+
 test('Keep over a view of the user\u2019s own accepts nothing: the bar goes, the agent hears that it was left, and the proposal waits as a card', async (t) => {
     const asked = [];
     const { proposals, seen, bar } = decisions(t, { api: { acceptProposal: async () => { asked.push(1); return { status: 'accepted' }; } } });
