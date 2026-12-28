@@ -133,7 +133,7 @@ export function createProposalHost(page) {
                 return put();
             }
             const back = await new Promise((resolve) => {
-                const stop = host.onStep((detail) => { if (detail && 'said' in detail) { stop(); resolve(!detail.failed); } });      // only a landing says that the view is back
+                const stop = host.onStep((detail) => { if (detail && 'said' in detail) { stop(); resolve(!detail.failed && !detail.overtaken); } });      // only a landing says that the view is back; not where the user opened something else over it
                 stepOutAsked(true);
                 window.history.go(by);
             });

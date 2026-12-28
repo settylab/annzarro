@@ -6,9 +6,11 @@ import pytest
 
 from annzarro.tests.browser.test_agents_late_step_out import _saved_by_itself
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the fixtures)
-    CHANGED, FEWER, IDX, ONE, P1, P3, SETTLED, STUCK, _card, _doc, _entry_written, _open, _reloaded, _sharing, _tiles, _wait, browser, server)
+    CHANGED, FEWER, IDX, ONE, P1, P3, SETTLED, STUCK, _card, _discard, _doc, _entry_written, _open, _reloaded, _sharing, _tiles, _wait, browser, server)
 from annzarro.tests.browser.test_agents_stuck_proposal import P4, _open_mine, _stands, _without_the_users_cells
-from annzarro.tests.ui_helpers import dataset_path
+from annzarro.tests.browser.test_agents_whose_view_stands import HANGS, Held
+from annzarro.tests.browser.waits import expect_stays
+from annzarro.tests.ui_helpers import dataset_path, start_open_dataset
 
 BAR = "#agents-preview-bar"
 SIZE = "(id) => (window.sessionManager.captureView().layout.panelConfigs[id] || {}).pointSize"
@@ -62,4 +64,43 @@ def test_after_a_proposal_that_never_arrived_changes_are_saved(server, browser):
     _wait(page, lambda: page.evaluate(IDX) == at, "Back leaves its entry")
     _wait(page, lambda: dataset_path(page) == a and page.evaluate(SETTLED) and _tiles(page) == [P1], "the user's view stands")
     _a_change_is_saved(page, mock, a, P1)
+    ctx.close()
+
+
+#: the server says at once what of a proposal's filter this dataset takes
+FILTER_KNOWN = """async () => { const { DataManager } = await import('/static/js/data-manager.js');
+    DataManager.previewSubset = async (path, subset) => ({ subset }); DataManager.clearCache(); }"""
+
+
+@pytest.mark.parametrize("how", ["switch", "link", "panel set"])
+def test_a_discard_that_hangs_does_not_put_the_old_view_over_what_the_user_opens(server, browser, how):  # noqa: F811
+    """What they changed while the proposal opened is brought back by Discard, but not once they have opened something else."""
+    _, a, b = server
+    mock = _sharing(a)
+    mock.grants[0]["datasets"] = [a, b]
+    ctx, page = _open(browser, server, mock, ONE)
+    _wait(page, lambda: len(mock.views) > 0, "the user's own view is uploaded first")
+    card = _card(page, mock.propose(_doc(CHANGED, subset=FEWER), dataset=a))
+    _entry_written(page)
+    page.evaluate(FILTER_KNOWN)
+    cells = Held(page, HANGS)
+    page.click(f"{card} button:has-text('Preview')")
+    _wait(page, lambda: cells.routes, "the cells of the proposal are asked for")
+    page.evaluate(RESIZE, P1)
+    cells.let_go()
+    page.wait_for_selector(f"{BAR} button:has-text('Discard'):not([disabled])", timeout=60000)
+    page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.clearCache()")
+    cells = Held(page, HANGS)
+    _discard(page)
+    _wait(page, lambda: cells.routes, "the user's own cells are asked for")
+    if how == "switch":
+        start_open_dataset(page, b)
+    else:
+        _open_mine(page, how, b)
+    _wait(page, lambda: dataset_path(page) == b, "what the user chose opens", timeout=20)
+    mine = P1 if how == "switch" else P4
+    there = lambda: dataset_path(page) == b and _tiles(page) == [mine] and page.evaluate(SETTLED) and not page.query_selector(BAR)  # noqa: E731
+    _wait(page, there, "the user's own view")
+    cells.let_go()
+    expect_stays(lambda: dataset_path(page) == b and _tiles(page) == [mine], "the view before does not come over it", page=page, seconds=2.0)
     ctx.close()
