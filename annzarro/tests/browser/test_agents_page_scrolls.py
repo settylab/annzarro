@@ -423,6 +423,8 @@ def _paused(page, css="[data-focus-key='pause-g1']", by="mouse"):
         page.mouse.click(*_middle(page, css))
     else:
         page.focus(css)
+        page.keyboard.press("Shift+Tab")
+        page.keyboard.press("Tab")          # as a user comes there: not every browser shows a focus that a script gave as the keyboard's
         page.keyboard.press(by)
     page.wait_for_function("(css) => document.querySelector(css).textContent.startsWith('Resume')", arg=css, timeout=10000)
 
@@ -595,7 +597,9 @@ def test_a_page_that_paints_twice_a_second_takes_a_press_all_the_same(panel, wha
     page.locator(css).scroll_into_view_if_needed()
     page.wait_for_selector(f"{css}:not([aria-disabled])")
     card_stood(page)
-    page.evaluate("""(css) => { window.__moved = 0; window.__took = []; addEventListener('click', (event) => { if (event.target.matches(css)) window.__took.push(performance.now() - window.__moved); }); }""", css)
+    page.evaluate("""(css) => { window.__moved = 0; window.__first = 0; window.__took = [];
+        addEventListener('pointerdown', () => { window.__first ||= performance.now(); }, true);
+        addEventListener('click', (event) => { if (event.target.matches(css)) window.__took.push(performance.now() - window.__moved); }); }""", css)
     page.evaluate(SLOW)
     page.evaluate(f"() => {{ {ROOT}.scrollTop -= 40; window.__moved = performance.now(); }}")
     now = _middle(page, css)
@@ -609,7 +613,8 @@ def test_a_page_that_paints_twice_a_second_takes_a_press_all_the_same(panel, wha
         page.evaluate("() => new Promise((done) => setTimeout(done, 50))")
     took = page.evaluate("() => window.__took")
     assert len(mock.count("POST", tail)) == 1 and len(took) == 1, "it counted once"
-    assert took[0] < (3000 if what == "Resume" else 1500), f"after {took[0]:.0f} ms"
+    after = took[0] - page.evaluate("() => window.__first - window.__moved")          # of the first press: until that is there, each step of the test waits for a frame in some browsers
+    assert after < (3000 if what == "Resume" else 1500), f"{after:.0f} ms after the first press"
     assert what == "Pause" or took[0] > 600, f"after {took[0]:.0f} ms"
 
 
