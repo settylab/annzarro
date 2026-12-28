@@ -170,3 +170,41 @@ def test_a_second_back_while_the_step_forward_is_on_its_way_keeps_every_entry(br
     page.locator("#view-redo").click()
     until(page, shown, before[ends + 1], timeout=20)
     assert page.evaluate(ENTRIES) == [before, ends + 1]
+
+
+#: a change, and `way` pressed `age` ms after it by the page's own clock; __written: whether the change had an entry at the press
+QUICK = """([way, age, id]) => { const n = navigation.entries().length;
+    window.PanelManager.getPanel(id).updateConfig({ pointOpacity: 0.37, autoPointOpacity: false }); document.dispatchEvent(new Event('change', { bubbles: true }));
+    setTimeout(() => { window.__written = navigation.entries().length > n;
+        if (way === 'the button') document.getElementById('view-undo').click();
+        else if (way === 'Ctrl+Z') document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true, cancelable: true }));
+        else history.back(); }, age); }"""
+SHOWN = "(o) => window.PanelManager.getPanel('cell-plot-A').getConfig().pointOpacity === o"
+CAN_REDO = "() => document.getElementById('view-redo').getAttribute('aria-disabled') !== 'true'"
+
+
+@pytest.mark.parametrize("age", [100, 300])
+@pytest.mark.parametrize("way", ["the button", "Ctrl+Z", "the browser's Back"])
+def test_undo_right_after_a_change_keeps_it_for_redo_and_the_browsers_back_does_not(browser, server, way, age):  # noqa: F811
+    """As the user guide says it (share links)."""
+    root, data = server
+    page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
+    page.goto(make_link(root, data / "fixture_small.zarr"))
+    wait_for_open(page)
+    until(page, "() => location.hash.startsWith('#view=z1.')", timeout=30)
+    _set(page, OPACITY, "0.5")
+    page.locator(OPACITY).blur()        # in a text field Ctrl+Z is the field's own
+    before, at = page.evaluate(ENTRIES)
+    page.evaluate(QUICK, [way, age, "cell-plot-A"])
+    until(page, "() => window.__written !== undefined")
+    assert page.evaluate("() => window.__written") is False, "the change has no entry yet at the press"
+    until(page, SHOWN, 0.5, timeout=20)
+    if way == "the browser's Back":
+        expect_stays(lambda: not page.evaluate(CAN_REDO), "nothing is there to redo", page=page, seconds=1.5)
+        assert page.evaluate(ENTRIES) == [before, at]
+        return
+    until(page, CAN_REDO, timeout=20)
+    views, now = page.evaluate(ENTRIES)
+    assert now == at and views[:at + 1] == before and [v[1] for v in views[at + 1:]] == [0.37]
+    page.click("#view-redo")
+    until(page, SHOWN, 0.37, timeout=20)
