@@ -213,7 +213,7 @@ def test_lock_timeout_answers_503(app):
     holder = multiprocessing.get_context("spawn").Process(target=_hold, args=(sessions, 4))
     holder.start()
     try:
-        _wait_held(sessions)
+        _wait_held(sessions, holder)
         app.config["lock_timeout_s"] = 0.2
         atomic_store.set_default_lock_timeout(0.2)
         assert _save(login(app, USER), "a0").status_code == 503
@@ -228,18 +228,22 @@ def test_lock_timeout_answers_503(app):
 def _hold(sessions, seconds):
     import time
     from annzarro.server import session_store
+    open(os.path.join(sessions, ".runs"), "w").close()
     with session_store.locked(sessions):
         open(os.path.join(sessions, ".held"), "w").close()
         time.sleep(seconds)
 
 
-def _wait_held(sessions):
+def _wait_held(sessions, holder):
+    """A new process imports this file first: on a busy machine that alone can take long. The red says which of the two was missing."""
     import time
-    for _ in range(300):
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and holder.exitcode is None:
         if os.path.exists(os.path.join(sessions, ".held")):
             return
         time.sleep(0.05)
-    raise AssertionError("the lock holder did not start")
+    ran = os.path.exists(os.path.join(sessions, ".runs"))
+    raise AssertionError(f"the lock holder {'ran and did not get the lock' if ran else 'did not come to run'} (its exit code: {holder.exitcode})")
 
 
 ROUNDS = 100
