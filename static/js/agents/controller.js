@@ -51,7 +51,7 @@ const NO_PROPOSALS = {
     proposalCard: (proposal) => h('div', { class: 'agents-card', data: { proposal: proposal.id } }, h('p', { class: 'small text-danger mb-0', attrs: { role: 'alert' },
         text: 'An agent proposed a change, but this page cannot show it: a part of AnnZarro did not load. Reload the page.' })),
     createProposals: () => ({ previewing: () => null, onState() {}, discard: async () => {} }),
-    createProposalNotices: () => ({ onState() {}, withdraw() {}, clear() {} }),
+    createWaitingNotice: () => ({ onState() {}, paint() {}, panelTurned() {}, clear() {} }),
 };
 
 /** What the panel says of a decision that does not stand as the user made it. */
@@ -114,7 +114,7 @@ export function createController(env) {
     let offering = null;
 
     if (!env.proposalPage) console.error('Agents: the proposal modules were not handed to the controller (env.proposalPage, boot.js); proposals cannot be shown or applied.');
-    const { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal, compareViews } = env.proposalPage || NO_PROPOSALS;
+    const { createProposals, proposalCard, createWaitingNotice, proposalHost, acceptProposal, compareViews } = env.proposalPage || NO_PROPOSALS;
     const openDataset = () => { const host = proposalHost(); const d = env.openDatasets()[0]; return d && host ? host.dataset() : null; };
     const openName = () => {
         const name = (latest && latest.open_name) || (env.openDatasets()[0] || {}).label || '';
@@ -124,7 +124,6 @@ export function createController(env) {
         api, page: pageId, host: proposalHost, closePanel: () => panel.close(), names: () => (latest && latest.dataset_names) || {}, openName, fresh: (id) => freshRow('proposals', id),
         answered: (id) => panel.answered(id),
         changed: () => {
-            if (proposals.previewing()) notices.withdraw(proposals.previewing());
             if (latest) panel.refresh(latest);
             poller.kick();
         },
@@ -153,7 +152,7 @@ export function createController(env) {
         // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it; nor under a guide
         blocked: () => !!guides.running() || !!document.querySelector('.modal.show, .session-card-ask, #agents-preview-bar, .az-popover .az-filter-builder')      // the last: a table's open filter
             || (panelOpen && (latest.grants || []).some((g) => g.status === 'pending')) || (latest.renders || []).some((r) => r.consent_needed),
-        changed: () => { if (latest) showButton(); poller.kick(); },
+        changed: () => { if (latest) showButton(); notices.paint(); poller.kick(); },
     });
     const cards = new Map();
     const came = new Map();      // proposal id -> the view it came to (`onScreen.look`), where its dataset was open then
@@ -166,7 +165,11 @@ export function createController(env) {
         get names() { return latest && latest.dataset_names; },
         get key() { return `${openDataset()}|${onScreen.count()}`; },
     };
-    const notices = createProposalNotices({ host: proposalHost, openDataset, review: (proposal) => panel.review(proposal.id) });
+    const kept = async (call) => { await ask(call); await poller.kick(); };
+    const notices = createWaitingNotice({
+        host: proposalHost, openDataset, told, trying: auto.trying, panelOpen: () => panelOpen, show: (item) => panel.review(item.id, item.kind),
+        later: (body) => kept((a) => a.later(body)), endLater: () => kept((a) => a.endLater()), now, setTimer: later, target: win,
+    });
     let stopStep = null;
     let paintedKey = null;
 
@@ -351,7 +354,7 @@ export function createController(env) {
         unlock: () => openUnlock(),
         canUnlock: () => mayUnlock,
         onChanged: () => poller.kick(),
-        onOpen: (open) => { panelOpen = open; button.setExpanded(open); if (open) { poller.kick(); poller.settled().then(() => panel.opened()); } },
+        onOpen: (open) => { panelOpen = open; button.setExpanded(open); notices.panelTurned(open); if (open) { poller.kick(); poller.settled().then(() => panel.opened()); } },
     });
 
     function apply(state) {

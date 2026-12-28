@@ -23,7 +23,7 @@ from .instance import state_dir
 from annzarro.utils import private_files
 
 FILE = "agents.json"
-EMPTY = {"version": 1, "grants": {}, "tokens": {}, "codes": {}, "paused": {}, "decided": {}}
+EMPTY = {"version": 1, "grants": {}, "tokens": {}, "codes": {}, "paused": {}, "decided": {}, "quiet": {}}
 
 
 def path(config) -> str:

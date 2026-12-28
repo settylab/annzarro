@@ -20,6 +20,7 @@ const MODE = named(enums.proposalModes);
 const PHASE = named(enums.proposalPhases);
 
 const ACTING_MS = 3000;
+const TRYING_MS = 10000;      // contract-value-ok: chosen, not limits.drawHeartbeatS: so long a proposal that may be applied without a press is not told of as waiting
 /** How often the page looks whether a view on its way has come (chosen). */
 const WAIT_MS = 250;
 /** The notice of a change waits this long for its Undo (chosen: the other waits of the interface). */
@@ -69,6 +70,7 @@ export function createAutoApply(env) {
     const changes = [];             // {grant, name, proposal, told, said, position, stood, after, ids, undone, mixed}: what was applied unasked, and the view before and after it
     const notices = new Map();      // grant id -> {changes, handle, drawn}: the notice of an agent, the changes it tells of (the newest first), and what it shows
     const undos = new Map();        // grant id -> times of the user's Undos
+    const trying = new Map();       // proposal id -> since when: what is about to be applied unasked, so nothing need be said of it yet
     let chain = Promise.resolve();
     let acting = null;
     let applying = null;            // the look before the change being applied now
@@ -217,18 +219,18 @@ export function createAutoApply(env) {
     }
 
     async function apply(proposal, came) {
-        if (!mayTry(proposal)) return;
+        if (!mayTry(proposal)) return false;
         const still = () => mayTry(proposal) && pending(proposal);
         const replaces = proposal.mode !== MODE.add;
-        if (!(await gate.whenIdle(() => !still())) || !still()) return;
-        for (; replaces && !(seen.look().still && host().recorded()); await new Promise((done) => setTimer(done, WAIT_MS))) if (!still()) return;      // something is on its way, or Undo could not return to this view yet
-        if (replaces && !onItsView(proposal, came)) return;
+        if (!(await gate.whenIdle(() => !still())) || !still()) return false;
+        for (; replaces && !(seen.look().still && host().recorded()); await new Promise((done) => setTimer(done, WAIT_MS))) if (!still()) return false;      // something is on its way, or Undo could not return to this view yet
+        if (replaces && !onItsView(proposal, came)) return false;
         watch();
         const stood = seen.look();
         const before = replaces ? null : new Set(host().panelIds());
         applying = stood;
         const result = await accept(proposal, { auto: true, still: () => !replaces || seen.untouched(stood) }).finally(() => { applying = null; });
-        if (result.status !== PHASE.accepted) { drawAll(); return; }
+        if (result.status !== PHASE.accepted) { drawAll(); return false; }
         const change = { grant: proposal.grant, name: proposal.agent, proposal, told: result.told, said: result.said || [], position: result.position, stood, after: seen.applied(stood), undone: false,
             ids: before ? host().panelIds().filter((id) => !before.has(id)) : null };
         changes.push(change);
@@ -237,6 +239,7 @@ export function createAutoApply(env) {
         setTimer(() => env.changed(), ACTING_MS + 50);
         await tell(change);
         drawAll();
+        return true;
     }
 
     return {
@@ -244,8 +247,12 @@ export function createAutoApply(env) {
         arrived(proposal) {
             if (!mayTry(proposal)) return;
             const came = { view: lookNow(), changes: changes.length };
-            chain = chain.then(() => apply(proposal, came)).catch((error) => console.warn('A proposal was not applied:', error));
+            trying.set(proposal.id, now());
+            chain = chain.then(() => apply(proposal, came)).catch((error) => console.warn('A proposal was not applied:', error))
+                .then((applied) => { if (!applied && trying.delete(proposal.id)) env.changed(); });      // it waits for the user from here on
         },
+        /** Whether `id` is about to be applied without a press; what the user's hand holds up for long is told of. */
+        trying: (id) => now() - trying.get(id) < TRYING_MS,
         /** The name of the agent whose change the button announces now, or null. */
         acting: () => (acting && now() < acting.until ? acting.name : null),
         /** Resolves when the proposals that arrived so far are dealt with (tests). */

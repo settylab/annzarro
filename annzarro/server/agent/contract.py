@@ -17,7 +17,7 @@ import os
 from typing import Any
 
 from . import guide_controls, guide_routes
-from . import every, grants, instance, levels, owner, pairing, proposal_form, proposal_routes, render_images, render_routes, renders, views
+from . import every, grants, instance, levels, owner, pairing, proposal_form, proposal_routes, quiet, render_images, render_routes, renders, views
 from . import desktop, key_grants, page_routes, pages, request_routes, stage, visitors
 from annzarro.agent import wire
 from .shape import INSTANCE_ID, PAGE_ID, SHA256
@@ -82,6 +82,7 @@ def build() -> dict:
             "unlockKeyS": owner.KEY_TTL_S,
             "nameChars": grants.NAME_CHARS,
             "visitorStayS": visitors.STAY_S,
+            "laterS": quiet.FOR_S,
         },
         "handshake": {"localHello": wire.LOCAL_HELLO_PATH, "localUnlock": wire.LOCAL_UNLOCK_PATH, "owner": f"{API_ROOT}/owner",
                       "fieldSep": wire.FIELD_SEP, "labelServer": wire.LABEL_SERVER, "labelClient": wire.LABEL_CLIENT,

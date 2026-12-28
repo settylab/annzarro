@@ -194,10 +194,12 @@ def test_a_proposal_shows_a_card_and_one_notice_in_the_tab_of_its_dataset_and_ta
     other_ctx, other = _open(browser, server, mock, dataset=b)
     page.focus("#btn-open-link")
     mock.propose(_doc(CHANGED), dataset=a, description="Look at <img src=x onerror=window.__pwned=1> the clusters.")
-    page.wait_for_function("() => [...document.querySelectorAll('.notification-title')].some((e) => e.textContent.trim() === 'Proposal')", timeout=40000)
+    page.wait_for_function("() => [...document.querySelectorAll('.notification-title')].some((e) => e.textContent.trim() === 'Agents')", timeout=40000)
     assert page.evaluate("() => document.activeElement.id") == "btn-open-link", "the notice takes no focus"
     assert page.query_selector("#agents-panel:not([hidden])") is None, "and opens no panel"
-    assert "Proposal from the agent “Claude Code”" in page.inner_text(".notification-ask")
+    said = page.inner_text("#agents-notices .notification-ask")
+    assert "proposes a change to your view." in said and "Claude Code" in said and "img" not in said, "who and what, none of the agent's own words"
+    assert page.locator("#agents-notices .notification-ask button:not(.btn-close)").all_inner_texts() == ["Show", "Later"]
     assert page.get_attribute("#btn-agents", "aria-label") == "Agents: 1 proposal is waiting"
     card = _card(page, mock.proposals[0])
     assert page.query_selector(f"{card} .agents-frame-block img") is None and "<img src=x" in page.inner_text(f"{card} .agents-frame-block")
@@ -205,7 +207,8 @@ def test_a_proposal_shows_a_card_and_one_notice_in_the_tab_of_its_dataset_and_ta
     elsewhere = _card(other, mock.proposals[0], ready=False)
     assert "which is not open in this tab." in other.inner_text(elsewhere)
     assert other.eval_on_selector_all(f"{elsewhere} button", "(e) => e.map((b) => b.textContent)") == ["Open a.zarr and accept", "Accept on this dataset", "Decline"]
-    expect_stays(lambda: other.query_selector(".notification-ask") is None, "a tab on another dataset is never told", page=other, seconds=3.0)
+    # the panel was open there for the card: what stood in it is not told again
+    expect_stays(lambda: other.query_selector(".notification-ask") is None, "a tab whose panel showed the card is not told", page=other, seconds=3.0)
     ctx.close()
     other_ctx.close()
 
@@ -257,23 +260,24 @@ def test_a_document_that_does_not_match_its_hash_and_a_page_without_sha256_apply
 
 @pytest.mark.parametrize("width,height", [(1440, 900), (1000, 700), (600, 800)])
 def test_the_notice_covers_nothing_the_user_acts_on(server, browser, width, height):
-    """Real pointer clicks (Playwright refuses one another element would take) while notices of two proposals are up."""
+    """Real pointer clicks (Playwright refuses one another element would take) while the notice of two proposals is up."""
     _, a, _ = server
     mock = _mock(a)
     ctx, page = _open(browser, server, mock)
     page.set_viewport_size({"width": width, "height": height})
     row = mock.propose(_doc(CHANGED), dataset=a)
     mock.propose(_doc({P2: plot(P2)}), dataset=a, gid="g2", agent="Other")
-    page.wait_for_function("() => document.querySelectorAll('.notification-ask').length === 2", timeout=40000)
+    page.wait_for_function("() => document.querySelector('#agents-notices')?.textContent.includes('Also waiting: 1 proposal.')", timeout=40000)
+    assert page.locator("#agents-notices .notification-ask").count() == 1, "one notice, whatever waits"
     page.click("#btn-agents", timeout=5000)
     card = _card(page, row)
     page.click(".agents-panel-head .btn-close", timeout=5000)
     page.wait_for_selector("#agents-panel", state="hidden")
-    assert page.locator(".notification-ask").first.is_visible(), "the notices are still there"
+    expect_stays(lambda: page.query_selector("#agents-notices .notification-ask") is None, "what stood in the open panel is not told again", page=page, seconds=2.0)
     page.click("#btn-agents", timeout=5000)
     page.click(f"{card} button:has-text('Preview')", timeout=5000)
     page.wait_for_selector("#agents-preview-bar")
-    page.click("#agents-preview-bar button:has-text('Discard')", timeout=5000)        # the other proposal's notice is still pending
+    page.click("#agents-preview-bar button:has-text('Discard')", timeout=5000)
     page.wait_for_selector("#agents-preview-bar", state="detached")
     ctx.close()
 
@@ -811,7 +815,7 @@ def test_a_proposal_for_a_dataset_of_the_same_name_is_for_another_dataset(server
     card = _card(page, row, ready=False)
     assert "For one/a.zarr, which is not open in this tab." in page.inner_text(card), "named as the rest of the panel names it"
     assert page.eval_on_selector_all(f"{card} button", "(e) => e.map((b) => b.textContent)") == ["Open one/a.zarr and accept", "Accept on this dataset", "Decline"]
-    expect_stays(lambda: page.query_selector(".notification-ask") is None, "no notice offers it", page=page, seconds=3.0)
+    expect_stays(lambda: page.query_selector(".notification-ask") is None, "the panel showed it", page=page, seconds=3.0)
     assert not mock.count("POST", "accept") and not _results(mock) and _tiles(page) == [P1]
     ctx.close()
 

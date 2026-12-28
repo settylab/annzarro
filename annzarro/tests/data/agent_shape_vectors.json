@@ -3888,6 +3888,328 @@
    "refusal": "here"
   }
  ],
+ "later": [
+  {
+   "body": {},
+   "refusal": null
+  },
+  {
+   "body": {
+    "unknown_key": 1
+   },
+   "refusal": ""
+  },
+  {
+   "body": null,
+   "refusal": ""
+  },
+  {
+   "body": [],
+   "refusal": ""
+  },
+  {
+   "body": "x",
+   "refusal": ""
+  },
+  {
+   "body": 1,
+   "refusal": ""
+  },
+  {
+   "body": {
+    "agents": []
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "agents": null
+   },
+   "refusal": "agents"
+  },
+  {
+   "body": {
+    "agents": true
+   },
+   "refusal": "agents"
+  },
+  {
+   "body": {
+    "agents": 0
+   },
+   "refusal": "agents"
+  },
+  {
+   "body": {
+    "agents": 1.5
+   },
+   "refusal": "agents"
+  },
+  {
+   "body": {
+    "agents": ""
+   },
+   "refusal": "agents"
+  },
+  {
+   "body": {
+    "agents": "x"
+   },
+   "refusal": "agents"
+  },
+  {
+   "body": {
+    "agents": {}
+   },
+   "refusal": "agents"
+  },
+  {
+   "body": {
+    "agents": [
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x"
+    ]
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "agents": [
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x"
+    ]
+   },
+   "refusal": "agents"
+  },
+  {
+   "body": {
+    "agents": [
+     "x",
+     null
+    ]
+   },
+   "refusal": "agents"
+  },
+  {
+   "body": {
+    "agents": [
+     1
+    ]
+   },
+   "refusal": "agents"
+  },
+  {
+   "body": {
+    "came": []
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "came": null
+   },
+   "refusal": "came"
+  },
+  {
+   "body": {
+    "came": true
+   },
+   "refusal": "came"
+  },
+  {
+   "body": {
+    "came": 0
+   },
+   "refusal": "came"
+  },
+  {
+   "body": {
+    "came": 1.5
+   },
+   "refusal": "came"
+  },
+  {
+   "body": {
+    "came": ""
+   },
+   "refusal": "came"
+  },
+  {
+   "body": {
+    "came": "x"
+   },
+   "refusal": "came"
+  },
+  {
+   "body": {
+    "came": {}
+   },
+   "refusal": "came"
+  },
+  {
+   "body": {
+    "came": [
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x"
+    ]
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "came": [
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x"
+    ]
+   },
+   "refusal": "came"
+  },
+  {
+   "body": {
+    "came": [
+     "x",
+     null
+    ]
+   },
+   "refusal": "came"
+  },
+  {
+   "body": {
+    "came": [
+     1
+    ]
+   },
+   "refusal": "came"
+  },
+  {
+   "body": {
+    "new": false
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "new": null
+   },
+   "refusal": "new"
+  },
+  {
+   "body": {
+    "new": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "new": 0
+   },
+   "refusal": "new"
+  },
+  {
+   "body": {
+    "new": 1.5
+   },
+   "refusal": "new"
+  },
+  {
+   "body": {
+    "new": ""
+   },
+   "refusal": "new"
+  },
+  {
+   "body": {
+    "new": "x"
+   },
+   "refusal": "new"
+  },
+  {
+   "body": {
+    "new": []
+   },
+   "refusal": "new"
+  },
+  {
+   "body": {
+    "new": {}
+   },
+   "refusal": "new"
+  }
+ ],
  "page_bye": [
   {
    "body": {

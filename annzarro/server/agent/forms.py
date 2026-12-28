@@ -52,7 +52,7 @@ _ROW = {"id": str, "user": str, "grant": str, "dataset": str, "status": str, "cr
 
 GRANTS = whole(grants=Rows({"id": str, "user": str, "name": str, "status": str, "created_ts": NUMBER, "expires_ts": NUMBER, "datasets": [str], "see_view": bool,
                             "scopes": Rows(dict), "paused": bool, "token_hash": (str, OR_NONE)}),
-               tokens=Rows(str), codes=Rows(dict), paused=Rows(bool), decided=Rows(NUMBER), invitations=Rows({"live": [dict]}))
+               tokens=Rows(str), codes=Rows(dict), paused=Rows(bool), decided=Rows(NUMBER), quiet=Rows({"new": NUMBER, "agents": Rows(NUMBER), "came": Rows(NUMBER)}), invitations=Rows({"live": [dict]}))
 PROPOSALS = whole(proposals=Rows({**_ROW, "expires_ts": NUMBER, "bytes": NUMBER, "reviewing_until": (*NUMBER, OR_NONE), "results": dict}))
 GUIDES = whole(guides=Rows({**_ROW, "expires_ts": NUMBER, "steps": list}))
 DRAWINGS = whole(requests=Rows({**_ROW, "bytes": NUMBER, "panels": list, "results": Rows(dict)}), hourly=Rows(list))

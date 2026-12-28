@@ -10,7 +10,7 @@ import { agentCalls, datasetElement } from './dataset-name.js';
 import { WAITING, CAME_ALREADY, REQUEST_ENDED, connectedWords, changedWayWords, closedPageWords, otherPageWords, waitsElsewhereWords, moveQuestion } from './connect-words.js';
 
 const endedLine = (request) => `${request.id} ended`;
-const cameLine = (grant) => `${grant.id} ${grant.connected.at}`;
+export const cameLine = (grant) => `${grant.id} ${grant.connected.at}`;
 
 /** The pasted requests that have something to say here: the ones that wait, and the ended ones until they are dismissed. */
 function openRequests(state, told) {
@@ -18,7 +18,7 @@ function openRequests(state, told) {
 }
 
 /** The agents of this page whose coming, or whose change to a way others can read, the user has not answered. */
-function arrivals(state, told) {
+export function arrivals(state, told) {
     return (state.grants || []).filter((g) => g.status === 'allowed' && g.page === 'here' && g.connected && g.way && !told.agent.has(cameLine(g)));
 }
 

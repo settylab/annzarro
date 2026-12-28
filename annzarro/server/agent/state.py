@@ -12,7 +12,7 @@ from flask import request
 
 from annzarro.server import access
 from annzarro.server.policy import agents as settings
-from . import activity, every, grants, key_grants, levels, owner, pairing, reach, store, views
+from . import activity, every, grants, key_grants, levels, owner, pairing, quiet, reach, store, views
 from .instance import instance_id
 
 PROVIDERS = {"renders": lambda config, user: [], "drawn": lambda config, user: [], "proposals": lambda config, user: [],
@@ -38,7 +38,7 @@ def etag(config, user, instance, token=None, page=None, against=None) -> str:
     data = store.read(config)
     code = pairing.current(data, user, now)
     parts = [grants.listed(config, data, user, now, page), key_grants.requests_for(config, data, user, page), grants.user_version(data, user),
-             activity.of(config, user, limit=TAIL), instance, user, code and code["expires_ts"], data["paused"].get(user, False),
+             activity.of(config, user, limit=TAIL), instance, user, code and code["expires_ts"], data["paused"].get(user, False), quiet.told(data, user, now),
              views.held(config, user), settings.setting(config, "agent.values"), every.offered(config, user), levelled, _unlock(config, token), others, against]
     return '"' + hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()[:32] + '"'
 
@@ -88,4 +88,5 @@ def build(config, user, token=None, page=None) -> dict:
         **provided,
         "activity_tail": tail,
         "paused": paused,
+        "quiet": quiet.told(data, user, now),         # Later on the notice of what waits
     }

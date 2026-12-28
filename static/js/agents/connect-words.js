@@ -55,6 +55,8 @@ const READ = 'can read what it sends and receives';
 const WAY_AT_LENGTH = Object.freeze({ encrypted: WAY.encrypted, http: `${WAY.http}: others on the network ${READ}`, https: `${WAY.https}: the site ${READ}` });
 
 export const connectedWords = (name, from, way) => [agentName(name), ` connected from ${from}, ${WAY_AT_LENGTH[way]}. Does your agent say so?`];
+/** Behind the name of an agent that connected, in the notice and at the foot of the panel. */
+export const CONNECTED_HERE = ' has connected to this page. Check that it is yours.';
 export const changedWayWords = (name, way) => [agentName(name), ` now connects ${WAY_AT_LENGTH[way]}.`];
 export const closedPageWords = (name) => [agentName(name), ': its page is closed.'];
 export const otherPageWords = (name) => [agentName(name), ' is in another page of yours.'];

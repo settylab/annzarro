@@ -14,7 +14,7 @@ const INSTANCE = '3f9c21ab6d0e4c57a1b2c3d4e5f60718';
 const modules = (dataset) => ({
     proposalHost: () => ({ dataset, position: () => 0, turning: () => false, seen: () => ({ view: '', position: 0, still: true }), keptWhere: () => undefined, onStep: () => () => {} }), proposalCard: () => null,
     createProposals: () => ({ previewing: () => null, onState() {}, discard: async () => {} }),
-    createProposalNotices: () => ({ onState() {}, withdraw() {}, clear() {} }),
+    createWaitingNotice: () => ({ onState() {}, paint() {}, panelTurned() {}, clear() {} }),
 });
 
 async function controllerFor(proposals, env = {}) {
@@ -57,7 +57,7 @@ test('with the modules there is no error', async (t) => {
     const proposalPage = {
         proposalHost: () => null, proposalCard: () => null,
         createProposals: () => ({ previewing: () => null, onState() {}, discard: async () => {} }),
-        createProposalNotices: () => ({ onState() {}, withdraw() {}, clear() {} }),
+        createWaitingNotice: () => ({ onState() {}, paint() {}, panelTurned() {}, clear() {} }),
     };
     const controller = await controllerFor([], { proposalPage });
     t.after(() => controller.poller.stop());

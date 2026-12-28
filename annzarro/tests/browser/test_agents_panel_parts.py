@@ -91,14 +91,14 @@ def test_an_agent_that_asked_just_before_the_opening_counts_unless_the_user_went
     assert shown_part(page) == ("Activity" if pressed else "For you")
 
 
-def test_review_keeps_the_proposal_it_was_pressed_for_in_sight_when_the_answer_comes(server, browser):  # noqa: F811
+def test_show_keeps_the_proposal_it_was_pressed_for_in_sight_when_the_answer_comes(server, browser):  # noqa: F811
     """Several wait and the window is low: the first answer after the opening must not scroll to another card."""
     mock = _mock(server[1])
     ctx, page = _open_view(browser, server, mock)
     page.set_viewport_size({"width": 1100, "height": 450})
     for n in (1, 2, 3):
         last = mock.propose(_doc(CHANGED), dataset=server[1], description=f"Proposal {n}.")
-    notice = page.locator("#agents-notices .notification", has_text="Proposal 3.").locator("button:text-is('Review')")
+    notice = page.locator("#agents-notices .notification", has_text="Also waiting: 2 proposals.").locator("button:text-is('Show')")
     notice.wait_for(state="attached", timeout=45000)
     held, holding = [], [True]
     page.route("**/api/v1/agent/state*", lambda route: held.append(route) if holding else route.fallback())

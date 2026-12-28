@@ -32,7 +32,7 @@ from urllib.parse import parse_qs, urlsplit
 from flask import Blueprint, Flask, jsonify
 
 from annzarro.server.agent import (AgentState, datasets as datasets_module, grants as grant_rules, guard, guides as guides_module, levels, owner, owner_routes, page_routes,
-                                   proposal_form, proposals, state as state_module, store)
+                                   proposal_form, proposals, quiet, state as state_module, store)
 
 INSTANCE = "3f9c21ab6d0e4c57a1b2c3d4e5f60718"
 OWNER_KEY = "0123456789abcdef0123456789abcdef"
@@ -265,6 +265,7 @@ class AgentMock:
                 "proposals": [proposal_form.public(p, "card", now=time.time()) for p in self.proposals if p["status"] == "pending"],
                 "guides": self.guides,
                 "activity_tail": self.activity, "paused": self.paused,
+                "quiet": quiet.told(store.read(self.app.config), grant_rules.OWNER, time.time()),
                 "dataset_names": self.dataset_names, "requests": []}
 
     def count(self, method, tail):
@@ -378,6 +379,11 @@ class AgentMock:
             self.pairing = None
             self.bump()
             return 200, {"ok": True}, {}
+        if path == "later":        # the server's own route, over the rows as the test left them
+            self._to_store()
+            status, told = self._server(method, "/api/v1/agent/later", url, {**headers, "content-type": "application/json"}, json.dumps(body or {}))
+            self.bump()
+            return status, told, {}
         if DECISION.fullmatch(path):
             return self._decide(method, path, url, headers, body)
         m = re.fullmatch(r"proposals/([^/]+)(?:/(image|accept|decline|result))?", path)

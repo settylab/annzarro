@@ -64,6 +64,7 @@ def purge_strangers(config, user) -> None:
         if old or code:
             data["paused"].pop(user, None)
             data["decided"].pop(user, None)
+            data["quiet"].pop(user, None)
         return len(old)
     count = store.update(config, end) if any(stale(store.read(config))) else 0
     renders.end_user(config, user, DRAWING_WHY, forget=True, which=stranger)
@@ -97,6 +98,7 @@ def end_agents(config, name, *, removed) -> None:
         if removed:
             data["paused"].pop(user, None)
             data["decided"].pop(user, None)
+            data["quiet"].pop(user, None)
         return live, ids
     count, ids = store.update(config, end)
     views.drop(config, user)

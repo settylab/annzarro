@@ -47,7 +47,7 @@ def test_a_guide_is_seen_beside_the_notice_of_a_proposal_and_never_over_it(page_
     assert over == [], "every place of the notice is the notice's"
     assert apart(shown["box"], rect(notice)), "and here is room for both"
     assert page.locator(f"{NOTICE} [data-guide]").count() == 0, "no step of a guide can name a button of a notice"
-    notice.locator("button", has_text="Review").click()
+    notice.locator("button", has_text="Show").click()
     page.wait_for_selector("#agents-panel:not([hidden])")
     shown = look(page)
     assert shown["ring"] is None and shown["box"] is None, "the panel holds the decision, so the guide goes, as before"

@@ -141,7 +141,7 @@ async function world(over = {}) {
     const holder = { holds: () => 'change', choose: async (grant, level) => w.chosen.push([grant, level]) };
     w.auto = createAutoApply({
         api: {}, page: PAGE, holder, gate, state: () => w.state, host: () => host, visible: () => w.visible, blocked: () => w.blocked,
-        changed: () => {}, now: () => w.now, setTimer: (fn) => { w.waits += 1; if (w.landed && w.waits > 3) { w.landed(w); w.landed = null; } setImmediate(fn); },
+        changed: () => { w.changed = (w.changed || 0) + 1; }, now: () => w.now, setTimer: (fn) => { w.waits += 1; if (w.landed && w.waits > 3) { w.landed(w); w.landed = null; } setImmediate(fn); },
         watch: createViewWatch({ target: w.user, view: () => host.seen() }),
         accept: async (proposal, options) => {
             const { still, ...rest } = options;
@@ -253,6 +253,25 @@ test('a refused accept leaves the card and says nothing', async () => {
     await w.auto.settled();
     assert.equal(w.asked.length, 0);
     assert.equal(w.auto.acting(), null);
+});
+
+test('what is about to be applied unasked is known as such, until it is applied, refused, or held up for long', async () => {
+    const asks = await world();
+    asks.state.grants[0].level = 'ask';
+    assert.equal(asks.auto.trying((await asks.propose()).id), false, 'one the user is asked about waits from the start');
+
+    const refused = await world({ idle: false, result: { status: 'level', why: 'subset' } });
+    await refused.propose();
+    assert.equal(refused.auto.trying('p1'), true);
+    refused.goIdle();
+    await refused.auto.settled();
+    assert.equal(refused.auto.trying('p1'), false, 'it waits for the user from here on');
+    assert.equal(refused.changed, 1, 'and the page draws again, so the notice comes now');
+
+    const held = await world({ idle: false });
+    await held.propose();
+    held.now += 60000;
+    assert.equal(held.auto.trying('p1'), false, 'a hand that never rests does not keep it from being told of');
 });
 
 test('one at a time: the second waits for the first', async () => {

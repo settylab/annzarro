@@ -16,7 +16,7 @@ import { mountAgentsButton } from './button.js';
 import { createController } from './controller.js';
 import { createProposals, acceptProposal, compareViews } from './proposal-apply.js';
 import { proposalCard } from './proposal-card.js';
-import { createProposalNotices } from './proposal-notice.js';
+import { createWaitingNotice } from './waiting-notice.js';
 import { proposalHost } from '../app/proposal-host.js';
 import { createOwnerStore, ownerKeyFromFragment, withoutOwnerKey } from './owner.js';
 import { createVisitorStore, proofHeaders } from './visitor.js';
@@ -81,7 +81,7 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
         api, button, ownerStore: store, visitorStore: visitor, unlockOff: hello.unlock === false, instance: hello.instance, location: loc, identity,
         told: { request: createTold(areas.tab, hello.instance), agent: createTold(areas.browser, hello.instance) },
         desktop, reportLane: createLaneReporter(globalThis.api),
-        proposalPage: { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal, compareViews },
+        proposalPage: { createProposals, proposalCard, createWaitingNotice, proposalHost, acceptProposal, compareViews },
         notify: (...said) => { const host = proposalHost(); return host ? host.notify(...said) : null; },
         onDataset: (fn) => DatasetState.subscribe(fn),
         readView: () => SessionManager.captureView(),

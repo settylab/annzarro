@@ -19,9 +19,10 @@ import { agentsSection } from './panel-agents.js';
 import { waitingSection, drawingSection, drawnSection } from './panel-waiting.js';
 import { createConnectSection } from './panel-connect.js';
 import { createGiveSection } from './panel-give.js';
-import { requestsSection, messageCount, elsewhere } from './panel-requests.js';
+import { requestsSection, messageCount, elsewhere, arrivals } from './panel-requests.js';
+import { agentName } from './frame.js';
 import { waitingCount, waitingWords } from './button-state.js';
-import { NEW_KEY, QUESTION_GONE, VISITORS_AGENTS, VISITORS_MAY } from './connect-words.js';
+import { CONNECTED_HERE, NEW_KEY, QUESTION_GONE, VISITORS_AGENTS, VISITORS_MAY } from './connect-words.js';
 import { canMakeKey } from './api.js';
 import { createActivitySection } from './panel-activity.js';
 import { GUIDE_URL, offersOtherWays } from './facts.js';
@@ -87,7 +88,8 @@ export function createPanel(ctx) {
     tablist.addEventListener('shown.bs.tab', (event) => { shown = event.target.dataset.part; if (state) moveOn(); paintCount(); if (said) showSaid(said.place); });
     const waitsText = h('span', { class: 'flex-grow-1' });
     const waits = h('div', { class: 'agents-waits', attrs: { hidden: true } }, waitsText,
-        button('Show', () => { showPart('you'); hosts.waiting.querySelector('.agents-heading').focus(); }, { kind: 'primary', focusKey: 'show-waiting' }));
+        button('Show', () => { showPart('you'); ((stranger && cardOf('grant', stranger.id)) || hosts.waiting.querySelector('.agents-heading')).focus(); }, { kind: 'primary', focusKey: 'show-waiting' }));
+    let stranger = null;         // the agent that connected last, until the user has said whether it is theirs: told in every part
     const waitsLine = h('div', {}, waits);
     const below = createBelow(root, waitsLine, hosts.drawing);
     root.append(header, warning, visiting, locks, foot, tablist, below.el, h('div', { class: 'tab-content' }, ...Object.values(panes)));
@@ -119,16 +121,22 @@ export function createPanel(ctx) {
         if (part !== shown) globalThis.bootstrap.Tab.getOrCreateInstance(tabs[part]).show();
     }
 
+    const cardOf = (mark, id) => [...panes.you.querySelectorAll(`[data-${mark}]`)].find((el) => el.dataset[mark] === id);
+
     /** How much waits for the user, at the part and in the other two. */
     function paintCount() {
         const messages = state && ctx.told ? messageCount(state, ctx.told) : 0;
         const n = state ? waitingCount(state, messages) : 0;
+        const came = state && ctx.told ? arrivals(state, ctx.told).filter((g) => g.connected.what === 'connected') : [];
+        stranger = came[came.length - 1] || null;
         const words = n ? `${waitingWords(state, messages)} for you.` : '';
         const label = n ? `${PARTS.you} (${n})` : PARTS.you;
         if (tabs.you.textContent !== label) tabs.you.textContent = label;
         const held = waits.contains(document.activeElement);
-        waitsText.textContent = words;
-        below.change(waitsLine, () => { waits.hidden = !n || shown === 'you'; });
+        below.change(waitsLine, () => {
+            waitsText.replaceChildren(...(stranger ? [agentName(stranger.name), CONNECTED_HERE] : [words]));
+            waits.hidden = !n || (shown === 'you' && !stranger);
+        });
         if (held && waits.hidden && !root.hidden && shown !== 'you') tabs[shown].focus({ preventScroll: true });
     }
 
@@ -305,13 +313,15 @@ export function createPanel(ctx) {
         ctx.onOpen && ctx.onOpen(false);
         if (opener && opener.focus) opener.focus();
     }
-    /** Open the panel at a proposal's card (the notice's Review). */
-    function review(proposalId) {
+    /** Open the panel at the card of what a notice told of: a proposal's Review, or Show. */
+    function review(id, kind = 'proposal') {
         open();
         untouched = false;      // the user said which card
         showPart('you');
-        const card = [...root.querySelectorAll('[data-proposal]')].find((el) => el.dataset.proposal === proposalId);
-        if (card) card.scrollIntoView({ block: 'nearest' });
+        const card = cardOf({ new: 'grant', came: 'grant', guide: 'offer' }[kind] || kind, id);
+        if (!card) return;
+        card.focus({ preventScroll: true });
+        card.scrollIntoView({ block: 'nearest' });
     }
     /** Where a decision about to be taken stands: the section and the place of the card or row of `id` (a grant's or a drawing's). */
     function placeOf(id) {

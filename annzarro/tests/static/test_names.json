@@ -2931,7 +2931,7 @@
   "test_an_agent_that_asked_just_before_the_opening_counts_unless_the_user_went_on",
   "test_in_a_wide_window_the_view_makes_room",
   "test_it_opens_where_the_user_is_needed_else_where_they_were",
-  "test_review_keeps_the_proposal_it_was_pressed_for_in_sight_when_the_answer_comes",
+  "test_show_keeps_the_proposal_it_was_pressed_for_in_sight_when_the_answer_comes",
   "test_the_arrow_keys_change_the_part",
   "test_the_button_and_the_line_say_what_waits_in_the_same_words",
   "test_the_button_in_the_header_closes_and_opens_the_panel_and_keeps_the_count",
@@ -3228,6 +3228,15 @@
  ],
  "annzarro/tests/browser/test_agents_visitors.py": [
   "test_two_visitors_and_the_owner_each_have_agents_of_their_own"
+ ],
+ "annzarro/tests/browser/test_agents_waiting_notice.py": [
+  "test_a_proposal_for_another_dataset_is_told_as_one_and_not_which",
+  "test_an_agent_that_connects_during_a_preview_is_told_of_beside_the_bar",
+  "test_later_quiets_the_agents_of_the_notice_and_no_other",
+  "test_other_notices_stay_hidden_during_a_preview_whatever_an_agent_writes",
+  "test_show_opens_the_panel_at_the_agent_that_connected",
+  "test_the_time_of_later_ends_when_the_panel_is_opened",
+  "test_with_the_panel_open_its_foot_tells_of_the_agent_in_every_part"
  ],
  "annzarro/tests/browser/test_agents_whose_view_stands.py": [
   "test_a_panel_of_the_same_id_in_the_users_own_set_stays",
@@ -10906,6 +10915,7 @@
   "the page holds what the last answer shown says it has, and nothing of another page",
   "the same is asked again once the server has said yes: what the user did meanwhile is not replaced",
   "three Undos within an hour set that agent to ask and say so; Undos an hour apart do not",
+  "what is about to be applied unasked is known as such, until it is applied, refused, or held up for long",
   "what the user does while a change opens is not taken for the agent\\u2019s: its next proposal is a card",
   "without a press a change goes in only where the page knows that the view is the one the proposal came to"
  ],
@@ -11130,6 +11140,18 @@
   "where no command gives a key, the locked page says what does and asks for none",
   "where the places are taken the dialog says so and the page stays locked",
   "where visitors may have none, nothing is offered: away from the computer no button, on it whose agents they are"
+ ],
+ "annzarro/tests/js/agents-waiting-notice.test.mjs": [
+  "Later quiets every agent that stood in the notice as the press began, and none that came since",
+  "a Later the server did not keep is no Later",
+  "a proposal about to be applied without a press is not told of; once it waits for the user, it is",
+  "all agents that wait to be allowed are quiet together; an agent that connected is quieted by its own Later alone",
+  "an agent that asks and takes back without end moves the notice at most every five seconds",
+  "it is read out once, when it can be seen, and a change of it not within ten seconds",
+  "it waits for a question, for typing and for a press on its way; that an agent connected waits for a dialog alone",
+  "no words of an agent but its name, in the frame of agents\\' text, stand in the notice",
+  "the panel shows what waits: no notice while it is open, none of that afterwards, and what was quiet is told of again",
+  "wherever a style hides the notices, the one of an agent that connected is let through"
  ],
  "annzarro/tests/js/aggregation-symbols.test.mjs": [
   "Fraction of cells is c\\u207a, Fraction of genes g\\u207a and % of total %: the words of the three shares are told apart",
@@ -19053,6 +19075,14 @@
   "test_the_rule_that_ended_meanwhile",
   "test_the_store_that_cannot_be_read_gives_nothing",
   "test_what_became_of_it_is_about_its_dataset"
+ ],
+ "annzarro/tests/server/test_agent_later.py": [
+  "test_a_later_of_another_shape_is_refused",
+  "test_a_store_from_before_there_was_a_later_is_read",
+  "test_an_agent_of_nobody_or_of_another_user_is_not_kept",
+  "test_later_decides_nothing_and_no_agent_hears_of_it",
+  "test_later_quiets_the_agents_it_names_and_ends_by_the_servers_clock",
+  "test_opening_the_panel_ends_it"
  ],
  "annzarro/tests/server/test_agent_leaves_the_server.py": [
   "test_a_panel_set_saved_after_a_call_stands_in_the_folder_of_the_site",

@@ -190,6 +190,9 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         /** `paused: false` is Resume all (contract 3b): resuming each grant leaves the user's switch on. */
         pauseAll: (paused = true, version = undefined) => decide('pause-all', { paused: !!paused, version }),
         revokeAll: () => decide('revoke-all'),
+        /** Later on the notice of what waits: whom it says nothing of for a while; and the end of it. */
+        later: (body) => post('later', body),
+        async endLater() { await json(await call('DELETE', 'later')); },
         activity: ({ agent, before } = {}) => {
             const q = new URLSearchParams();
             if (agent) q.set('agent', agent);

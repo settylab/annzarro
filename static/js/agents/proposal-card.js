@@ -83,7 +83,7 @@ export function proposalCard(proposal, ctx) {
     const open = ctx.openDataset();
     const here = isOfOpen(proposal, open);
     const previewing = proposals.previewing();
-    const card = h('div', { class: 'agents-card agents-proposal', data: { proposal: proposal.id, mode: proposal.mode } },
+    const card = h('div', { class: 'agents-card agents-proposal', attrs: { tabindex: '-1' }, data: { proposal: proposal.id, mode: proposal.mode } },
         h('div', {}, framed(proposal.agent), ` proposes · ${MODE_WORDS[proposal.mode] || MODE_WORDS.replace}`),
         h('div', { class: 'small text-muted', text: clock(proposal.created) }),
         framedBlock(`${proposal.description}\n\nWhy: ${proposal.reason}`, proposal.agent));

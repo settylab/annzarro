@@ -11,7 +11,7 @@ import re
 from annzarro.agent import wire
 from flask import current_app, g, jsonify, request
 
-from . import activity, datasets, every, grants, guard, guides, levels, owner, pages, pairing, proposals, renders, state as state_module, store, table_filters, told, tokens, view_form, views
+from . import activity, datasets, every, grants, guard, guides, levels, owner, pages, pairing, proposals, quiet, renders, state as state_module, store, table_filters, told, tokens, view_form, views
 from .shape import PAGE_ID, Route, Shape
 from annzarro.server import access, confinement
 from annzarro.server.policy import agents as settings
@@ -53,6 +53,10 @@ SCOPE_SET_BODY = Shape({"dataset": {"type": "string"}, "images": {}, "values": {
                        about="what one dataset of a grant may hand out")
 RESUME_BODY = Shape(SEEN, closed=False, about="end the pause of one agent")
 PAUSE_ALL_BODY = Shape({"paused": {"type": "boolean", "default": True}, **SEEN}, closed=False, about="pause or resume every agent of the user")
+MOST_NAMED = 20          # agents in one notice: more than a user may have
+LATER_BODY = Shape({**{kind: {"type": "array", "items": {"type": "string"}, "maxItems": MOST_NAMED, "default": []} for kind in ("agents", "came")},
+                    "new": {"type": "boolean", "default": False}},
+                   about="no notice for 30 minutes: of what these agents ask, that these have connected, of any that waits to be allowed")
 VIEW_BODY = Shape({"page": {"type": "string", "pattern": PAGE_ID},
                    "dataset": {"type": "string", "minLength": 1, "maxLength": MAX_DATASET_PATH},
                    "view": {"type": "object"},
@@ -666,6 +670,19 @@ def put_view():
     return jsonify({"kept": True})
 
 
+def later():
+    body = guard.body()
+    if LATER_BODY.refusal(body) is not None:
+        return guard.refuse("bad_later", 400)
+    store.update(_config(), lambda data: quiet.later(data, _user(), grants.clock(), **LATER_BODY.clean(body)))
+    return jsonify({"quiet": True})
+
+
+def end_later():
+    store.update(_config(), lambda data: quiet.end(data, _user()))
+    return jsonify({"quiet": False})
+
+
 def get_activity():
     before = request.args.get("before")
     try:
@@ -695,6 +712,8 @@ ROUTES = (
     Route("grant_level", "POST", "grants/<gid>/level", level, LEVEL_BODY),
     Route("pause_all", "POST", "pause-all", pause_all, PAUSE_ALL_BODY),
     Route("revoke_all", "POST", "revoke-all", revoke_all),
+    Route("later", "POST", "later", later, LATER_BODY),
+    Route("later_end", "DELETE", "later", end_later),
     Route("view_put", "PUT", "view", put_view, VIEW_BODY),
     Route("activity", "GET", "activity", get_activity),
 )

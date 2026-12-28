@@ -82,7 +82,8 @@
     "pageAskS": 30,
     "unlockKeyS": 300,
     "nameChars": 40,
-    "visitorStayS": 43200
+    "visitorStayS": 43200,
+    "laterS": 1800
   },
   "handshake": {
     "localHello": "/api/v1/agent/local/hello",
@@ -704,6 +705,43 @@
     "revoke_all": {
       "method": "POST",
       "path": "revoke-all",
+      "body": null
+    },
+    "later": {
+      "method": "POST",
+      "path": "later",
+      "body": {
+        "type": "object",
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "default": []
+          },
+          "came": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "default": []
+          },
+          "new": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "about": "no notice for 30 minutes: of what these agents ask, that these have connected, of any that waits to be allowed"
+      }
+    },
+    "later_end": {
+      "method": "DELETE",
+      "path": "later",
       "body": null
     },
     "view_put": {
