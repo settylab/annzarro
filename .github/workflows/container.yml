@@ -27,8 +27,23 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      - name: The vendored assets of an earlier run      # as setup-annzarro does, and from the same cache
+        id: vendored
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9      # v6.1.0
+        with:
+          path: static/vendor
+          key: vendored-${{ hashFiles('scripts/vendor-assets.json', 'scripts/vendor_assets.py') }}
+      - name: The vendored assets, fetched or kept, each checked
+        run: python3 scripts/vendor_assets.py
+      - name: Keep the vendored assets for the next run
+        if: steps.vendored.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9      # v6.1.0
+        with:
+          path: static/vendor
+          key: ${{ steps.vendored.outputs.cache-primary-key }}
+      # handed in, so that the build fetches nothing the cache has; it checks each of them again
       - name: Build the image
-        run: docker build -f packaging/container/Dockerfile -t annzarro:ci .
+        run: docker build -f packaging/container/Dockerfile --build-context vendored=static/vendor -t annzarro:ci .
       - name: Image size
         run: docker image ls annzarro:ci
       - name: Start it and wait for the health check

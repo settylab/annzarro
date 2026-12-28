@@ -48,6 +48,19 @@ runs:
       shell: bash
       run: npm run lint -- --quiet
 
+    # Fetched once for each state of the pins, not in every job: a CDN that refuses a file now and then stops no run. The key
+    # is the hash of the pins and there is no other to fall back to; the step below checks every kept file against its SHA-256 all the
+    # same. A pull request, a fork's too, cannot fill what main reads: GitHub keeps a cache for the branch whose run made it
+    # (docs.github.com, "Restrictions for accessing a cache"). build.yml and release.yml use none: what ships is fetched anew.
+    # Kept right after the check, not at the job's end, so nothing a test wrote is kept. A kept file that is wrong stops every
+    # run with this key: gh cache delete KEY (the key stands in the log of this step).
+    - name: The vendored assets of an earlier run
+      id: vendored
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9      # v6.1.0
+      with:
+        path: static/vendor
+        key: vendored-${{ hashFiles('scripts/vendor-assets.json', 'scripts/vendor_assets.py') }}
+
     - uses: actions/setup-python@v7
       with:
         python-version: ${{ inputs.python }}
@@ -61,6 +74,13 @@ runs:
       shell: bash
       run: |
         python scripts/vendor_assets.py
+
+    - name: Keep the vendored assets for the next run
+      if: steps.vendored.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9      # v6.1.0
+      with:
+        path: static/vendor
+        key: ${{ steps.vendored.outputs.cache-primary-key }}
 
     - name: The app's kind of Python
       if: inputs.app-python == 'true'

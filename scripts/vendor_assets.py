@@ -25,10 +25,13 @@ any dependency is installed.
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,6 +42,10 @@ LICENSES_DIR = os.path.join(REPO_ROOT, "annzarro", "THIRD_PARTY_LICENSES")
 NOTICE = os.path.join(LICENSES_DIR, "README.md")
 
 USER_AGENT = "annzarro-vendor-assets/1 (+https://github.com/settylab/annzarro)"
+
+#: seconds before a file is asked for again, after an answer that may be another one a little later
+PAUSES = (5, 20, 60)
+PASSING = {403, 408, 425, 429, 500, 502, 503, 504}      # 403: cdn.jsdelivr.net refuses now and then a file that it serves a minute later
 
 
 class VendorError(RuntimeError):
@@ -87,7 +94,27 @@ def _source(item):
     return item["url"] if "url" in item else item["local"]
 
 
-def _download(item, target, timeout=60):
+def _may_pass(error):
+    """Whether asking again may help: a refusal or an overload of the server, a connection that broke. A file that is not there (404) is not."""
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code in PASSING
+    return isinstance(getattr(error, "reason", error), (TimeoutError, ConnectionError, http.client.IncompleteRead))
+
+
+def _fetch(url, timeout, log):
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    for pause in (*PAUSES, None):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except Exception as e:  # network, HTTP, TLS
+            if pause is None or not _may_pass(e):
+                raise VendorError(f"cannot download {url}: {e}") from e
+            log(f"vendor: {url}: {e}; asked again in {pause} s")
+            time.sleep(pause)
+
+
+def _download(item, target, timeout=60, log=print):
     if "local" in item:
         # A file built in this repository (scripts/build-plotly-bundle.sh), not fetched.
         try:
@@ -96,12 +123,7 @@ def _download(item, target, timeout=60):
         except OSError as e:
             raise VendorError(f"cannot read {item['local']}: {e}") from e
     else:
-        req = urllib.request.Request(item["url"], headers={"User-Agent": USER_AGENT})
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = resp.read()
-        except Exception as e:  # network, HTTP, TLS
-            raise VendorError(f"cannot download {item['url']}: {e}") from e
+        data = _fetch(item["url"], timeout, log)
     digest = hashlib.sha256(data).hexdigest()
     if digest != item["sha256"]:
         raise VendorError(
@@ -143,7 +165,7 @@ def ensure(dest=DEFAULT_DEST, download=True, replace_mismatched=False, log=print
     for item in iter_files(manifest):
         if item["path"] in todo:
             log(f"vendor: fetching {item['path']} ({item['component']} {item['version']})")
-            _download(item, os.path.join(dest, item["path"]))
+            _download(item, os.path.join(dest, item["path"]), log=log)
     total = sum(1 for _ in iter_files(manifest))
     log(f"vendor: {total} assets verified in {dest}")
     return sorted(todo)

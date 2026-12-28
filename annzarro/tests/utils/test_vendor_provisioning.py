@@ -15,7 +15,10 @@ everywhere and pin the two halves of the fix:
      vendor assets on a fresh clone (the gitignored tree is empty there), guarded
      by a sentinel, so a pilot deploy can't silently come up bundle-less.
 """
+import hashlib
+import http.client
 import importlib.util
+import io
 import json
 import os
 import re
@@ -23,7 +26,9 @@ import runpy
 import ssl
 import subprocess
 import sys
+import time
 import types
+import urllib.error
 
 import pytest
 
@@ -135,6 +140,96 @@ def test_a_download_that_fails_ends_the_command_with_an_error(tmp_path, monkeypa
     monkeypatch.setattr(tool.urllib.request, "urlopen", _no_certificates)
     assert tool.main(["--dest", str(tmp_path)]) == 1
     assert "certificate verify failed" in capsys.readouterr().err
+
+
+class _Cdn:
+    """Stands in for the servers of the manifest: gives `answers` one after the other, and counts the pauses between."""
+
+    def __init__(self, tool, monkeypatch, answers):
+        self.answers, self.asked, self.pauses = list(answers), [], []
+        monkeypatch.setattr(tool.urllib.request, "urlopen", self.open)
+        monkeypatch.setattr(time, "sleep", self.pauses.append)
+
+    def open(self, request, timeout=None):
+        self.asked.append(request.full_url)
+        answer = self.answers.pop(0)
+        if isinstance(answer, int):
+            raise urllib.error.HTTPError(request.full_url, answer, "refused", {}, None)
+        if isinstance(answer, Exception):
+            raise answer
+        return io.BytesIO(answer)
+
+
+def _one_file(tool, monkeypatch, data=b"the pinned bytes"):
+    """A manifest of one file."""
+    entry = {"path": "js/one.js", "url": "https://example.org/one.js", "sha256": hashlib.sha256(data).hexdigest()}
+    monkeypatch.setattr(tool, "load_manifest", lambda: {"components": [{"name": "One", "version": "1", "license": "MIT", "files": [entry]}]})
+    return data
+
+
+@pytest.mark.parametrize("refusal", [403, 429, 503, ConnectionResetError("reset"), urllib.error.URLError(TimeoutError("timed out")), http.client.IncompleteRead(b"half")],
+                         ids=str)
+def test_a_refused_file_is_asked_for_again_after_a_growing_pause(tmp_path, monkeypatch, refusal):
+    tool = _vendor_tool()
+    data = _one_file(tool, monkeypatch)
+    cdn = _Cdn(tool, monkeypatch, [refusal, refusal, data])
+    assert tool.main(["--dest", str(tmp_path)]) == 0
+    assert (tmp_path / "js" / "one.js").read_bytes() == data
+    assert len(cdn.asked) == 3 and len(cdn.pauses) == 2 and 0 < cdn.pauses[0] < cdn.pauses[1]
+
+
+def test_it_is_not_asked_for_without_end_and_a_missing_file_only_once(tmp_path, monkeypatch, capsys):
+    tool = _vendor_tool()
+    _one_file(tool, monkeypatch)
+    cdn = _Cdn(tool, monkeypatch, [403] * 9)
+    assert tool.main(["--dest", str(tmp_path)]) == 1
+    assert 2 < len(cdn.asked) < 9 and len(cdn.pauses) == len(cdn.asked) - 1 and "403" in capsys.readouterr().err
+    cdn = _Cdn(tool, monkeypatch, [404] * 9)
+    assert tool.main(["--dest", str(tmp_path)]) == 1
+    assert len(cdn.asked) == 1 and cdn.pauses == []
+
+
+def test_other_bytes_than_the_pinned_ones_are_refused_at_once_whether_sent_or_kept(tmp_path, monkeypatch, capsys):
+    tool = _vendor_tool()
+    data = _one_file(tool, monkeypatch)
+    cdn = _Cdn(tool, monkeypatch, [b"other bytes", data])
+    assert tool.main(["--dest", str(tmp_path)]) == 1
+    assert "checksum mismatch" in capsys.readouterr().err and len(cdn.asked) == 1 and not (tmp_path / "js" / "one.js").exists()
+    (tmp_path / "js").mkdir(exist_ok=True)
+    (tmp_path / "js" / "one.js").write_bytes(b"kept, and changed since")
+    assert tool.main(["--dest", str(tmp_path)]) == 1
+    assert "do not match" in capsys.readouterr().err and len(cdn.asked) == 1
+    (tmp_path / "js" / "one.js").write_bytes(data)
+    assert tool.main(["--dest", str(tmp_path)]) == 0 and len(cdn.asked) == 1, "a kept file that is right is not fetched"
+
+
+def _steps(*path):
+    yaml = pytest.importorskip("yaml")
+    with open(os.path.join(REPO_ROOT, ".github", *path), encoding="utf-8") as f:
+        loaded = yaml.safe_load(f)
+    return loaded["runs"]["steps"] if "runs" in loaded else [step for job in loaded["jobs"].values() for step in job["steps"]]
+
+
+def test_the_kept_files_go_by_the_pins_and_are_checked_before_they_are_used_and_before_they_are_kept():
+    kept = lambda steps: [i for i, step in enumerate(steps) if (step.get("with") or {}).get("path") == "static/vendor"]      # noqa: E731
+    seen = []
+    for steps in (_steps("actions", "setup-annzarro", "action.yml"), _steps("workflows", "container.yml")):
+        checks = [i for i, step in enumerate(steps) if "scripts/vendor_assets.py" in step.get("run", "")]
+        assert len(kept(steps)) == 2 and len(checks) == 1, "fetched from an earlier run, and kept for the next"
+        (restore, save), [check] = kept(steps), checks
+        assert restore < check and save == check + 1, "what is kept is what was checked"
+        assert check - restore <= 2, "nothing uses them unchecked"
+        for i, what in ((restore, "restore"), (save, "save")):
+            assert re.fullmatch(rf"actions/cache/{what}@[0-9a-f]{{40}}", steps[i]["uses"]), "pinned by its hash"
+        name = steps[restore]["id"]
+        assert steps[save]["with"]["key"] == f"${{{{ steps.{name}.outputs.cache-primary-key }}}}"
+        assert steps[save]["if"] == f"steps.{name}.outputs.cache-hit != 'true'"
+        seen.append(steps[restore]["with"])
+    assert seen[0] == seen[1], "one cache for both"
+    assert set(seen[0]) == {"path", "key"}, "no other key to fall back to"
+    assert all(name in seen[0]["key"] for name in ("hashFiles(", "scripts/vendor-assets.json", "scripts/vendor_assets.py"))
+    for ships in ("build.yml", "release.yml"):
+        assert kept(_steps("workflows", ships)) == [], "what ships is fetched anew"
 
 
 def test_a_wheel_without_the_pages_files_is_not_built(monkeypatch):
