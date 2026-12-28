@@ -25,6 +25,7 @@
 
 import { collectTileIds } from './deeplink.js';
 import { removeLeaf } from './layout-tree.js';
+import { storedCamera } from './scene-camera.js';
 
 // What a step compares apart is the descriptors' to say (`zoom`, `followsSwitch`); utils/ may not import panels/, so the page registers them
 // (panels/registrations.js), as it does for the card. Asked at each use, so a change of a descriptor is read at once.
@@ -133,13 +134,17 @@ export function openingEntry({ written, snap, path, view }) {
 /**
  * The text a view is kept and compared by (the address sync's key): an empty zoom or camera (`viewport2D` / `viewport3D`
  * null) is written as no key at all, as the panels' own readers see it (viewOf): the draw sets that null by itself, and a view
- * that differs from the written one only by it is not a change to write.
+ * that differs from the written one only by it is not a change to write. A 3D camera is written as
+ * the plot stores it (storedCamera): an older view holds the one it opened with, one written by hand other digits or another order.
  * @param {Object} view - a view as SessionManager.captureView returns it
  * @returns {string}
  */
 export function viewJson(view) {
   const zoom = zoomKeys();
-  return JSON.stringify(view, (key, value) => (zoom.includes(key) && value === null ? undefined : value));
+  return JSON.stringify(view, (key, value) => {
+    if (!zoom.includes(key)) return value;
+    return (value && key === 'viewport3D' ? storedCamera(value) : value) ?? undefined;
+  });
 }
 
 /**
@@ -216,13 +221,13 @@ export function comparable(config) {
 
 /**
  * The zoom or camera of a panel's saved settings, as a step compares it: ranges and camera only
- * (the fields they were made on are the panel's settings). Null when the plot is fitted.
+ * (the fields they were made on are the panel's settings). Null when the plot is fitted, or its camera is the one it opened with.
  */
 export function viewOf(config) {
   if (!config || typeof config !== 'object') return null;
   if (config.z) {
-    const v = config.viewport3D;
-    return v && v.eye ? { camera: { eye: v.eye, up: v.up, center: v.center } } : null;
+    const camera = storedCamera(config.viewport3D);
+    return camera ? { camera } : null;
   }
   const v = config.viewport2D;
   return v && (v.xrange || v.yrange) ? { x: v.xrange || null, y: v.yrange || null } : null;

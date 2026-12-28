@@ -2442,6 +2442,14 @@
  "annzarro/tests/browser/test_3d_opacity_order.py": [
   "test_nearer_point_dominates"
  ],
+ "annzarro/tests/browser/test_a_plot_in_space_nobody_turned.py": [
+  "test_a_click_beside_it_makes_no_entry",
+  "test_a_plot_the_user_turns_has_its_entry",
+  "test_a_redraw_stores_no_camera",
+  "test_a_turn_right_after_an_undo_has_its_entry",
+  "test_redo_by_hand_from_the_first_view",
+  "test_redo_stays_after_a_click_beside_it"
+ ],
  "annzarro/tests/browser/test_a_step_writes_nothing.py": [
   "test_a_second_press_while_the_first_step_is_drawn_writes_no_step",
   "test_a_step_during_which_nothing_was_changed_writes_nothing"
@@ -11715,6 +11723,14 @@
   "caching a large decoded slice does not JSON-encode it",
   "expired entries are not reported",
   "getCacheKeys returns the live keys instead of throwing"
+ ],
+ "annzarro/tests/js/camera-nobody-turned.test.mjs": [
+  "a Reset after a turn is a change",
+  "a turned camera is stored",
+  "a turned camera that a view names ${name} is the one the plot stores",
+  "the history: ${name} beside none is ${same ? 'the same view' : 'another view'}",
+  "the opening camera is stored as none, whoever reports it",
+  "turned and back to the opening one: none"
  ],
  "annzarro/tests/js/card-extras.test.mjs": [
   "aboutIt ends a notice with the description, and with the lead alone when there is none"

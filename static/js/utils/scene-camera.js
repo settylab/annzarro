@@ -27,6 +27,7 @@
  */
 
 import { CLOUD_CAMERA } from './scene-3d.js';
+import { roundCamera } from './view-rounding.js';
 
 /**
  * Make Plotly's record of a 3D graph's camera the camera on screen: point the
@@ -124,6 +125,21 @@ const CAMERA_STORE_MS = 250;
 export function sameCamera(a, b) {
     return ['eye', 'center', 'up'].every((k) => ['x', 'y', 'z'].every((d) => Math.abs(((a[k] || {})[d] || 0) - ((b[k] || {})[d] || 0)) < 1e-3));
 }
+
+/** The camera of a point cloud, whole: none, and each number that is not named, is that of the camera a new one opens with. */
+const wholeCamera = (camera) => Object.fromEntries(Object.entries(CLOUD_CAMERA).map(([part, opening]) => [part, { ...opening, ...(camera || {})[part] }]));
+
+/**
+ * Whether two cameras of a point cloud (null: none stored) show the same view: the plot library reports the opening one by itself, at a redraw or
+ * the first release of a button anywhere, and a stored one comes back rounded, by its distance.
+ */
+function sameCloudView(a, b = null) {
+    const one = wholeCamera(a), two = wholeCamera(b), text = (camera) => JSON.stringify(roundCamera(camera));
+    return sameCamera(one, two) || text(one) === text(two);
+}
+
+/** A point cloud's camera as its plot stores it: whole and rounded, and null for the one it opens with. */
+export const storedCamera = (camera) => (sameCloudView(camera) ? null : roundCamera(wholeCamera(camera)));
 
 /** What makes two label lists differ on screen: where each stands, how it is anchored, shifted and turned. */
 const LABEL_FIELDS = Object.freeze(['x', 'y', 'xanchor', 'yanchor', 'xshift', 'yshift', 'textangle']);

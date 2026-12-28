@@ -2,9 +2,9 @@ import { DataManager } from '../../data-manager.js';
 import { plotlyText } from '../../utils/escape-html.js';
 import { RemoteNames } from '../../utils/remote-names.js';
 import { trackHover } from '../../utils/hover-copy.js';
-import { recordCameraOnRelease } from '../../utils/scene-camera.js';
+import { recordCameraOnRelease, storedCamera } from '../../utils/scene-camera.js';
 import { captureSceneDrags } from '../../utils/scene-drag-capture.js';
-import { roundedRange, roundCamera } from '../../utils/view-rounding.js';
+import { roundedRange } from '../../utils/view-rounding.js';
 import { greyMarker, styleArea } from '../../utils/point-style.js';
 import { plotArea, startFollowing } from '../../utils/view-point-style.js';
 import { scaleBar, replaceScaleBar, SCALE_BAR } from './plot-options.js';
@@ -854,7 +854,7 @@ export function attachViewportTracking(plotContainer, settings) {
   const trackView = (eventData) => {
     if (settings.z) {
       const camera = eventData['scene.camera'];
-      if (camera) settings.viewport3D = roundCamera(camera);
+      if (camera) settings.viewport3D = storedCamera(camera);
       return !!camera;
     }
     // Reset axes / double click: back to the axes Plotly fits
