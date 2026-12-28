@@ -3,11 +3,17 @@
 Every stop of every user waits for those locks, so a look at a dataset made while one is held, on a mount that hangs, would take the stops
 from everybody. A function that looks (:func:`looks`) is therefore only answered, under such a lock, from what was asked before. A step that
 asks something new (:func:`asked_outside`) lets the lock go, asks it with no lock held, and runs again. So the step may run more than once
-before its write: it changes only what it is given, and nothing on disk before its last look."""
+before its write: it changes only what it is given, and nothing on disk before its last look.
+
+A look made in another thread does not know of the step it is for, and would ask the disk under its lock. So a mechanism that asks in a
+thread of its own goes inside a function marked here, never around it."""
 from __future__ import annotations
 
 import contextvars
 import functools
+import os
+
+from flask import current_app, has_app_context
 
 from .. import atomic_store
 
@@ -25,25 +31,47 @@ class _NotAsked(BaseException):
         self.key, self.question = key, question
 
 
-def looks(function):
-    """Mark ``function(config, ...)`` or ``function(path)`` as one that looks at a dataset's disk."""
-    @functools.wraps(function)
-    def asked(*args):
-        told = _told.get()
-        if told is None:
-            return function(*args)
-        key = (function.__module__, function.__qualname__, repr([a for a in args if not hasattr(a, "get")]))        # the config is not a question
-        if key not in told:
-            raise _NotAsked(key, lambda: function(*args))
-        answer, error = told[key]
-        if error is not None:
-            raise error
-        return answer
-    return asked
+def _rights(user=None) -> tuple:
+    """What an answer of a look holds for, besides what was asked: who may read what, as the two files say that hold it, and what ``user`` is
+    now. Where that changed, nothing that was told before counts, and it is asked anew."""
+    from annzarro.server import access
+    from annzarro.server.admin import overlay
+    config = current_app.config if has_app_context() else None
+    if config is None:
+        return ()
+    files = atomic_store.stamp(overlay.path(config)), atomic_store.stamp(access._watcher(config).path)
+    return files + ((access.is_restricted(user), access._is_admin(user)) if user else ())
+
+
+def looks(function=None, *, config=True, user=False):
+    """Mark a function that looks at a dataset's disk, ``function(config, ...)`` or with ``config=False`` ``function(path)``. What it is
+    asked about are texts and numbers: anything else would not tell two questions apart, and is refused. ``user``: the second argument is
+    the user the answer is for."""
+    def mark(function):
+        @functools.wraps(function)
+        def asked(*args):
+            told = _told.get()
+            if told is None:
+                return function(*args)
+            question = args[1:] if config else args
+            if not all(a is None or isinstance(a, (str, int, os.PathLike)) for a in question):
+                raise TypeError(f"{function.__qualname__} is asked about more than texts: {question!r}")
+            key = (function.__module__, function.__qualname__, question, _rights(args[1] if user else None))
+            if key not in told:
+                raise _NotAsked(key, lambda: function(*args))
+            answer, error = told[key]
+            if error is not None:
+                raise error
+            return answer
+        return asked
+    return mark if function is None else mark(function)
 
 
 def asked_outside(step):
-    """``step()``, which takes a lock of an agents' store: its looks at a dataset are made before, with none held."""
+    """``step()``, which takes a lock of an agents' store: its looks at a dataset are made before, with none held. A step within a step
+    (another store's lock, taken under the first) hands its question to the outermost one, which lets both locks go."""
+    if _told.get() is not None:
+        return step()
     told = {}
     for _ in range(MOST):
         token = _told.set(told)

@@ -83,7 +83,7 @@ def _as_page_reads(config, user_name, text) -> str:
     return other if os.path.exists(other) else path
 
 
-@outside.looks
+@outside.looks(user=True)
 def resolve(config, user_name, text):
     """The real path of dataset ``text`` for the user ``user_name`` (None where login is off), or None when an agent may not use it."""
     if not isinstance(text, str) or not text or len(text) > 1000 or "\x00" in text or is_remote_path(text) or "://" in text:
@@ -155,7 +155,7 @@ def _whole(root) -> bool:
     return os.path.dirname(root) == root
 
 
-@outside.looks
+@outside.looks(user=True)
 def _name(config, user_name, stored) -> str:
     """What an agent is told the grant's dataset ``stored`` is called: the name the dataset button shows (from the data directory; for a
     restricted user from the granted folder down). Outside the data directory, where the button shows the whole path, it is named from the

@@ -249,7 +249,7 @@ def _shared_files(config, user_name, grant) -> dict:
     return {entry: datasets.file_of(config, user_name, entry) if inode is None or seen[inode] > 1 else None for entry, inode in inodes.items()}
 
 
-@outside.looks
+@outside.looks(config=False)
 def _inode(path):
     """What two names of one file share, or None where it cannot be told from the text alone."""
     try:

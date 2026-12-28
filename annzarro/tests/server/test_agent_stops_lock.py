@@ -5,7 +5,8 @@ import time
 
 import pytest
 
-from annzarro.server.agent import limits
+from annzarro.server import access, atomic_store
+from annzarro.server.agent import limits, outside, renders, store
 from annzarro.tests.server.agent_helpers import Page, make_world
 from annzarro.tests.server.rich_store import make_rich_store
 
@@ -73,3 +74,47 @@ def test_a_change_on_a_dead_mount_holds_no_other_stop(tmp_path, mount, press):
     if body:
         thread.join(30)
     assert all(status == 200 and took < SOON_S for status, took in found.values()), found
+
+
+def test_a_right_changed_while_the_disk_was_asked_is_asked_anew(tmp_path):
+    app = make_world(tmp_path, auth=True)
+    looked, changed = [], []
+
+    @outside.looks
+    def look(config, text):
+        looked.append(text)
+        return len(looked)
+
+    def step():
+        with atomic_store.locked(store.path(app.config)):
+            first = look(app.config, "x")
+            if not changed:              # who may read what changes, as it could while another look hangs
+                changed.append(atomic_store.write_json(access._watcher(app.config).path, {"principals": {}}))
+            return first, look(app.config, "y")
+
+    with app.app_context():
+        first, _ = outside.asked_outside(step)
+    assert looked == ["x", "y", "x"] and first == 3, "what was told before the change does not count"
+
+
+def test_a_step_under_a_second_lock_lets_both_go_to_ask(tmp_path):
+    app = make_world(tmp_path, auth=False)
+    held_while_asked = []
+
+    @outside.looks
+    def look(config, text):
+        held_while_asked.append(sorted(getattr(atomic_store._held, "paths", ())))
+        return text
+
+    def inner():
+        with atomic_store.locked(renders._path(app.config)):
+            return look(app.config, "x")
+
+    def outer():
+        with atomic_store.locked(store.path(app.config)):
+            return outside.asked_outside(inner)
+
+    with app.app_context():
+        assert outside.asked_outside(outer) == "x"
+    assert held_while_asked == [[]]
+

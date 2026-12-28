@@ -529,6 +529,24 @@ def _no_dataset_disk_under_an_agent_store_lock(monkeypatch):
                 found.append(" > ".join(f"{os.path.basename(f.filename)}:{f.lineno}:{f.name}" for f in frames[-7:]))
             return look(path, *args, **kwargs)
         monkeypatch.setattr(module, name, looked)
+    # And every step that writes under such a lock runs twice, as one does that meets a new question after all it did: what a step
+    # does beside its store (a list of its caller's, a file, a line of Activity) must come out the same
+    from annzarro.server.agent import outside
+    write, asked_outside, again = atomic_store.write_json, outside.asked_outside, threading.local()
+
+    def once_more(path, *args, **kwargs):
+        if str(path).endswith(AGENT_STORES) and outside._told.get() is not None and not getattr(again, "done", False):
+            again.done, again.count = True, getattr(again, "count", 0) + 1
+            raise outside._NotAsked(("again", again.count), lambda: None)
+        write(path, *args, **kwargs)
+        again.done = False
+
+    def each_step(step):
+        if outside._told.get() is None:
+            again.done = False
+        return asked_outside(step)
+    monkeypatch.setattr(atomic_store, "write_json", once_more)
+    monkeypatch.setattr(outside, "asked_outside", each_step)
     for name in ("stat", "lstat", "listdir", "scandir", "readlink"):
         looks(os, name)
     looks(builtins, "open")

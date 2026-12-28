@@ -303,7 +303,7 @@ def was_read(config, user, grant, dataset, name, address=None) -> None:
                         action="agent.every_first", grant=grant["id"], agent=grant["name"], via="agent", address=address)
 
 
-@outside.looks
+@outside.looks(config=False)
 def _number(path) -> tuple:
     """``(file number, device)``; a file system without file numbers gives 0, which is nobody's."""
     try:

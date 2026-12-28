@@ -20250,7 +20250,9 @@
   "test_sigterm_removes_the_run_file_and_the_owner_tokens"
  ],
  "annzarro/tests/server/test_agent_stops_lock.py": [
-  "test_a_change_on_a_dead_mount_holds_no_other_stop"
+  "test_a_change_on_a_dead_mount_holds_no_other_stop",
+  "test_a_right_changed_while_the_disk_was_asked_is_asked_anew",
+  "test_a_step_under_a_second_lock_lets_both_go_to_ask"
  ],
  "annzarro/tests/server/test_agent_store_parts.py": [
   "test_a_part_nobody_has_named_is_not_written",
