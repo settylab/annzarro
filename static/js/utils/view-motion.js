@@ -4,11 +4,10 @@
  *
  * `morph(change)` names every panel (`view-transition-name`, unique by id), runs `change` (synchronous: close, split) in the
  * transition's update callback, waits until the plots have been fitted to their new size (at most CAP_MS: a large plot goes on
- * drawing live) and lets the browser play. Where there is no `document.startViewTransition`, or the user asked for reduced
- * motion, `change` runs at once and the caller's own motion (utils/layout-motion.js) is what shows.
+ * drawing live) and lets the browser play. Where there is no `document.startViewTransition`, the user asked for reduced
+ * motion, or the page has the Agents interface, `change` runs at once and the caller's own motion (utils/layout-motion.js) is what shows.
  *
- * Pointer events pass through the transition's pseudo-elements (static/css/view-motion.css), so a second click during it reaches
- * the page; a transition started while another runs skips the first, whose change has been made already.
+ * While a transition plays, a browser may give a press by mouse to the page's root and not to what lies under the pointer; a transition started while another runs skips the first, whose change has been made already.
  */
 import * as LayoutMotion from './layout-motion.js';
 import { Config } from '../config.js';
@@ -70,21 +69,22 @@ const OVERRIDE = (() => {
 /**
  * Which way a layout change moves: 'view-transitions' or 'basic'. Reduced motion is basic whatever else is chosen; `basic` is basic;
  * `auto` and `view-transitions` are view transitions where the browser has them (and basic where it has not). An unknown
- * value is `auto`. The address's override beats the server's setting.
- * @param {{configured?: string, override?: ?string, hasApi: boolean, reducedMotion: boolean}} given
+ * value is `auto`. The address's override beats the server's setting. With the Agents interface it is basic whatever is chosen.
+ * @param {{configured?: string, override?: ?string, hasApi: boolean, reducedMotion: boolean, agents?: boolean}} given
  * @returns {'view-transitions'|'basic'}
  */
 // export-unused-ok: the Node test holds it
-export function chooseMotion({ configured = 'auto', override = null, hasApi, reducedMotion }) {
+export function chooseMotion({ configured = 'auto', override = null, hasApi, reducedMotion, agents = false }) {
     const mode = MODES.includes(override) ? override : MODES.includes(configured) ? configured : 'auto';
-    return !reducedMotion && hasApi && mode !== 'basic' ? 'view-transitions' : 'basic';
+    return !reducedMotion && !agents && hasApi && mode !== 'basic' ? 'view-transitions' : 'basic';
 }
 
 /** Whether `morph` makes a view transition here. */
 function supported() {
     return chooseMotion({
         configured: Config.DEFAULTS.LAYOUT_MOTION, override: OVERRIDE,
-        hasApi: typeof document.startViewTransition === 'function', reducedMotion: reduced()
+        hasApi: typeof document.startViewTransition === 'function', reducedMotion: reduced(),
+        agents: !!document.querySelector('script[src*="js/agents/boot.js"]')      // in the page from its start, and only where the server has agent connections on
     }) === 'view-transitions';
 }
 

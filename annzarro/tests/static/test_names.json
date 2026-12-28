@@ -2836,6 +2836,16 @@
   "test_what_leaves_the_page_holds_a_proposal_once_it_is_kept",
   "test_without_an_autosave_the_page_opens_nothing_until_the_step_lands"
  ],
+ "annzarro/tests/browser/test_agents_layout_moves.py": [
+  "test_a_stop_pressed_just_after_a_plot_was_closed_is_carried_out",
+  "test_an_agents_change_that_opens_a_plot_asks_for_no_transition",
+  "test_decline_pressed_just_after_a_plot_was_closed_is_carried_out",
+  "test_deny_of_a_first_request_pressed_just_after_a_plot_was_closed_is_carried_out",
+  "test_no_transition_is_asked_for_even_where_the_address_wants_one",
+  "test_pause_pressed_just_after_a_plot_was_split_is_carried_out",
+  "test_the_panels_still_ease_and_a_press_meanwhile_counts",
+  "test_the_press_that_opens_the_panel_counts_just_after_a_plot_was_closed"
+ ],
  "annzarro/tests/browser/test_agents_left_without_an_entry.py": [
   "test_a_change_as_a_proposal_is_left_has_one_entry",
   "test_a_closed_plot_with_its_own_settings_back_is_no_entry",
@@ -18084,7 +18094,8 @@
   "basic is basic",
   "reduced motion overrides every mode, the address too",
   "the address beats the setting; a value nobody knows is auto",
-  "view-transitions forces them, with basic where the browser lacks them"
+  "view-transitions forces them, with basic where the browser lacks them",
+  "with the Agents interface in the page it is basic, whatever the setting and the address say"
  ],
  "annzarro/tests/js/view-point-style.test.mjs": [
   "above SAMPLE points: every k-th point, across traces, scaled back up",
@@ -23928,6 +23939,10 @@
   "test_a_function_is_taken",
   "test_a_plain_expression_is_refused",
   "test_playwright_gets_a_plain_expression_refused_before_it_is_sent"
+ ],
+ "annzarro/tests/static/test_who_moves_the_layout.py": [
+  "test_one_place_starts_a_view_transition_and_asks_first",
+  "test_only_the_layout_moves_and_only_for_the_users_own_presses"
  ],
  "annzarro/tests/test_public_api.py": [
   "test_documented_functions_and_methods_have_docstrings_with_parameters",

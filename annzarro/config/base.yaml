@@ -466,7 +466,8 @@ ui:
     # How panels move when one closes or splits: `auto` uses the browser's view transitions where it has them (the panels morph
     # and the plots are redrawn at their new size before the motion ends) and the basic ease otherwise; `view-transitions`
     # forces them (basic where the browser lacks them); `basic` is the page's own ease. prefers-reduced-motion overrides all
-    # three. A page opened with ?layout_motion=basic (or view-transitions) uses that for the page load only.
+    # three, and with agent connections on it is always the basic ease. A page opened with ?layout_motion=basic (or
+    # view-transitions) uses that for the page load only.
     layout_motion: auto
     # A link opened from the address bar that has a view (#view=) shows what it would load and asks first; a visitor can tick
     # "Don't ask again in this browser". `off` skips the question for an ordinary link (a demo or tutorial site whose visitors
