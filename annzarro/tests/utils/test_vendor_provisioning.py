@@ -29,6 +29,7 @@ import sys
 import time
 import types
 import urllib.error
+import urllib.parse
 
 import pytest
 
@@ -110,6 +111,9 @@ def test_manifest_entries_are_pinned_and_licensed():
                 assert os.path.isfile(os.path.join(REPO_ROOT, entry["local"])), entry["path"]
             else:
                 assert entry["url"].startswith("https://"), entry["path"]
+                hosts = [urllib.parse.urlsplit(entry[name]).hostname for name in ("url", "also") if name in entry]
+                assert entry.get("also", "https://").startswith("https://") and len(set(hosts)) == len(hosts), "a second server is another one"
+                assert "also" in entry or hosts == ["cdn.datatables.net"], f"{entry['path']}: one server alone holds these bytes?"
 
 
 def test_third_party_notice_is_generated_from_the_manifest():
@@ -160,9 +164,12 @@ class _Cdn:
         return io.BytesIO(answer)
 
 
-def _one_file(tool, monkeypatch, data=b"the pinned bytes"):
+FIRST, SECOND = "https://example.org/one.js", "https://example.net/one.js"
+
+
+def _one_file(tool, monkeypatch, data=b"the pinned bytes", **more):
     """A manifest of one file."""
-    entry = {"path": "js/one.js", "url": "https://example.org/one.js", "sha256": hashlib.sha256(data).hexdigest()}
+    entry = {"path": "js/one.js", "url": FIRST, "sha256": hashlib.sha256(data).hexdigest(), **more}
     monkeypatch.setattr(tool, "load_manifest", lambda: {"components": [{"name": "One", "version": "1", "license": "MIT", "files": [entry]}]})
     return data
 
@@ -187,6 +194,40 @@ def test_it_is_not_asked_for_without_end_and_a_missing_file_only_once(tmp_path, 
     cdn = _Cdn(tool, monkeypatch, [404] * 9)
     assert tool.main(["--dest", str(tmp_path)]) == 1
     assert len(cdn.asked) == 1 and cdn.pauses == []
+
+
+@pytest.mark.parametrize("refusal", [403, 404, ConnectionResetError("reset")], ids=str)
+def test_a_file_the_first_server_does_not_give_comes_from_the_second_at_once(tmp_path, monkeypatch, refusal):
+    tool = _vendor_tool()
+    data = _one_file(tool, monkeypatch, also=SECOND)
+    cdn = _Cdn(tool, monkeypatch, [refusal, data])
+    assert tool.main(["--dest", str(tmp_path)]) == 0
+    assert (tmp_path / "js" / "one.js").read_bytes() == data
+    assert cdn.asked == [FIRST, SECOND] and cdn.pauses == [], "no pause before the second"
+
+
+def test_the_second_server_is_trusted_no_more_than_the_first(tmp_path, monkeypatch, capsys):
+    tool = _vendor_tool()
+    data = _one_file(tool, monkeypatch, also=SECOND)
+    for answers, asked in (([403, b"other bytes", data], [FIRST, SECOND]), ([b"other bytes", data], [FIRST])):
+        cdn = _Cdn(tool, monkeypatch, answers)
+        assert tool.main(["--dest", str(tmp_path)]) == 1
+        assert f"checksum mismatch for {asked[-1]}:" in capsys.readouterr().err and cdn.asked == asked and cdn.pauses == []
+        assert not (tmp_path / "js" / "one.js").exists()
+
+
+def test_a_file_neither_server_gives_is_an_error_that_names_both(tmp_path, monkeypatch, capsys):
+    tool = _vendor_tool()
+    data = _one_file(tool, monkeypatch, also=SECOND)
+    cdn = _Cdn(tool, monkeypatch, [403, 503] * 9)
+    assert tool.main(["--dest", str(tmp_path)]) == 1
+    said = capsys.readouterr().err
+    assert "cannot download" in said and f"{FIRST}: HTTP Error 403" in said and f"{SECOND}: HTTP Error 503" in said
+    assert cdn.asked == [FIRST, SECOND] * (len(cdn.pauses) + 1) and len(cdn.pauses) == len(tool.PAUSES)
+    cdn = _Cdn(tool, monkeypatch, [404, 404])
+    assert tool.main(["--dest", str(tmp_path)]) == 1 and cdn.pauses == [], "gone from both: not asked for again"
+    cdn = _Cdn(tool, monkeypatch, [404, 503, 404, data])
+    assert tool.main(["--dest", str(tmp_path)]) == 0 and len(cdn.pauses) == 1, "one of them may still give it"
 
 
 def test_other_bytes_than_the_pinned_ones_are_refused_at_once_whether_sent_or_kept(tmp_path, monkeypatch, capsys):

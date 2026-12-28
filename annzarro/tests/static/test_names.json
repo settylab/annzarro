@@ -24290,6 +24290,8 @@
  ],
  "annzarro/tests/utils/test_vendor_provisioning.py": [
   "test_a_download_that_fails_ends_the_command_with_an_error",
+  "test_a_file_neither_server_gives_is_an_error_that_names_both",
+  "test_a_file_the_first_server_does_not_give_comes_from_the_second_at_once",
   "test_a_refused_file_is_asked_for_again_after_a_growing_pause",
   "test_a_wheel_without_the_pages_files_is_not_built",
   "test_every_referenced_vendor_file_is_in_install_manifest",
@@ -24300,6 +24302,7 @@
   "test_provisioned_vendor_files_match_their_checksums",
   "test_supervisor_self_provisions_vendor",
   "test_the_kept_files_go_by_the_pins_and_are_checked_before_they_are_used_and_before_they_are_kept",
+  "test_the_second_server_is_trusted_no_more_than_the_first",
   "test_third_party_notice_is_generated_from_the_manifest",
   "test_vendor_sentinel_present_when_dir_exists"
  ],

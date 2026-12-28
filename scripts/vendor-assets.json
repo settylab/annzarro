@@ -3,7 +3,9 @@
     "Pinned third-party frontend assets, installed into static/vendor/ and shipped",
     "inside the wheel as annzarro/static/vendor/. Paths are relative to static/vendor/.",
     "Maintained with scripts/vendor_assets.py; never edit a sha256 by hand without",
-    "re-downloading and reviewing the file. License texts: annzarro/THIRD_PARTY_LICENSES/."
+    "re-downloading and reviewing the file. License texts: annzarro/THIRD_PARTY_LICENSES/.",
+    "\"also\" is a second server with the very same bytes, asked when the first gives none. The DataTables files without one",
+    "have none: the npm package, cdnjs and the project's own repositories hold another build of them."
   ],
   "components": [
     {
@@ -20,12 +22,14 @@
         {
           "path": "css/bootstrap.min.css",
           "url": "https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css",
+          "also": "https://unpkg.com/bootstrap@5.2.3/dist/css/bootstrap.min.css",
           "sha256": "c0bcf7898fdc3b87babca678cd19a8e3ef570e931c80a3afbffcc453738c951a",
           "size": 194901
         },
         {
           "path": "js/bootstrap.bundle.min.js",
           "url": "https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js",
+          "also": "https://unpkg.com/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js",
           "sha256": "9520018fa5d81f4e4dc9d06afb576f90cbbaba209cfcc6cb60e1464647f7890b",
           "size": 80420
         }
@@ -43,6 +47,7 @@
         {
           "path": "js/jquery-3.6.4.min.js",
           "url": "https://code.jquery.com/jquery-3.6.4.min.js",
+          "also": "https://unpkg.com/jquery@3.6.4/dist/jquery.min.js",
           "sha256": "a0fe8723dcf55da64d06b25446d0a8513e52527c45afcb37073465f9c6f352af",
           "size": 89795
         }
@@ -66,6 +71,7 @@
         {
           "path": "js/dataTables.bootstrap5.min.js",
           "url": "https://cdn.datatables.net/1.13.4/js/dataTables.bootstrap5.min.js",
+          "also": "https://unpkg.com/datatables.net-bs5@1.13.4/js/dataTables.bootstrap5.min.js",
           "sha256": "079a1739cd9385bd77f12f4c7e42c70ece95eec295425e15f84bba1bbcc70d41",
           "size": 2360
         },
@@ -97,6 +103,7 @@
         {
           "path": "js/buttons.bootstrap5.min.js",
           "url": "https://cdn.datatables.net/buttons/2.3.6/js/buttons.bootstrap5.min.js",
+          "also": "https://unpkg.com/datatables.net-buttons-bs5@2.3.6/js/buttons.bootstrap5.min.js",
           "sha256": "ea0b6a6cedca0ecf6a7dce0fe57aab199cea6d355f299f6b66aba0eea74ce2fb",
           "size": 1585
         },
@@ -132,6 +139,7 @@
         {
           "path": "js/searchBuilder.bootstrap5.min.js",
           "url": "https://cdn.datatables.net/searchbuilder/1.4.2/js/searchBuilder.bootstrap5.min.js",
+          "also": "https://unpkg.com/datatables.net-searchbuilder-bs5@1.4.2/js/searchBuilder.bootstrap5.min.js",
           "sha256": "39a7827403063fd02b6d0a2a7c9e50cb389b8cfc19f50d027fbe11c9e70f21c6",
           "size": 1216
         },
@@ -161,6 +169,7 @@
         {
           "path": "css/select.bootstrap5.min.css",
           "url": "https://cdn.datatables.net/select/1.6.2/css/select.bootstrap5.min.css",
+          "also": "https://unpkg.com/datatables.net-select-bs5@1.6.2/css/select.bootstrap5.min.css",
           "sha256": "fa38f67380b65745a552d9d2d21e2d965089ff2965eb0c1ac10dd8ba7deb1d54",
           "size": 1706
         }
@@ -184,6 +193,7 @@
         {
           "path": "css/fixedHeader.bootstrap5.min.css",
           "url": "https://cdn.datatables.net/fixedheader/3.3.2/css/fixedHeader.bootstrap5.min.css",
+          "also": "https://unpkg.com/datatables.net-fixedheader-bs5@3.3.2/css/fixedHeader.bootstrap5.min.css",
           "sha256": "fead67cf341e0d3a9483538b75293ec8309784a552b5deb8114942cd2d0dc7f2",
           "size": 265
         }
@@ -222,6 +232,7 @@
         {
           "path": "js/chroma.min.js",
           "url": "https://cdn.jsdelivr.net/npm/chroma-js@2.4.2/chroma.min.js",
+          "also": "https://unpkg.com/chroma-js@2.4.2/chroma.min.js",
           "sha256": "a19aa0df3b7974028724b2666d8311a226acedc65a90947c7bc56eecb9a367ad",
           "size": 46174
         }
@@ -240,6 +251,7 @@
         {
           "path": "css/all.min.css",
           "url": "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css",
+          "also": "https://unpkg.com/@fortawesome/fontawesome-free@6.4.0/css/all.min.css",
           "sha256": "1edb1725a9ea8ca4dcf2f5508cee183218aa1685e47c1b23056717f754f58ebf",
           "size": 102025,
           "license": "MIT"
@@ -247,6 +259,7 @@
         {
           "path": "webfonts/fa-brands-400.woff2",
           "url": "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/webfonts/fa-brands-400.woff2",
+          "also": "https://unpkg.com/@fortawesome/fontawesome-free@6.4.0/webfonts/fa-brands-400.woff2",
           "sha256": "748332090c4b8e20f95d0ff59f0be20fa9c889359d3b36d4b886d73376054207",
           "size": 108020,
           "license": "OFL-1.1"
@@ -254,6 +267,7 @@
         {
           "path": "webfonts/fa-regular-400.woff2",
           "url": "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/webfonts/fa-regular-400.woff2",
+          "also": "https://unpkg.com/@fortawesome/fontawesome-free@6.4.0/webfonts/fa-regular-400.woff2",
           "sha256": "8e7e5ea1b15f62ab14dbd41768e8fbcd21cc859a4ea5da812457ee714299fb35",
           "size": 24948,
           "license": "OFL-1.1"
@@ -261,6 +275,7 @@
         {
           "path": "webfonts/fa-solid-900.woff2",
           "url": "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/webfonts/fa-solid-900.woff2",
+          "also": "https://unpkg.com/@fortawesome/fontawesome-free@6.4.0/webfonts/fa-solid-900.woff2",
           "sha256": "7152a6933ee3d690ec2af3d09da9d701723d16aa3410a6d80f28ff8866f3b880",
           "size": 150124,
           "license": "OFL-1.1"
@@ -268,6 +283,7 @@
         {
           "path": "webfonts/fa-v4compatibility.woff2",
           "url": "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/webfonts/fa-v4compatibility.woff2",
+          "also": "https://unpkg.com/@fortawesome/fontawesome-free@6.4.0/webfonts/fa-v4compatibility.woff2",
           "sha256": "694a17c3d9d6c05f8aac63c544615552a4b220e9a4de863d87341a6bcfc1bc8d",
           "size": 4564,
           "license": "OFL-1.1"

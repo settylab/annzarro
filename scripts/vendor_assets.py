@@ -3,7 +3,8 @@
 Install the pinned third-party frontend assets into ``static/vendor/``.
 
 The list lives in ``scripts/vendor-assets.json``: for every file its upstream
-URL (or, for a file built in this repository, its ``local`` path), SHA-256 and SPDX license, grouped by component. Nothing is written to the
+URL (or, for a file built in this repository, its ``local`` path), a second server where one holds the same bytes (``also``), SHA-256 and SPDX
+license, grouped by component. Nothing is written to the
 destination unless its checksum matches the manifest, so a compromised CDN or a
 silently changed upstream file fails the build instead of shipping.
 
@@ -101,20 +102,25 @@ def _may_pass(error):
     return isinstance(getattr(error, "reason", error), (TimeoutError, ConnectionError, http.client.IncompleteRead))
 
 
-def _fetch(url, timeout, log):
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+def _fetch(urls, timeout, log):
+    """``(url, bytes)`` from the first of ``urls`` that answers: each in turn at once, and again after a pause while one of them may still."""
     for pause in (*PAUSES, None):
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return resp.read()
-        except Exception as e:  # network, HTTP, TLS
-            if pause is None or not _may_pass(e):
-                raise VendorError(f"cannot download {url}: {e}") from e
-            log(f"vendor: {url}: {e}; asked again in {pause} s")
-            time.sleep(pause)
+        refused = []
+        for url in urls:
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": USER_AGENT}), timeout=timeout) as resp:
+                    return url, resp.read()
+            except Exception as e:  # network, HTTP, TLS
+                refused.append(e)
+                log(f"vendor: {url}: {e}")
+        if pause is None or not any(_may_pass(e) for e in refused):
+            raise VendorError("cannot download " + "; ".join(f"{url}: {e}" for url, e in zip(urls, refused))) from refused[0]
+        log(f"vendor: asked again in {pause} s")
+        time.sleep(pause)
 
 
 def _download(item, target, timeout=60, log=print):
+    source = _source(item)
     if "local" in item:
         # A file built in this repository (scripts/build-plotly-bundle.sh), not fetched.
         try:
@@ -123,11 +129,11 @@ def _download(item, target, timeout=60, log=print):
         except OSError as e:
             raise VendorError(f"cannot read {item['local']}: {e}") from e
     else:
-        data = _fetch(item["url"], timeout, log)
+        source, data = _fetch([item["url"], *([item["also"]] if "also" in item else [])], timeout, log)
     digest = hashlib.sha256(data).hexdigest()
     if digest != item["sha256"]:
         raise VendorError(
-            f"checksum mismatch for {_source(item)}: expected {item['sha256']}, got {digest}. "
+            f"checksum mismatch for {source}: expected {item['sha256']}, got {digest}. "
             "Refusing to install it. If upstream really changed, review the new file and "
             "update scripts/vendor-assets.json deliberately."
         )
