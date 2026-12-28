@@ -10893,6 +10893,7 @@
  ],
  "annzarro/tests/js/agents-levels.test.mjs": [
   "a change made after a proposal came makes it wait as a card, unless it was that agent’s own, applied unasked",
+  "a change that was stopped on its way does not say afterwards that it came before the user allowed it",
   "a change undone at the top takes its notice with it; the one before it is told again, with its Undo",
   "a dialog that opens answers nothing: once it is gone the notice is back, with the filters",
   "a held level is renewed every 30 seconds with renew, and an answer shown meanwhile does not put the renewal off",

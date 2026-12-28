@@ -77,15 +77,17 @@ export function createAutoApply(env) {
     let applying = null;            // the look before the change being applied now
     let watching = false;
 
+    const grantOf = (proposal) => ((state() && state().grants) || []).find((g) => g.id === proposal.grant);
     /** Whether this page holds a level that covers `proposal`. */
     function covered(proposal) {
-        const seen = state();
-        const grant = seen && (seen.grants || []).find((g) => g.id === proposal.grant);
-        if (!grant || grant.paused || seen.paused || grant.level_page !== page || !holder.holds(grant.id)) return false;
+        const grant = grantOf(proposal);
+        if (!grant || grant.paused || state().paused || grant.level_page !== page || !holder.holds(grant.id)) return false;
         return grant.level === LEVEL.change || (grant.level === LEVEL.add && proposal.mode === MODE.add);
     }
     /** What keeps this page from applying `proposal` without asking now (CAME), or null, as far as the page can tell. */
     function keptBy(proposal) {
+        const grant = grantOf(proposal);
+        if (!grant || grant.paused || state().paused) return CAME.other;      // the user may well have allowed it before the pause
         if (!covered(proposal)) return CAME.before;
         if (env.guiding()) return CAME.guide;
         if (!env.visible()) return CAME.background;
@@ -266,7 +268,8 @@ export function createAutoApply(env) {
             const came = { view: lookNow(), changes: changes.length };
             chain = chain.then(() => apply(proposal, came)).catch((error) => console.warn('A proposal was not applied:', error)).then((applied) => {
                 if (applied) return;
-                if (pending(proposal)) note(proposal, keptBy(proposal) || CAME.other);
+                const kept = keptBy(proposal);      // it was allowed when it came, whatever took that back since
+                if (pending(proposal)) note(proposal, !kept || kept === CAME.before ? CAME.other : kept);
                 else why.delete(proposal.id);
                 env.changed();      // it waits for the user from here on
             }).catch((error) => console.warn('Why a proposal waits is not known:', error));

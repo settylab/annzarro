@@ -206,6 +206,19 @@ test('why a proposal was not applied when it came is kept: what stood in its way
     assert.deepEqual([old.auto.why('p0'), old.accepted], ['before', []], 'one that was there before the page');
 });
 
+test('a change that was stopped on its way does not say afterwards that it came before the user allowed it', async () => {
+    const stops = { 'a pause': (state, on) => { state.grants[0].paused = on; }, 'a pause of all': (state, on) => { state.paused = on; }, 'a lower choice': (state, on) => { state.grants[0].level = on ? 'ask' : 'change'; } };
+    for (const [by, stop] of Object.entries(stops)) {
+        const w = await world({ idle: false });
+        await w.propose();
+        stop(w.state, true);
+        w.goIdle();
+        await w.auto.settled();
+        stop(w.state, false);
+        assert.deepEqual([w.auto.why('p1'), w.accepted], ['other', []], by);
+    }
+});
+
 test('a repaint that fails when a reason is noted keeps no proposal from being applied', async (t) => {
     t.mock.method(console, 'warn', () => {});
     const w = await world({ breaks: true, result: { status: 'names' } });
