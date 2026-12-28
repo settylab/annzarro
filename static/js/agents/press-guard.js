@@ -7,7 +7,7 @@
 import { h } from './dom.js';
 
 /** Longer than a press that was already on its way (about 400 ms at most when it was tried), shorter than reading a card. */
-const STILL_MS = 600;      // contract-value-ok: how long a card stands before a press counts, in the page alone
+export const STILL_MS = 600;      // contract-value-ok: how long a card stands before a press counts, in the page alone
 const NEAR_PX = 4;            // a line that is laid out anew by a pixel is not a move
 const SAID_MS = 2500;
 const TOO_SOON = 'This card has just changed. Read it, then press again.';
@@ -69,8 +69,8 @@ export function guardPresses(root, host) {
     function tell(el) {
         said.textContent = TOO_SOON;
         const { width, height } = said.getBoundingClientRect(), under = () => cardOf(el).getBoundingClientRect().bottom + 2;
-        const missing = under() + height + 4 - Math.min(innerHeight, root.getBoundingClientRect().bottom);
-        // under the card, never over what it asks, for that is to be read now; the panel's lower padding leaves room for it under the last one
+        const missing = under() + height + 4 - Math.min(innerHeight, root.querySelector('.agents-below').getBoundingClientRect().top);
+        // under the card, never over what it asks, for that is to be read now; the panel's lower padding, above its foot, leaves room for it under the last one
         if (missing > 0) { root.scrollTop += missing; look(); }      // that was not the user's scrolling: every card's time begins anew
         said.style.left = `${Math.max(4, Math.min(cardOf(el).getBoundingClientRect().left, innerWidth - width - 4))}px`;
         said.style.top = `${under()}px`;

@@ -11,6 +11,7 @@
  * In a wide window the view makes room for the panel (agents.css, `data-agents-room` of the body).
  */
 import { guardPresses } from './press-guard.js';
+import { createBelow } from './panel-below.js';
 import { h, button, repaint, clock } from './dom.js';
 import { agentsSection } from './panel-agents.js';
 import { waitingSection, drawingSection, drawnSection } from './panel-waiting.js';
@@ -78,7 +79,9 @@ export function createPanel(ctx) {
     const waitsText = h('span', { class: 'flex-grow-1' });
     const waits = h('div', { class: 'agents-waits', attrs: { hidden: true } }, waitsText,
         button('Show', () => { showPart('you'); hosts.waiting.querySelector('.agents-heading').focus(); }, { kind: 'primary', focusKey: 'show-waiting' }));
-    root.append(header, warning, visiting, locks, hosts.drawing, foot, tablist, waits, h('div', { class: 'tab-content' }, ...Object.values(panes)));
+    const waitsLine = h('div', {}, waits);
+    const below = createBelow(root, waitsLine, hosts.drawing);
+    root.append(header, warning, visiting, locks, foot, tablist, below.el, h('div', { class: 'tab-content' }, ...Object.values(panes)));
     guardPresses(root, panes.you);
     const keys = typeof window === 'undefined' ? document : window;      // Node tests have no window
     // Escape closes the panel wherever the focus is, except where Escape means something else: a dialog, an open menu, a field outside it
@@ -107,7 +110,7 @@ export function createPanel(ctx) {
         if (tabs.you.textContent !== label) tabs.you.textContent = label;
         const held = waits.contains(document.activeElement);
         waitsText.textContent = words;
-        waits.hidden = !n || shown === 'you';
+        below.change(waitsLine, () => { waits.hidden = !n || shown === 'you'; });
         if (held && waits.hidden && !root.hidden && shown !== 'you') tabs[shown].focus({ preventScroll: true });
     }
 
@@ -185,7 +188,7 @@ export function createPanel(ctx) {
         older.hidden = !offersOtherWays(state);
         lockButton.hidden = !!state.visitor || state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
         const context = { ...ctx, names: state.dataset_names };
-        section('drawing', hosts.drawing, [state.renders, state.dataset_names], () => drawingSection(state, context));
+        below.change(hosts.drawing, () => section('drawing', hosts.drawing, [state.renders, state.dataset_names], () => drawingSection(state, context)));
         section('waiting', hosts.waiting, [ctx.toldKey ? ctx.toldKey() : 0, state.grants && state.grants.filter((g) => g.status === 'pending' || (state.renders || []).some((r) => r.grant === g.id)),
             (state.grants || []).filter((g) => g.connected).map((g) => [g.id, g.name, g.status, g.page, g.way, g.connected, g.same_name_as, g.agent_calls]), elsewhere(state).map((g) => [g.id, g.name, g.page, g.version]), state.renders, state.proposals, ctx.proposalsKey(), state.guides, ctx.guidesKey ? ctx.guidesKey() : null, state.dataset_names], () => waitingSection(state, context));
         section('requests', hosts.requests, [ctx.toldKey ? ctx.toldKey() : 0, state.requests], () => (ctx.told ? requestsSection(state, context) : []));

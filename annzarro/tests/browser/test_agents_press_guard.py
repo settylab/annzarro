@@ -196,6 +196,147 @@ def test_space_must_go_down_after_the_cards_time_and_not_only_come_up_there(worl
     world.takes(kind, card)
 
 
+@pytest.mark.parametrize("width", [390, 1440])
+def test_a_drawing_and_a_request_that_come_and_go_move_no_control_of_an_agents_row(world, width):
+    """The line of a drawing and the count of what waits stand above the parts, and the agent chooses when they come."""
+    page = world.open()
+    page.set_viewport_size({"width": width, "height": 900})
+    world.show()
+    page.click("#agents-tab-agents")
+    where = """() => [...document.querySelectorAll('#agents-pane-agents button, #agents-pane-agents input, #agents-pane-agents select, .agents-foot button')]
+        .filter((el) => el.getClientRects().length).map((el) => [el.dataset.focusKey || el.id || el.textContent, Math.round(el.getBoundingClientRect().top)])"""
+    page.wait_for_function(f"() => ({where})().length > 5")
+    before = page.evaluate(where)
+    now = {"panel": "p1", "title": "UMAP by cell type and by sample, a long title of a plot", "type": "cell-plot", "index": 1}
+    world.mock.renders.append(_render("d1", status="drawing", dataset=world.a, current=now))
+    world.mock.bump()
+    page.wait_for_selector(".agents-drawing button:text-is('Cancel')", timeout=20000)
+    assert page.evaluate(where) == before, "a drawing begins"
+    _drawing(world.mock, 2, world.a)
+    page.wait_for_function("() => document.querySelector('.agents-waits').textContent.includes('for you.')", timeout=20000)
+    assert page.evaluate(where) == before, "a request comes"
+    world.forget("d1")
+    world.forget("r2")
+    page.wait_for_selector(".agents-drawing", state="detached", timeout=20000)
+    assert page.is_hidden(".agents-waits") and page.evaluate(where) == before, "both are over"
+
+
+#: Cancel goes, and a moment later the finger that was on its way comes down where it was. The timer runs in the page, so a slow machine keeps the order.
+PRESS_AS_IT_GOES = """(at) => { const { left, right, top, bottom } = document.querySelector('.agents-drawing button').getBoundingClientRect();
+    window.__hit = null;
+    const watch = new MutationObserver(() => { if (document.querySelector('.agents-drawing')) return;
+        watch.disconnect();
+        setTimeout(() => { const el = document.elementFromPoint(...at);
+            window.__corners = [[left + 1, top + 1], [right - 1, top + 1], [left + 1, bottom - 1], [right - 1, bottom - 1]].filter(([x, y]) => !document.elementFromPoint(x, y).closest('.agents-below'));
+            el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+            el.click();
+            window.__hit = el.closest('.agents-below') ? 'the foot' : el.outerHTML.slice(0, 120); }, 100); });
+    watch.observe(document.getElementById('agents-panel'), { subtree: true, childList: true }); }"""
+
+
+@pytest.mark.parametrize("part", ["you", "agents"])
+def test_what_the_foot_covered_takes_no_press_meant_for_its_cancel(world, part):
+    """The finger is on Cancel, over a button that gives; an agent ends its own drawing in that moment."""
+    page, kind = world.open(), KINDS["accept"]
+    page.set_viewport_size({"width": 390, "height": 800})
+    card = kind.make(world.mock, 1, world.a) if part == "you" else None      # else the line of what waits comes to lie where Cancel was
+    world.show()
+    page.click(f"#agents-tab-{part}")
+    under = world.button(kind, card) if part == "you" else page.locator("#agents-pane-agents input[type=checkbox]").first
+    under.wait_for()
+    page.wait_for_function("() => [...document.querySelectorAll('#agents-pane-you .agents-card button')].every((b) => !b.disabled)", timeout=20000)
+    world.mock.renders.append(_render("d1", status="drawing", dataset=world.a))
+    world.mock.bump()
+    page.wait_for_selector(".agents-drawing button")
+    # the button that gives is scrolled to lie right under Cancel
+    under.evaluate("""(el) => { const c = document.querySelector('.agents-drawing button').getBoundingClientRect(), b = el.getBoundingClientRect();
+        document.getElementById('agents-panel').scrollTop += (b.top + b.height / 2) - (c.top + c.height / 2); }""")
+    card_stood(page)
+    before = page.evaluate("() => { const b = document.querySelector('.agents-drawing button').getBoundingClientRect(); return b.top + b.height / 2; }")
+    box = under.bounding_box()
+    at = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    assert abs(at[1] - before) < 3, "it lies under the line, at the height of Cancel"
+    page.evaluate(PRESS_AS_IT_GOES, list(at))
+    world.forget("d1")
+    page.wait_for_function("() => window.__hit !== null", timeout=20000)
+    assert page.evaluate("() => window.__hit") == "the foot", "the place of the line takes the press"
+    assert page.evaluate("() => window.__corners") == [], "Cancel's whole box is covered, to its edges"
+    page.wait_for_function("() => !document.querySelector('.agents-below > :last-child').offsetHeight")
+    if part == "agents":
+        assert not under.is_checked()
+    else:
+        page.mouse.click(*world.middle(under))
+        world.takes(kind, card)
+
+
+def test_a_drawing_that_waits_behind_another_is_seen_whole_in_the_foot_and_its_place_is_kept_too(world):
+    page, now = world.open(), {"panel": "p1", "title": "UMAP by cell type", "type": "cell-plot", "index": 1}
+    page.set_viewport_size({"width": 390, "height": 800})
+    KINDS["draw"].make(world.mock, 1, world.a)
+    world.mock.renders += [_render("d1", status="drawing", dataset=world.a, current=now), {**_render("d2", status="waiting_idle", dataset=world.a), "behind": True}]
+    world.show()
+    page.click("#agents-tab-agents")
+    page.wait_for_function("() => document.querySelectorAll('.agents-drawing button').length === 2 && document.querySelector('.agents-waits').offsetHeight")
+    assert "waits for the drawing before it." in page.inner_text(".agents-below")
+    assert page.evaluate("() => { const f = document.querySelector('.agents-below'); return f.scrollHeight - f.clientHeight; }") <= 0, "all three lines are seen whole"
+    page.evaluate("""() => { const { left, right, top, bottom } = document.querySelectorAll('.agents-drawing button')[1].getBoundingClientRect(); window.__there = null;
+        const watch = new MutationObserver(() => { if (document.querySelectorAll('.agents-drawing button').length !== 1) return;
+            watch.disconnect();
+            setTimeout(() => { window.__there = [[left + 1, top + 1], [right - 1, bottom - 1], [(left + right) / 2, (top + bottom) / 2]].map(([x, y]) => {
+                const el = document.elementFromPoint(x, y); return !!el.closest('.agents-below') && !el.closest('button'); }); }, 100); });
+        watch.observe(document.getElementById('agents-panel'), { subtree: true, childList: true }); }""")
+    world.forget("d2")
+    page.wait_for_function("() => window.__there !== null", timeout=20000)
+    assert page.evaluate("() => window.__there") == [True, True, True], "its place takes the presses"
+
+
+def test_the_place_of_a_line_that_has_gone_ends_after_its_time_however_often_the_panel_is_painted(world):
+    """An agent at work brings one state after the other; the empty place must not lie over the user's card for as long."""
+    page, kind = world.open(), KINDS["draw"]
+    kind.make(world.mock, 1, world.a)
+    world.show()
+    page.click("#agents-tab-agents")
+    page.wait_for_selector(".agents-waits")
+    page.evaluate("""() => { const tab = document.getElementById('agents-tab-you'), foot = document.querySelector('.agents-below');
+        window.__gone = null;
+        tab.addEventListener('shown.bs.tab', () => { const from = performance.now();
+            const timer = setInterval(() => { const ms = performance.now() - from;
+                if (!foot.offsetHeight) { window.__gone = ms; clearInterval(timer); return; }
+                if (ms > 2500) { window.__gone = Infinity; clearInterval(timer); return; }
+                tab.dispatchEvent(new Event('shown.bs.tab', { bubbles: true })); }, 100); }, { once: true }); }""")      # each paints the count anew, as a state does
+    page.click("#agents-tab-you")
+    page.wait_for_function("() => window.__gone !== null")
+    assert page.evaluate("() => window.__gone") < 1500
+    assert page.evaluate("() => document.getElementById('agents-panel').style.getPropertyValue('--agents-below')") == "0px", "the list reaches the lower edge again"
+
+
+def test_nothing_slides_at_the_lists_end_when_the_foot_comes_and_goes(world):
+    page, kind = world.open(), KINDS["draw"]
+    page.set_viewport_size({"width": 390, "height": 600})
+    for n in range(1, 6):
+        kind.make(world.mock, n, world.a)
+    world.show()
+    last = world.button(kind, "r5")
+    last.wait_for()
+    end = "() => { const p = document.getElementById('agents-panel'); p.scrollTop = p.scrollHeight; }"
+    page.evaluate(end)
+    top = world.middle(last)
+    world.mock.renders.append(_render("d1", status="drawing", dataset=world.a))
+    world.mock.bump()
+    page.wait_for_selector(".agents-drawing")
+    assert world.middle(last) == top, "the foot comes"
+    page.evaluate(end)
+    card_stood(page)
+    top = world.middle(last)
+    world.forget("d1")
+    page.wait_for_function("() => !document.querySelector('.agents-below').offsetHeight", timeout=20000)
+    expect_stays(lambda: world.middle(last) == top, "the foot is gone", page=page)
+    page.mouse.click(*top)
+    world.takes(kind, "r5")
+    page.evaluate("() => { document.getElementById('agents-panel').scrollTop = 0; }")
+    page.wait_for_function("() => document.getElementById('agents-panel').style.getPropertyValue('--agents-below') === '0px'")
+
+
 def test_a_key_let_go_elsewhere_is_no_longer_held(world):
     page, kind, card = _one(world)
     world.show()

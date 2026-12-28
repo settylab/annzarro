@@ -51,7 +51,7 @@ function pendingCard(grant, ctx) {
         h('div', { class: 'd-flex gap-2 mt-1' }, button('Review…', () => ctx.askAllowFor(grant), { kind: 'primary', focusKey: `review-${grant.id}` }), button('Deny', () => ctx.act(grant.id, (api) => api.deny(grant.id)), { focusKey: `deny-w-${grant.id}` })));
 }
 
-/** The status of a drawing in progress, and of one that waits behind it, with Cancel, at the top of the panel. */
+/** The status of a drawing in progress, and of one that waits behind it, with Cancel, at the panel's foot. */
 export function drawingSection(state, ctx) {
     const drawing = (state.renders || []).filter((r) => r.behind === true || enums.drawPhases.includes(r.status));
     if (!drawing.length) return [];
