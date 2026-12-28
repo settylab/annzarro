@@ -3280,6 +3280,7 @@
   "test_a_row_that_goes_leaves_its_place_until_the_hand_is_away",
   "test_after_a_revoke_by_key_the_focus_is_in_the_next_row",
   "test_an_agent_that_asks_meanwhile_moves_no_stop",
+  "test_decline_slides_no_further_than_its_card_grows_as_a_plot_is_closed",
   "test_no_stop_moves_while_the_hand_is_there_and_by_one_line_at_most_as_it_goes",
   "test_pause_all_moves_no_stop_of_a_row",
   "test_two_agents_paused_one_after_the_other_are_both_paused"

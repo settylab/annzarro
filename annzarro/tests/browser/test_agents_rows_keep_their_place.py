@@ -10,6 +10,7 @@ import pytest
 from annzarro.tests.browser.agent_standin import connected
 from annzarro.tests.browser.test_agents_choose_datasets import GIVE, agents, choosing, closed, tick
 from annzarro.tests.browser.test_agents_every_dataset import RULE, confirm, press
+from annzarro.tests.browser.test_agents_layout_moves import CLOSE, _aim, _press, _two_plots
 from annzarro.tests.browser.test_agents_levels import _open_panel, _set_level, browser, owner_server, world  # noqa: F401
 from annzarro.tests.browser.waits import card_stood, expect_stays
 
@@ -224,3 +225,25 @@ def test_a_dataset_kept_out_is_not_let_back_by_a_press_where_the_page_scrolled_i
     else:
         page.wait_for_function("() => !document.querySelector('.agents-every').textContent.includes('Kept out')", timeout=20000)
         assert len(sent) == 1
+
+
+def test_decline_slides_no_further_than_its_card_grows_as_a_plot_is_closed(world):  # noqa: F811
+    """The card is drawn anew for the changed view, and is empty for a moment: a browser that takes the scrolling back then lets the buttons slide out of the window."""
+    page = _two_plots(world)
+    proposal = world.propose(9)["proposal"]
+    _open_panel(page, "For you")
+    card = f".agents-proposal[data-proposal='{proposal}']"
+    decline = f"{card} button:text-is('Decline')"
+    page.wait_for_selector(f"{decline}:enabled", timeout=30000)
+    _aim(page, decline)
+    stands = """(card) => { const el = document.querySelector(card), b = [...el.querySelectorAll('button')].find((n) => n.textContent === 'Decline').getBoundingClientRect();
+        return { top: b.top, bottom: b.bottom, high: el.offsetHeight, scrolled: document.getElementById('agents-panel').scrollTop, edge: Math.min(innerHeight, document.querySelector('.agents-below').getBoundingClientRect().top) }; }"""
+    before = page.evaluate(stands, card)
+    assert page.viewport_size["height"] == 1000 and before["scrolled"] > 50, f"the case: the list is scrolled in a window of this height: {before}"
+    _press(page, CLOSE)
+    page.wait_for_selector(CLOSE, state="detached")
+    page.wait_for_function("([card, high]) => document.querySelector(card).offsetHeight > high + 20 && document.querySelector(`${card} button:enabled`)", arg=[card, before["high"]], timeout=20000)
+    card_stood(page)
+    after = page.evaluate(stands, card)
+    assert after["top"] - before["top"] <= after["high"] - before["high"] + 2, f"it slid further than the card grew: {before} {after}"
+    assert after["bottom"] <= after["edge"], f"and it is in sight: {before} {after}"
