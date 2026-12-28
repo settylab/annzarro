@@ -2852,6 +2852,17 @@
   "test_the_question_of_revoke_all_stays_or_the_page_says_that_nothing_was_taken_away",
   "test_who_slides_off_a_stop_that_was_drawn_anew_stops_nothing_and_is_told"
  ],
+ "annzarro/tests/browser/test_agents_low_window.py": [
+  "test_a_dialog_the_panel_opens_lies_over_it",
+  "test_a_previews_bar_lies_over_the_panel",
+  "test_pause_all_is_in_sight_when_the_panel_opens_and_counts_at_once",
+  "test_the_panel_ends_above_the_bar_also_where_the_header_grows",
+  "test_the_panel_takes_the_whole_height_only_while_the_window_is_low",
+  "test_the_panels_end_can_be_scrolled_above_a_previews_bar",
+  "test_the_way_to_a_cards_yes_leads_past_its_first_words",
+  "test_undo_and_the_agents_button_are_back_when_the_panel_closes",
+  "test_where_no_stop_can_be_pressed_the_card_is_in_sight"
+ ],
  "annzarro/tests/browser/test_agents_names.py": [
   "test_a_filter_that_a_name_hangs_on_waits_and_one_without_goes_through",
   "test_a_set_to_add_that_brings_names_waits_and_says_them_and_one_without_arrives",

@@ -1,7 +1,7 @@
 /**
  * Where the page's notices stand while the Agents panel is open: never over it, for Lock, Pause all and Revoke all are in it, and a notice stays as
  * long as the pointer is on it. Beside the panel where the window has the room; else at the lower edge, and the panel ends above them: its head stays where
- * it is. In both they end above a preview's bar, whose Discard is a stop too.
+ * it is. In both they end above a preview's bar, whose Discard is a stop too. In a low window (panel.js setTop) the panel itself ends above that bar.
  */
 const BESIDE = '(min-width: 43rem)';      // chosen: the panel's 26 and 17 for a notice; agents.css has the same
 const LEAST_PX = 80;                      // chosen: so much of the notices shows in the lowest window; they scroll
@@ -28,7 +28,8 @@ export function createNoticesAside(root) {
         const from = below().map((el) => el.getBoundingClientRect()).filter((box) => box.height).reduce((most, box) => Math.max(most, innerHeight - box.top), 0);
         set('--agents-notices-from', shown && from);
         set('--agents-notices-most', under && Math.max(LEAST_PX, innerHeight - from - root.getBoundingClientRect().top - stops()));
-        set('--agents-ends', under && innerHeight - notices.getBoundingClientRect().top);
+        const overBar = !root.hidden && root.dataset.low !== undefined && !!document.getElementById('agents-preview-bar');
+        set('--agents-ends', under ? innerHeight - notices.getBoundingClientRect().top : overBar && from);
     }
     const sizes = new ResizeObserver(fit);
     const comes = new MutationObserver(fit);      // the bar and the agents' notices are made when they are needed

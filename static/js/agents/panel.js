@@ -46,6 +46,8 @@ export function withoutPassing(key, value) {      // export-unused-ok: asked by 
 /** The part of a section; one that is not here stands above the parts. */
 const PART_OF = { waiting: 'you', requests: 'you', drawn: 'you', agents: 'agents' };
 
+const LOW_REM = 24;      // contract-value-ok: chosen, its head and the parts' names, a card, and a line in its foot
+
 /**
  * @param {object} ctx - {api, act (an agent's or a drawing's id, or 'all'; the call), askAllowFor, draw, decline, cancel, instance, dataset, lock, onChanged, onClose}
  */
@@ -267,13 +269,20 @@ export function createPanel(ctx) {
     /** The server was asked and nothing changed there; a dataset may have been opened here. */
     const looked = () => { if (!root.hidden) give.refresh(); };
 
-    /** Beside the view the panel starts where the view does; over it, below the header's buttons, so that the Agents button stays reachable. */
+    /**
+     * Beside the view the panel starts where the view does; over it, below the header's buttons, so that the Agents button stays reachable. Where that leaves
+     * too little to read a card with its buttons (a low window, a large zoom) it takes the whole height, over the header, until it is closed.
+     */
     function setTop() {
         const view = document.getElementById('tile-container');
         const anchor = document.getElementById('btn-agents');
         const beside = view && globalThis.matchMedia('(min-width: 64rem)').matches;
-        const top = view ? `${view.getBoundingClientRect().top}px` : '0';
-        root.style.top = beside || !anchor ? top : `${Math.ceil(anchor.getBoundingClientRect().bottom + 6)}px`;
+        const top = beside || !anchor ? (view ? view.getBoundingClientRect().top : 0) : Math.ceil(anchor.getBoundingClientRect().bottom + 6);
+        const low = !!sized && innerHeight - top < LOW_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const turned = low !== (root.dataset.low !== undefined);
+        if (low) root.dataset.low = ''; else delete root.dataset.low;
+        root.style.top = low ? '0' : `${top}px`;
+        if (turned && !root.hidden) noticesAside(true);      // where the panel ends hangs on it
     }
     // the header above may take another line, and the window another width: both change the view's size
     const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(setTop);
@@ -286,6 +295,7 @@ export function createPanel(ctx) {
         if (open) document.body.dataset.agentsRoom = ''; else delete document.body.dataset.agentsRoom;
         const view = document.getElementById('tile-container');
         if (sized && view) { if (open) sized.observe(view); else sized.disconnect(); }
+        if (sized) { if (open) addEventListener('resize', setTop); else removeEventListener('resize', setTop); }      // its height alone
         if (open) setTop();
         noticesAside(open);
     }
@@ -294,8 +304,8 @@ export function createPanel(ctx) {
     function showWaiting() {
         if (!state || !waitingCount(state, ctx.told ? messageCount(state, ctx.told) : 0)) return;
         showPart('you');
-        // in a low window (a large zoom) what stands above the parts would push the first card out of sight
-        const first = panes.you.querySelector('.agents-card');
+        // what stands above the parts can push the first card out of sight; but where the panel is low, a stop for all (not Resume) is in sight before a yes is: the user goes down to the card
+        const first = (root.dataset.low !== undefined && root.querySelector("[data-focus-key='pause-all'][data-stops]:enabled")) || panes.you.querySelector('.agents-card');
         if (first && first.scrollIntoView) first.scrollIntoView({ block: 'nearest' });
     }
 
