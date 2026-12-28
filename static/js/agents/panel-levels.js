@@ -3,7 +3,7 @@
  * together, held by this tab), what the user gave it for good, with the way back, and "Add this dataset". Every choice is the user's press;
  * a wider one is asked once, in AnnZarro's words. The server decides at each step (levels.py, renders.py); this says what it answered.
  */
-import { h, button, framed, quoted } from './dom.js';
+import { h, button, framed, keyOf, quoted } from './dom.js';
 import { oneLine } from './connect-prompt.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { isOfOpen } from './open-dataset.js';
@@ -103,7 +103,7 @@ function forGood(grant, ctx) {
         const about = dataset === null ? 'every dataset it can read, also ones added later' : datasetWords(dataset, ctx.names);
         return h('div', { class: 'agents-always-line' }, 'images of ', ...(dataset === null ? [about] : listed([dataset], ctx.names)), ', also after this tab is closed. ',
             button('Take back', () => ctx.act(grant.id, (api) => (dataset === null ? api.everyImages(grant.id, FOLLOW, grant.version) : api.scope(grant.id, { dataset, images: FOLLOW, version: grant.version }))),
-                { focusKey: `take-back-${grant.id}-${dataset ?? 'every'}`, attrs: { 'data-stops': '', 'aria-label': `Take back: images of ${about} always, for ${quoted(grant.name)}` } }));
+                { focusKey: `take-back-${grant.id}-${dataset === null ? ':every' : keyOf(dataset)}`, attrs: { 'data-stops': '', 'aria-label': `Take back: images of ${about} always, for ${quoted(grant.name)}` } }));
     });
     return lines.length && lifted(grant) ? [...lines, h('div', { class: 'text-muted agents-take-back-note', text: 'After \u201cTake back\u201d they may still be drawn, by the choice above.' })] : lines;
 }

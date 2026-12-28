@@ -4,11 +4,11 @@ import re
 from pathlib import Path
 
 JS = Path(__file__).resolve().parents[3] / "static" / "js"
-KEY = re.compile(r"(?:\b(?:id|for|htmlFor|focusKey|key(?=:))|'aria-(?:labelledby|controls|describedby)')\s*(?::|=(?!=))\s*`([^`]*)`")
+KEY = re.compile(r"(?:(?:\b(?:id|for|htmlFor|focusKey|key(?=:))|'aria-(?:labelledby|controls|describedby)')\s*(?::|=(?!=))|\bscopeKey = \([^)]*\) =>)\s*`([^`]*)`")
 #: an id of the server's, a place in a list, or a word of the program's own
-FIXED = re.compile(r"^(?:(?:\w+\.)?id|\w+\.(?:render|line)|i|\+\+seq|part|panel|level|key|waits \? 'w-' : ''|keyOf\(\w+\))$")
-#: a name as it is, behind the grant's id: a focus key alone, which is compared and is no id
-RAW = {"take-${grant.id}-${dataset}", "back-${grant.id}-${d}"}
+FIXED = re.compile(r"^(?:(?:\w+\.)?id|\w+\.(?:render|line)|i|\+\+seq|part|panel|level|key|waits \? 'w-' : ''|(?:dataset === null \? ':every' : )?keyOf\(\w+\))$")
+#: a name as it is, behind the grant's id, or a whole key with a word before it: a focus key alone, which is compared and is no id
+RAW = {"take-${grant.id}-${dataset}", "back-${grant.id}-${d}", "to-${focusKey}"}
 #: many signs to one: `file: why no two controls meet by it`
 FLATTENS = {"agents/dom.js": "keyOf: a dot alone, all else by its code", "utils/escape-html.js": "a taken id gets a number",
             "admin/policy-widgets.js": "the settings' own names", "admin/site-settings.js": "the settings' own names",

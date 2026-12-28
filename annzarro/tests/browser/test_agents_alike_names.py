@@ -12,6 +12,7 @@ from annzarro.tests.browser.test_agents_proposals import _store
 
 ROW = ".agents-row"
 TICKS, WORDS = f"{ROW} input[id$='-values']", f"{ROW} label[for$='-values']"
+LISTS, IMAGES = f"{ROW} .agents-one-dataset select[id$='-images']", f"{ROW} .agents-one-dataset label[for$='-images']"
 PAIRS = {"japanese": ("\u65e5\u672c.zarr", "\u6771\u4eac.zarr"), "a blank": ("a b.zarr", "a_b.zarr"), "plain": ("one.zarr", "other.zarr")}
 
 
@@ -20,7 +21,7 @@ def server(tmp_path_factory):
     yield from _serve(tmp_path_factory, False, "  values: true\n")
 
 
-@pytest.mark.parametrize("press", ["words", "tick", "Space twice"])
+@pytest.mark.parametrize("press", ["words", "tick", "Space twice", "word of the list", "keys in the list"])
 @pytest.mark.parametrize("names", PAIRS.values(), ids=PAIRS)
 def test_a_press_at_a_dataset_is_for_that_dataset(server, browser, tmp_path, names, press):  # noqa: F811
     world = World(server, browser, "Agent " + press, tmp_path)
@@ -46,14 +47,23 @@ def test_a_press_at_a_dataset_is_for_that_dataset(server, browser, tmp_path, nam
 
         def held():
             return [world.grant()["scopes"][path]["values"] for path in (first, second)]
+
+        def images():
+            return [world.grant()["scopes"][path]["images"] for path in (first, second)]
         if press == "words":
             assert sent(page.locator(WORDS).nth(2).click) == second
         elif press == "tick":
             assert sent(page.locator(TICKS).nth(2).click) == second
+        elif "list" in press:           # one step up is the user's own Ask, two are Off: neither has a question
+            page.wait_for_function("([lists]) => document.querySelectorAll(lists).length === 3", arg=[LISTS])
+            page.locator(IMAGES).nth(2).click() if press == "word of the list" else page.locator(LISTS).nth(2).focus()
+            assert sent(lambda: page.keyboard.press("ArrowUp")) == second
+            assert sent(lambda: page.keyboard.press("ArrowUp")) == second, "the focus is where it was"
+            assert images() == ["ask", "off"]
         else:
             page.locator(TICKS).nth(2).focus()
             assert sent(lambda: page.keyboard.press("Space")) == second and held() == [False, True]
             assert sent(lambda: page.keyboard.press("Space")) == second, "the focus is where it was"
-        assert held() == [False, press != "Space twice"]
+        assert held() == [False, press in ("words", "tick")]
     finally:
         world.close()
