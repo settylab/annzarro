@@ -74,6 +74,8 @@ export function createProposalHost(page) {
             still: viewSettled(() => applying(viewsDrawing())) && !viewOpening() && !page.history.underWay() }),       // before the panels have their place: not known
         /** How many steps of the user's this page took. */
         steps: () => page.history.steps(),
+        /** What changes with each view, dataset or step the user asks for, from the press on. */
+        chosen: page.chosen,
         /** The dataset on screen, or null. */
         dataset: () => DataManager.getCurrentDataset() || null,
         keptWhere: () => page.keptIntent().where,
@@ -84,10 +86,10 @@ export function createProposalHost(page) {
         putState: page.history.putState,
         ask: page.ask,
 
-        /** Open a proposal's checked document on the open dataset; `before` is the view it replaces, `changed` whether the user changed it while this opened (their entry lacks that), `brought` takes the ids of the panels it adds; `into`: see `openDataset`; `since`: `steps()` when it was asked for: a later one ends the opening. Nothing is written to the intent. */
-        async open(document, { preview = null, brought, into = null, since = null } = {}) {
+        /** Open a proposal's checked document on the open dataset; `before` is the view it replaces, `changed` whether the user changed it while this opened (their entry lacks that), `brought` takes the ids of the panels it adds; `into`: see `openDataset`; `since`: `steps()` when it was asked for: a later one ends the opening; `still`: whether it may still open. Nothing is written to the intent. */
+        async open(document, { preview = null, brought, into = null, since = null, still } = {}) {
             const before = SessionManager.captureView();
-            const done = await page.open({ datasetPath: DataManager.getCurrentDataset(), document, preview, brought, into, since });
+            const done = await page.open({ datasetPath: DataManager.getCurrentDataset(), document, preview, brought, into, since, still });
             if (done.status === 'ok' && done.position) entries.record(done.position, page.keptIntent());
             const changed = !!done.before && unrecordedChange(done.before, before);
             const { subset, store, ...cells } = before;      // the cells are those of the view it was asked on: as it arrives they may be the proposal's

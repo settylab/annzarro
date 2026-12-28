@@ -54,3 +54,30 @@ def test_a_late_answer_opens_no_accepted_proposal_over_what_the_user_chose_since
     page.wait_for_selector(NOT_OPENED, timeout=15000)
     assert P3 not in str(page.evaluate("() => window.sessionManager.captureView()")), "nor is it among the closed panels"
     ctx.close()
+
+
+@pytest.mark.parametrize("mode", ["replace", "add"])
+def test_a_late_yes_of_the_server_opens_nothing_over_a_switch_that_is_still_loading(server, browser, mode):  # noqa: F811
+    """What the user chose counts from the press on Accept: the dataset on screen is still the proposal's while the other one loads."""
+    _, a, b = server
+    mock = _sharing(a)
+    mock.grants[0]["datasets"] = [a, b]
+    ctx, page = _open(browser, server, mock, ONE)
+    _entry_written(page)
+    card = _card(page, mock.propose(_doc(CHANGED), dataset=a, mode=mode))
+    yes = Held(page, re.compile(r"/proposals/[0-9a-f]+/accept"))
+    page.click(f"{card} button:has-text('{'Add' if mode == 'add' else 'Accept'}')")
+    _wait(page, lambda: yes.routes, "the server is asked, and does not answer yet")
+    other = Held(page, re.compile(r"/api/v1/(?!agent).*b\.zarr"))
+    start_open_dataset(page, b)
+    _wait(page, lambda: other.routes, "the other dataset is loading")
+    assert dataset_path(page) == a, "the case: the switch is asked for, and the proposal's dataset is still on screen"
+    for route in yes.routes:
+        route.fallback()
+    expect_stays(lambda: P3 not in str(page.evaluate("() => window.sessionManager.captureView()")) and page.evaluate("(id) => !window.PanelManager.getPanel(id)", P3),
+                 "nothing of the proposal comes, open or closed", page=page, seconds=2.0)
+    page.wait_for_selector(NOT_OPENED, timeout=15000)
+    other.let_go()
+    _wait(page, lambda: dataset_path(page) == b and _tiles(page) == [P1] and page.evaluate(SETTLED), "what the user chose stands")
+    assert P3 not in str(page.evaluate("() => window.sessionManager.captureView()")), "nor is it among the closed panels"
+    ctx.close()

@@ -14,8 +14,12 @@ export const NEVER_CAME_WORDS = 'The proposal did not open, and your own view co
 /** The agent was stopped, or the proposal ended, while it opened. */
 export const STOPPED_WORDS = 'The proposal was closed before it opened: its agent was stopped, or it no longer waits.';
 
-/** Whether the agent of `proposal` is paused in the server's `state`. */
-export const isPaused = (state, proposal) => !!state && (!!state.paused || (state.grants || []).some((g) => g.id === proposal.grant && g.paused));
+/** Whether the agent of a proposal was stopped (revoked, or paused) between two states of the server; one paused before is not. */
+export function isStopped(then, now, { grant }) {
+    const row = (state) => ((state && state.grants) || []).find((g) => g.id === grant && g.status !== 'revoked');      // the server keeps the row of one that was
+    const paused = (state) => !!state && !!(state.paused || (row(state) || {}).paused);
+    return (!!row(then) && !row(now)) || (paused(now) && !paused(then));
+}
 
 /** Resolves false once `running` has ended, true after the limit; `on()`: whether to wait on all the same, for as long again. */
 export function endedInTime(running, on) {

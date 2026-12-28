@@ -719,8 +719,7 @@ const App = (function() {
     const _viewOpener = createViewOpener({
         history: { begin: (target) => _history.begin(target), takeBack: (pushed) => _history.takeBack(pushed), soon: () => _history.soon() }, labelOf: _labelOf, locateStore: _locateStore,
         applyView: _applyView, makeRoom: (ids) => SessionManager.makeRoom(ids), requestKeptSize: _requestKeptSize, linkSeed: () => _linkDefaults().seed || 0, notify: _showNotification,
-        aboutIt: (description, lead) => _cards.aboutIt(description, lead), keptIntent: () => _keptIntent(), onHere: () => hw.onHere,
-        chosen: () => `${_viewEpoch}.${_switchSeq}.${_history.steps()}`      // changes with each view, dataset or step the user asks for
+        aboutIt: (description, lead) => _cards.aboutIt(description, lead), keptIntent: () => _keptIntent(), onHere: () => hw.onHere, chosen: () => `${_viewEpoch}.${_switchSeq}.${_history.steps()}`
     });
     const _openLink = _viewOpener.openLink;
 
@@ -880,7 +879,7 @@ const App = (function() {
 
     // What the Agents modules ask of the page to show a proposal (app/proposal-host.js); they load only when agents are on
     createProposalHost({
-        open: _viewOpener.openProposal, history: _history, applyView: _applyView, keptIntent: () => _keptIntent(),
+        open: _viewOpener.openProposal, chosen: _viewOpener.chosen, history: _history, applyView: _applyView, keptIntent: () => _keptIntent(),
         saveIntent: (intent) => saveKept(_recentsUserKey, intent),
         addPanelSet: _addPanelSet, notify: _showNotification, ask: _askNotification, panels: PanelManager
     });

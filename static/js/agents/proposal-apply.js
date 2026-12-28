@@ -7,7 +7,7 @@ import { theAgent } from './dom.js';
 import { withUsersCells } from './users-cells.js';
 import { enums, wordsFor } from './contract.js';
 import { named } from './enum-names.js';
-import { panelRecords, panelIdsOf } from './view-upload.js';
+import { pageRecords, panelIdsOf } from './view-upload.js';
 import { checkedDocument, outlineIds, filtersOnScreen, changeTold, addedTold } from './proposal-check.js';
 import { isOfOpen } from './open-dataset.js';
 import { datasetWords } from './dataset-name.js';
@@ -15,7 +15,7 @@ import { forAnother, anotherWords } from './other-dataset.js';
 import { beginPreview, keepPreview, closePreview, previewSettled, previewEnding, onceUsersView, isUsersPanel, BY, beforeSwitch, proposalCame, stepOutAwaited, stepUnapplied, stepUnderWay, onPreviewsEntry, onPassedOver, usersViewOn, viewSettled } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { unanswered, refusedWords } from './refused-words.js';
-import { SWITCH_WAIT_MS, LEFT_WORDS, WAITS_WORDS, TOO_LONG_WORDS, NEVER_CAME_WORDS, STOPPED_WORDS, endedInTime, isPaused } from './switch-wait.js';
+import { SWITCH_WAIT_MS, LEFT_WORDS, WAITS_WORDS, TOO_LONG_WORDS, NEVER_CAME_WORDS, STOPPED_WORDS, endedInTime, isStopped } from './switch-wait.js';
 import { panelSetToView } from '../utils/deeplink.js';
 import { asksForNames, diffOnScreen } from '../app/kept-filter.js';
 import { SessionManager } from '../session-manager.js';
@@ -27,9 +27,6 @@ const ENDED = named(enums.proposalEnded);
 const MODE = named(enums.proposalModes);
 
 const STUCK_WORDS = 'Your own view could not be shown again, so the proposal is still on screen. What you change now is not saved. Discard tries once more.';
-
-/** How long the page is given to draw before its result is sent as it stands (chosen). */
-const SETTLE_MS = 60000;
 
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
 export const ENDED_WORDS = wordsFor(enums.proposalEnded, {
@@ -50,15 +47,6 @@ const LOADING = 'The page is still loading. Try again in a moment.';
 const VIEW_WAIT_MS = 15000;
 /** How soon it is asked again whether a view is still on its way. */
 const ASK_AGAIN_MS = 250;
-
-/** `inspect()` of every open tile once the page has drawn, in the body's form; null when the page cannot say. */
-async function pageRecords() {
-    const headless = globalThis.annzarroHeadless;
-    if (!headless || typeof headless.inspect !== 'function') return null;
-    const ids = panelIdsOf(SessionManager.captureView());
-    if (headless.settled) await headless.settled(ids, { timeoutMs: SETTLE_MS });
-    return panelRecords(ids, await headless.inspect());
-}
 
 let active = null;
 
@@ -96,15 +84,16 @@ export function createProposals(env) {
     let asking = 0;                     // requests the step under way waits on, not answered yet (a report sent aside does not count)
     const ask = async (request) => { asking += 1; try { return await request; } finally { asking -= 1; } };
     let gaveUp = 0;                     // switches and locks that did not wait: a step begun before one does not go on
+    let letGo = () => {};               // a step that is given up on counts as under way only until what is given to this resolves
     const tracked = (step) => (...args) => {
         const done = step(...args);
-        running = done.catch(() => {});
+        running = Promise.race([done.catch(() => {}), new Promise((resolve) => { letGo = resolve; })]);
         return done;
     };
     const bar = createPreviewBar({ keep: tracked(() => keep()), discard: tracked(() => discard()) });
     // the user switches dataset during a preview: a Discard, as a reload is. A preview being opened or kept is waited for first
     let switching = null;
-    let opening = null;        // the preview that is being opened: {on: its dataset, proposal, paused: whether its agent was paused already}
+    let opening = null;        // the preview that is being opened: {on: its dataset, proposal, then: the server's state at the press, stopped}
     let known = null;          // the server's last state
     let stopOpening = null;    // ends that opening, from its history entry on, and resolves once the user's view stands
     let ending = null;         // {over, hurry}: the end of a proposal that is being left (`end`), which a switch waits for: it would take the proposal along
@@ -124,7 +113,12 @@ export function createProposals(env) {
     const stays = (held) => ({ before: held.before, over() { if (preview === held) settle(clear(), BY.view); } });
 
     /** The step under way does not go on; a preview that is being opened never comes on screen. */
-    const giveUp = () => { gaveUp += 1; return stopOpening ? stopOpening() : null; };
+    function giveUp() {
+        gaveUp += 1;
+        const stood = stopOpening ? stopOpening() : null;
+        if (stood) letGo(stood);
+        return stood;
+    }
 
     /** The switch goes on without the server: the preview comes off the screen now; a Keep answered later opens nothing and is said. */
     async function leave() {
@@ -166,7 +160,7 @@ export function createProposals(env) {
     const sendSettled = async (proposal, phase, subset, on) => {
         const there = () => host().dataset() === on && DatasetState.get().status !== 'opening';
         let records = null;
-        try { records = there() ? await pageRecords() : null; } catch (error) { console.warn('The panels could not be inspected:', error); }
+        try { records = there() ? await pageRecords(SessionManager.captureView()) : null; } catch (error) { console.warn('The panels could not be inspected:', error); }
         if (!there()) records = null;      // another dataset was opened meanwhile: its panels are not the proposal's
         // a preview ended meanwhile is not reported as one still looked at
         if (phase === PHASE.preview && !(preview && preview.proposal.id === proposal.id)) return;
@@ -265,7 +259,7 @@ export function createProposals(env) {
         busy = true;
         const since = host().steps(), mine = gaveUp;
         let over = false;      // given up on, and left already: what comes of it now is nobody's
-        if (onItsDataset(proposal)) opening = { on: host().dataset(), proposal, paused: isPaused(known, proposal) };      // from here a switch has a preview to wait for
+        if (onItsDataset(proposal)) opening = { on: host().dataset(), proposal, then: known };      // from here a switch has a preview to wait for
         try {
             const got = await ask(load(proposal));
             if (!got.document || mine !== gaveUp) return;
@@ -414,12 +408,13 @@ export function createProposals(env) {
 
     /**
      * The first half of "Open X and accept": the user's own switch to the proposal's dataset, then the server is asked again. Resolves to
-     * `{proposal, into}`, or null where nothing may be added (said): it did not open, or the proposal ended or another dataset came meanwhile.
+     * `{proposal, into, chosen}`, or null where nothing may be added (said): it did not open, or the proposal ended or another dataset came meanwhile.
      */
     async function openFirst(proposal) {
         const opened = await host().openDataset(proposal.dataset);
+        const chosen = host().chosen();
         const now = opened && await env.fresh(proposal.id);
-        if (now && onItsDataset(now)) return { proposal: now, into: opened.into };
+        if (now && onItsDataset(now)) return { proposal: now, into: opened.into, chosen };
         const name = nameOf(proposal.dataset);
         if (!opened) say(`${name} was not opened, so nothing was added.`, 'warning');
         else say(now ? `Another dataset than ${name} is open now, so nothing was added.` : 'This proposal has ended, so only the dataset was opened. Undo returns to the view you had.', 'warning');
@@ -428,7 +423,7 @@ export function createProposals(env) {
 
     /** "Add to this dataset": the server closes the proposal first, then it opens over the dataset on screen. The agent gets no result of it. */
     async function acceptHere(proposal) {
-        const on = host().dataset();
+        const on = host().dataset(), chosen = host().chosen(), still = () => host().chosen() === chosen;
         const got = await load(proposal);
         if (!got.document) { say(NOT_READ, 'warning'); return { status: got.problem }; }
         const another = forAnother(got.document, { made: proposal.dataset, open: on, shown: proposal.mode === MODE.add ? null : SessionManager.captureView() });
@@ -440,14 +435,14 @@ export function createProposals(env) {
         }
         const made = nameOf(proposal.dataset), open = env.openName();
         const failed = (why) => { say(`The proposal from ${from(proposal)} was not opened: ${why}`, 'warning'); return { status: 'cancelled' }; };
-        if (host().dataset() !== on) return failed('another dataset was opened meanwhile.');
+        if (host().dataset() !== on || !still()) return failed(host().dataset() !== on ? 'another dataset was opened meanwhile.' : 'the view changed meanwhile.');
         try {
             if (proposal.mode === MODE.add) {
                 await host().addPanels(another.document, `from ${from(proposal)}`, { madeFor: made });
                 say(anotherWords(another, { made, open }).join(' '));
                 return { status: 'here', position: null };
             }
-            const done = await host().open(another.document);
+            const done = await host().open(another.document, { still });
             if (done.status !== 'ok') return failed(done.failed ? 'its data could not be loaded. Your view is unchanged.' : 'the view changed meanwhile.');
             await host().keep(done.position, done.pruned);
             say([`Proposal from ${from(proposal)} added.`, ...anotherWords(another, { made, open }), ...done.losses, 'Undo returns to the view you had.'].join(' '));
@@ -477,20 +472,24 @@ export function createProposals(env) {
                 busy = false;
                 if (!first) env.changed();
             }
-            return first ? acceptOpen(first.proposal, { into: first.into }) : { status: 'other_dataset' };
+            return first ? acceptOpen(first.proposal, first) : { status: 'other_dataset' };
         }
         return acceptOpen(proposal, { auto, still });
     }
 
-    /** Accept a proposal of the dataset on screen. `into`: the history entry it joins (app/proposal-host.js `openDataset`). */
-    async function acceptOpen(proposal, { auto = false, still = () => true, into = null } = {}) {
+    /** Accept a proposal of the dataset on screen. `into`: the history entry it joins (app/proposal-host.js `openDataset`); `chosen`: what the user had chosen at the press. */
+    async function acceptOpen(proposal, { auto = false, still = () => true, into = null, chosen = host().chosen() } = {}) {
         if (!onItsDataset(proposal)) return { status: 'other_dataset' };
         busy = true;
-        const on = host().dataset();
+        const on = host().dataset(), mine = gaveUp, then = known;
+        // nobody pressed for a level: once its agent is stopped, or the page locked, nothing of it comes on screen
+        const stopped = () => auto && (mine !== gaveUp || isStopped(then, known, proposal));
+        const goes = () => host().chosen() === chosen && !stopped();
         // a press is an acceptance, whatever becomes of it; unasked, the proposal waits for the user again (the server has it as pending until it is on screen)
         const failed = async (document, why = 'the view changed meanwhile.') => {
             if (!auto) { await notOpened(proposal, document, on, why); return; }
             await send(proposal, PHASE.discarded, null, null, null);
+            if (stopped()) { if (mine === gaveUp) say(STOPPED_WORDS); return; }
             say(`The proposal from ${from(proposal)} was not opened: ${why} It waits for you in the Agents panel.`, 'warning');
         };
         try {
@@ -522,11 +521,12 @@ export function createProposals(env) {
                 await send(proposal, PHASE.discarded, null, null, null);
                 return { status: 'changed' };
             }
+            if (!goes()) { await failed(got.document); return { status: 'cancelled' }; }
             const adds = proposal.mode === MODE.add;
             let done = null;
             try {
                 if (adds && into !== null) await host().join(into);
-                done = adds ? await host().addPanels(got.document, `from ${from(proposal)}`) : await host().open(got.document, { into });
+                done = adds ? await host().addPanels(got.document, `from ${from(proposal)}`) : await host().open(got.document, { into, still: goes });
             } catch (error) {
                 console.error('An accepted proposal did not open:', error);
                 await failed(got.document, 'opening it failed. If your view changed, Undo returns to it.');
@@ -564,9 +564,9 @@ export function createProposals(env) {
     async function onState(state) {
         known = state;
         // stopped while it opened: the user does not want to see it any more, not for a moment. One paused before is the user's to look at
-        if (opening && !preview && (!(state.proposals || []).some((p) => p.id === opening.proposal.id) || (isPaused(state, opening.proposal) && !opening.paused))) {
+        if (opening && !opening.stopped && !preview && (!(state.proposals || []).some((p) => p.id === opening.proposal.id) || isStopped(opening.then, state, opening.proposal))) {
+            opening.stopped = true;
             giveUp();
-            opening = null;
             say(STOPPED_WORDS);
         }
         if (!preview || busy) return;

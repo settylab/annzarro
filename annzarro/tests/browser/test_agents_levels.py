@@ -27,6 +27,7 @@ from annzarro.tests.browser.agents_parts import show_part  # noqa: E402
 from annzarro.tests.browser.test_agents_page import _free_port  # noqa: E402
 from annzarro.tests.browser.test_agents_preview_meets_a_step import FIRST_WRITE_WAITS  # noqa: E402
 from annzarro.tests.browser.test_agents_proposals import CONFIGS, P1, REPO, _store, _wait  # noqa: E402
+from annzarro.tests.browser.test_agents_whose_view_stands import Held  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_what_will_change import link, plot, view_of  # noqa: E402
 from annzarro.tests.browser.waits import expect_stays  # noqa: E402
@@ -295,6 +296,27 @@ def test_a_change_waits_until_undo_can_return_to_the_view_the_page_opened_with(w
     assert world.unasked(proposed)
     page.click(f"{NOTICE} button:has-text('Undo')", timeout=15000)
     _size_is(page, 3)
+
+
+@pytest.mark.parametrize("stop", ["Pause", "Revoke"])
+def test_a_change_that_still_opens_never_comes_once_its_agent_is_stopped(world, stop):
+    """Nobody pressed for it: it looks for its store when the user stops the agent, and what the server says after that opens nothing."""
+    page = world.page()
+    _set_level(world, page, "change")
+    _open_panel(page)
+    store = Held(page, "**/fingerprint?*")
+    world.propose(9)
+    _wait(page, lambda: store.routes, "the change looks for its store")
+    page.click(f".agents-row button:has-text('{stop}')")
+    if stop == "Revoke":
+        page.click(".agents-row .session-card-ask button:has-text('Revoke')")
+        page.wait_for_selector(".agents-row", state="detached", timeout=30000)
+    else:
+        page.wait_for_selector(".agents-row button:has-text('Resume')", timeout=30000)
+    assert _size(page) == 3, "the case: it is not on screen yet"
+    store.let_go()
+    expect_stays(lambda: _size(page) == 3, "nothing of it comes on screen", page=page, seconds=3.0)
+    page.wait_for_selector("text=closed before it opened", timeout=15000)
 
 
 @pytest.mark.parametrize("below", [False, True], ids=["alone", "a card below"])

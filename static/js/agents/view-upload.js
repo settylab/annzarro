@@ -47,6 +47,7 @@ const REFUSED = {
 };
 
 /** The panel records a body carries (`PUT view`, a proposal's result): for each tile what `inspect()` says of it, null when it says nothing. */
+// export-unused-ok: held by annzarro/tests/js/agents-proposals.test.mjs
 export function panelRecords(ids, records) {
     // inspect() answers an object keyed by panel id; a list of records is read the same way
     const byId = Array.isArray(records) ? Object.fromEntries(records.filter(Boolean).map((r) => [r.panel, r])) : (records || {});
@@ -147,4 +148,16 @@ export function createViewUploader({ send, readDormant, readView, readDataset, c
 async function defaultReadRecords() {
     const headless = globalThis.annzarroHeadless;
     return headless && typeof headless.inspect === 'function' ? headless.inspect() : null;
+}
+
+/** How long the page is given to draw before its result is sent as it stands (chosen). */
+const SETTLE_MS = 60000;
+
+/** `inspect()` of every open tile of `view`, the one on screen, once the page has drawn, in the body's form; null when the page cannot say. */
+export async function pageRecords(view) {
+    const headless = globalThis.annzarroHeadless;
+    if (!headless || typeof headless.inspect !== 'function') return null;
+    const ids = panelIdsOf(view);
+    if (headless.settled) await headless.settled(ids, { timeoutMs: SETTLE_MS });
+    return panelRecords(ids, await headless.inspect());
 }

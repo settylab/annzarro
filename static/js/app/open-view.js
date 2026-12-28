@@ -111,18 +111,18 @@ export function createViewOpener(host) {
 
     /**
      * Open a proposal's checked document on the open dataset (M3 contract 6.1). `proposal.document` is the parsed document whose hash the
-     * caller has checked. `into`, `since`: see `begin` (app/view-history.js). Nothing is written to the filter intent here (7.3 and 7.4 do that at Keep and Accept).
+     * caller has checked. `into`, `since`: see `begin` (app/view-history.js); `still`: asked after each wait, whether it may still open. Nothing is written to the filter intent here (7.3 and 7.4 do that at Keep and Accept).
      * @returns {Promise<{status: string, position: ?number, losses: string[], pruned: ?Object, subset: ?Object, tooMany: boolean, tiles: number}>}
      *   `pruned`: the spec applied (undefined: the document had no `subset`); `subset`: the result's record
      */
-    async function openProposal({ datasetPath, document: doc, preview = null, brought, into = null, since = null }) {
+    async function openProposal({ datasetPath, document: doc, preview = null, brought, into = null, since = null, still: may = () => true }) {
         const plan = panelSetToView(doc);
         if (!plan) throw new Error('not a panel set');
         endLoadGrant();
         const requested = plan.view && 'subset' in plan.view ? plan.view.subset : undefined;
         // the server may answer late: what the user asked for since then, or a preview that was given up on, has won
         const chosen = host.chosen();
-        const still = () => host.chosen() === chosen && (!preview || previewRuns(preview));
+        const still = () => host.chosen() === chosen && may() && (!preview || previewRuns(preview));
         const carried = await carry(datasetPath, plan.view);
         if (!still()) return { status: 'cancelled', tooMany: false, tiles: 0, position: null, losses: [], pruned: undefined, subset: null };
         const done = await replace({ datasetPath, view: withKeptNamesOf(carried.view, SessionManager.captureView()), closedPanels: plan.closedPanels, label: 'agent proposal', keepFilter: false, preview, brought, into, since, still,
@@ -133,5 +133,5 @@ export function createViewOpener(host) {
         return { ...done, losses: carried.losses, pruned: carried.pruned, subset: record };
     }
 
-    return { openLink, openProposal, closedWords };
+    return { openLink, openProposal, closedWords, chosen: host.chosen };
 }

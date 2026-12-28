@@ -32,7 +32,7 @@ function decisions(t, { api = {}, host = {} } = {}) {
     t.mock.method(DataManager, 'getCurrentDataset', () => 'a.zarr');
     t.mock.method(DataManager, 'getDatasetStructure', async () => ({}));
     const seen = { said: [], sent: [], removed: [], back: 0, kept: 0 };
-    const page = { dataset: () => 'a.zarr', position: () => 1, steps: () => 0, recorded: () => true, turning: () => false, keptWhere: () => undefined, onStep: () => () => {}, notify: (_, words) => seen.said.push(words),
+    const page = { dataset: () => 'a.zarr', position: () => 1, steps: () => 0, chosen: () => 0, recorded: () => true, turning: () => false, keptWhere: () => undefined, onStep: () => () => {}, notify: (_, words) => seen.said.push(words),
         open: async () => ({ status: 'ok', position: 1, losses: [], before: {} }), addPanels: async () => {}, keep: async () => { seen.kept += 1; }, back: async () => { seen.back += 1; }, closeAsBefore() {}, busy: () => false, removeClosed: (ids) => seen.removed.push(ids), ...host };
     // whose view is on screen, as the real page notes it: a proposal that opens, and the user's where the way back did not fail
     const { open, back } = page;
@@ -68,6 +68,21 @@ test('without a press nothing is told as accepted that is not on screen: the pro
         assert.deepEqual([seen.sent[0].phase, seen.sent[0].page], [status === 'accepted' ? 'accepted' : 'discarded', 'p'], name);
         assert.ok(seen.said.join('|').includes(said) && !(said === '' && seen.said.length), `${name}: ${seen.said}`);
         assert.ok(!seen.said.join('|').includes('accepted but'), name);
+    }
+});
+
+test('a change by a level that nobody pressed for does not open once its agent was stopped; one the user accepted does', async (t) => {
+    const grant = { id: 'g1', paused: false, status: 'allowed' }, waits = { proposals: [], grants: [grant] };
+    for (const [name, after] of [['paused', { ...waits, grants: [{ ...grant, paused: true }] }], ['all paused', { ...waits, paused: true }], ['revoked', { ...waits, grants: [{ ...grant, status: 'revoked' }] }], ['gone', { ...waits, grants: [] }], ['nothing', waits]]) {
+        for (const auto of [true, false]) {
+            let opened = 0;
+            const made = decisions(t, { host: { open: async (_, { still }) => { await made.proposals.onState(after); opened += still(); return still() ? { status: 'ok', position: 1, losses: [], before: {} } : { status: 'cancelled' }; } } });
+            await made.proposals.onState(waits);
+            const done = await made.proposals.accept({ ...PROPOSAL, grant: 'g1' }, { auto });
+            const stopped = auto && name !== 'nothing';
+            assert.deepEqual([opened, done.status, made.seen.sent[0].phase], stopped ? [0, 'cancelled', 'discarded'] : [1, 'accepted', 'accepted'], `${name}, ${auto}`);
+            assert.equal(/closed before it opened/.test(made.seen.said.join('|')), stopped, `${name}, ${auto}`);
+        }
     }
 });
 

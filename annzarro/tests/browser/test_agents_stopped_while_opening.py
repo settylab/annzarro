@@ -3,6 +3,8 @@ would close it. A pause alone leaves a waiting proposal to the user, so one of a
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 """
+import re
+
 import pytest
 
 from annzarro.tests.browser.agents_parts import show_part
@@ -11,6 +13,7 @@ from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (the f
 from annzarro.tests.browser.test_agents_saved_after_a_preview import FILTER_KNOWN
 from annzarro.tests.browser.test_agents_whose_view_stands import HANGS, Held
 from annzarro.tests.browser.waits import expect_stays
+from annzarro.tests.ui_helpers import dataset_path, start_open_dataset
 
 BAR = "#agents-preview-bar"
 #: whether the proposal's plot, or its bar, was on the page at any moment from here on
@@ -19,7 +22,8 @@ SEEN = """([tile, bar]) => { window.__seen = []; const look = () => { for (const
 
 
 def _press(page, *presses):
-    page.click("#btn-agents")
+    if not page.query_selector("#agents-panel:not([hidden])"):
+        page.click("#btn-agents")
     page.wait_for_selector("#agents-panel .agents-row", state="attached", timeout=30000)
     show_part(page, "Agents")
     for press in presses:
@@ -33,6 +37,18 @@ STOPS = {
     "withdrawal": lambda page, mock, row: mock.end(row["id"], "withdrawn", "The agent withdrew it."),
     "lock": lambda page, mock, row: _press(page, ".agents-panel-head button:has-text('Lock')"),
 }
+#: what the page shows once it has heard of the stop
+HEARD = {
+    "pause": (".agents-row button:has-text('Resume')", "attached"),
+    "pause all": (".agents-foot button:has-text('Resume all agents')", "attached"),
+    "revoke": (".agents-row", "detached"),
+    "withdrawal": (".agents-proposal button:has-text('Accept')", "detached"),
+    "lock": ("#agents-panel", "hidden"),
+}
+
+
+#: the first is asked where the change is worked out, before the opening; the second by the opening itself
+WAITS = {"its filter": HANGS, "what of it applies": re.compile(r"/api/v1/data/subset\?(?=.*a\.zarr).*carry=1"), "its cells": HANGS}
 
 
 def _opening(server, browser, hangs, paused=False):
@@ -46,7 +62,7 @@ def _opening(server, browser, hangs, paused=False):
     at = page.evaluate(IDX)
     if hangs == "its cells":
         page.evaluate(FILTER_KNOWN)
-    cells = Held(page, HANGS)
+    cells = Held(page, WAITS[hangs])
     page.click(f"{card} button:has-text('Preview')")
     _wait(page, lambda: cells.routes, "the server is asked, and does not answer yet")
     page.evaluate(SEEN, [P3, BAR])
@@ -54,17 +70,32 @@ def _opening(server, browser, hangs, paused=False):
 
 
 @pytest.mark.parametrize("stop", list(STOPS))
-@pytest.mark.parametrize("hangs", ["its filter", "its cells"])
+@pytest.mark.parametrize("hangs", list(WAITS))
 def test_a_proposal_that_still_opens_never_comes_once_its_agent_is_stopped(server, browser, hangs, stop):  # noqa: F811
     ctx, page, mock, row, cells, at = _opening(server, browser, hangs)
     STOPS[stop](page, mock, row)
-    if stop == "lock":
-        page.wait_for_selector("#agents-panel", state="hidden", timeout=15000)
-    else:
-        page.wait_for_selector("text=closed before it opened", timeout=30000)
+    selector, state = HEARD[stop]
+    page.wait_for_selector(selector, state=state, timeout=30000)
     cells.let_go()
+    expect_stays(lambda: page.evaluate("() => window.__seen.length") == 0, "the late answer shows nothing of the proposal", page=page, seconds=2.0)
     _wait(page, lambda: page.evaluate(SETTLED) and page.evaluate(IDX) == at and _tiles(page) == [P1], "the user's own view stands")
-    expect_stays(lambda: page.evaluate("() => window.__seen.length") == 0 and _tiles(page) == [P1], "the late answer shows nothing of the proposal", page=page, seconds=2.0)
+    if stop != "lock":
+        page.wait_for_selector("text=closed before it opened", timeout=15000)
+    ctx.close()
+
+
+@pytest.mark.parametrize("stop", ["revoke", "lock"])
+@pytest.mark.parametrize("hangs", list(WAITS))
+def test_what_the_user_opens_meanwhile_opens_also_where_the_agent_is_stopped_before_it_does(server, browser, hangs, stop):  # noqa: F811
+    """The switch waits for the proposal that opens; one that was given up on is waited for no longer than any other that is left."""
+    b = server[2]
+    ctx, page, mock, row, cells, _ = _opening(server, browser, hangs)
+    start_open_dataset(page, b)
+    page.wait_for_selector("text=A proposal is still opening", timeout=10000)
+    STOPS[stop](page, mock, row)
+    _wait(page, lambda: dataset_path(page) == b and page.evaluate(SETTLED), "what the user chose opens", timeout=30)
+    cells.let_go()
+    expect_stays(lambda: dataset_path(page) == b and P3 not in _tiles(page), "the late answer opens nothing over it", page=page, seconds=2.0)
     ctx.close()
 
 

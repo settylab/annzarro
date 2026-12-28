@@ -2763,7 +2763,8 @@
   "test_what_annzarro_says_of_an_agent_is_never_held_back_in_its_line"
  ],
  "annzarro/tests/browser/test_agents_late_answer.py": [
-  "test_a_late_answer_opens_no_accepted_proposal_over_what_the_user_chose_since"
+  "test_a_late_answer_opens_no_accepted_proposal_over_what_the_user_chose_since",
+  "test_a_late_yes_of_the_server_opens_nothing_over_a_switch_that_is_still_loading"
  ],
  "annzarro/tests/browser/test_agents_late_answers.py": [
   "test_a_cancel_here_leaves_the_other_tab_unlocked",
@@ -2810,6 +2811,7 @@
   "test_a_change_by_its_level_keeps_its_place_only_for_what_stands_below",
   "test_a_change_its_level_did_not_apply_after_all_ends_like_any_other_request",
   "test_a_change_opens_unasked_as_one_step_with_a_notice_and_undo_returns",
+  "test_a_change_that_still_opens_never_comes_once_its_agent_is_stopped",
   "test_a_change_waits_until_undo_can_return_to_the_view_the_page_opened_with",
   "test_a_dialog_that_opens_does_not_answer_the_notice_of_a_change",
   "test_a_hidden_tab_a_busy_page_and_a_filter_keep_the_card",
@@ -3252,7 +3254,8 @@
  ],
  "annzarro/tests/browser/test_agents_stopped_while_opening.py": [
   "test_a_proposal_of_an_agent_that_was_paused_before_opens_as_any_other",
-  "test_a_proposal_that_still_opens_never_comes_once_its_agent_is_stopped"
+  "test_a_proposal_that_still_opens_never_comes_once_its_agent_is_stopped",
+  "test_what_the_user_opens_meanwhile_opens_also_where_the_agent_is_stopped_before_it_does"
  ],
  "annzarro/tests/browser/test_agents_stuck_proposal.py": [
   "test_a_retry_pressed_during_a_later_preview_opens_the_users_view_as_theirs",
@@ -11166,6 +11169,7 @@
   "a Decline that fails is said",
   "a Discard whose view does not come back leaves the proposal previewed, and the next Discard ends it",
   "a Keep whose answer was lost is kept once the server says that the proposal is accepted",
+  "a change by a level that nobody pressed for does not open once its agent was stopped; one the user accepted does",
   "a page locked while a preview ${name} does not stay on it",
   "a preview that fails to open says so, and the view before it comes back",
   "a preview that is stopped is taken back, and is the proposal\\u2019s until the view before is there",
