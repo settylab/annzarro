@@ -14,7 +14,7 @@ import { copyText as copyClipboard } from '../utils/clipboard.js';
 import { h, setChildren, badge, table, newestOnly } from './dom.js';
 import { formatTimestamp, formatCount, isValidUsername } from './admin-format.js';
 import { accessCell, mountAccessPanel } from './access.js';
-import { agentsByUser, agentsCell, mountAgentsPanel } from './agents.js';
+import { agentsByUser, agentsCell, mountAgentsPanel, noPress } from './agents.js';
 import { controlHelp } from './help-catalog.js';
 
 /** @param {Object} user - one entry of GET /admin/users */
@@ -181,7 +181,7 @@ function agentsPanel(username) {
     const rows = agentsByUser(agentRows).get(username) || [];
     mountAgentsPanel(host, apiRef, username, rows, {
         toast: toastRef, onClose: () => { open = null; draw(); },
-        onChange: async () => { await loadAgents(); if (agentRows === null) open = null; draw(); },
+        onChange: async () => { await loadAgents(); await noPress(); if (agentRows === null) open = null; draw(); },
     });
     return host;
 }

@@ -2461,6 +2461,10 @@
  "annzarro/tests/browser/test_add_panel_tile_scrolls.py": [
   "test_a_spawned_add_panel_tile_has_the_pane_height_and_scrolls"
  ],
+ "annzarro/tests/browser/test_admin_agents_revoke.py": [
+  "test_a_press_held_while_the_other_revoke_moves_on_is_not_lost",
+  "test_a_revoke_without_an_answer_holds_no_other_revoke"
+ ],
  "annzarro/tests/browser/test_admin_data_roots.py": [
   "test_an_added_directory_reaches_the_browser_and_removal_takes_it_away"
  ],
@@ -10471,12 +10475,19 @@
  ],
  "annzarro/tests/js/admin-agents.test.mjs": [
   "Revoke asks once, then revokes once and reads the list again",
+  "a Revoke is sent even where the panel cannot be drawn",
+  "a Revoke that fails gives its row the button again",
+  "a Revoke whose connection fails says that it is not known, and one that is refused keeps its own words",
   "a pending row reads asked, not allowed; the confirming Revoke posts once however often it is pressed",
   "a server that says it has agents but answers 404 still shows nothing",
+  "after two seconds without an answer the row says that it is not known whether the agent is revoked, and no more once the answer comes",
+  "an answer that never comes shuts no other Revoke out; a double click on one yes is one request",
   "the column counts a user's pending and allowed agents, and says none for zero",
   "the owner of a server without sign-in is listed apart",
   "the panel lists the grants with Revoke on live ones only, a name of markup as text, and no other control",
-  "where the page does not say the server has agents nothing is asked, so there is no column, no empty state and no 404 in the console"
+  "the question open for one agent stays open when another's answer comes, and can be answered",
+  "where the page does not say the server has agents nothing is asked, so there is no column, no empty state and no 404 in the console",
+  "while one Revoke waits for its answer, another agent's goes too, and each says its own result"
  ],
  "annzarro/tests/js/admin-api.test.mjs": [
   "429 tells the page to slow down and carries Retry-After",

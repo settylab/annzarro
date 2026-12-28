@@ -113,3 +113,139 @@ test("a pending row reads asked, not allowed; the confirming Revoke posts once h
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(calls, [["revoke", "g1"]]);
 });
+
+// Two agents of one user, revoked one after the other while the first answer is out (and may never come).
+function twoRevokes(answers) {
+  const calls = [], said = [], rows = [row("gA", "bob", { name: "Agent A" }), row("gB", "bob", { name: "Agent B" })];
+  const held = {};
+  const a = api(rows);
+  a.agents.revoke = (id) => {
+    calls.push(id);
+    const done = () => { rows.find((r) => r.id === id).status = "revoked"; };
+    if (answers[id] === "quick") { done(); return Promise.resolve(); }
+    return new Promise((resolve, reject) => { held[id] = { ok: () => { done(); resolve(); }, fail: (m) => reject(new Error(m)) }; });
+  };
+  return { a, calls, said, held };
+}
+
+const tick = () => new Promise((r) => setImmediate(r));          // not a timer: the tests that leave a Revoke out mock those
+const acts = (el, name) => findAll(el, (n) => n.getAttribute && n.getAttribute("data-action") === name);
+const lineOf = (el, id) => find(el, (n) => n.getAttribute && n.getAttribute("data-grant") === id);
+
+async function openBob(a, said) {
+  agentsOn();
+  const el = doc.createElement("main");
+  await users.mount(el, a, { me: { username: "alice" }, toast: (m) => said.push(m) });
+  const press = async (n) => { n.dispatch("click"); await tick(); };          // not awaited: a yes may never be answered
+  await press(acts(el, "agents")[0]);
+  return { el, press, ask: (id) => press(acts(lineOf(el, id), "revoke-agent")[0]), yes: () => press(acts(el, "confirm-revoke-agent")[0]) };
+}
+
+test("while one Revoke waits for its answer, another agent's goes too, and each says its own result", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });          // a Revoke left out must not ring after the test
+  const { a, calls, said, held } = twoRevokes({ gB: "quick" });
+  const { el, ask, yes } = await openBob(a, said);
+  await ask("gA");
+  await yes();
+  assert.match(lineOf(el, "gA").textContent, /Revoking…/);
+  assert.equal(acts(lineOf(el, "gA"), "revoke-agent").length, 0, "nothing to press twice");
+  await ask("gB");
+  await yes();
+  assert.deepEqual(calls, ["gA", "gB"]);
+  assert.deepEqual(said, ["Revoked Agent B of bob."]);
+  held.gA.ok();
+  await tick();
+  assert.deepEqual(said, ["Revoked Agent B of bob.", "Revoked Agent A of bob."]);
+  assert.doesNotMatch(byId(el, "user-agents").textContent, /Revoking|it is not known/);
+});
+
+test("an answer that never comes shuts no other Revoke out; a double click on one yes is one request", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });          // a Revoke left out must not ring after the test
+  const { a, calls, said } = twoRevokes({});
+  const { el, ask, yes } = await openBob(a, said);
+  await ask("gA");
+  const button = acts(el, "confirm-revoke-agent")[0];
+  button.dispatch("click");
+  button.dispatch("click");
+  await tick();
+  assert.deepEqual(calls, ["gA"]);
+  await ask("gB");
+  await yes();
+  assert.deepEqual(calls, ["gA", "gB"]);
+});
+
+test("the question open for one agent stays open when another's answer comes, and can be answered", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });          // a Revoke left out must not ring after the test
+  const { a, calls, said, held } = twoRevokes({});
+  const { el, ask, yes } = await openBob(a, said);
+  await ask("gA");
+  await yes();
+  await ask("gB");
+  held.gA.ok();
+  await tick();
+  assert.match(byId(el, "agents-revoke-ask").textContent, /Agent B/);
+  await yes();
+  assert.deepEqual(calls, ["gA", "gB"]);
+});
+
+test("a Revoke that fails gives its row the button again", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });          // a Revoke left out must not ring after the test
+  const { a, said, held } = twoRevokes({});
+  const { el, ask, yes } = await openBob(a, said);
+  await ask("gA");
+  await yes();
+  held.gA.fail("no");
+  await tick();
+  assert.deepEqual(said, ["Revoke: no"]);
+  assert.equal(acts(lineOf(el, "gA"), "revoke-agent").length, 1);
+});
+
+test("after two seconds without an answer the row says that it is not known whether the agent is revoked, and no more once the answer comes", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { a, held } = twoRevokes({});
+  const { el, ask, yes } = await openBob(a, []);
+  await ask("gA");
+  await yes();
+  assert.match(lineOf(el, "gA").textContent, /Revoking…/);
+  await ask("gB");
+  const bButton = acts(lineOf(el, "gB"), "revoke-agent")[0], bYes = acts(el, "confirm-revoke-agent")[0], late = byId(el, "agents-late");
+  t.mock.timers.tick(1999);
+  assert.equal(late.textContent, "");
+  t.mock.timers.tick(1);
+  assert.equal(late.textContent, "Agent A: AnnZarro has not answered, so it is not known whether the agent is revoked.");
+  // nothing was built anew: what a pointer may stand on is the same element
+  assert.equal(acts(lineOf(el, "gB"), "revoke-agent")[0], bButton);
+  assert.equal(acts(el, "confirm-revoke-agent")[0], bYes);
+  assert.equal(byId(el, "agents-late"), late);
+  held.gA.ok();
+  await tick();
+  assert.equal(byId(el, "agents-late").textContent, "");
+});
+
+test("a Revoke is sent even where the panel cannot be drawn", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { a, calls } = twoRevokes({});
+  const { el, press, ask } = await openBob(a, []);
+  await ask("gA");
+  const button = acts(el, "confirm-revoke-agent")[0];
+  const create = doc.createElement;
+  t.mock.method(console, "warn", () => {});
+  doc.createElement = () => { throw new Error("no drawing"); };
+  await press(button);
+  doc.createElement = create;
+  assert.deepEqual(calls, ["gA"]);
+});
+
+test("a Revoke whose connection fails says that it is not known, and one that is refused keeps its own words", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { a, said } = twoRevokes({});
+  a.agents.revoke = async (id) => { throw new AdminError(id === "gA" ? "Could not reach the server." : "That agent is already revoked.",
+    id === "gA" ? { status: 0, reason: "network" } : { status: 409, reason: "conflict" }); };
+  const { el, ask, yes } = await openBob(a, said);
+  await ask("gA");
+  await yes();
+  await ask("gB");
+  await yes();
+  assert.deepEqual(said, ["Agent A: AnnZarro has not answered, so it is not known whether the agent is revoked.", "Revoke: That agent is already revoked."]);
+  assert.equal(acts(lineOf(el, "gA"), "revoke-agent").length, 1, "it can be asked again");
+});

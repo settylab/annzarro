@@ -24,6 +24,45 @@ export function agentsByUser(rows) {
     return by;
 }
 
+/**
+ * What outlasts one mounting of the panel (the Users page mounts it anew with every drawing): the grants whose Revoke is out (each with
+ * whether its answer is late), those this page has revoked, the question that is open, and the list of late ones on screen. By `api`, so
+ * a page holds its own.
+ */
+const held = new WeakMap();
+function heldFor(api) {
+    if (!held.has(api)) held.set(api, { out: new Map(), done: new Set(), question: null, tellLate: null });
+    return held.get(api);
+}
+
+// A press is a down and an up on one element, in one place. What is built anew between them gets no click, and nothing says so: so the
+// drawing an answer brings waits until no press is under way. A press counts from a down in the panel.
+let pressed = false;
+let waiting = [];
+function releaseLater() {
+    if (!pressed) return;
+    pressed = false;
+    setTimeout(() => { if (!pressed) { const now = waiting; waiting = []; now.forEach((go) => go()); } }, 0);          // after its click
+}
+function watchPresses(host) {
+    const down = (event) => { if (event.type !== 'keydown' || event.key === ' ') pressed = true; };
+    host.addEventListener('pointerdown', down);
+    host.addEventListener('keydown', down);
+    const doc = globalThis.document;
+    if (doc && doc.addEventListener) for (const end of ['pointerup', 'pointercancel', 'keyup']) doc.addEventListener(end, releaseLater, true);
+}
+
+/** Once no press is under way in the panel. */
+export function noPress() {
+    return pressed ? new Promise((go) => waiting.push(go)) : Promise.resolve();
+}
+
+/** How long a Revoke may wait for its answer before the panel says that nothing is known of it. */
+const LATE_MS = 2000;
+const UNKNOWN = 'AnnZarro has not answered, so it is not known whether the agent is revoked.';
+/** An answer that says nothing of the request: the connection failed, or what stands before AnnZarro gave up on it. */
+const unanswered = (e) => !!e && (e.reason === 'network' || e.status === 502 || e.status === 504);
+
 /** The framed name: the agent chose it, so it is set as text and labelled. */
 function framedName(name) {
     return h('span', { class: 'border border-secondary rounded px-1 font-monospace small', data: { agentName: '1' } },
@@ -41,16 +80,22 @@ export function agentsCell(rows, onOpen) {
         live ? h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', text: String(live), onclick: onOpen, data: { action: 'agents' } }) : 'none');
 }
 
-function line(row, onAsk) {
+// A row keeps its height through a Revoke: the button stays in its place, saying what goes on, and is only unseen once it is done.
+function line(row, onAsk, state) {
     const used = row.last_used ? ` · last active ${formatTimestamp(row.last_used)}${row.last_address ? ` from ${oneLine(row.last_address, 60)}` : ''}` : ' · not used yet';
     const datasets = (row.datasets || []).map((d) => oneLine(d, 80)).join(', ');
+    const out = state.out.has(row.id);
+    const done = state.done.has(row.id);
+    const button = isLive(row) || out || done ? h('button', {
+        type: 'button', class: `btn btn-sm btn-outline-danger ms-auto${done ? ' invisible' : ''}`, text: out ? 'Revoking…' : 'Revoke',
+        disabled: out || done, onclick: () => onAsk(row), data: { action: out || done ? 'revoking-agent' : 'revoke-agent' } }) : null;
     return h('li', { class: 'list-group-item d-flex flex-wrap align-items-center gap-2', data: { grant: row.id, status: row.status } },
         framedName(row.name),
         h('span', { class: 'small', text: row.status }),
         h('span', { class: 'small text-muted', text: `${row.status === 'pending' ? 'asked' : 'allowed'} ${formatTimestamp(row.created)}${used}` }),
         datasets ? h('span', { class: 'small', text: datasets }) : null,
         row.paused ? h('span', { class: 'small fw-semibold', text: 'paused' }) : null,
-        isLive(row) ? h('button', { type: 'button', class: 'btn btn-sm btn-outline-danger ms-auto', text: 'Revoke', onclick: () => onAsk(row), data: { action: 'revoke-agent' } }) : null);
+        button);
 }
 
 /**
@@ -62,40 +107,59 @@ function line(row, onAsk) {
  * @param {{toast?: function, onChange: function(): (void|Promise<void>), onClose: function(): void}} ctx
  */
 export function mountAgentsPanel(host, api, username, rows, ctx) {
-    let asking = null;
+    const state = heldFor(api);
     const who = username || 'the owner (no sign-in)';
     const say = (message, level = 'success') => { if (ctx.toast) ctx.toast(message, level); };
+    const ask = (row) => { state.question = row && { username, id: row.id }; draw(); };
+    const asked = () => (state.question && state.question.username === username && !state.out.has(state.question.id)
+        ? rows.find((row) => row.id === state.question.id && isLive(row)) : undefined);
+    // the last thing in the panel, so that what appears there moves no button: one line for each Revoke whose answer is late
+    const lateBox = h('div', { id: 'agents-late', role: 'alert' });
+    const tellLate = () => setChildren(lateBox, ...[...state.out.values()].filter((sent) => sent.late)
+        .map((sent) => h('p', { class: 'small fw-semibold text-danger mt-2 mb-0', text: `${sent.name}: ${UNKNOWN}` })));
+    watchPresses(host);
 
-    let revoking = false;
-
+    // One row's Revoke never holds another's: an answer may be slow, or never come.
     async function revoke(row) {
-        if (revoking) return;                    // a double click posts once (the second would be a 409)
-        revoking = true;
+        if (state.out.has(row.id)) return;       // a double click posts once (the second would be a 409)
+        const name = oneLine(row.name, 60);
+        const answer = (async () => api.agents.revoke(row.id))();          // asked first: nothing that could fail stands before it
+        const sent = { late: false, name };
+        state.out.set(row.id, sent);
+        state.question = null;
+        const timer = setTimeout(() => { sent.late = true; state.tellLate(); }, LATE_MS);
         try {
-            try {
-                await api.agents.revoke(row.id);
-                say(`Revoked ${oneLine(row.name, 60)} of ${who}.`);
-            } catch (e) {
-                say(`Revoke: ${(e && e.message) || 'failed'}`, 'danger');
-            }
-            asking = null;
-            await ctx.onChange();
-        } finally {
-            revoking = false;
+            draw();
+        } catch (e) {
+            console.warn('The agents could not be drawn', e);
         }
+        try {
+            await answer;
+            state.done.add(row.id);
+            say(`Revoked ${name} of ${who}.`);
+        } catch (e) {
+            say(unanswered(e) ? `${name}: ${UNKNOWN}` : `Revoke: ${(e && e.message) || 'failed'}`, 'danger');
+        }
+        clearTimeout(timer);
+        state.out.delete(row.id);                // before the list is read again: what is drawn then is what it says
+        await ctx.onChange();
     }
 
     function draw() {
+        const asking = asked();
         setChildren(host,
             h('div', { class: 'd-flex align-items-center mb-2' },
                 h('h3', { class: 'h6 mb-0', text: `Agents of ${who}` }),
-                h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ms-auto', text: 'Close', onclick: ctx.onClose })),
-            rows.length ? h('ul', { class: 'list-group mb-2' }, ...rows.map((row) => line(row, (r) => { asking = r; draw(); }))) : h('p', { class: 'text-muted', text: 'No agents.' }),
+                h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ms-auto', text: 'Close', onclick: () => { state.question = null; ctx.onClose(); } })),
+            rows.length ? h('ul', { class: 'list-group mb-2' }, ...rows.map((row) => line(row, ask, state))) : h('p', { class: 'text-muted', text: 'No agents.' }),
             asking ? h('div', { class: 'alert alert-warning d-flex flex-wrap align-items-center gap-2', role: 'alert', id: 'agents-revoke-ask' },
                 h('span', { text: `Revoke access for “${oneLine(asking.name, 60)}” of ${who}? Its token stops working now.` }),
                 h('span', { class: 'ms-auto' },
                     h('button', { type: 'button', class: 'btn btn-sm btn-danger me-1', text: 'Revoke', onclick: () => revoke(asking), data: { action: 'confirm-revoke-agent' } }),
-                    h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', text: 'Cancel', onclick: () => { asking = null; draw(); } }))) : null);
+                    h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', text: 'Cancel', onclick: () => ask(null) }))) : null,
+            lateBox);
+        tellLate();
     }
+    state.tellLate = tellLate;
     draw();
 }
