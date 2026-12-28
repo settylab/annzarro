@@ -352,22 +352,37 @@ def test_the_level_counts_for_an_open_dataset_the_agent_has_under_every_dataset(
     _size_is(page, 3)
 
 
+def _heard_of(page, proposed):
+    """The page knows of the proposal: only from then on does it say anything that nothing changes."""
+    page.wait_for_selector(f"[data-proposal='{proposed['proposal']}']", state="attached", timeout=30000)
+
+
+def _keeps_size(page, size, reason):
+    def check():
+        now = _size(page)
+        assert now == size, f"size {now}, not {size}: {reason}"
+    expect_stays(check, reason, page=page, seconds=6.0)
+
+
 def test_a_hidden_tab_a_busy_page_and_a_filter_keep_the_card(world):
     page = world.page()
     _set_level(world, page, "change")
     page.evaluate("() => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })")
     hidden = world.propose(9)
-    expect_stays(lambda: _size(page) == 3, "nothing changes in a hidden tab", page=page, seconds=6.0)
+    _heard_of(page, hidden)
+    _keeps_size(page, 3, "nothing changes in a hidden tab")
     assert world.status(hidden)["status"] == "pending"
     page.evaluate("() => { delete document.visibilityState; }")
-    page.evaluate("() => { window.__busy = setInterval(() => window.dispatchEvent(new Event('pointermove')), 200); }")
+    # the hand is there at once, not only 200 ms later: a change heard of before it may come
+    page.evaluate("() => { const move = () => window.dispatchEvent(new Event('pointermove')); move(); window.__busy = setInterval(move, 200); }")
     busy = world.propose(8)
-    expect_stays(lambda: _size(page) == 3, "nothing changes under the user's hand", page=page, seconds=6.0)
+    _heard_of(page, busy)
+    _keeps_size(page, 3, "nothing changes under the user's hand")
     page.evaluate("() => clearInterval(window.__busy)")
     _size_is(page, 8)
     assert world.unasked(busy)
     asks = world.propose(7, subset=None)
-    expect_stays(lambda: _size(page) == 8, "a proposal that names the cells shown always asks", page=page, seconds=6.0)
+    _keeps_size(page, 8, "a proposal that names the cells shown always asks")
     assert world.status(asks)["status"] == "pending"
 
 
