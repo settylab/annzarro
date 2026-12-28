@@ -82,7 +82,7 @@ function choices(grant, ctx, { here, off }) {
             // the level shown is sent too: it takes back a wider one still on its way
             if (level !== LEVEL.ask && !(await askInCard(box, question(grant, level, !nowhere && !here, ctx), YES, 'primary'))) { item.focus(); return; }
             await ctx.chooseLevel(grant, level, level !== LEVEL.ask && namesImages(grant, ctx.policy));
-        }, { focusKey: `level-${level}-${grant.id}`, attrs: { 'aria-pressed': String(holds) } });
+        }, { focusKey: `level-${level}-${grant.id}`, attrs: { 'aria-pressed': String(holds), ...(level === LEVEL.ask ? { 'data-stops': '' } : {}) } });
         item.append(level === LEVEL.ask && always ? 'nothing else' : choiceWords(level, holds ? lifted(grant) : namesImages(grant, ctx.policy)), ...(holds ? [h('span', { class: 'agents-may-now', text: nowhere || here ? ' \u00b7 now' : ' \u00b7 in another tab' })] : []));
         item.dataset.level = level;
         item.disabled = off;
@@ -95,7 +95,7 @@ function choices(grant, ctx, { here, off }) {
 
 /** A level that another tab holds, and the way to end it. */
 const elsewhere = (grant, ctx, here) => (grant.level === LEVEL.ask || here ? []
-    : [small('fw-semibold agents-level-elsewhere', `Set in another tab: ${ELSEWHERE[grant.level]}. `, button('Stop', () => ctx.chooseLevel(grant, LEVEL.ask), { focusKey: `stop-${grant.id}` }))]);
+    : [small('fw-semibold agents-level-elsewhere', `Set in another tab: ${ELSEWHERE[grant.level]}. `, button('Stop', () => ctx.chooseLevel(grant, LEVEL.ask), { focusKey: `stop-${grant.id}`, attrs: { 'data-stops': '' } }))]);
 
 /** What the user gave for good, each with its way back. */
 function forGood(grant, ctx) {
@@ -103,7 +103,7 @@ function forGood(grant, ctx) {
         const about = dataset === null ? 'every dataset it can read, also ones added later' : datasetWords(dataset, ctx.names);
         return h('div', { class: 'agents-always-line' }, 'images of ', ...(dataset === null ? [about] : listed([dataset], ctx.names)), ', also after this tab is closed. ',
             button('Take back', () => ctx.act(grant.id, (api) => (dataset === null ? api.everyImages(grant.id, FOLLOW, grant.version) : api.scope(grant.id, { dataset, images: FOLLOW, version: grant.version }))),
-                { focusKey: `take-back-${grant.id}-${dataset ?? 'every'}`, attrs: { 'aria-label': `Take back: images of ${about} always, for ${quoted(grant.name)}` } }));
+                { focusKey: `take-back-${grant.id}-${dataset ?? 'every'}`, attrs: { 'data-stops': '', 'aria-label': `Take back: images of ${about} always, for ${quoted(grant.name)}` } }));
     });
     return lines.length && lifted(grant) ? [...lines, h('div', { class: 'text-muted agents-take-back-note', text: 'After \u201cTake back\u201d they may still be drawn, by the choice above.' })] : lines;
 }

@@ -343,7 +343,7 @@ export function createController(env) {
         guidesKey: () => `${openDataset()}|${guides.running()}`,
         revokeAll: async () => {
             const host = document.querySelector('.agents-foot');
-            if (!await askInCard(host, 'Revoke every agent? They are disconnected at once.', 'Revoke all')) return;
+            if (!await askInCard(host, 'Revoke every agent? They are disconnected at once.', 'Revoke all', 'danger', true)) return;
             panel.stopped('all');
             await act('all', (a) => a.revokeAll());
         },

@@ -235,7 +235,9 @@ async function section(row, policy = {}) {
     host.append(...agentsSection({ grants: [row], policy: { images: 'on', values: true, every_dataset: true, ...policy }, login: false }, { ...context(), pauseButton: createPauseButtons(() => {}).make, places: { stopped() {} }, openPath: C, act: (_, call) => call(api),
         chooseLevel: (grant, level, images) => tell('level', [grant.id, level, { version: grant.version, images }]), addDataset: (grant, dataset) => tell('addDataset', [grant.id, dataset, grant.version]),
         followAndDraw: (grant, send) => { tell('followAndDraw', [grant.id, grant.version]); return send(api); }, chooseFor: (grant) => tell('chooseFor', [grant.id, grant.version]), keepOut: (grant) => tell('keepOut', [grant.id, grant.version]), usePage: (grant) => tell('usePage', [grant.id, grant.version]),
-        everyLists: async () => ({ out: [], used: [], dataset_names: {}, marks: {} }) }));
+        everyLists: async () => ({ out: [C], used: [B], dataset_names: {}, marks: { [B]: 'mb', [C]: 'mc' } }) }));
+    for (const list of host.all().filter((n) => n.tagName === 'DETAILS' && !n.open)) { list.open = true; for (const f of list.listeners.toggle || []) f(); }
+    await new Promise((r) => setImmediate(r));
     return { host, sent, settle: () => new Promise((r) => setImmediate(r)) };
 }
 const full = (over = {}) => ({ ...grantOf({ now: ['level', 'ask', 'always'], others: 'always', level: 'add', every: { until: 1, out: 1, read: [B], used: 1, images: 'on' } }), status: 'allowed', way: 'key', created: '2026-01-01T00:00:00Z',
@@ -262,7 +264,53 @@ test('whatever is pressed in a row is sent with the version of the state its wor
             }
         }
     }
-    assert.deepEqual([...kinds].sort(), ['addDataset', 'chooseFor', 'everyDataset', 'everyImages', 'keepOut', 'level', 'pause', 'resume', 'revoke', 'scope', 'seeView', 'takeAway', 'usePage'], `${controls} controls`);
+    assert.deepEqual([...kinds].sort(), ['addDataset', 'chooseFor', 'everyDataset', 'everyImages', 'keepOut', 'letBack', 'level', 'pause', 'resume', 'revoke', 'scope', 'seeView', 'takeAway', 'usePage'], `${controls} controls`);
+});
+
+/** What a press of each control of a row does for the agent. One that is in none of these is new: say here which it is, and mark it with `data-stops` if it only takes away. */
+const TAKES = ['level-ask', 'stop', 'take-back', 'take', 'revoke', 'every-off'];
+const WAITS = ['level-add', 'level-change', 'choose', 'add-dataset', 'every-on', 'every-out', 'every-renew', 'back', 'page', 'to'];
+const OWN_CLOCK = ['pause'];
+
+test('every control of a row either only takes away, and is marked to count at once, or waits its time', async () => {
+    const met = new Set(), ticks = {}, wrong = [];
+    const kindOf = (key) => [...TAKES, ...WAITS, ...OWN_CLOCK].filter((k) => key.startsWith(`${k}-`)).sort((x, y) => y.length - x.length)[0];
+    const stops = (n) => 'stops' in n.dataset || n.getAttribute('data-stops') !== null;          // one thing in a browser
+    const isControl = (n) => ['BUTTON', 'INPUT'].includes(n.tagName);          // a menu asks where it gives
+    for (const row of [full(), full({ paused: true }), full({ level: 'ask', level_page: null, every: null }), full({ page: 'open' }), full({ level_page: 'another' }),
+        full({ images: grantOf({ now: ['off', 'ask', 'ask'], others: 'ask', level: 'add' }).images })]) {
+        const count = (await section(row)).host.all().filter(isControl).length;
+        for (let i = 0; i < count; i += 1) {
+            const { host, sent, settle } = await section(row);
+            const control = host.all().filter(isControl)[i], key = control.dataset.focusKey || '', marked = stops(control);
+            if (control.tagName === 'INPUT') {
+                if (marked) wrong.push(`${key}: a tick is asked at the press`);
+                control.checked = true;
+                for (const f of control.listeners.change || []) f();
+                await settle();
+                ticks[key.split('-').pop() === 'values' ? 'values' : key.split('-')[0]] = JSON.stringify(sent);
+                continue;
+            }
+            const kind = kindOf(key);
+            met.add(kind);
+            if (!kind) { wrong.push(`${key || control.textContent}: in neither list`); continue; }
+            if (marked !== TAKES.includes(kind)) wrong.push(`${key}: ${marked ? '' : 'not '}marked`);
+            if (control.disabled) continue;
+            control.click();
+            await settle();
+            const asked = host.querySelector('.session-card-ask');
+            if (!asked) continue;
+            const [yes, cancel] = asked.all().filter((n) => n.tagName === 'BUTTON');
+            if (stops(yes) !== TAKES.includes(kind)) wrong.push(`${key}, its question's ${yes.textContent}`);
+            if (!stops(cancel)) wrong.push(`${key}, its question's Cancel`);
+        }
+    }
+    assert.deepEqual(wrong, []);
+    assert.deepEqual([...met].sort(), [...TAKES, ...WAITS, ...OWN_CLOCK].sort(), 'each of them is in one of these rows');
+    // ticked gives, so unticked takes away: the guard goes by that for every tick
+    assert.deepEqual(Object.keys(ticks).sort(), ['values', 'view']);
+    assert.match(ticks.values, /"values":true/);
+    assert.match(ticks.view, /true/);
 });
 
 test('"As above" asks once where images are then drawn at once, and only there', async () => {

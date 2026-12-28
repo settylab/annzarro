@@ -39,9 +39,11 @@ export function leaveQuestions(root) {
  * @param {HTMLElement} card
  * @param {string|Array<string|Node>} question
  * @param {string} yes - label of the confirming button
+ * @param {string} [kind] - of the confirming button
+ * @param {boolean} [stops] - the yes takes something away from an agent, so a press of it counts at once (agents/press-guard.js), as Cancel's always does
  * @returns {Promise<boolean>}
  */
-export function askInCard(card, question, yes, kind = 'danger') {
+export function askInCard(card, question, yes, kind = 'danger', stops = false) {
     return new Promise(resolve => {
         openQuestions.get(card)?.();
         dialogNote(card, '');
@@ -59,11 +61,13 @@ export function askInCard(card, question, yes, kind = 'danger') {
         confirmBtn.type = 'button';
         confirmBtn.className = `btn btn-sm btn-${kind}`;
         confirmBtn.textContent = yes;
+        if (stops) confirmBtn.dataset.stops = '';
         confirmBtn.addEventListener('click', (e) => { e.stopPropagation(); answer(true); });
         const cancelBtn = document.createElement('button');
         cancelBtn.type = 'button';
         cancelBtn.className = 'btn btn-sm btn-outline-secondary';
         cancelBtn.textContent = 'Cancel';
+        cancelBtn.dataset.stops = '';
         cancelBtn.addEventListener('click', (e) => { e.stopPropagation(); answer(false); });
         bar.append(text, confirmBtn, cancelBtn);
         card.appendChild(bar);

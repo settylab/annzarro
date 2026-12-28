@@ -57,9 +57,9 @@ const TAKE = 'Take away this dataset';
 /** "Take away" of one dataset, asked once. The mark says which one: a name can be another dataset's by the time it is pressed. */
 export function takeAway(grant, dataset, { act, names, marks = grant.marks }, card) {
     return button(TAKE, async () => {
-        const yes = await askInCard(card, ['Take ', framed(datasetWords(dataset, names)), ' away from ', framed(grant.name), '? What it read already stays with it.'], 'Take away');
+        const yes = await askInCard(card, ['Take ', framed(datasetWords(dataset, names)), ' away from ', framed(grant.name), '? What it read already stays with it.'], 'Take away', 'danger', true);
         if (yes) act(grant.id, (api) => api.takeAway(grant.id, marks[dataset], grant.version));
-    }, { focusKey: `take-${grant.id}-${dataset}`, attrs: { 'aria-label': `${TAKE}: ${datasetWords(dataset, names)}, from ${quoted(grant.name)}` } });
+    }, { focusKey: `take-${grant.id}-${dataset}`, attrs: { 'data-stops': '', 'aria-label': `${TAKE}: ${datasetWords(dataset, names)}, from ${quoted(grant.name)}` } });
 }
 
 // a repaint of the row must not close a list the user opened
@@ -122,7 +122,7 @@ export function everyLines(grant, ctx, card) {
     };
     const live = !!(rule && rule.until);
     const over = !!(rule && rule.begun && !live);
-    const press = (text, run, key) => button(text, run, { focusKey: `every-${key}-${grant.id}` });
+    const press = (text, run, key, attrs) => button(text, run, { focusKey: `every-${key}-${grant.id}`, attrs });
     const used = (d, its, marks = grant.marks) => {
         const called = agentCalls(grant, d);
         return line('Used: ', datasetElement(d, its), ' ', ...(called ? [h('span', { class: 'text-muted agents-calls', text: `The agent calls it ${called}. ` })] : []), takeAway(grant, d, { ...ctx, names: its, marks }, card));
@@ -131,7 +131,7 @@ export function everyLines(grant, ctx, card) {
         ...(live ? [h('div', { text: `Can read every dataset you can open, until ${clock(rule.until)}.` })] : over ? [h('div', { text: 'No longer reads every dataset you can open.' })] : []),
         h('div', { class: 'd-flex flex-wrap gap-2 mb-1' },
             ...(live ? [press(`Renew for ${DAYS} days`, () => set(true), 'renew')] : offered ? [press('Every dataset I can open\u2026', ask, 'on')] : []),
-            ...(live ? [press('Only the ones I name', () => set(false), 'off')] : [])),
+            ...(live ? [press('Only the ones I name', () => set(false), 'off', { 'data-stops': '' })] : [])),
         ...(live ? imagesOfAll(grant, ctx) : []),
         ...(offered || (rule && rule.out) ? keptOut(grant, ctx, live) : []),
         ...(live ? rule.read.map((d) => used(d, names)) : []),

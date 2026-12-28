@@ -32,7 +32,8 @@ import { inOrder } from './proposal-check.js';
 const OWNER_WARNING = 'This AnnZarro has no sign-in: other users of this machine can open it and see its data.';
 const OWNER_WARNING_TAIL = 'Agents work only in a browser tab you unlocked.';
 const PARTS = { you: 'For you', agents: 'Agents', activity: 'Activity' };
-/** Of a row without what no question is about: when it was last used, and whether it is of the open dataset, where its agent is gone or it is not. */
+/** Of a row without what no question is about: when it was last used, and whether it is of the open dataset, where its agent is gone or it is not.
+ * A question in a card of "For you" would be about that too: were one asked there, `is_open` would have to count again. */
 function withoutPassing(key, value) {
     const gone = this.status !== 'allowed';
     return key === 'last_used' || key === 'last_address' || (key === 'is_open' && gone) || (key === 'held_against' && (gone || !this.is_open)) ? undefined : value;
@@ -51,7 +52,7 @@ export function createPanel(ctx) {
     const stills = {};           // the same without the time of an agent's last request
     const root = h('aside', { class: 'agents-panel', attrs: { id: 'agents-panel', role: 'complementary', 'aria-label': 'Agents', hidden: true, tabindex: '-1' } });
     const warning = h('div', { class: 'agents-warning', attrs: { hidden: true, id: 'agents-owner-warning' } });
-    const lockButton = button('Lock', () => ctx.lock(), { focusKey: 'lock', attrs: { title: 'Lock this page again: it needs a new key to use agents' } });
+    const lockButton = button('Lock', () => ctx.lock(), { focusKey: 'lock', attrs: { 'data-stops': '', title: 'Lock this page again: it needs a new key to use agents' } });
     lockButton.hidden = true;
     // whoever started this AnnZarro and went on as a visitor can still unlock the page
     const unlockButton = button('Unlock\u2026', () => ctx.unlock(), { focusKey: 'unlock-here' });
@@ -176,7 +177,7 @@ export function createPanel(ctx) {
         section('foot', foot, [state.paused, state.version, grants.length, some, unlocked, state.visitor], () => {
             const pause = pauseButton({ about: 'all', paused: !!paused, words: { pause: 'Pause all agents', resume: 'Resume all agents' }, focusKey: 'pause-all',
                 stop: () => ctx.act('all', (api) => api.pauseAll(true)), go: () => ctx.act('all', (api) => api.pauseAll(false, version)) });
-            const revoke = button('Revoke all', () => ctx.revokeAll(), { kind: 'danger', focusKey: 'revoke-all' });
+            const revoke = button('Revoke all', () => ctx.revokeAll(), { kind: 'danger', focusKey: 'revoke-all', attrs: { 'data-stops': '' } });
             pause.disabled = !some;
             revoke.disabled = !grants.length;
             // the date is always said: a time alone would read as today's
