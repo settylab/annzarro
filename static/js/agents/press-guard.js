@@ -98,7 +98,7 @@ export function guardPresses(root, host, plain) {
                 next.set(placeOf(el), was);
             } else {
                 next.set(placeOf(el), now);
-                requestAnimationFrame(() => { now.since = performance.now(); });       // from when it can be seen, however long the page was busy
+                requestAnimationFrame(() => requestAnimationFrame(() => { now.since = performance.now(); }));       // from when it can be seen, however long the page was busy: the first frame comes before it is painted
             }
         }
         seen = next;

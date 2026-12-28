@@ -224,6 +224,33 @@ def test_a_key_and_a_screen_reader_press_after_the_same_time_and_a_held_key_pres
     world.takes(kind, card)
 
 
+#: the frame that shows the button is painted a quarter of a second late; it is pressed so many ms after it can be seen, by the page's own clock
+PAINTED_LATE = """([told, found, ms]) => { const panel = document.getElementById('agents-panel'), frame = requestAnimationFrame;
+    panel.addEventListener(told, () => frame(() => { const until = performance.now() + 250; while (performance.now() < until);
+        frame(() => { const seen = performance.now(); setTimeout(() => { window.__after = performance.now() - seen; panel.querySelector(found).click(); }, ms); }); }), { once: true }); }"""
+
+
+@pytest.mark.parametrize("ms", [450, 700])
+@pytest.mark.parametrize("told", ["agents-moved", "agents:shown"], ids=["the page scrolls to it", "a press shows it"])
+def test_the_time_of_a_button_begins_when_it_can_be_seen_however_late_that_is(world, told, ms):
+    page, kind, card = _one(world)
+    here = f".agents-card[data-{kind.attr}='{card}'] button[data-focus-key^='draw-']"
+    if told == "agents-moved":
+        page.evaluate(PAINTED_LATE, [told, here, ms])
+        world.show()
+    else:
+        world.show()
+        card_stood(page)
+        page.evaluate(PAINTED_LATE, [told, here, ms])
+        page.evaluate("(here) => document.querySelector(here).dispatchEvent(new CustomEvent('agents:shown', { bubbles: true }))", here)
+    page.wait_for_function("() => window.__after !== undefined", timeout=20000)
+    if ms > STILL_MS:
+        world.takes(kind, card)
+    else:
+        assert page.evaluate("() => window.__after") < STILL_MS - 20, "the case: too soon"
+        world.refused(kind, card)
+
+
 def test_a_screen_readers_press_has_no_pointer_and_counts(world):
     page, kind, card = _one(world)
     world.show()

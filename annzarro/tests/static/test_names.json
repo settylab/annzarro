@@ -3125,6 +3125,7 @@
   "test_the_line_covers_no_word_of_the_card_also_at_the_lower_edge",
   "test_the_place_of_a_line_that_has_gone_ends_after_its_time_however_often_the_panel_is_painted",
   "test_the_time_begins_when_the_card_can_be_seen",
+  "test_the_time_of_a_button_begins_when_it_can_be_seen_however_late_that_is",
   "test_the_time_of_a_proposal_runs_from_when_its_document_stands",
   "test_the_users_own_scrolling_costs_no_time",
   "test_what_takes_an_agent_away_never_waits",
