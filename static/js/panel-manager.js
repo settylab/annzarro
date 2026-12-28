@@ -31,6 +31,7 @@ import { applySizes } from './ui/layout-dom.js';
 import { savedLayout, viewVersion } from './utils/layout-tree.js';
 import { CLOUD_CAMERA } from './utils/scene-3d.js';
 import { carried } from './utils/closed-restore.js';
+import { drawnNow, toldFor, undrawn } from './app/drawn-for.js';
 
 const PanelManager = (function() {
     // Private variables
@@ -273,7 +274,7 @@ const PanelManager = (function() {
             : createPlaceholderPanel(contentContainer, type, panelConfig, { disabled: true });
         
         // Store reference to the panel
-        _panels.set(id, panel);
+        _panels.set(id, drawnNow(panel));
         _panelsByType.get(type).add(panel);
         _activePanels.add(panel);
         
@@ -728,7 +729,7 @@ const PanelManager = (function() {
         }
         // Wait for all panel updates to complete or be aborted. Every panel
         // updates on its own: one failing cannot hold up the rest.
-        const batch = notifyEach(_activePanels, updateType, updateData);
+        const told = running && toldFor(_activePanels), batch = notifyEach(_activePanels, updateType, updateData);
         if (running) {
             batch.catch(() => {}).then(() => {
                 if (_wholeViewUpdate === running) _wholeViewUpdate = null;
@@ -736,8 +737,7 @@ const PanelManager = (function() {
             });
         }
         try {
-            await batch;
-
+            await batch.then((outcomes) => { if (told && !signal.aborted) told(outcomes); });
             // The opener's rows say what each panel's settings are (utils/panel-summary.js), and a new dataset
             // changes some of them (a colour the panel picked itself is dropped where the dataset lacks it)
             if (updateType === 'datasetChanged' && !signal.aborted) updateSourcePanelSelection();
@@ -768,6 +768,7 @@ const PanelManager = (function() {
      */
     function abortUpdates() {
         if (_currentUpdateAbortController) {
+            undrawn(_activePanels);
             _currentUpdateAbortController.abort();
             _currentUpdateAbortController = null;
         }
@@ -1027,15 +1028,12 @@ const PanelManager = (function() {
                     panel = null;
                 }
 
-                if (!panel && (options.placeholder || disabled)) {
-                    panel = createPlaceholderPanel(contentContainer, type, { ...panelConfig, id },
-                        options.placeholder || { disabled: true });
-                    _panels.set(id, panel);
-                    _panelsByType.get(type).add(panel);
-                } else if (!panel) {
+                if (!panel) {
                     const Constructor = _panelTypes.get(type);
-                    panel = new Constructor(contentContainer, panelConfig);
-                    _panels.set(id, panel);
+                    panel = options.placeholder || disabled
+                        ? createPlaceholderPanel(contentContainer, type, { ...panelConfig, id }, options.placeholder || { disabled: true })
+                        : new Constructor(contentContainer, panelConfig);
+                    _panels.set(id, drawnNow(panel));
                     _panelsByType.get(type).add(panel);
                 }
                 _activePanels.add(panel);
@@ -1075,10 +1073,7 @@ const PanelManager = (function() {
                 initializationPromises.push(promise);
             }
             
-            // Wait for all initializations to complete
-            await Promise.all(initializationPromises);
-            
-            // Make panels that weren't in the layout inactive
+            // Make panels that weren't in the layout inactive (before the wait: what another layout shows meanwhile is not this one's to say)
             previouslyActivePanels.forEach(panel => {
                 if (!panelIdsInLayout.has(panel.getId())) {
                     _activePanels.delete(panel);
@@ -1086,6 +1081,9 @@ const PanelManager = (function() {
                 }
             });
 
+            // Wait for all initializations to complete
+            await Promise.all(initializationPromises);
+            
             // the restored panels, offered under "Current panels" (the
             // chooser above was built before they existed)
             updateSourcePanelSelection();
@@ -1211,7 +1209,7 @@ const PanelManager = (function() {
         _panelsByType.forEach(set => set.delete(old));
         content.innerHTML = '';
         const panel = new Constructor(content, { ...config, id });
-        _panels.set(id, panel);
+        _panels.set(id, drawnNow(panel));
         _panelsByType.get(type).add(panel);
         _activePanels.add(panel);
         const titleInput = tile.querySelector('.tile-title');

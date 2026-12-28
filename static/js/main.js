@@ -11,6 +11,7 @@ import { copyText } from './utils/clipboard.js';
 import { askPolicy } from './utils/ask-policy.js';
 import { PanelManager } from './panel-manager.js';
 import { abortAllLoads, isAbort } from './utils/load-scope.js';
+import { undrawnWhereLoading } from './app/drawn-for.js';
 import { Config } from './config.js';
 import { Policy } from './policy.js';
 import { followDisplayPolicy } from './utils/display-policy.js';
@@ -296,8 +297,7 @@ const App = (function() {
             // The previous dataset's panel loads (an axis change, a recolour, a refresh) end when the new dataset's structure is
             // in, not when its panels are told: they would otherwise read and decode what nothing will draw
             DataManager.setDatasetLeavingHandler(() => {
-                PanelManager.abortUpdates();
-                if (abortAllLoads('Dataset changed')) _panelLoadsEnded = true;
+                if (_endPanelLoads('Dataset changed')) _panelLoadsEnded = true;
             });
 
             // Loading a panel set restores its whole view through _applyView
@@ -875,7 +875,7 @@ const App = (function() {
         openPath: () => _lastLoadedDatasetPath || DataManager.getCurrentDataset(),
         endDatasetLoad: _endDatasetLoad,
         // a history step ends the views and loads in flight: panel reads, dataset reads, a subset change
-        supersedeLoads: (why) => { _supersedeViews(); PanelManager.abortUpdates(); abortAllLoads(why); _cancelSubsetChange(); }
+        supersedeLoads: (why) => { _supersedeViews(); _endPanelLoads(why); _cancelSubsetChange(); }
     });
 
     // What the Agents modules ask of the page to show a proposal (app/proposal-host.js); they load only when agents are on
@@ -927,13 +927,19 @@ const App = (function() {
         else _requestKeptSize();
         return _applyView({ datasetPath, view }, { exact: true, returning: true, counted: true, onArrive: () => SessionManager.makeRoom() });
     }
+    /** End the loads and the round of notices that run; a panel that had one is not kept by a step until it is built anew. @returns {number} how many loads ran */
+    function _endPanelLoads(why) {
+        PanelManager.abortUpdates();
+        undrawnWhereLoading(PanelManager.getActivePanels());
+        return abortAllLoads(why);
+    }
     function _adoptViewStyle(view) { adoptViewStyle(view, restyleDefaultPlots); }
     /**
      * The focus a view records: gene, cell (with the dataset rows it knows
      * them by) and species. Shared by opening a view and stepping the history.
      * @private
      */
-    async function _applyConstants(constants, datasetPath, own = true) {
+    async function _applyConstants(constants, datasetPath, own = true, still = () => true) {
         if (constants.focusedGene) {
             DataManager.setFocusedGene(constants.focusedGene);
         }
@@ -946,6 +952,7 @@ const App = (function() {
             // read by dataset row); a cell the dataset lacks is focused as
             // before, and its panels say it is not in this dataset
             const cell = await DataManager.locateCell(constants.focusedCell);
+            if (!still()) return;      // left meanwhile (`still`): the focus is another view's
             if (cell && cell.unreadable) {
                 // Said once: loading the dataset may already have said it
                 if (_focusOutsideSubsetNoticed !== constants.focusedCell) {
@@ -1067,7 +1074,7 @@ const App = (function() {
             // 2. Restore the focused gene (drives highlighting + the gene selector), the cell, the species.
             const of = located.saved ? located.saved.abs || located.saved.path : datasetPath;
             const own = !located.saved || isStoreOf(located.saved, datasetPath, located.probe && located.probe.relPath);
-            await _applyConstants(view.constants || {}, datasetPath, own);
+            await _applyConstants(view.constants || {}, datasetPath, own, () => !gone());
             if (gone()) return _superseded;
             ({ view, closedPanels } = _withNamesFor({ view, closedPanels }, own ? datasetPath : of, datasetPath));
 

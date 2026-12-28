@@ -35,6 +35,7 @@ import { notify } from './notify.js';
 const _loads = new WeakMap();        // host -> Map(kind -> AbortController)
 const _cancelled = new WeakSet();    // signals aborted by the Cancel button
 const _live = new Set();             // every controller of work that has not ended (abortAllLoads)
+const _hostOf = new WeakMap();       // controller -> the host of its load; none for work of no one panel
 const _waiters = new WeakMap();      // host -> [resolve] of partialsSettled
 
 const FULL = new Set(['plot', 'table']);
@@ -199,6 +200,7 @@ export function beginLoad(host, kind = 'plot', external = null) {
     const controller = new AbortController();
     loads.set(kind, controller);
     _live.add(controller);
+    _hostOf.set(controller, host);
     // The one place an aborted load is forgotten: from the live set and from the host's table, whoever aborted it.
     controller.signal.addEventListener('abort', () => {
         _live.delete(controller);
@@ -282,6 +284,9 @@ export function partialsSettled(host) {
 export function loadsInFlight() {
     return _live.size;
 }
+
+/** The hosts of the loads that run now; null for one that belongs to no one panel. @returns {Array<?object>} */
+export const loadingHosts = () => [..._live].map((controller) => _hostOf.get(controller) || null);
 
 /**
  * Abort every load of `host`. `byUser`: the Cancel button, so the panel says

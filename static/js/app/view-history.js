@@ -409,12 +409,12 @@ export function createViewHistory(host) {
     }
 
     /**
-     * Back or Forward landed on an entry this page wrote: show that view. A second step while one is applied is taken after it, from the address
-     * then. Nothing is recorded while it runs (_syncUrlNow); afterwards the view on screen is the one the address holds, or one to record.
+     * Back or Forward landed on an entry this page wrote: show that view. A second step while one is applied does not wait for its cells: it is taken
+     * at once, from the address then. Nothing is recorded while it runs (_syncUrlNow); afterwards the view on screen is the one the address holds, or one to record.
      * @private
      */
     async function _onHistoryStep() {
-        if (_historyBusy) { _historyAgain = true; return; }
+        if (_historyBusy) { _historyAgain = true; applier.overtake(); return; }
         _historyBusy = true;
         let failed = false;
         let left = null;        // the entry, when the user opened something else before its view stood
