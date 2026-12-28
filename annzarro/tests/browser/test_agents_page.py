@@ -1254,6 +1254,24 @@ def test_a_question_in_a_row_stays_when_the_same_row_comes_with_its_fields_in_an
     ctx.close()
 
 
+def test_a_question_in_a_row_stays_when_the_page_of_an_agent_that_is_gone_goes_silent(on_server, browser):
+    """The panel has no row of an agent that was revoked, and what the state still says of it changes by the clock."""
+    root, _ = on_server
+    mock = AgentMock()
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    mock.grants = [grant("g1", last_used=now), grant("g2", name="Gone", status="revoked", page="open")]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    show_part(page, "Agents")
+    page.click(".agents-row[data-grant=g1] button:has-text('Revoke')")
+    question = page.wait_for_selector(".agents-row .session-card-ask")
+    mock.grants[1]["page"] = "closed"
+    mock.bump()
+    _until_count(page, mock, "GET", "state", len(mock.count("GET", "state")) + 2)
+    assert question.is_visible(), "nothing changed of the agents that are shown"
+    ctx.close()
+
+
 def test_the_view_goes_to_the_server_only_while_a_grant_has_the_tick(on_server, browser):
     root, _ = on_server
     mock = AgentMock()

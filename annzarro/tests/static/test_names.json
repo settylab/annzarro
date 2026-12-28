@@ -2870,6 +2870,7 @@
   "test_a_pairing_agent_appears_without_the_user_doing_anything",
   "test_a_plot_drawn_from_another_dataset_has_two_ways_and_says_which_dataset_it_shows",
   "test_a_plot_is_not_added_while_a_proposal_is_previewed",
+  "test_a_question_in_a_row_stays_when_the_page_of_an_agent_that_is_gone_goes_silent",
   "test_a_question_in_a_row_stays_when_the_same_row_comes_with_its_fields_in_another_order",
   "test_a_second_tab_locks_when_the_first_locks",
   "test_a_server_value_of_the_wrong_form_gives_no_connect_text_and_does_not_break_the_panel",
