@@ -172,6 +172,24 @@ test('Keep on the entry of another proposal first gives this one its own, while 
     assert.deepEqual([order, seen.kept], [['written as the proposal'], 1]);
 });
 
+test('a step out that lands while Keep waits for that entry has ended the preview: accepted, and said not to be open', async (t) => {
+    const { history } = globalThis.window;
+    t.after(() => { globalThis.window.history = history; });
+    let landed, at = 1, steps = 0;
+    const { proposals, seen } = decisions(t, { host: { position: () => at, steps: () => steps, onStep: (fn) => { landed = fn; return () => {}; }, written: async () => {
+        globalThis.window.history = { state: { azIdx: 0 } };
+        at = 0; steps = 1;
+        usersViewStands();
+        landed({ said: null });
+    } } });
+    await proposals.preview(PROPOSAL);
+    globalThis.window.history = { state: { azIdx: 2, azPreview: { id: 'another', back: 1, path: null } } };
+    await proposals.keep();
+    assert.equal(seen.kept, 0, 'no filter of it is taken over');
+    assert.doesNotMatch(seen.said.join('|'), /Undo returns to the view you had/);
+    assert.match(seen.said.join('|'), /accepted but/);
+});
+
 test('Keep over a view of the user\u2019s own accepts nothing: the bar goes, the agent hears that it was left, and the proposal waits as a card', async (t) => {
     const asked = [];
     const { proposals, seen, bar } = decisions(t, { api: { acceptProposal: async () => { asked.push(1); return { status: 'accepted' }; } } });

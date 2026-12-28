@@ -361,7 +361,7 @@ export function createProposals(env) {
     const acceptedNotice = (proposal, losses = []) => say([`Proposal from ${from(proposal)} accepted. Undo returns to the view you had.`, ...losses].join(' '));
 
     async function keep() {
-        if (!preview || busy) return;
+        if (!preview || busy || preview.kept) return;
         if (usersViewOn()) {      // the bar was left over a view of the user's own: that is no yes to the proposal, which has been left
             const ended = clear();
             closePreview();
@@ -386,13 +386,14 @@ export function createProposals(env) {
             }
         }
         busy = false;
-        if (preview !== held) {          // a switch did not wait: accepted, and nothing to open it on
+        held.kept = true;
+        if (preview === held && onPassedOver()) await host().written();      // on another proposal's entry: this one gets its own first
+        if (preview !== held) {          // a switch did not wait, or a step out landed meanwhile: accepted, and nothing to open it on
             const { document } = await load(proposal);
             await notOpened(proposal, document, dataset);
             env.changed();
             return;
         }
-        if (onPassedOver()) await host().written();      // on another proposal's entry: this one gets its own first
         keepPreview(host().putState);
         clear().removeBar();
         await host().keep(position, pruned);
