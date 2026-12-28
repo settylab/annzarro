@@ -1,5 +1,6 @@
 """The three parts of the Agents panel: what waits is counted wherever the user is, the part changes only by a press, the view makes room for
 the panel in a wide window, and the button in the header opens and closes the panel and keeps the count."""
+import time
 import pytest
 
 from annzarro.tests.browser.agents_mock import AgentMock, grant
@@ -96,8 +97,9 @@ def test_show_keeps_the_proposal_it_was_pressed_for_in_sight_when_the_answer_com
     mock = _mock(server[1])
     ctx, page = _open_view(browser, server, mock)
     page.set_viewport_size({"width": 1100, "height": 450})
+    now = time.time()                       # made in one moment: the last is the newest all the same
     for n in (1, 2, 3):
-        last = mock.propose(_doc(CHANGED), dataset=server[1], description=f"Proposal {n}.")
+        last = mock.propose(_doc(CHANGED), dataset=server[1], description=f"Proposal {n}.", now=now)
     notice = page.locator("#agents-notices .notification", has_text="Also waiting: 2 proposals.").locator("button:text-is('Show')")
     notice.wait_for(state="attached", timeout=45000)
     held, holding = [], [True]
