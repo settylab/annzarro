@@ -244,35 +244,32 @@ PLAN_WAITS = """async (path) => { const { DataManager } = await import('/static/
 KEEP_FILTER = "(where) => sessionStorage.setItem(`annzarro.subsetSize:${location.origin}|local`, JSON.stringify({ where }))"
 
 
-@pytest.mark.parametrize("then", ["nothing", "Back"])
+@pytest.mark.parametrize("then", ["nothing", "Lock", "Back"])
 def test_a_switch_that_asks_the_server_goes_on_where_the_pages_own_step_back_is_late(server, browser, then):  # noqa: F811
-    """The step out of the proposal opens the user's dataset while the server is asked about the other one: that ends no switch. A Back of the user's does."""
+    """The user's view comes back under the proposal while the server is asked about the other dataset: that ends no switch. A Back of the user's does."""
     _, a, b = server
-    ctx, page, _, _, cells, _ = _opening(server, browser, "its cells")
+    ctx, page, mock, row, cells, _ = _opening(server, browser, "its cells")
     page.evaluate(KEEP_FILTER, ZS["where"])
     page.evaluate(PLAN_WAITS, b)
-    page.evaluate(QUESTION_WAITS, ["/api/v1/datasets", ""])
-    page.evaluate("async () => { const { DatasetState } = await import('/static/js/utils/dataset-state.js'); window.opened = []; DatasetState.subscribe((s) => window.opened.push([s.status, s.path])); }")
     start_open_dataset(page, b)
-    page.wait_for_function("() => window.askedThere", timeout=30000)      # both limits are over, and the switch goes on
-    assert page.evaluate("() => !!window.asked"), "the page's own step back waits for the list"
-    page.evaluate("() => { window.opened.length = 0; window.goOn(); }")
-    page.wait_for_function("(a) => window.opened.some(([, path]) => path === a)", arg=a, timeout=30000)      # that step opens its dataset only now
+    page.wait_for_function("() => window.askedThere", timeout=30000)      # the limit is over, and the switch goes on
+    if then == "Lock":
+        STOPS["lock"](page, mock, row)
+        page.wait_for_selector(HEARD["lock"][0], state=HEARD["lock"][1], timeout=30000)
     if then == "Back":
         page.evaluate("() => { window.popped = false; window.addEventListener('popstate', () => { window.popped = true; }); }")
         page.click("#view-undo")
         page.wait_for_function("() => window.popped", timeout=30000)
-    page.evaluate("() => window.goOnThere()")
-    if then == "nothing":
-        page.wait_for_function("(b) => window.opened.some(([, path]) => path === b)", arg=b, timeout=30000)
     cells.let_go()
-    store = b if then == "nothing" else a
+    expect_stays(lambda: dataset_path(page) == a and P3 not in _tiles(page), "no dataset opens while the server is asked", page=page, seconds=2.0)
+    page.evaluate("() => window.goOnThere()")
+    store = a if then == "Back" else b
     _wait(page, lambda: dataset_path(page) == store and page.evaluate(SETTLED), "the dataset of the user's last act", timeout=30)
     expect_stays(lambda: dataset_path(page) == store and P3 not in _tiles(page) and not page.query_selector(BAR), "and nothing of the proposal", page=page, seconds=2.0)
     ctx.close()
 
 
-@pytest.mark.parametrize("does", ["Back", "another dataset"])
+@pytest.mark.parametrize("does", ["Back", "Back, then Discard", "another dataset"])
 def test_what_the_user_does_wins_over_a_link_also_where_the_pages_own_step_back_is_late(server, browser, does):  # noqa: F811
     """The user's Back takes the same way through the page as its own step out of the proposal."""
     _, a, b = server
@@ -291,16 +288,49 @@ def test_what_the_user_does_wins_over_a_link_also_where_the_pages_own_step_back_
     _open_mine(page, "link", a)
     page.wait_for_function("() => window.asked && (history.state || {}).azIdx === 1", timeout=30000)
     page.wait_for_function("() => window.stuck", timeout=30000)
-    if does == "Back":
+    if does != "another dataset":
         page.go_back()
         _wait(page, lambda: page.evaluate(IDX) == 0, "their step has landed")
+        if "Discard" in does:
+            page.click(f"{BAR} button:has-text('Discard')")
     else:
         start_open_dataset(page, b)
     page.evaluate("() => window.goOn()")
     cells.let_go()
     page.wait_for_selector("text=Link not opened", timeout=30000)
-    _wait(page, lambda: page.evaluate(SETTLED) and (dataset_path(page) == b if does != "Back" else page.evaluate(SIZE, P1) == 3), "what they did last stands", timeout=30)
-    expect_stays(lambda: P4 not in _tiles(page) and P3 not in _tiles(page) and not page.query_selector(BAR), "the link opens nothing over it", page=page, seconds=2.0)
+    _wait(page, lambda: page.evaluate(SETTLED) and (dataset_path(page) == b if does == "another dataset" else page.evaluate(SIZE, P1) == 3), "what they did last stands", timeout=30)
+    expect_stays(lambda: P4 not in _tiles(page) and P3 not in _tiles(page) and not page.query_selector(BAR) and (does == "another dataset" or page.evaluate(SIZE, P1) == 3), "nothing comes over it", page=page, seconds=2.0)
+    ctx.close()
+
+
+def test_a_change_made_while_a_proposal_opened_comes_with_its_view_where_the_user_went_back_meanwhile(server, browser):  # noqa: F811
+    """It had no entry of its own yet when the proposal was left, and their Back came before the step out of the proposal was done."""
+    a = server[1]
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock, ONE)
+    _entry_written(page)
+    page.evaluate(RESIZE, P1)
+    _wait(page, lambda: page.evaluate(IDX) == 1 and page.evaluate(SETTLED), "a view of theirs to go back from")
+    card = _card(page, mock.propose(_doc(CHANGED, subset=FEWER), dataset=a))
+    page.evaluate(FILTER_KNOWN)
+    cells = Held(page, WAITS["its cells"])
+    page.click(f"{card} button:has-text('Preview')")
+    _wait(page, lambda: cells.routes, "the cells are read")
+    page.evaluate(RESIZE.replace("4.21", "6.5"), P1)
+    page.evaluate(QUESTION_WAITS, ["/api/v1/datasets", "#open-link-open"])
+    _open_mine(page, "link", a)
+    page.wait_for_function("() => window.asked && (history.state || {}).azIdx === 1", timeout=30000)
+    page.go_back()
+    _wait(page, lambda: page.evaluate(IDX) == 0, "their step has landed")
+    page.evaluate("() => window.goOn()")
+    cells.let_go()
+    _wait(page, lambda: page.evaluate(SETTLED) and page.evaluate(SIZE, P1) == 3, "the view they went back to", timeout=30)
+    expect_stays(lambda: page.evaluate(SIZE, P1) == 3 and page.evaluate(IDX) == 0, "their change does not come over it", page=page, seconds=2.0)
+    page.go_forward()
+    _wait(page, lambda: page.evaluate(SIZE, P1) == 6.5 and page.evaluate(SETTLED), "Forward: the view with their change", timeout=30)
+    _entry_written(page)
+    page.reload()
+    _wait(page, lambda: page.evaluate("() => !!window.sessionManager") and page.evaluate(SIZE, P1) == 6.5, "and its address has it", timeout=60)
     ctx.close()
 
 

@@ -79,6 +79,8 @@ export function createProposalHost(page) {
         steps: () => page.history.steps(),
         /** What changes with each view, dataset or step the user asks for, from the press on. */
         chosen: page.chosen,
+        /** Whether something the user opens is on its way: nothing is begun unasked then. */
+        opens: () => viewOpening() || usersOpeningWaits(),
         /** The dataset on screen, or null. */
         dataset: () => DataManager.getCurrentDataset() || null,
         keptWhere: () => page.keptIntent().where,
@@ -132,10 +134,21 @@ export function createProposalHost(page) {
         async back(at, before, changed = false) {
             const put = () => page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false, counted: true }).then(viewStood);
             const by = at ? at - 1 - position() : stepsOutOfPreview();      // what was done on a proposal that could not be left has entries of its own
+            const to = position() + by;
+            // The user went on back from there: the view they went to stands. A change that has no entry yet waits for the step that brings its view again; an entry made anew in that place ends it
+            const later = () => {
+                if (!changed) return true;
+                const stop = host.onStep((detail) => {
+                    if (position() !== to) return;
+                    stop();
+                    if (detail && 'said' in detail && !detail.failed && !detail.overtaken) put().then(() => page.history.soon());
+                });
+                return true;
+            };
             // steps add up: with one still to come, a second would leave the view before as well. And where the page stands on that view's entry
             // already, no step shows it. So it is put on screen here
             if (stepOutAwaited() || !by) {
-                return put();
+                return position() < to ? later() : put();
             }
             const back = await new Promise((resolve) => {
                 const stop = host.onStep((detail) => { if (detail && 'said' in detail) { stop(); resolve(!detail.failed && !detail.overtaken); } });      // only a landing says that the view is back; not where the user opened something else over it
@@ -143,6 +156,7 @@ export function createProposalHost(page) {
                 window.history.go(by);
             });
             if (!back || !changed) return back;
+            if (position() < to) return later();
             const stood = await put();
             page.history.soon();
             return stood;

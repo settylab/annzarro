@@ -1596,7 +1596,6 @@ const App = (function() {
      */
     function _applyPanelSet(...given) { return whileOpening(_applyPanelSetNow(...given)); }
     async function _applyPanelSetNow(plan, panelSet, { add = false, keepDataset = false, onDataset = null } = {}) {
-        if (!add) userOpens();
         const name = (panelSet && panelSet.name) || 'panel set';
         const current = DataManager.getCurrentDataset();
         if (isStyleOnly(panelSet) && !(add && plan.closedPanels.length)) {
@@ -1606,6 +1605,7 @@ const App = (function() {
             return { status: 'success', message: `Applied the style of "${name}"` };
         }
         if (add) return _addPanelSet(plan, name);
+        userOpens();
         // A store the user chose (the open one, or one picked) is opened
         // as asked; otherwise the set's own
         const chosen = keepDataset ? current : onDataset;
@@ -1627,7 +1627,7 @@ const App = (function() {
         try {
             progress = LoadProgress.begin({ kind: 'set', name, ids });
             if (ids.length) LoadProgress.showSkeleton(document.getElementById('tile-container'), layout, 'Looking for the dataset…');
-            return await _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen, stuck });
+            return await _applyPanelSetOpen({ plan, panelSet, name, current, located, target, listing, total, chosen, stuck });
         } finally {
             if (stuck) stuck.gone();
             LoadProgress.end(progress);
@@ -1635,7 +1635,7 @@ const App = (function() {
     }
 
     /** The part of _applyPanelSet that opens the dataset and the panels. @private */
-    async function _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen, stuck }) {
+    async function _applyPanelSetOpen({ plan, panelSet, name, current, located, target, listing, total, chosen, stuck }) {
         const pushed = await _history.begin({ path: _labelOf(located.path || target), view: plan.view, label: `load panel set ${name}`, own: !!stuck || previewEnding() });
         if (pushed === null) return { status: 'cancelled' };
         // The set replaces the open view. Open panels are closed (they stay
@@ -1649,7 +1649,7 @@ const App = (function() {
         // keep the open store's own path when the set names it differently
         const asListed = (path) => (listedAs(listing, path) || { path }).path;
         if (current && located.path && asListed(located.path) === asListed(current)) located.path = current;
-        const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, counted: true, closedPanels: plan.closedPanels, onArrive: () => { usersViewBrings(incoming); SessionManager.makeRoom(incoming); if (stuck) stuck.over(); }, what: 'panel set', retry: async () => _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen, stuck: await leaveForView() }) });
+        const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, counted: true, closedPanels: plan.closedPanels, onArrive: () => { usersViewBrings(incoming); SessionManager.makeRoom(incoming); if (stuck) stuck.over(); }, what: 'panel set', retry: () => _applyPanelSet(plan, panelSet, { onDataset: chosen || (plan.datasetPath ? null : target) }) });
         if (applied && applied.failed) _history.takeBack(pushed);
         // the user opened something else meanwhile: this set builds nothing more
         if (applied && applied.status === 'cancelled') return applied;

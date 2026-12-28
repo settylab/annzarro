@@ -3,17 +3,31 @@ import re
 
 import pytest
 
-from annzarro.tests.browser.test_agents_proposals import IDX, ONE, P1, P3, SETTLED, _entry_written, _tiles, _wait, browser, server  # noqa: F401
+from annzarro.tests.browser.test_agents_proposals import IDX, ONE, P1, P3, SETTLED, _entry_written, _store, _tiles, _wait, browser  # noqa: F401
 from annzarro.tests.browser.test_agents_saved_after_a_preview import RESIZE, SIZE
 from annzarro.tests.browser.test_agents_stopped_while_opening import KEEP_FILTER, PLAN_WAITS, QUESTION_WAITS
 from annzarro.tests.browser.test_agents_stuck_proposal import P4, ZS, _open_mine
 from annzarro.tests.browser.test_agents_whose_view_stands import Held
 from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.browser.test_what_will_change import link
+from annzarro.tests.e2e.dsb_servers import start
 from annzarro.tests.ui_helpers import dataset_path, start_open_dataset
 
 #: the cells of a link that asks for some of its own
 ITS_CELLS = re.compile(r"/api/v1/data/subset\?(?=.*a\.zarr).*%22z%22")
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("users_act")
+    data = tmp / "data"
+    data.mkdir()
+    for name in ("a.zarr", "b.zarr"):
+        _store(data / name)
+    root, proc = start(tmp, data)
+    yield root, str(data / "a.zarr"), str(data / "b.zarr")
+    proc.terminate()
+    proc.wait(20)
 
 
 @pytest.fixture
@@ -109,3 +123,22 @@ def test_a_second_back_while_the_first_reads_its_cells_shows_the_view_it_goes_to
     cells.let_go()
     _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SIZE, P1) == 4.21 and page.evaluate(SETTLED), "the view of that entry", timeout=30)
     expect_stays(lambda: _tiles(page) == [P1] and page.evaluate(SIZE, P1) == 4.21 and page.evaluate(IDX) == 1, "and no other comes over it", page=page, seconds=2.0)
+
+
+def test_the_retry_of_a_panel_set_is_a_press_of_its_own(server, page):  # noqa: F811
+    """The switch was chosen after the set and before its Retry: the Retry is the last press."""
+    _, a, b = server
+    cells = Held(page, ITS_CELLS)
+    _open_mine(page, "panel set", a, P3, subset=ZS)
+    _wait(page, lambda: cells.routes and page.evaluate(IDX) == 2, "the set has its entry, and its cells are read")
+    _it_fails(page, cells)
+    retry = page.wait_for_selector("#notification-container button:has-text('Retry')", timeout=30000)
+    page.unroute(ITS_CELLS)
+    page.evaluate(KEEP_FILTER, ZS["where"])
+    page.evaluate(PLAN_WAITS, b)
+    start_open_dataset(page, b)
+    page.wait_for_function("() => window.askedThere", timeout=30000)
+    retry.click()
+    _wait(page, lambda: _tiles(page) == [P3] and page.evaluate(SETTLED), "the set opens", timeout=30)
+    page.evaluate("() => window.goOnThere()")
+    expect_stays(lambda: dataset_path(page) == a and _tiles(page) == [P3], "the switch, pressed before, opens nothing over it", page=page, seconds=2.0)

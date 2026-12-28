@@ -858,12 +858,15 @@ def test_add_this_dataset_asks_and_then_the_agent_may_work_with_it(world):
     assert world.tool("describe_dataset", dataset=world.b)
 
 
+@pytest.mark.parametrize("level", ["change", "add"])
 @pytest.mark.parametrize("how", ["switch", "link", "panel set"])
-def test_nothing_is_applied_unasked_while_what_the_user_opens_waits(world, how):
+def test_nothing_is_applied_unasked_while_what_the_user_opens_waits(world, how, level):
     """It would come over the view they are about to leave, and end their switch. It waits as a card, and what they chose opens."""
     page = world.page()
-    _set_level(world, page, "change")
+    _set_level(world, page, level)
     _entry_written(page)
+    panels = "() => window.PanelManager.getAllPanels().length"
+    had = page.evaluate(panels)
     if how == "switch":
         page.evaluate(KEEP_FILTER, [{"col": "grp", "op": "<", "value": 50}])
         waits = Held(page, re.compile(r"(structure|subset).*b\.zarr"))
@@ -873,9 +876,9 @@ def test_nothing_is_applied_unasked_while_what_the_user_opens_waits(world, how):
         waits = Held(page, re.compile(r"/api/v1/datasets(\?|$)"))
         _open_mine(page, how, world.a)
     _wait(page, lambda: waits.routes, "what the user chose waits")
-    world.propose(9)
+    world.propose(9, **({"mode": "add"} if level == "add" else {}))
     page.wait_for_selector(".agents-proposal", state="attached", timeout=30000)
-    expect_stays(lambda: _size(page) == 3, "nobody pressed for it, and what the user chose is on its way", page=page, seconds=5.0)
+    expect_stays(lambda: _size(page) == 3 and page.evaluate(panels) == had, "nobody pressed for it, and what the user chose is on its way", page=page, seconds=5.0)
     waits.let_go()
     if how == "switch":
         _wait(page, lambda: dataset_path(page) == world.b and page.evaluate(SETTLED), "the dataset the user chose opens", timeout=30)

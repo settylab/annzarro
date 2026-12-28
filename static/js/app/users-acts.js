@@ -3,8 +3,8 @@
  * (a link for the list of datasets, a switch for the server's answer) goes on unless the user did something since. Each act counts once, at the press.
  *
  * Counted                                                       at
- *   a link, also the default set's offer, and its Retry          openLink (app/open-view.js)
- *   a panel set that replaces the view                           _applyPanelSet (main.js)
+ *   a link, also the default set's offer, and its Retry          openLink (app/open-view.js); `viewOpening` holds it from the press until its panels stand
+ *   a panel set that replaces the view, and its Retry            _applyPanelSet (main.js)
  *   a dataset chosen, here or in the desktop app                 _openDataset (main.js), sources `user` and `external`; what comes of it (the view that
  *                                                                a step was bringing, one open without data) is that same act
  *   Preview, Accept                                              openProposal (app/open-view.js)
@@ -19,6 +19,7 @@
  *   a proposal applied without a press                           `unasked` in openProposal; it is not begun while an opening of the user's waits
  *   the dataset a view opens (`view`), and a Refresh             main.js; a Refresh still ends a switch that waits (`_byPage`)
  * At the page's start (its address, the autosave, the first dataset) nothing waits yet.
+ * tests/static/test_users_acts_table.py lists every place in the code, each as one or the other.
  */
 let opened = 0;
 let stepped = 0;
