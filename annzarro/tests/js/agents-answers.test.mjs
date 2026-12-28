@@ -115,7 +115,7 @@ test('a state asked for before a decision was answered is dropped, and asked aga
 });
 
 /** Resume takes a press only once its word has stood (pause-button.js). */
-const RESUME_COUNTS = () => new Promise((resolve) => { setTimeout(resolve, 650); });
+const RESUME_COUNTS = () => new Promise((resolve) => { setTimeout(resolve, 1550); });
 
 test('a refused choice shows the new state at once and one sentence, which stays through a repaint and goes with the next choice', async () => {
     const w = await page();

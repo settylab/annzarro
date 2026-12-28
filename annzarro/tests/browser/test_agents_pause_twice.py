@@ -31,7 +31,7 @@ AGAIN = """([at, resume, ms, key]) => { const el = () => document.querySelector(
     watch.observe(document.getElementById('agents-panel'), { subtree: true, childList: true, characterData: true }); }"""
 
 
-@pytest.mark.parametrize("ms", [0, 200, 450])
+@pytest.mark.parametrize("ms", [0, 450, 1000])
 def test_a_second_press_after_the_word_has_changed_does_not_resume(pausing, ms):
     page, at, _pause, resume, _url, is_paused = pausing
     page.evaluate(AGAIN, [at, resume, ms, False])

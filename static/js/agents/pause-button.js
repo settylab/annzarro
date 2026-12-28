@@ -3,9 +3,9 @@
  * never said to have worked before the server has. Resume takes a press only once its word has stood: a second press, in a hurry, was meant for Pause.
  */
 import { button } from './dom.js';
-import { STILL_MS } from './press-guard.js';
 
 const NO_ANSWER_MS = 5000;       // chosen: how long the button says that it is pausing before the user is told that nothing came back
+const RESUME_MS = 1500;         // chosen, for a second press meant for Pause can come almost a second after the first; to resume a little later costs nobody anything
 const PAUSING = 'Pausing\u2026';
 export const NO_ANSWER = 'AnnZarro has not answered yet, so this may not be paused. Press the button again.';
 
@@ -20,7 +20,7 @@ export function createPauseButtons(late) {
         if (was && paused && !was.paused) it.at = performance.now();
         it.paused = paused;
         kept.set(about, it);
-        const wait = () => it.at + STILL_MS - performance.now();
+        const wait = () => it.at + RESUME_MS - performance.now();
         const back = (asked) => {
             if (!asked || it.asked !== asked) return false;
             clearTimeout(asked.timer);
