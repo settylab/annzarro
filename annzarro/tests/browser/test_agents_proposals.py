@@ -1449,7 +1449,7 @@ def test_a_switch_while_a_preview_is_still_loading_waits_for_it_or_gives_it_up(s
         const sha256 = [...new Uint8Array(bytes)].map((x) => x.toString(16).padStart(2, '0')).join('');
         let answer = null;
         let opened = 0;
-        const host = { dataset: () => a, notify() {}, keptWhere: () => undefined, open: async () => { opened += 1; return { status: 'cancelled' }; } };
+        const host = { dataset: () => a, steps: () => 0, notify() {}, keptWhere: () => undefined, open: async () => { opened += 1; return { status: 'cancelled' }; } };
         const proposals = apply.createProposals({ api: { proposal: () => new Promise((done) => { answer = done; }) }, page: 'x', host: () => host,
             closePanel() {}, changed() {} });
         const preview = proposals.preview({ id: 'f'.repeat(32), sha256, dataset: a, is_open: true, held_against: a });
