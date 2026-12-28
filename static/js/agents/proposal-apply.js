@@ -14,6 +14,7 @@ import { datasetWords } from './dataset-name.js';
 import { forAnother, anotherWords } from './other-dataset.js';
 import { beginPreview, keepPreview, closePreview, previewSettled, previewEnding, onceUsersView, isUsersPanel, BY, beforeSwitch, proposalCame, stepOutAwaited, stepUnapplied, stepUnderWay, onPreviewsEntry, onPassedOver, usersViewOn, viewSettled } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
+import { SWITCH_WAIT_MS, LEFT_WORDS, WAITS_WORDS, TOO_LONG_WORDS, NEVER_CAME_WORDS, endedInTime } from './switch-wait.js';
 import { panelSetToView } from '../utils/deeplink.js';
 import { asksForNames, diffOnScreen } from '../app/kept-filter.js';
 import { SessionManager } from '../session-manager.js';
@@ -42,11 +43,8 @@ const UNKNOWN_WORDS = 'AnnZarro did not answer, so this proposal may or may not 
 const NOT_READ = 'This proposal could not be read, so nothing was added.';
 const CLOSED_WORDS = 'AnnZarro did not take this proposal, so the preview was closed.';
 const NOT_ON_SCREEN = 'Not kept: your own view was on screen, not the proposal. It stays listed as long as it waits.';
-const LEFT_WORDS = 'AnnZarro had not answered yet, so the dataset was switched without waiting. The proposal is not opened here.';
 const CHANGING = 'Your view is changing. Try again in a moment.';
 const LOADING = 'The page is still loading. Try again in a moment.';
-/** How long a dataset switch waits for an answer of the agents' server (chosen: the other waits of the interface). */
-const SWITCH_WAIT_MS = 5000;
 /** The view before a proposal is waited for this long from the press on, where no switch waits: then the bar's Discard is there again (chosen: a slow store may end by itself). */
 const VIEW_WAIT_MS = 15000;
 /** How soon it is asked again whether a view is still on its way. */
@@ -118,13 +116,16 @@ export function createProposals(env) {
     // the user switches dataset during a preview: a Discard, as a reload is. A preview being opened or kept is waited for first
     let switching = null;
     let openingOn = null;      // the dataset a preview is being opened on
+    let stopOpening = null;    // ends that opening, from its history entry on, and resolves once the user's view stands
     let ending = null;         // {over, hurry}: the end of a proposal that is being left (`end`), which a switch waits for: it would take the proposal along
     beforeSwitch((path) => {
         const under = preview ? preview.dataset : openingOn;
         if (switching && !path) return switching;       // a second link: after the same Discard
         if (switching || !(under || ending) || path === (under || host().dataset())) return null;
         if (ending) ending.hurry();
-        switching = (under ? settled().then((late) => (late ? leave() : discard({ tell: false, then: PHASE.discarded }))) : ending.over)
+        if (openingOn && !preview) say(WAITS_WORDS);
+        // only an unanswered request and a preview being opened are given up on: what else the page is doing itself (a view being applied) is waited for
+        switching = (under ? endedInTime(running, () => !asking && !openingOn).then((late) => (late ? leave() : discard({ tell: false, then: PHASE.discarded }))) : ending.over)
             .then(() => (preview ? stays(preview) : null)).finally(() => { switching = null; });      // still there: its view before did not load
         return switching;
     });
@@ -132,17 +133,10 @@ export function createProposals(env) {
     /** What a view of the user's needs of a proposal it opens over: `over` is for when that view has the screen, with the ids it brings. */
     const stays = (held) => ({ before: held.before, over() { if (preview === held) settle(clear(), BY.view); } });
 
-    /** Resolves false once the step under way has ended, true where it waits on the server for longer than a switch does. */
-    function settled() {
-        let timer = null;
-        const late = new Promise((done) => { timer = setTimeout(done, SWITCH_WAIT_MS, true); });
-        // only an unanswered request is given up on: what the page is doing itself (a view being applied) is waited for
-        return Promise.race([running.then(() => false), late]).then((gone) => (gone && !asking ? settled() : gone)).finally(() => clearTimeout(timer));
-    }
-
     /** The switch goes on without the server: the preview comes off the screen now; a Keep answered later opens nothing and is said. */
     async function leave() {
         gaveUp += 1;
+        if (stopOpening) { await stopOpening(); if (!preview) say(TOO_LONG_WORDS, 'warning'); return; }      // else the bar says it
         if (!preview) return;           // nothing on screen: a document still loading, or a result still being sent
         const ended = clear();
         closePreview();
@@ -262,7 +256,7 @@ export function createProposals(env) {
      */
     function stuck(ended) {
         preview = { ...ended, position: null, stuck: true };
-        bar.show(from(ended.proposal), [STUCK_WORDS], false);
+        bar.show(from(ended.proposal), [ended.never ? NEVER_CAME_WORDS : STUCK_WORDS], false);
         stopStep = onceUsersView((by) => settle(clear(), by));
         env.changed();
     }
@@ -276,8 +270,8 @@ export function createProposals(env) {
         if (previewEnding() || stepUnderWay()) { say(CHANGING, 'warning'); return; }
         if (!host().recorded() && host().busy()) { say(LOADING, 'warning'); return; }      // not where the page has loaded and cannot write its address
         busy = true;
-        const since = host().steps();
-        const mine = gaveUp;
+        const since = host().steps(), mine = gaveUp;
+        let over = false;      // given up on, and left already: what comes of it now is nobody's
         if (onItsDataset(proposal)) openingOn = host().dataset();      // from here a switch has a preview to wait for
         try {
             const got = await ask(load(proposal));
@@ -289,11 +283,23 @@ export function createProposals(env) {
             if (Config.AUTOSAVE.ENABLED) SessionManager.saveToLocalStorage();      // none is made until the preview is over
             const at = host().position();
             const before = SessionManager.captureView();
-            const brought = [];
-            const id = beginPreview();      // from here what is on screen is not the user's view
+            const brought = [], id = beginPreview();      // from here what is on screen is not the user's view
             let done = null;
             openingOn = host().dataset();
-            try { done = await host().open(got.document, { preview: id, brought, since }); } catch (error) {
+            stopOpening = () => {
+                const never = usersViewOn(), now = SessionManager.captureView(), position = host().position() > at ? host().position() : null;
+                const ended = { proposal, dataset: host().dataset(), position, brought, never, changed: never, before: never ? { ...before, layout: now.layout, constants: now.constants } : before };
+                over = true;
+                stopOpening = openingOn = null;
+                busy = false;
+                closePreview();
+                env.changed();
+                const way = position || !never || host().busy();
+                if (way) proposalCame();      // only a view that comes from now on counts as the user's
+                return end(ended, way ? goBack(ended) : null);
+            };
+            try { done = await host().open(got.document, { preview: id, brought, since }).finally(() => { if (!over) stopOpening = openingOn = null; }); } catch (error) {
+                if (over) return;
                 console.error('A preview did not open:', error);
                 preview = { proposal, dataset: host().dataset(), position: host().position() > at ? host().position() : null, before, brought };
                 busy = false;
@@ -301,6 +307,7 @@ export function createProposals(env) {
                 await discard({ say: `The proposal from ${from(proposal)} could not be opened.`, tell: false });      // part of it may be on screen
                 return;
             }
+            if (over) return;
             if (done.status !== 'ok') {      // overtaken: by a Back, or by another view of the user's, whose panels these may be; or `failed`: nothing of it came on screen
                 closePreview();
                 end({ proposal, dataset: host().dataset(), before, brought });
@@ -316,9 +323,7 @@ export function createProposals(env) {
             env.changed();
             sendSettled(proposal, PHASE.preview, done.subset, preview.dataset);
         } finally {
-            openingOn = null;
-            busy = false;
-            left();      // a step that landed meanwhile was not heard
+            if (!over) { openingOn = null; busy = false; left(); }      // a step that landed meanwhile was not heard
         }
     }
 

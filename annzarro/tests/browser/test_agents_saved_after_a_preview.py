@@ -73,6 +73,42 @@ FILTER_KNOWN = """async () => { const { DataManager } = await import('/static/js
 
 
 @pytest.mark.parametrize("how", ["switch", "link", "panel set"])
+@pytest.mark.parametrize("hangs", ["the proposal's filter", "the proposal's cells", "every cell"])
+def test_what_the_user_opens_does_not_wait_for_a_proposal_that_never_arrives(server, browser, hangs, how):  # noqa: F811
+    """The server does not answer for the first dataset. The user hears at once that the page waits, their own choice opens after a few seconds, and an
+    answer that comes after that changes nothing."""
+    _, a, b = server
+    mock = _sharing(a)
+    mock.grants[0]["datasets"] = [a, b]
+    ctx, page = _open(browser, server, mock, ONE)
+    _wait(page, lambda: len(mock.views) > 0, "the user's own view is uploaded first")
+    card = _card(page, mock.propose(_doc(CHANGED, subset=FEWER), dataset=a))
+    _entry_written(page)
+    if hangs != "the proposal's filter":
+        page.evaluate(FILTER_KNOWN)
+    cells = Held(page, HANGS)
+    page.click(f"{card} button:has-text('Preview')")
+    _wait(page, lambda: cells.routes, "the server is asked")
+    assert P3 not in _tiles(page), "the case: the proposal is not on screen"
+    if hangs == "the proposal's cells":
+        page.route(HANGS, lambda route: route.continue_())      # what is asked from here on is answered; what was asked goes on waiting
+    if how == "switch":
+        start_open_dataset(page, b)
+    else:
+        _open_mine(page, how, b)
+    page.wait_for_selector("text=A proposal is still opening", timeout=3000)
+    assert dataset_path(page) == a, "said while the page waits"
+    _wait(page, lambda: dataset_path(page) == b, "what the user chose opens", timeout=20)
+    mine = P1 if how == "switch" else P4
+    _stands(page, b, [mine], "the user's own view")
+    cells.let_go()
+    expect_stays(lambda: dataset_path(page) == b and _tiles(page) == [mine], "a late answer brings no proposal", page=page, seconds=2.0)
+    assert not page.query_selector(BAR)
+    _a_change_is_saved(page, mock, b, mine)
+    ctx.close()
+
+
+@pytest.mark.parametrize("how", ["switch", "link", "panel set"])
 def test_a_discard_that_hangs_does_not_put_the_old_view_over_what_the_user_opens(server, browser, how):  # noqa: F811
     """What they changed while the proposal opened is brought back by Discard, but not once they have opened something else."""
     _, a, b = server

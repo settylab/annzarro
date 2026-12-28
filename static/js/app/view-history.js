@@ -19,7 +19,7 @@ import { createHistoryApplier } from './history-apply.js';
 import { createStepLedger, createStepReturn } from './step-ledger.js';
 import { watchLinkNavigation } from './link-navigation.js';
 import { createUndoControls } from './undo-controls.js';
-import { stateFor, noted, needsOwnEntry, previewEnding, proposalGone, notToBeWritten, viewIsOf, stepMissed, stepOutAwaited, steppingOut } from './preview-entry.js';
+import { stateFor, previewRuns, noted, needsOwnEntry, previewEnding, proposalGone, notToBeWritten, viewIsOf, stepMissed, stepOutAwaited, steppingOut } from './preview-entry.js';
 
 /**
  * @param {Object} host - what the main.js closure holds
@@ -476,7 +476,7 @@ export function createViewHistory(host) {
         const payload = (await Promise.all([own ? _syncTail : _syncUrlNow({ key: _actionKey }), hasPanels ? encodeViewPayload(view) : null]))[1];
         const joined = into !== null && into === ((history.state && history.state.azIdx) || 0) && _entryBase !== undefined;
         // the user stepped (Back, Undo) while the pending change was written: the change they asked for is over, the caller stops
-        if (epoch !== _historyEpoch || _historyBusy || proposalGone(from)) return null;
+        if (epoch !== _historyEpoch || _historyBusy || proposalGone(from) || (preview && !previewRuns(preview))) return null;
         // a new action: the view this makes is a history entry of its own, not a change of the one before
         _actionKey = _keys.next('begin');
         _actionAt = Date.now();

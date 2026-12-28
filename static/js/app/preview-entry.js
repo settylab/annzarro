@@ -70,6 +70,9 @@ export const KEEP_FIRST = 'Keep or discard the proposal first.';
 /** The id of the preview that runs; null once it is being taken back. */
 const running = () => (shown && !shown.leaving ? shown.id : null);
 
+/** Whether the preview `id` still runs: one that was given up on while it opened makes no entry when its answer comes after all. */
+export const previewRuns = (id) => running() === id;
+
 /** The proposal's view comes on screen. */
 export const proposalCame = () => { theirs = null; };
 /** A view of the user's comes, with these panels. */
