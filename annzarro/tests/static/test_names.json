@@ -7670,7 +7670,10 @@
   "test_nested_or_and_empty_is_copied_whole"
  ],
  "annzarro/tests/browser/test_subset_undo_first_filter.py": [
-  "test_undo_goes_back_to_every_cell"
+  "test_a_cancel_once_the_filters_cells_are_in_leaves_no_plot_behind",
+  "test_a_filter_while_the_opening_looks_for_the_gene_waits_and_takes_nothing_from_it",
+  "test_undo_goes_back_to_every_cell",
+  "test_what_a_left_filter_still_asked_for_changes_nothing"
  ],
  "annzarro/tests/browser/test_subset_use_numbers.py": [
   "test_a_column_that_cannot_be_read_is_not_copied",

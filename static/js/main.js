@@ -10,7 +10,7 @@ import { recipeView, figureCarries } from './utils/recipe-view.js';
 import { copyText } from './utils/clipboard.js';
 import { askPolicy } from './utils/ask-policy.js';
 import { PanelManager } from './panel-manager.js';
-import { abortAllLoads, isAbort } from './utils/load-scope.js';
+import { abortAllLoads, abortError, isAbort } from './utils/load-scope.js';
 import { undrawnWhereLoading } from './app/drawn-for.js';
 import { Config } from './config.js';
 import { Policy } from './policy.js';
@@ -1908,7 +1908,7 @@ const App = (function() {
                 await DataManager.reloadSubset(controller.signal);
                 if (controller.signal.aborted) throw new DOMException('Subset change aborted', 'AbortError');
                 SubsetControl.update();
-                await _resolveFocusForDataset('cells');
+                if (!await _resolveFocusForDataset('cells', controller.signal)) throw abortError('Subset change left');      // no panel is told of cells that are gone; a Cancel that comes only now changes nothing: the cells are in
                 _updateFocusBadge();
                 // the panels draw the new cells, each with its own loading display; the tiles keep theirs until all are drawn
                 await PanelManager.notifyPanels('subsetChanged', { dataset: DataManager.getCurrentDataset() });
@@ -3188,7 +3188,7 @@ const App = (function() {
             
             // Keep or reset the focused gene and cell for this dataset (two
             // small server lookups; the pickers never hold the name lists)
-            await Promise.all([_resolveFocusForDataset('genes'), _resolveFocusForDataset('cells')]);
+            await Promise.all([_resolveFocusForDataset('genes', signal), _resolveFocusForDataset('cells', signal)]);
             
             if (signal.aborted) {
                 console.log(`Dataset load aborted after resolving focus: ${datasetPath}`);
@@ -3400,16 +3400,24 @@ const App = (function() {
      * After a dataset loads, keep the focused cell/gene if the new dataset has
      * it, otherwise focus its first name. Asks the server for one exact match
      * (and, if needed, the first name) instead of scanning a downloaded list.
+     * An answer about cells that are no longer the ones shown (an Undo, another dataset) sets nothing; genes are the dataset's, whatever its cells.
      * @param {'cells'|'genes'} entity
+     * @param {AbortSignal} signal - of the load that asks
+     * @returns {Promise<boolean>} whether the answer was still about what is shown
      * @private
      */
-    async function _resolveFocusForDataset(entity) {
+    async function _resolveFocusForDataset(entity, signal) {
         const picker = _pickers[entity];
         if (picker) picker.reset();
         const getFocused = entity === 'cells' ? DataManager.getFocusedCell : DataManager.getFocusedGene;
         const setFocused = entity === 'cells' ? DataManager.setFocusedCell : DataManager.setFocusedGene;
         const datasetPath = DataManager.getCurrentDataset();
-        if (!datasetPath) return;
+        const asked = DataManager.getDatasetGeneration();
+        // Two questions. Whether the answer is still about what is shown: then the plots are told, also after a Cancel, for the cells are in. And whether
+        // it may move the focus: not once its load was ended, although the cells gone back to may still be on their way.
+        const stillShown = entity === 'cells' ? () => DataManager.getDatasetGeneration() === asked : () => !signal.aborted && DataManager.getCurrentDataset() === datasetPath;
+        const mayFocus = () => stillShown() && !signal.aborted;
+        if (!datasetPath) return true;
         const subset = DataManager.getSubsetParam();
         try {
             const current = getFocused();
@@ -3418,12 +3426,13 @@ const App = (function() {
                 // dataset has it (a part step, a filter): its rows are read
                 // by dataset row
                 const cell = await DataManager.locateCell(current);
+                if (!stillShown()) return false;
                 if (cell && (cell.shown || cell.row !== null)) {
                     if (picker) picker.setValue(current);
                     if (!cell.shown) _noticeFocusOutside(current);
-                    return;
+                    return true;
                 }
-                if (cell && cell.unreadable) {
+                if (cell && cell.unreadable && mayFocus()) {
                     // An older server: say why the focus moves
                     _focusOutsideSubsetNoticed = current;
                     const said = focusOutsideSubsetNotice(current);
@@ -3432,9 +3441,10 @@ const App = (function() {
             } else if (current) {
                 const hit = await fetchNameMatches(Config.API.NAMES, {
                     datasetPath, entity, query: current, mode: 'exact', limit: 1, subset });
+                if (!stillShown()) return false;
                 if (hit.matches.length && hit.matches[0].name === current) {
                     if (picker) picker.setValue(current);
-                    return;
+                    return true;
                 }
             }
             // The first name is in the list the dataset load already
@@ -3450,11 +3460,14 @@ const App = (function() {
                     datasetPath, entity, query: '', limit: 1, subset });
                 name = first.matches.length ? first.matches[0].name : null;
             }
+            if (!stillShown()) return false;
+            if (!mayFocus()) name = current;
             if (name && name !== current) setFocused(name);
             if (picker) picker.setValue(name);
         } catch (error) {
-            console.error(`Error resolving the focused ${entity === 'cells' ? 'cell' : 'gene'}:`, error);
+            if (stillShown()) console.error(`Error resolving the focused ${entity === 'cells' ? 'cell' : 'gene'}:`, error);
         }
+        return stillShown();
     }
     /**
      * Show save session modal
