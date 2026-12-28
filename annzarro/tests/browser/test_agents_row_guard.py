@@ -14,6 +14,7 @@ from annzarro.tests.browser.waits import card_stood, expect_stays
 
 A, B = "a.zarr", "b.zarr"
 SAID = "This has just changed. Look at it, then press again."
+MOVED = "This has just moved. Look at it, then press again."
 #: a press that began on what takes away, where the next one there would give
 TURNED = "This changed under your press, so the press did not count. Look at how it stands now."
 VIEW = "[id='agents-view-{}']"
@@ -81,7 +82,7 @@ def test_a_row_that_goes_brings_no_tick_of_another_agent_under_the_finger(panel)
     now = _middle(second)
     assert now[1] < before[1] - 50
     page.mouse.click(*now)
-    _refused(page, mock, "/scope")
+    _refused(page, mock, "/scope", MOVED)
     assert not second.is_checked()
 
 

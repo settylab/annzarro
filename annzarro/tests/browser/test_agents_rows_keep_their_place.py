@@ -201,7 +201,7 @@ def test_a_row_that_goes_leaves_its_place_until_the_hand_is_away(world):  # noqa
     expect_stays(lambda: page.locator(".agents-row").count() == 1, "one row, as the server has it", page=page)
 
 
-@pytest.mark.parametrize("after", [0, 100, 300, 500, 800])
+@pytest.mark.parametrize("after", [0, 100, 300, 500, 1000])
 @pytest.mark.parametrize("scrolls", ["as it draws", "later"])
 def test_a_dataset_kept_out_is_not_let_back_by_a_press_where_the_page_scrolled_it(world, scrolls, after):  # noqa: F811
     """Its button stands in a list that was opened before; the page then scrolls it under the pointer (panel-sight.js)."""

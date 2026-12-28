@@ -1,18 +1,21 @@
 /**
  * A press counts for the card the user saw. An agent can take a request back and make another at any moment, so a new card can come to stand under
- * the finger, or one can move there. A button of a card therefore counts only a press that begins STILL_MS after the button came to its place, with
- * the words its card has now. Until then a press does nothing, and the page says why. The user's own scrolling moves no button in this sense, nor does a
- * card that is only drawn again. A button that refuses an agent or takes something from it (`data-stops`) counts at once:
- * it gives nothing, and the agent can ask again. A key on any other one that is out of sight brings it into sight, and the next one counts.
+ * the finger, or one can move there. A button of a card therefore counts only a press that begins STILL_MS after the button came to its place in the
+ * window, whoever moved it, the user's own scrolling too, with the words its card has now. Until then a press does nothing, and the page says why. A card
+ * that is only drawn again has not moved. A key aims at no place: on a button that has had the focus for STILL_MS only the time of its words counts; but
+ * one that is out of sight takes no key: the page brings it into sight, and the next press counts.
+ * A button that refuses an agent or takes something from it (`data-stops`) counts at once: it gives nothing, and the agent can ask again.
  *
  * In the part "Agents" every button and tick waits its time in the same way, a new one too, unless it only takes away: one with `data-stops`, or a tick
  * that is taken away. (Every tick there gives when it is set. One that meant the opposite, "keep out", would need the mark while it is empty.)
  * There a row says much that is no question, so a control's words are its own, or those of the question it answers.
  */
 import { h } from './dom.js';
+import { bring } from './panel-sight.js';
 
 /** Longer than a press that was already on its way (about 400 ms at most when it was tried), shorter than reading a card. */
 export const STILL_MS = 600;      // contract-value-ok: how long a card stands before a press counts, in the page alone
+const GAP_MS = 200;           // chosen: no more than this is counted from one frame to the next, for nobody saw anything new. So STILL_MS are two frames painted at least, and a slow page gets there too
 const NEAR_PX = 4;            // a line that is laid out anew by a pixel is not a move
 const SAID_MS = 2500;
 const LOST_MS = 6000;         // chosen: the same for a stop that was pressed and did not count, which has to be read to its end
@@ -25,6 +28,9 @@ const CHANGED_UNDER = 'This changed under your press, so the press did not count
 const ROW_TOO_SOON = 'This has just changed. Look at it, then press again.';      // in an agent's row: a button or a tick, not a card
 
 const CAME_OVER = 'Something came over a button just as you pressed, so nothing was pressed. Scroll down to that button, then press again.';
+
+/** Nothing but its place is another one. (Who meant Pause and lies on Resume is not told to press again unseen.) */
+const MOVED_TOO_SOON = 'This has just moved. Look at it, then press again.';
 const OUT_OF_SIGHT = 'This was out of sight, so the press did not count. Look at it, then press again.';
 
 /** A control was shown by a press on something else (`detail`: nothing): its time begins now, wherever it stood before. */
@@ -57,8 +63,6 @@ let asks = 0;
 const numberOf = (question) => { if (!asked.has(question)) asked.set(question, asks += 1); return asked.get(question); };
 const placeOf = (el) => `${ownerOf(el)}|${questionOf(el) ? `asked|${numberOf(questionOf(el))}|` : ''}${el.dataset.focusKey || el.id || el.textContent}`;
 
-/** Said of the panel where the page itself has scrolled it. */
-export const MOVED = 'agents-moved';
 /** Said of the panel where its lower end has come down (`detail`: {from, to}): what lies between stood there, and was out of sight. */
 export const UNCOVERED = 'agents-uncovered';
 /** Said of the panel where its lower end has grown (`detail`: {from, to}): it lies over what stood between. */
@@ -70,63 +74,95 @@ export const ROOM = 'agents-room';
 /** Watch the cards of `host` and every control of `plain`, the part "Agents"; `root` scrolls both. */
 export function guardPresses(root, host, plain) {
     if (typeof MutationObserver === 'undefined') return;         // Node tests: nothing is laid out there
-    let seen = new Map();        // control -> {words, left, top, at, since}
+    let seen = new Map();        // control -> {words, left, top, since, read, unseen}: since when it stands there, since when it says this, and whether it is out of sight
+    let begun = null;            // the press that is on: {el's key, by: which of the two times it goes by, time: that time of its button then, ok}
     let hidden = '';             // the control that could not be brought into sight: its very next key counts all the same
-    let begun = null;            // the press that is on: {el's key, since: the time of its button then, ok}
+    let focus = { key: '', since: Infinity };      // the control that has the focus, and since when
     const pointers = new Map();  // pointer id -> its press, while it is down
     const said = h('div', { class: 'agents-too-soon', attrs: { role: 'status' } });
     let hide = 0;
     root.append(said);
 
+    let lastFrame = 0;           // of those that are counted, which is only while a button is young
+    const young = (since, now) => since !== Infinity && now - since < STILL_MS;
+    let left = 0;                // of the time since that frame: what has been left out already
+    /** The page stood still: what was young has grown older by GAP_MS at most. What reached its time by that keeps it, for a press may be on. */
+    function awake(now) {
+        const over = lastFrame ? now - lastFrame - GAP_MS - left : 0;
+        if (over <= 0) return;
+        for (const it of [...seen.values(), focus]) for (const by of ['since', 'read']) if (young(it[by] ?? Infinity, lastFrame + GAP_MS + left)) it[by] = Math.min(now, it[by] + over);
+        left += over;
+    }
+    /** At each frame, until every button has stood its time: that begins when it can have been seen, however long the page was busy. */
+    function painted() {
+        const now = performance.now();
+        awake(now);
+        lastFrame = now;
+        left = 0;
+        let some = young(focus.since, now);
+        for (const it of seen.values()) {
+            for (const by of ['since', 'read']) if (it[by] === Infinity && it.shown) it[by] = now;      // a frame comes before it is painted: the first one shows it, the next one begins its time
+            it.shown = true;
+            some ||= it.since === Infinity || it.read === Infinity || young(it.since, now) || young(it.read, now);
+        }
+        if (some) requestAnimationFrame(painted); else lastFrame = 0;
+    }
+
+    const count = () => { if (!lastFrame) { lastFrame = performance.now(); requestAnimationFrame(painted); } };
+
     let due = 0;
     /**
-     * Where every button stands now. `scrolled`: the user moved them all, so only a move within the content counts. A button that is off or not there
-     * while its card is being filled again keeps what was known of it, and is held against that when it is back.
+     * Where every button stands now in the window. A button that is off or not there while its card is being filled again keeps what was known of it,
+     * and is held against that when it is back.
      */
-    function look(scrolled = false) {
+    function look() {
+        awake(performance.now());
         cancelAnimationFrame(due);
         due = 0;
+        if (focus.key !== focusedKey()) focus = { key: '', since: Infinity };       // a drawing puts the focus back before this
         const next = new Map(), cards = new Set([...host.querySelectorAll('.agents-card')].filter((card) => card.getClientRects().length).map(idOf));
         for (const [key, was] of seen) if (cards.has(was.card)) next.set(key, was);
         for (const el of controls(host, plain)) {
             const box = el.getBoundingClientRect();
             if (el.disabled && box.width && !cardOf(el) && seen.has(placeOf(el))) next.set(placeOf(el), seen.get(placeOf(el)));      // a row is always there, so only what is off keeps its time
             if (!box.width || el.disabled || folded(el)) continue;             // in a part that is not shown: its time begins when it is
-            const now = { card: ownerOf(el), words: wordsOf(el), left: box.left, top: box.top, at: box.top + root.scrollTop, since: Infinity };
-            const was = seen.get(placeOf(el));
-            const stays = was && was.words === now.words && Math.abs(was.left - now.left) < NEAR_PX && Math.abs(was.at - now.at) < NEAR_PX
-                && (scrolled || Math.abs(was.top - now.top) < NEAR_PX);
+            const now = { card: ownerOf(el), words: wordsOf(el), left: box.left, top: box.top, since: Infinity, read: Infinity };
+            const x = box.left + box.width / 2, y = box.top + box.height / 2;      // outside the window nothing has to be asked: a long list is scrolled at each frame
+            const was = seen.get(placeOf(el)), unseen = now.unseen = x < 0 || y < 0 || x > innerWidth || y > innerHeight || !inSight(el), came = was && was.unseen && !unseen;
+            const same = was && was.words === now.words;
+            // what comes into sight is new to the eye, whoever scrolled and whatever lay over it: its time begins now, and that of the focus on it
+            if (came) { was.since = Infinity; was.shown = false; count(); if (focus.key === placeOf(el)) focus.since = performance.now(); }
+            if (was) was.unseen = unseen;
             // small moves add up: it is held against the place where its time began
-            if (stays) {
-                if (scrolled) was.top = now.top;
+            if (same && Math.abs(was.left - now.left) < NEAR_PX && Math.abs(was.top - now.top) < NEAR_PX) {
                 next.set(placeOf(el), was);
             } else {
                 next.set(placeOf(el), now);
-                requestAnimationFrame(() => requestAnimationFrame(() => { now.since = performance.now(); }));       // from when it can be seen, however long the page was busy: the first frame comes before it is painted
+                if (same) now.read = was.read;
+                count();
             }
         }
         seen = next;
     }
-    /** At a press: its scrolling may have come in the same moment, before the page is told of it (a screen reader, a tool). It is told from a move by what else changed. */
-    const lookNow = () => look(!due);
     // what stood there for less than a frame nobody saw: a card that is built anew and filled at once has not changed
     const lookSoon = () => { if (!due) due = requestAnimationFrame(() => look()); };
     const afresh = () => { seen = new Map(); look(); };
-    const stood = (key, time) => { const it = seen.get(key); return !!it && time - it.since >= STILL_MS; };
+    const stood = (key, time, by = 'since') => { const it = seen.get(key); return !!it && time - it[by] >= STILL_MS; };
 
     /** Whether its middle can be seen: not scrolled away, nor under the panel's head or foot. */
     const inSight = (el) => { const { left, top, width, height } = el.getBoundingClientRect(), at = document.elementFromPoint(left + width / 2, top + height / 2); return !!at && worked(at) === el; };
 
     const clear = (ms) => { clearTimeout(hide); hide = setTimeout(() => { said.textContent = ''; }, ms); };
-    function tell(el, words = cardOf(el) ? CARD_TOO_SOON : ROW_TOO_SOON) {
+    /** `stays`: the card is as the user read it, so the line may lie on it, and the page scrolls nothing for it: who brings the button to its place before each press would never meet it standing. */
+    function tell(el, words, stays = false) {
         said.textContent = words;
         const about = cardOf(el) || questionOf(el) || el.closest('.form-check') || el;
         const { width, height } = said.getBoundingClientRect(), under = () => about.getBoundingClientRect().bottom + 2;
         const missing = under() + height + 4 - Math.min(innerHeight, root.querySelector('.agents-below').getBoundingClientRect().top);
         // under the card, never over what it asks, for that is to be read now; the panel's lower padding, above its foot, leaves room for it under the last one
-        if (missing > 0) { root.scrollTop += missing; look(); }      // that was not the user's scrolling: every card's time begins anew
+        if (missing > 0 && !stays) { root.scrollTop += missing; look(); }      // every card's time begins anew, and the next press finds the room there
         said.style.left = `${Math.max(4, Math.min(about.getBoundingClientRect().left, innerWidth - width - 4))}px`;
-        said.style.top = `${under()}px`;
+        said.style.top = `${missing > 0 && stays ? Math.max(4, el.getBoundingClientRect().top - height - 4) : under()}px`;
         clear(SAID_MS);
     }
 
@@ -138,8 +174,8 @@ export function guardPresses(root, host, plain) {
     };
     root.addEventListener('pointerdown', (event) => {
         const el = target(event);
-        lookNow();
-        begun = el ? noted(el, event.timeStamp) : { ok: false };      // what it went down on may give something by the time it comes up
+        look();
+        begun = el ? noted(el, event.timeStamp) : { ok: false, at: event.timeStamp };      // what it went down on may give something by the time it comes up
         pointers.set(event.pointerId, begun);
     }, true);
     // two fingers: a click is the end of the press whose finger went up, not of the one that went down last
@@ -154,23 +190,26 @@ export function guardPresses(root, host, plain) {
         switched = null;
     }, true);
     function judge(event, el) {
-        lookNow();
+        look();
         const key = placeOf(el);
         // a screen reader presses without a pointer or a key: its press begins and ends here
         const start = event.detail ? begun : acting || [...keys.values()].at(-1);
         if (!event.detail) acting = null;
-        const ok = start ? !held && start.ok && start.key === key && start.since === seen.get(key)?.since : !held && stood(key, event.timeStamp);
+        const ok = start ? !held && start.ok && start.key === key && start.time === seen.get(key)?.[start.by] : !held && stood(key, event.timeStamp);
         if (ok) return;
         event.preventDefault();
         event.stopPropagation();
         if (!event.detail && (held || start?.again)) return;      // the first press of a held key has said it
         if (start?.unseen) {
-            el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-            seen.delete(key);        // its time begins now: who scrolls on with the space bar presses it several times
+            bring(el);
             look();
-            tell(el, OUT_OF_SIGHT);
-            hidden = inSight(el) ? '' : key;       // after the sentence, for which the page may have scrolled once more
-        } else tell(el, seen.get(key)?.freed && !stood(key, event.timeStamp) ? OUT_OF_SIGHT : undefined);
+            focus = { key, since: performance.now() };
+            count();             // its time begins now: who scrolls on with the space bar presses it several times
+        }
+        const at = start ? start.at : event.timeStamp, moved = stood(key, at, 'read');      // as it was when the press began
+        const unseen = start?.unseen || (seen.get(key)?.freed && !stood(key, at));
+        tell(el, unseen ? OUT_OF_SIGHT : moved ? MOVED_TOO_SOON : cardOf(el) ? CARD_TOO_SOON : ROW_TOO_SOON, moved || unseen);
+        if (start?.unseen) hidden = inSight(el) ? '' : key;
     }
     // What takes something from an agent never waits, and no drawing takes its press: where the browser gives no click, for the button was built
     // anew, taken out and put back, or slid away meanwhile, the one at the same place gets it: the same agent's or card's, with the same key, wherever it
@@ -270,7 +309,10 @@ export function guardPresses(root, host, plain) {
         const press = acting = { ok: false, ...keys.get(key) };      // one whose beginning nobody saw does not count
         setTimeout(() => { if (acting === press) acting = null; }, MOMENT_MS);
     };
-    const noted = (el, time) => { const key = el && placeOf(el); return { key, since: seen.get(key)?.since, ok: !!el && stood(key, time) }; };
+    const noted = (el, time, by = 'since') => { const key = el && placeOf(el); return { key, by, at: time, time: seen.get(key)?.[by], ok: !!el && stood(key, time, by) }; };
+    const focusedKey = () => { const el = document.activeElement, on = el && root.contains(el) && worked(el); return on ? placeOf(on) : ''; };
+    addEventListener('focusin', (event) => { const key = focusedKey(); if (key !== focus.key) { focus = { key, since: event.timeStamp }; count(); } }, true);
+    addEventListener('focusout', lookSoon, true);
     root.addEventListener('keydown', (event) => {
         const { repeat } = event, key = nameOf(event);
         held = repeat && (key === ' ' || key === 'Enter') ? key : '';
@@ -278,8 +320,9 @@ export function guardPresses(root, host, plain) {
         if (held && key === 'Enter' && event.target.closest('[data-stops]')) event.preventDefault();
         if (key !== ' ' && key !== 'Enter') return;
         if (!repeat) {
-            lookNow();
-            const el = target(event), press = noted(el, event.timeStamp);
+            look();
+            const el = target(event), rests = el && focus.key === placeOf(el) && event.timeStamp - focus.since >= STILL_MS;
+            const press = noted(el, event.timeStamp, rests ? 'read' : 'since');
             if (el && !inSight(el) && hidden !== press.key) Object.assign(press, { ok: false, unseen: true });
             hidden = '';
             keys.set(key, press);
@@ -303,8 +346,7 @@ export function guardPresses(root, host, plain) {
     }, true);
     document.addEventListener('visibilitychange', afresh);      // nobody read what came while the tab was hidden
     document.addEventListener('hidden.bs.modal', afresh);       // or while a dialog lay over it
-    root.addEventListener('scroll', lookNow, { passive: true });      // with a change that is still to be looked at, the scrolling may be its doing
-    root.addEventListener(MOVED, () => look());
+    root.addEventListener('scroll', look, { passive: true, capture: true });      // what scrolls within it too
     root.addEventListener(UNCOVERED, ({ detail: { from, to } }) => {
         const freed = controls(host, plain).filter((el) => { const { top, bottom } = el.getBoundingClientRect(); const middle = (top + bottom) / 2; return middle >= from && middle < to; }).map(placeOf);      // as in inSight()
         for (const key of freed) seen.delete(key);

@@ -1,13 +1,7 @@
-/**
- * The only place where the page scrolls the Agents panel by itself (tests/static/test_agents_stops_marked.py). press-guard.js hears of it, for that is no scrolling of
- * the user's: what gives something and comes under their hand by it takes no press at once.
- */
-import { MOVED } from './press-guard.js';
-
+/** The only place where the page scrolls the Agents panel by itself (tests/static/test_agents_stops_marked.py), so one look tells what moves the list under the user's hand. */
 export function bring(el) {
     if (!el || !el.scrollIntoView) return;       // Node tests have no layout
     el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    el.closest('#agents-panel')?.dispatchEvent(new Event(MOVED));
 }
 
 const GRACE_PX = 8;      // chosen: a mouse that lies there trembles

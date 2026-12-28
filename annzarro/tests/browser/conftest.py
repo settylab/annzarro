@@ -76,32 +76,28 @@ def _the_page_policy_refused_nothing(request, monkeypatch):
 
 #: what the tests see of a card by themselves, ten times a second and without the program's word: how long each button of a card, and each control of the
 #: part "Agents", has stood as it is.
-#: It is new too where it moved on the screen in the same tenth of a second in which the panel changed, or by a scroll within 50 ms of the change: such a
-#: move may be the change's doing. At a press it looks once more, so that its word is of that moment.
+#: It is new too where it moved on the screen, whoever moved it, the user's own scrolling too. At a press it looks once more, so that its word is of that moment.
 #: A flicker between two looks is none a user could have pressed on. It begins anew where the card was out of sight: panel, part, dialog, tab.
 STANDS = """() => { const seen = window.__stands = new Map();
     const text = (n) => [...n.childNodes].map((c) => c.nodeType === 3 ? c.data : c.classList && !c.classList.contains('text-muted') ? text(c) : '').join('');
-    let changed = false, watched = null, changedAt = -1e9, scrolledAt = -1e9;
     document.addEventListener('visibilitychange', () => seen.clear());
+    let looked = performance.now();
     const look = window.__look = () => {
-        const panel = document.getElementById('agents-panel');
-        if (panel && panel !== watched) panel.addEventListener('scroll', () => { scrolledAt = performance.now(); }, { passive: true });
-        if (panel && panel !== watched) new MutationObserver((all) => { if (all.some((c) => !(c.target.closest || (() => c.target.parentNode && c.target.parentNode.closest('.agents-too-soon'))).call(c.target, '.agents-too-soon'))) { changed = true; changedAt = performance.now(); } })
-            .observe(watched = panel, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open', 'class', 'style'] });
+        const at = performance.now();
+        if (at - looked > 250) for (const it of seen.values()) it.since = Math.min(at, it.since + at - looked - 200);      // the page stood still, and nobody saw anything
+        looked = at;
         if (document.querySelector('.modal.show')) { seen.clear(); return; }
         const there = new Set();
         for (const el of document.querySelectorAll('#agents-pane-you .agents-card button, #agents-pane-you .agents-card input, #agents-pane-agents button, #agents-pane-agents input')) {
             const box = el.getBoundingClientRect(), card = el.closest('.agents-card') || el.closest('.session-card-ask') || el, row = el.closest('[data-grant]') || card;
             if (!box.width || (el.closest('details:not([open])') && !el.closest('summary'))) continue;
             const key = JSON.stringify(card.dataset.render || card.dataset.proposal || card.dataset.offer || row.dataset.grant || card.dataset.drawn) + (el.dataset.focusKey || el.id || el.textContent);
-            const now = [text(card), el.checked, Math.round(box.left), Math.round(box.top + document.getElementById('agents-panel').scrollTop), el.disabled].join('|'), was = seen.get(key);
+            const now = [text(card), el.checked, Math.round(box.left), el.disabled].join('|'), was = seen.get(key);
             there.add(key);
-            if (!was || was.now !== now || ((changed || Math.abs(scrolledAt - changedAt) < 50) && Math.abs(was.top - box.top) >= 4)) seen.set(key, { now, top: box.top, since: performance.now() });
-            else was.top = box.top;
+            if (!was || was.now !== now || Math.abs(was.top - box.top) >= 4) seen.set(key, { now, top: box.top, since: performance.now() });
             el.__stood = () => { const at = seen.get(key); return at ? performance.now() - at.since : 0; };      // out of sight between two looks: as new
         }
         for (const key of [...seen.keys()]) if (!there.has(key)) seen.delete(key);
-        changed = false;
     };
     setInterval(look, 100); }"""
 #: more than the program asks for, and the look before

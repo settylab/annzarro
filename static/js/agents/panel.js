@@ -172,7 +172,8 @@ export function createPanel(ctx) {
         // an agent at work changes its own row all the time: a question the user is reading in it stays until something else changes
         // (nor does the order of its fields count: the answer to a press builds the row in another order than the state)
         const still = JSON.stringify(inOrder(slice), withoutPassing);
-        if (host.querySelector('.session-card-ask') && stills[name] === still) return;
+        // nor is a row's box drawn anew for that under a focus that came by the keyboard: a screen reader would say its name again each time
+        if ((host.querySelector('.session-card-ask') || document.activeElement?.matches?.('.agents-row-actions:focus-visible')) && stills[name] === still) return;
         stills[name] = still;
         sigs[name] = sig;
         const asked = host.querySelector('.session-card-ask'), about = asked && asked.closest('[data-grant], [data-render]');

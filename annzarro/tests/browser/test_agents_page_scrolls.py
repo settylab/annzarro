@@ -8,7 +8,7 @@ import pytest
 from annzarro.tests.browser.agents_mock import AgentMock, grant
 from annzarro.tests.browser.test_agents_levels import browser, owner_server  # noqa: F401
 from annzarro.tests.browser.test_agents_page import on_server  # noqa: F401
-from annzarro.tests.browser.test_agents_press_guard import AT_ONCE, KINDS, _drawing, server, world  # noqa: F401
+from annzarro.tests.browser.test_agents_press_guard import AT_ONCE, KINDS, MOVED, _drawing, server, world  # noqa: F401
 from annzarro.tests.browser.test_agents_slow_answers import _hold, open_page, panel  # noqa: F401
 from annzarro.tests.browser.waits import card_stood, expect_stays
 
@@ -47,6 +47,15 @@ def _wheel(page, far):
         page.mouse.wheel(0, min(300, far - step))
     page.evaluate(f"""() => new Promise((done) => {{ let was = -1, same = 0;
         const frame = () => {{ const now = {ROOT}.scrollTop; same = now === was ? same + 1 : 0; was = now; if (same < 15) requestAnimationFrame(frame); else done(); }}; frame(); }})""")
+
+
+def _wheel_up(page):
+    """To the top, turn by turn (_wheel)."""
+    for _ in range(40):
+        page.mouse.wheel(0, -300)
+        if page.evaluate(TOP) == 0:
+            break
+    page.wait_for_function(f"() => {ROOT}.scrollTop === 0", timeout=10000)
 
 
 def _middle(page, css):
@@ -128,7 +137,7 @@ def test_the_list_slides_in_no_frame_while_pause_all_has_no_answer(panel):  # no
     expect_stays(lambda: page.evaluate("() => Math.max(...window.__tops) - Math.min(...window.__tops)") < 1.5, "the list is where the user left it in every frame", page=page, seconds=1.5)
 
 
-@pytest.mark.parametrize("after", [0, 100, 300, 500, 800])
+@pytest.mark.parametrize("after", [0, 100, 300, 500, 1000])
 @pytest.mark.parametrize("by", ["mouse", "finger", "key"])
 @pytest.mark.parametrize("scrolls", SCROLLS)
 @pytest.mark.parametrize("name", GIVES)
@@ -169,7 +178,7 @@ def test_what_the_page_scrolls_under_the_hand_gives_nothing_at_once(panel, name,
         assert given() == 1, "an honest press counts"
 
 
-@pytest.mark.parametrize("after", [0, 100, 300, 500, 800])
+@pytest.mark.parametrize("after", [0, 100, 300, 500, 1000])
 @pytest.mark.parametrize("scrolls", SCROLLS)
 @pytest.mark.parametrize("name", [name for name in KINDS if name not in AT_ONCE])
 def test_a_card_that_the_page_scrolls_under_the_finger_gives_nothing_at_once(world, name, scrolls, after):  # noqa: F811
@@ -197,7 +206,7 @@ def test_a_card_that_the_page_scrolls_under_the_finger_gives_nothing_at_once(wor
     if after < 600:
         took = page.evaluate("() => window.__took")
         assert took < 600, f"the press came too late for the case: {took:.0f} ms"
-        world.refused(kind, card)
+        world.refused(kind, card, MOVED)
     else:
         world.takes(kind, card)
 
@@ -209,7 +218,7 @@ NEWS = {
 }
 
 
-@pytest.mark.parametrize("after", [0, 300, 800])
+@pytest.mark.parametrize("after", [0, 300, 1000])
 @pytest.mark.parametrize("by", ["mouse", "finger"])
 @pytest.mark.parametrize("news", NEWS)
 @pytest.mark.parametrize("name", [name for name in GIVES if name != "a level's yes"])
@@ -284,15 +293,6 @@ def test_the_page_does_not_count_the_time_it_stood_still_as_no_answer(panel, ans
     assert (page.evaluate(TOP), page.evaluate(tops)) == (at, stood), "no stop has moved"
 
 
-def _wheel_up(page):
-    """To the top, turn by turn (_wheel)."""
-    for _ in range(40):
-        page.mouse.wheel(0, -300)
-        if page.evaluate(TOP) == 0:
-            break
-    page.wait_for_function(f"() => {ROOT}.scrollTop === 0", timeout=10000)
-
-
 def test_a_list_that_gets_shorter_does_not_slide_under_who_reads_its_end(panel):  # noqa: F811
     """The browser would cut the scrolling back to the new end, and every row would slide."""
     many = ["a.zarr", "b.zarr", "c.zarr"]
@@ -332,6 +332,74 @@ def test_a_drawing_does_not_cut_the_scrolling_back_while_a_stop_has_the_focus(pa
     assert page.evaluate(TOP) >= at
 
 
+def test_a_row_above_the_sight_gets_shorter_and_longer_and_the_stop_under_the_hand_stands(panel):  # noqa: F811
+    """Some browsers take the scrolling along by themselves then, others do not."""
+    mock, page = _four(panel)
+    row, stop = ".agents-row[data-grant=g1]", "[data-focus-key='pause-g3']"
+
+    def reads(*names):
+        mock.grants[0].update(datasets=list(names), scopes={name: {"images": "ask", "values": False} for name in names})
+        mock.bump()
+    reads("a.zarr", "b.zarr", "c.zarr")
+    page.locator(row, has_text="c.zarr").wait_for(state="attached", timeout=20000)
+    page.locator(stop).scroll_into_view_if_needed()
+    card_stood(page)
+    assert page.evaluate(f"(css) => document.querySelector(css).getBoundingClientRect().bottom < {ROOT}.getBoundingClientRect().top", row), "the case: above the sight"
+    place, own = "(css) => document.querySelector(css).getBoundingClientRect().top", """(css) => { const row = document.querySelector(css), text = row.querySelector('.agents-row-text'), was = [row.style.minHeight, text.style.height];
+        row.style.minHeight = text.style.height = ''; const high = row.offsetHeight; [row.style.minHeight, text.style.height] = was; return high; }"""
+    x, y = _middle(page, stop)
+    stood, high = page.evaluate(place, stop), page.evaluate(own, row)
+    for turn, names in enumerate((["a.zarr"], ["a.zarr", "b.zarr", "c.zarr"], ["a.zarr"])):
+        page.mouse.move(x + 1 + turn % 2, y)          # the hand is there
+        reads(*names)
+        page.locator(row, has_text="c.zarr").wait_for(state="attached" if len(names) == 3 else "detached", timeout=20000)
+        now = page.evaluate(own, row)
+        assert now > high - 2 if len(names) == 3 else now < high - 30, f"the case: {high} high, then {now}"
+        assert abs(page.evaluate(place, stop) - stood) < 0.1, f"turn {turn + 1}"
+        expect_stays(lambda: abs(page.evaluate(place, stop) - stood) < 0.1, "the stop stands under the hand", page=page)
+
+
+def test_the_last_stop_of_twenty_stands_under_the_hand_as_news_comes(panel):  # noqa: F811
+    """What each row above it loses adds up, where a row is no whole number of pixels high."""
+    mock = AgentMock(policy={"values": True})
+    page = panel(mock, [grant(f"g{n}", name=f"Agent {n}") for n in range(1, 21)])
+    page.set_viewport_size({"width": 1440, "height": 640})
+    stop, place = "[data-focus-key='pause-g20']", "(css) => document.querySelector(css).getBoundingClientRect().top"
+    part = page.evaluate("""() => { const css = new CSSStyleSheet(); css.replaceSync('.agents-row-text { padding-bottom: 0.4px; }'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, css];
+        return document.querySelector('.agents-row').getBoundingClientRect().height % 1; }""")
+    assert 0.3 < part < 0.49, f"the case: {part}, which is lost as it is rounded"
+    page.locator(stop).scroll_into_view_if_needed()
+    card_stood(page)
+    x, y = _middle(page, stop)
+    page.mouse.move(x + 1, y)          # the hand is there
+    stood = page.evaluate(place, stop)
+    mock.grants[0].update(last_used="2026-12-11T14:00:09Z", last_address="10.0.0.9")
+    mock.bump()
+    page.locator(".agents-row[data-grant=g1]", has_text="10.0.0.9").wait_for(state="attached", timeout=20000)
+    expect_stays(lambda: abs(page.evaluate(place, stop) - stood) < 0.5, "the stop stands under the hand", page=page)
+
+
+def test_twenty_drawings_at_the_end_of_the_list_take_and_add_no_part_of_a_pixel(panel):  # noqa: F811
+    """The content is seldom a whole number of pixels high."""
+    mock, page = _four(panel)
+    part = page.evaluate("""() => { const box = document.querySelector('#agents-panel > .tab-content'), high = () => box.getBoundingClientRect().height;
+        box.style.paddingTop = `${(1.3 - (high() % 1)) % 1}px`; return high() % 1; }""")
+    assert 0.2 < part < 0.4, "the case: a height with a part of a pixel, which is lost as it is rounded"
+    page.evaluate(f"() => {{ {ROOT}.scrollTop = {ROOT}.scrollHeight; }}")
+    card_stood(page)
+    state = f"() => [{ROOT}.scrollTop, document.querySelector('#agents-panel > .tab-content').getBoundingClientRect().height, document.querySelector(\"[data-focus-key='pause-g4']\").getBoundingClientRect().top]"
+    for n in range(20):
+        mock.grants[0].update(last_used=f"2026-12-11T14:{n:02d}:09Z", last_address=f"10.0.0.{n + 10}")
+        mock.bump()
+        page.locator(".agents-row[data-grant=g1]", has_text=f"10.0.0.{n + 10}").wait_for(state="attached", timeout=20000)
+        if n == 0:
+            first = page.evaluate(state)          # the first news makes that row a line longer
+    now = page.evaluate(state)
+    assert all(abs(a - b) < 0.1 for a, b in zip(first, now)), f"{first}, then {now}"
+    page.evaluate(f"() => {{ {ROOT}.scrollTop = 0; }}")
+    page.wait_for_function("() => !document.querySelector('#agents-panel > .tab-content').style.minHeight")
+
+
 def test_ten_drawings_leave_the_scrolling_where_it_was(panel):  # noqa: F811
     """A little lost with each drawing adds up, and the next stop stands beside the hand."""
     mock, page = _four(panel)
@@ -347,3 +415,264 @@ def test_ten_drawings_leave_the_scrolling_where_it_was(panel):  # noqa: F811
         mock.bump()
         page.wait_for_function("() => document.querySelector('.agents-row[data-grant=g1]') !== window.__row", timeout=20000)
         assert (page.evaluate(f"() => {ROOT}.scrollTop"), _middle(page, "[data-focus-key='pause-g2']")) == (at, stop), f"after drawing {n + 1}"
+
+
+def _paused(page, css="[data-focus-key='pause-g1']", by="mouse"):
+    page.locator(css).scroll_into_view_if_needed()
+    if by == "mouse":
+        page.mouse.click(*_middle(page, css))
+    else:
+        page.focus(css)
+        page.keyboard.press(by)
+    page.wait_for_function("(css) => document.querySelector(css).textContent.startsWith('Resume')", arg=css, timeout=10000)
+
+
+ON_THE_BOX = "(name) => document.activeElement.getAttribute('role') === 'group' && document.activeElement.getAttribute('aria-label') === name"
+
+
+def test_the_box_is_not_given_the_focus_anew_for_each_request_of_the_agent(panel):  # noqa: F811
+    """A screen reader would say its name each time."""
+    mock, page = _four(panel)
+    _paused(page, by="Enter")
+    page.wait_for_function(ON_THE_BOX, arg="The agent \u201cAgent 1\u201d, paused")
+    page.evaluate(f"() => {{ window.__box = document.activeElement; window.__came = 0; {ROOT}.addEventListener('focusin', () => {{ window.__came += 1; }}); }}")
+    for n in range(3):
+        mock.grants[0]["last_used"] = f"2026-12-11T14:0{n}:00Z"
+        asked = len(mock.count("GET", "state"))
+        mock.bump()
+        for _ in range(400):
+            if len(mock.count("GET", "state")) >= asked + 2:
+                break
+            page.evaluate("() => new Promise((done) => setTimeout(done, 25))")
+    assert page.evaluate("() => [window.__came, document.activeElement === window.__box]") == [0, True]
+
+
+@pytest.mark.parametrize("how", ["script", "wheel"])
+@pytest.mark.parametrize("key", ["Space", "Enter"])
+def test_a_key_counts_at_once_on_a_button_that_has_had_the_focus_whatever_scrolled(panel, key, how):  # noqa: F811
+    mock, page = _four(panel, paused=True)
+    css = GIVES["Resume"][0]
+    page.locator(css).scroll_into_view_if_needed()
+    page.focus(css)
+    page.mouse.move(*_middle(page, css))
+    page.wait_for_selector(f"{css}:not([aria-disabled])")
+    card_stood(page)
+    was = _middle(page, css)
+    if how == "script":
+        page.evaluate(f"() => {{ {ROOT}.scrollTop -= 40; }}")
+    else:
+        page.mouse.wheel(0, -40)
+        page.wait_for_function("([css, y]) => { const box = document.querySelector(css).getBoundingClientRect(); return Math.abs(box.top + box.height / 2 - y) > 20; }", arg=[css, was[1]])
+    page.keyboard.press(key)
+    page.wait_for_function("(css) => document.querySelector(css).textContent === 'Pause'", arg=css, timeout=10000)
+    assert len(mock.count("POST", "g4/resume")) == 1 and page.locator(".agents-too-soon").inner_text() == ""
+
+
+def test_a_key_right_after_the_focus_came_and_scrolled_is_refused_once(panel):  # noqa: F811
+    mock, page = _four(panel, paused=True)
+    css = GIVES["Resume"][0]
+    page.evaluate(f"() => {{ {ROOT}.scrollTop = 0; }}")
+    card_stood(page)
+    page.focus(css)          # the browser scrolls to it, as for the Tab key
+    page.evaluate("() => new Promise((done) => setTimeout(done, 100))")
+    page.keyboard.press("Enter")
+    assert page.locator(".agents-too-soon").inner_text(timeout=3000) == MOVED
+    expect_stays(lambda: mock.count("POST", "g4/resume") == [], "nothing is given", page=page, seconds=0.6)
+    page.keyboard.press("Enter")
+    page.wait_for_function("(css) => document.querySelector(css).textContent === 'Pause'", arg=css, timeout=10000)
+
+
+@pytest.mark.parametrize("key", ["Space", "Enter"])
+@pytest.mark.parametrize("where", ["brought into sight", "out of sight"])
+def test_a_key_on_what_takes_away_counts_at_once_wherever_it_stands(panel, where, key):  # noqa: F811
+    """What comes into sight is new to the eye, and only what gives something waits for that."""
+    mock, page = _four(panel)
+    css = "[data-focus-key='pause-g4']"
+    page.evaluate(f"() => {{ {ROOT}.scrollTop = 0; }}")
+    page.locator(css).evaluate("(el) => el.focus({ preventScroll: true })")
+    card_stood(page)
+    seen = f"(css) => document.querySelector(css).getBoundingClientRect().top < {ROOT}.getBoundingClientRect().bottom"
+    assert not page.evaluate(seen, css), "the case: it has the focus and is out of sight"
+    if where == "brought into sight":
+        page.locator(css).evaluate("(el) => el.scrollIntoView({ block: 'nearest' })")
+        assert page.evaluate(seen, css), "the case: the page has brought it into sight"
+    page.keyboard.press(key)
+    page.wait_for_function("(css) => document.querySelector(css).textContent === 'Resume'", arg=css, timeout=10000)
+    assert len(mock.count("POST", "g4/pause")) == 1 and page.locator(".agents-too-soon").inner_text() == ""
+
+
+TEXT = ".agents-row[data-grant=g1] .agents-row-text"
+LAST = ".agents-row[data-grant=g1] [id$='-values']:checked"
+
+
+def _cut(panel):  # noqa: F811
+    """The hand rests on the first row while news makes its text longer than the height that is held: the last tick, which is set, lies below the edge."""
+    mock, page = _four(panel)
+
+    def reads(*names):
+        mock.grants[0].update(datasets=list(names), scopes={name: {"images": "ask", "values": name == "last.zarr"} for name in names})
+        mock.bump()
+    reads("last.zarr")
+    fold = page.locator(".agents-row[data-grant=g1] .agents-one-dataset", has_text="last")
+    fold.locator("summary").click()
+    page.wait_for_selector(LAST)
+    page.evaluate(f"() => {{ {ROOT}.scrollTop = 0; }}")
+    x, y = page.evaluate("(css) => { const box = document.querySelector(css).getBoundingClientRect(); return [box.right - 12, box.top + 12]; }", TEXT)
+    page.mouse.move(x, y)
+    page.wait_for_function("(css) => !document.querySelector(css).style.height", arg=TEXT, timeout=15000)
+    page.mouse.move(x, y + 3)
+    reads(*(f"n{n}.zarr" for n in range(10)), "last.zarr")
+    page.wait_for_selector(f"{TEXT}[data-cut]", timeout=20000)
+    below = "([text, tick]) => document.querySelector(tick).getBoundingClientRect().top > document.querySelector(text).getBoundingClientRect().bottom"
+    assert page.evaluate(below, [TEXT, LAST]), "the case: the tick lies below the edge"
+    return mock, page, (x, y + 3)
+
+
+def _taken(mock, page):
+    page.wait_for_function("(css) => !document.querySelector(css)", arg=LAST, timeout=10000)
+    assert len(mock.count("POST", "g1/scope")) == 1 and page.locator(".agents-too-soon").inner_text() == "", "it counted at once"
+
+
+def test_a_pointer_that_rests_while_the_list_is_scrolled_under_it_has_not_moved(panel):  # noqa: F811
+    """Some browsers tell of a move then, at the same place. The hand goes after its time all the same, and the row says all it has to say."""
+    _, page, _ = _cut(panel)
+    page.evaluate(f"""() => {{ window.__from = performance.now(); let n = 0; window.__rolls = setInterval(() => {{ n += 1; {ROOT}.scrollTop += n % 2 ? 6 : -6; }}, 300); }}""")
+    page.wait_for_function("(css) => !document.querySelector(css).hasAttribute('data-cut')", arg=TEXT, timeout=20000)
+    took = page.evaluate("() => { clearInterval(window.__rolls); return performance.now() - window.__from; }")
+    assert 5000 < took < 13000, f"the hand was there for {took:.0f} ms"
+
+
+def test_the_first_turn_of_the_wheel_over_a_row_whose_text_is_cut_scrolls_the_list(panel):  # noqa: F811
+    _, page, _ = _cut(panel)
+    text = "(css) => document.querySelector(css).scrollTop"
+    top, was = page.evaluate(TOP), page.evaluate(text, TEXT)
+    page.mouse.wheel(0, 200)
+    page.wait_for_function(f"(top) => {ROOT}.scrollTop > top + 50", arg=top, timeout=3000)
+    assert page.evaluate(text, TEXT) == was, "its own text stays"
+
+
+def test_one_click_in_a_text_that_is_cut_shows_all_of_it_and_what_takes_away_there(panel):  # noqa: F811
+    mock, page, at = _cut(panel)
+    page.mouse.click(*at)
+    assert page.evaluate("(css) => { const el = document.querySelector(css); return el.scrollHeight <= el.clientHeight + 1 && !el.hasAttribute('data-cut'); }", TEXT), "all of it at once"
+    page.locator(LAST).scroll_into_view_if_needed()
+    page.mouse.click(*_middle(page, LAST))
+    _taken(mock, page)
+
+
+@pytest.mark.parametrize("news", [False, True], ids=["alone", "news"])
+def test_the_tab_key_reaches_what_takes_away_below_the_edge_and_the_text_goes_back_to_its_first_line(panel, news):  # noqa: F811
+    mock, page, _ = _cut(panel)
+    page.locator(".agents-row[data-grant=g1] .agents-one-dataset", has_text="last").locator("summary").evaluate("(el) => el.focus({ preventScroll: true })")
+    for _ in range(6):
+        page.keyboard.press("Tab")
+        if page.evaluate("(css) => document.activeElement === document.querySelector(css)", LAST):
+            break
+    in_sight = """([text, tick]) => { const el = document.querySelector(tick), box = el.getBoundingClientRect(), all = document.querySelector(text);
+        return document.activeElement === el && all.scrollTop > 0 && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === el; }"""
+    assert page.evaluate(in_sight, [TEXT, LAST]), "the browser brings it into sight"
+    if news:          # the row is built anew, and the focus is given back
+        page.evaluate("(css) => { window.__was = document.querySelector(css); }", LAST)
+        mock.grants[0].update(last_used="2026-12-11T14:00:09Z", last_address="10.0.0.9")
+        mock.bump()
+        page.wait_for_function("(css) => document.querySelector(css) !== window.__was", arg=LAST, timeout=20000)
+        assert page.evaluate("(css) => document.querySelector(css).hasAttribute('data-cut')", TEXT), "the case: the text is still cut"
+        assert page.evaluate(in_sight, [TEXT, LAST]), "no key falls on what nobody sees"
+    page.keyboard.press("Space")
+    _taken(mock, page)
+    page.mouse.move(5, 5)
+    page.wait_for_function("(css) => { const el = document.querySelector(css); return !el.style.height && el.scrollTop === 0 && !el.hasAttribute('data-cut'); }", arg=TEXT, timeout=15000)
+
+
+SLOW = """() => { const spin = () => { const until = performance.now() + 480; while (performance.now() < until); requestAnimationFrame(spin); }; requestAnimationFrame(spin); }"""
+
+
+@pytest.mark.parametrize("what", ["Resume", "Pause"])
+def test_a_page_that_paints_twice_a_second_takes_a_press_all_the_same(panel, what):  # noqa: F811
+    """As with a large plot and no graphics card: what gives counts within three seconds, what takes away at once."""
+    mock, page = _four(panel, paused=what == "Resume")
+    css, tail = GIVES["Resume"][0], "g4/resume" if what == "Resume" else "g4/pause"
+    page.locator(css).scroll_into_view_if_needed()
+    page.wait_for_selector(f"{css}:not([aria-disabled])")
+    card_stood(page)
+    page.evaluate("""(css) => { window.__moved = 0; window.__took = []; addEventListener('click', (event) => { if (event.target.matches(css)) window.__took.push(performance.now() - window.__moved); }); }""", css)
+    page.evaluate(SLOW)
+    page.evaluate(f"() => {{ {ROOT}.scrollTop -= 40; window.__moved = performance.now(); }}")
+    now = _middle(page, css)
+    for _ in range(1 if what == "Pause" else 20):
+        page.mouse.click(*now)
+        if page.evaluate("() => window.__took.length"):
+            break
+    for _ in range(40):
+        if mock.count("POST", tail):
+            break
+        page.evaluate("() => new Promise((done) => setTimeout(done, 50))")
+    took = page.evaluate("() => window.__took")
+    assert len(mock.count("POST", tail)) == 1 and len(took) == 1, "it counted once"
+    assert took[0] < (3000 if what == "Resume" else 1500), f"after {took[0]:.0f} ms"
+    assert what == "Pause" or took[0] > 600, f"after {took[0]:.0f} ms"
+
+
+def test_a_page_that_stands_still_gives_the_focus_that_came_no_time(panel):  # noqa: F811
+    """The focus brought the button into sight, and nobody can have seen that before the page painted it."""
+    mock, page = _four(panel, paused=True)
+    css = GIVES["Resume"][0]
+    page.evaluate(f"() => {{ {ROOT}.scrollTop = 0; }}")
+    page.wait_for_selector(f"{css}:not([aria-disabled])", state="attached")
+    card_stood(page)
+    page.evaluate("(css) => { document.querySelector(css).focus(); const until = performance.now() + 2000; while (performance.now() < until); }", css)
+    page.keyboard.press("Enter")
+    assert page.locator(".agents-too-soon").inner_text(timeout=3000) == MOVED
+    expect_stays(lambda: mock.count("POST", "g4/resume") == [], "nothing is given", page=page, seconds=0.6)
+    card_stood(page)
+    page.keyboard.press("Enter")
+    page.wait_for_function("(css) => document.querySelector(css).textContent === 'Pause'", arg=css, timeout=10000)
+    assert len(mock.count("POST", "g4/resume")) == 1
+
+
+@pytest.mark.parametrize("after", [0, 300, 1000])
+def test_what_moves_in_a_box_that_scrolls_by_itself_has_its_time_from_then(panel, after):  # noqa: F811
+    mock, page = _four(panel)
+    css = GIVES["a tick"][0]
+    page.locator(css).scroll_into_view_if_needed()
+    page.evaluate("""(css) => { const box = document.querySelector(css).closest('.agents-row-text'); box.style.maxHeight = `${box.offsetHeight - 30}px`; box.style.overflowY = 'auto'; window.__box = box; }""", css)
+    page.locator(css).scroll_into_view_if_needed()
+    card_stood(page)
+    was = _middle(page, css)
+    page.evaluate("(ms) => { window.__box.scrollTop += window.__box.scrollTop > 10 ? -20 : 20; return new Promise((done) => setTimeout(done, ms)); }", after)
+    now = _middle(page, css)
+    assert abs(now[1] - was[1]) > 8, "the case: it moved within the box"
+    page.mouse.click(*now)
+    if after < 600:
+        assert page.locator(".agents-too-soon").inner_text(timeout=3000) == MOVED
+        expect_stays(lambda: mock.count("POST", "g4/scope") == [], "nothing is given", page=page, seconds=0.6)
+    else:
+        page.wait_for_function("(css) => document.querySelector(css).checked", arg=css)
+        expect_stays(lambda: len(mock.count("POST", "g4/scope")) <= 1, "one press gives it once", page=page, seconds=0.3)
+        assert len(mock.count("POST", "g4/scope")) == 1
+
+
+@pytest.mark.parametrize("what", ["Resume", "Pause"])
+def test_a_page_that_stands_still_gives_what_moved_no_time(panel, what):  # noqa: F811
+    """Nobody can have seen the button at its new place meanwhile. What takes away counts at once all the same."""
+    mock, page = _four(panel, paused=what == "Resume")
+    css, tail = GIVES["Resume"][0], "g4/resume" if what == "Resume" else "g4/pause"
+    page.locator(css).scroll_into_view_if_needed()
+    page.wait_for_selector(f"{css}:not([aria-disabled])")
+    card_stood(page)
+    was = _middle(page, css)
+    page.evaluate(f"""(css) => new Promise((done) => requestAnimationFrame(() => {{ {ROOT}.scrollTop -= 40; const until = performance.now() + 2000;
+        setTimeout(() => {{ while (performance.now() < until); done(); }}, 0); }}))""", css)
+    now = _middle(page, css)
+    assert abs(now[1] - was[1]) > 20, "the case: it moved"
+    page.mouse.click(*now)
+    if what == "Pause":
+        page.wait_for_function("(css) => document.querySelector(css).textContent === 'Resume'", arg=css, timeout=10000)
+        assert len(mock.count("POST", tail)) == 1
+        return
+    assert page.locator(".agents-too-soon").inner_text(timeout=3000) == MOVED
+    expect_stays(lambda: mock.count("POST", tail) == [], "nothing is given", page=page, seconds=0.6)
+    card_stood(page)
+    page.mouse.click(*now)
+    page.wait_for_function("(css) => document.querySelector(css).textContent === 'Pause'", arg=css, timeout=10000)
+    assert len(mock.count("POST", tail)) == 1

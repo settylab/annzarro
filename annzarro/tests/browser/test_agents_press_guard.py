@@ -16,6 +16,8 @@ from annzarro.tests.browser.test_agents_proposals import CHANGED, _doc, _mock, _
 from annzarro.tests.browser.waits import card_stood, expect_stays  # noqa: E402
 
 SAID = "This card has just changed. Read it, then press again."
+MOVED = "This has just moved. Look at it, then press again."
+UNSEEN = "This was out of sight, so the press did not count. Look at it, then press again."
 STILL_MS = 600      # press-guard.js
 
 
@@ -101,10 +103,10 @@ def world(browser, server):  # noqa: F811
         def takes(self, kind, cid):
             _wait(self.page, lambda: kind.done(self.page, self.mock, cid) >= 1, "the press counted")
 
-        def refused(self, kind, cid):
+        def refused(self, kind, cid, said=SAID):
             """The press did nothing, and the page says so in a line that a screen reader is told too."""
             expect_stays(lambda: kind.done(self.page, self.mock, cid) == 0, "the press counted", page=self.page, seconds=0.4)
-            assert self.page.locator(".agents-too-soon[role=status]").inner_text(timeout=3000) == SAID
+            assert self.page.locator(".agents-too-soon[role=status]").inner_text(timeout=3000) == said
     yield World()
     for ctx in contexts:
         ctx.close()
@@ -156,7 +158,7 @@ def test_a_card_that_moved_up_under_the_finger_takes_no_press_at_once(world, nam
     now = world.middle(world.button(kind, card))
     assert now[1] < was[1] - 20
     page.mouse.click(*now)
-    world.refused(kind, card)
+    world.refused(kind, card, MOVED)
     card_stood(page)
     page.mouse.click(*now)
     world.takes(kind, card)
@@ -458,8 +460,70 @@ def test_what_the_foot_covered_takes_no_press_meant_for_its_cancel(world, part):
     if part == "agents":
         assert not under.is_checked()
     else:
-        page.mouse.click(*world.middle(under))
+        at = world.middle(under)          # which may scroll it into sight: its time begins then
+        card_stood(page)
+        page.mouse.click(*at)
         world.takes(kind, card)
+
+
+def _under_the_foot(world, css):
+    """The first `css` of the part Agents has the focus and lies right under Cancel in the foot; the middle of it, and its box."""
+    page = world.open()
+    page.set_viewport_size({"width": 390, "height": 800})
+    world.show()
+    page.click("#agents-tab-agents")
+    under = page.locator(f"#agents-pane-agents {css}").first
+    under.wait_for()
+    world.mock.renders.append(_render("d1", status="drawing", dataset=world.a))
+    world.mock.bump()
+    page.wait_for_selector(".agents-drawing button")
+    under.evaluate("""(el) => { const c = document.querySelector('.agents-drawing button').getBoundingClientRect(), b = el.getBoundingClientRect();
+        document.getElementById('agents-panel').scrollTop += (b.top + b.height / 2) - (c.top + c.height / 2); el.focus({ preventScroll: true }); }""")
+    card_stood(page)
+    box = under.bounding_box()
+    at = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(*at)
+    page.evaluate("""([x, y]) => { const el = document.activeElement, free = () => document.elementFromPoint(x, y) === el; window.__covered = !free(); window.__free = 0;
+        const frame = () => { if (free()) window.__free = performance.now(); else requestAnimationFrame(frame); }; frame();
+        for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { window.__took = performance.now() - window.__free; }, true); }""", list(at))
+    assert page.evaluate("() => window.__covered"), "the case: the foot lies over it"
+    return page, under, box, at
+
+
+@pytest.mark.parametrize("after", [0, 100, 1000])
+@pytest.mark.parametrize("by", ["mouse", "key"])
+def test_what_the_foot_uncovers_gives_nothing_at_once(world, by, after):
+    """It has not moved, and nobody could see it before: its time begins as the foot goes."""
+    page, under, box, at = _under_the_foot(world, "input[type=checkbox]")
+    world.forget("d1")
+    page.wait_for_function("(ms) => window.__free && performance.now() - window.__free >= ms", arg=after, timeout=20000)
+    assert abs(under.bounding_box()["y"] - box["y"]) < 1, "the case: it stands where it stood"
+    if by == "key":
+        page.keyboard.press("Space")
+    else:
+        page.mouse.click(*at)
+    took = page.evaluate("() => window.__took")
+    if after < 600:
+        assert took < 600, f"the press came too late for the case: {took:.0f} ms"
+        assert page.locator(".agents-too-soon").inner_text(timeout=3000), "the page says why"
+        assert not under.is_checked()
+    else:
+        page.wait_for_function("() => document.activeElement.checked", timeout=5000)
+
+
+@pytest.mark.parametrize("key", ["Enter", "Space"])
+@pytest.mark.parametrize("when", ["under the foot", "as the foot goes"])
+def test_a_pause_by_key_counts_at_once_under_the_foot_and_as_it_goes(world, when, key):
+    """What takes away never waits for the eye."""
+    page, under, _, _ = _under_the_foot(world, "[data-focus-key^='pause-']")
+    assert under.inner_text() == "Pause", "the case: a stop"
+    if when == "as the foot goes":
+        world.forget("d1")
+        page.wait_for_function("() => window.__free", timeout=20000)
+    page.keyboard.press(key)
+    page.wait_for_function("() => document.querySelector(\"#agents-pane-agents [data-focus-key^='pause-']\").textContent === 'Resume'", timeout=10000)      # built anew by then
+    assert len(world.mock.count("POST", "/pause")) == 1, "asked for once"
+    assert page.locator(".agents-too-soon").inner_text() == "", "nothing was refused"
 
 
 def test_a_drawing_that_waits_behind_another_is_seen_whole_in_the_foot_and_its_place_is_kept_too(world):
@@ -680,7 +744,8 @@ def test_the_time_of_a_proposal_runs_from_when_its_document_stands(world):
     world.refused(kind, card)
 
 
-def test_the_users_own_scrolling_costs_no_time(world):
+def test_the_users_own_scrolling_costs_the_buttons_their_time(world):
+    """Who scrolls and presses at once has not looked at what lies there now."""
     page = world.open()
     for n in range(1, 7):
         _drawing(world.mock, n, world.a)
@@ -697,10 +762,13 @@ def test_the_users_own_scrolling_costs_no_time(world):
     page.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
     shown = next(n for n in range(1, 7) if 200 < world.middle(world.button(kind, f"r{n}"))[1] < 560)
     page.mouse.click(*world.middle(world.button(kind, f"r{shown}")))
+    world.refused(kind, f"r{shown}", MOVED)
+    card_stood(page)
+    page.mouse.click(*world.middle(world.button(kind, f"r{shown}")))
     world.takes(kind, f"r{shown}")
 
 
-def test_a_press_in_the_same_moment_as_the_scrolling_to_it_counts(world):
+def test_a_press_in_the_same_moment_as_the_scrolling_to_it_counts_the_second_time(world):
     """A screen reader or a tool scrolls to a button and presses it at once: the page hears of the press before it hears of the scrolling."""
     page = world.open()
     for n in range(1, 7):
@@ -714,7 +782,37 @@ def test_a_press_in_the_same_moment_as_the_scrolling_to_it_counts(world):
     assert found.bounding_box()["y"] > 600, "it is below what is seen"
     page.evaluate("() => addEventListener('scroll', (event) => event.stopImmediatePropagation(), true)")      # so that the press is surely first
     page.mouse.click(*world.middle(found))
+    world.refused(kind, "r6", MOVED)
+    card_stood(page)
+    page.mouse.click(*world.middle(found))
     world.takes(kind, "r6")
+
+
+@pytest.mark.parametrize("block", ["center", "end"])
+@pytest.mark.parametrize("by", ["mouse", "a screen reader"])
+def test_who_brings_the_button_to_its_place_before_each_press_is_heard_the_second_time(world, block, by):
+    """In a low window the page's sentence must not scroll it away again."""
+    page, kind = world.open(), KINDS["draw"]
+    for n in range(1, 7):
+        _drawing(world.mock, n, world.a)
+    world.show()
+    page.set_viewport_size({"width": 1000, "height": 380})
+    found = world.button(kind, "r4")
+    found.wait_for(timeout=20000)
+    card_stood(page)
+
+    def press():
+        found.evaluate("(el, block) => el.scrollIntoView({ block })", block)
+        if by == "mouse":
+            box = found.bounding_box()
+            page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        else:
+            found.evaluate("(el) => el.click()")
+    press()
+    world.refused(kind, "r4", MOVED)
+    card_stood(page)
+    press()
+    world.takes(kind, "r4")
 
 
 def test_a_list_that_gets_shorter_keeps_its_end_and_the_button_stands_under_the_finger(world):
@@ -726,9 +824,8 @@ def test_a_list_that_gets_shorter_keeps_its_end_and_the_button_stands_under_the_
     world.button(kind, "r6").wait_for(timeout=20000)
     page.evaluate("""() => { const more = document.createElement('div'), panel = document.getElementById('agents-panel');
         more.style.height = '330px'; more.id = 'more'; document.getElementById('agents-pane-you').append(more); panel.scrollTop = panel.scrollHeight; }""")
+    x, y = world.middle(world.button(kind, "r6"))          # which may scroll it into sight: its time begins then
     card_stood(page)
-    x, y = world.middle(world.button(kind, "r6"))
-    card_stood(page)          # who scrolls to it and what goes in the same moment cannot be told apart
     page.evaluate("() => document.getElementById('more').remove()")
     box = world.button(kind, "r6").bounding_box()
     assert abs(box["y"] + box["height"] / 2 - y) < 2, "the browser does not take the list back"
