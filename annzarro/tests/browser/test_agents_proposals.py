@@ -199,7 +199,7 @@ def test_a_proposal_shows_a_card_and_one_notice_in_the_tab_of_its_dataset_and_ta
     assert page.query_selector("#agents-panel:not([hidden])") is None, "and opens no panel"
     said = page.inner_text("#agents-notices .notification-ask")
     assert "proposes a change to your view." in said and "Claude Code" in said and "img" not in said, "who and what, none of the agent's own words"
-    assert page.locator("#agents-notices .notification-ask button:not(.btn-close)").all_inner_texts() == ["Show", "Later"]
+    assert page.locator("#agents-notices .notification-ask button:not(.notification-close)").all_inner_texts() == ["Show", "Later"]
     assert page.get_attribute("#btn-agents", "aria-label") == "Agents: 1 proposal is waiting"
     card = _card(page, mock.proposals[0])
     assert page.query_selector(f"{card} .agents-frame-block img") is None and "<img src=x" in page.inner_text(f"{card} .agents-frame-block")
