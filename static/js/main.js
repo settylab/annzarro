@@ -719,7 +719,8 @@ const App = (function() {
     const _viewOpener = createViewOpener({
         history: { begin: (target) => _history.begin(target), takeBack: (pushed) => _history.takeBack(pushed), soon: () => _history.soon() }, labelOf: _labelOf, locateStore: _locateStore,
         applyView: _applyView, makeRoom: (ids) => SessionManager.makeRoom(ids), requestKeptSize: _requestKeptSize, linkSeed: () => _linkDefaults().seed || 0, notify: _showNotification,
-        aboutIt: (description, lead) => _cards.aboutIt(description, lead), keptIntent: () => _keptIntent(), onHere: () => hw.onHere
+        aboutIt: (description, lead) => _cards.aboutIt(description, lead), keptIntent: () => _keptIntent(), onHere: () => hw.onHere,
+        chosen: () => `${_viewEpoch}.${_switchSeq}.${_history.steps()}`      // changes with each view, dataset or step the user asks for
     });
     const _openLink = _viewOpener.openLink;
 

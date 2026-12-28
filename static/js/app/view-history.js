@@ -19,7 +19,7 @@ import { createHistoryApplier } from './history-apply.js';
 import { createStepLedger, createStepReturn } from './step-ledger.js';
 import { watchLinkNavigation } from './link-navigation.js';
 import { createUndoControls } from './undo-controls.js';
-import { stateFor, previewRuns, noted, needsOwnEntry, previewEnding, proposalGone, notToBeWritten, viewIsOf, stepMissed, stepOutAwaited, steppingOut } from './preview-entry.js';
+import { stateFor, noted, needsOwnEntry, previewEnding, proposalGone, notToBeWritten, viewIsOf, stepMissed, stepOutAwaited, steppingOut } from './preview-entry.js';
 
 /**
  * @param {Object} host - what the main.js closure holds
@@ -467,7 +467,7 @@ export function createViewHistory(host) {
      *   `into`: the position of an entry this same act of the user's made already (a switch of dataset): while it is on screen, the view takes its place, and both are one step; `from`: the proposal `view` was taken from, if any (`proposalOnScreen`): once it has gone the caller stops
      * @returns {Promise<boolean|string|null>} whether an entry was pushed ('joined': `into` took it); null when the user stepped meanwhile (the caller stops: the step won)
      */
-    async function begin({ path, view, label = null, preview = null, own = false, into = null, from = null, since = null }) {
+    async function begin({ path, view, label = null, preview = null, own = false, into = null, from = null, since = null, still = null }) {
         if (!_urlSyncOn || (_historyBusy && since === null) || host.noDataView()) return false;
         const epoch = since === null ? _historyEpoch : since;
         clearTimeout(_urlSyncTimer);
@@ -476,7 +476,7 @@ export function createViewHistory(host) {
         const payload = (await Promise.all([own ? _syncTail : _syncUrlNow({ key: _actionKey }), hasPanels ? encodeViewPayload(view) : null]))[1];
         const joined = into !== null && into === ((history.state && history.state.azIdx) || 0) && _entryBase !== undefined;
         // the user stepped (Back, Undo) while the pending change was written: the change they asked for is over, the caller stops
-        if (epoch !== _historyEpoch || _historyBusy || proposalGone(from) || (preview && !previewRuns(preview))) return null;
+        if (epoch !== _historyEpoch || _historyBusy || proposalGone(from) || (still && !still())) return null;
         // a new action: the view this makes is a history entry of its own, not a change of the one before
         _actionKey = _keys.next('begin');
         _actionAt = Date.now();

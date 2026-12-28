@@ -17,7 +17,7 @@ import { subsetRecord } from '../utils/subset-record.js';
 import { withKeptNamesOf } from '../utils/names-of-dataset.js';
 import { SessionManager } from '../session-manager.js';
 import { BACK_SENTENCE, withBackHint } from '../utils/back-hint.js';
-import { leaveForView, previewEnding, proposalCame, proposalShown, usersViewBrings, usersViewOn } from './preview-entry.js';
+import { leaveForView, previewEnding, previewRuns, proposalCame, proposalShown, usersViewBrings, usersViewOn } from './preview-entry.js';
 import { once } from './view-arrival.js';
 
 /** A pasted link opens this many panels as they were; above it they come closed, as a panel set's do. */
@@ -44,7 +44,7 @@ export function createViewOpener(host) {
         const shown = once(() => { opening -= 1; });
         try { return await replaceNow(given, shown); } finally { shown(); }
     }
-    async function replaceNow({ datasetPath, view, closedPanels = [], label, keepFilter = true, preview = null, brought = [], what, retry, ready = null, into = null, since = null }, shown) {
+    async function replaceNow({ datasetPath, view, closedPanels = [], label, keepFilter = true, preview = null, brought = [], what, retry, ready = null, into = null, since = null, still = null }, shown) {
         let plan = { datasetPath, view, closedPanels };
         const tiles = view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
         const tooMany = tiles > MAX_PANELS;
@@ -53,8 +53,8 @@ export function createViewOpener(host) {
         // the user's own view leaves a proposal's preview first: its entry follows the view before
         const stuck = what === 'proposal' ? null : await leaveForView();
         // the pending change is its own entry, then this one: both exist at once, not once its load has settled; a Back meanwhile ends it
-        const pushed = await host.history.begin({ path: located.path ? host.labelOf(located.path) : '', view: plan.view, label, preview, own: !!stuck || (what !== 'proposal' && previewEnding()), into, since });
-        if (pushed === null) return { status: 'cancelled', tooMany, tiles, position: null };
+        const pushed = await host.history.begin({ path: located.path ? host.labelOf(located.path) : '', view: plan.view, label, preview, own: !!stuck || (what !== 'proposal' && previewEnding()), into, since, still });
+        if (pushed === null || (still && !still())) return { status: 'cancelled', tooMany, tiles, position: null };
         if (ready) ready();
         const position = pushed ? (window.history.state || {}).azIdx || null : null;
         const incoming = new Set([
@@ -120,8 +120,12 @@ export function createViewOpener(host) {
         if (!plan) throw new Error('not a panel set');
         endLoadGrant();
         const requested = plan.view && 'subset' in plan.view ? plan.view.subset : undefined;
+        // the server may answer late: what the user asked for since then, or a preview that was given up on, has won
+        const chosen = host.chosen();
+        const still = () => host.chosen() === chosen && (!preview || previewRuns(preview));
         const carried = await carry(datasetPath, plan.view);
-        const done = await replace({ datasetPath, view: withKeptNamesOf(carried.view, SessionManager.captureView()), closedPanels: plan.closedPanels, label: 'agent proposal', keepFilter: false, preview, brought, into, since,
+        if (!still()) return { status: 'cancelled', tooMany: false, tiles: 0, position: null, losses: [], pruned: undefined, subset: null };
+        const done = await replace({ datasetPath, view: withKeptNamesOf(carried.view, SessionManager.captureView()), closedPanels: plan.closedPanels, label: 'agent proposal', keepFilter: false, preview, brought, into, since, still,
             what: 'proposal', retry: false, ready: preview ? () => proposalShown() : null });      // it opens again by its own buttons only
         if (done.status === 'cancelled') return { ...done, losses: [], pruned: undefined, subset: null };
         host.history.soon();

@@ -2762,6 +2762,9 @@
   "test_what_a_pause_elsewhere_ended_keeps_its_place_and_says_why",
   "test_what_annzarro_says_of_an_agent_is_never_held_back_in_its_line"
  ],
+ "annzarro/tests/browser/test_agents_late_answer.py": [
+  "test_a_late_answer_opens_no_accepted_proposal_over_what_the_user_chose_since"
+ ],
  "annzarro/tests/browser/test_agents_late_answers.py": [
   "test_a_cancel_here_leaves_the_other_tab_unlocked",
   "test_a_cancel_in_the_card_is_final",
