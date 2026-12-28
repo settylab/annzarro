@@ -28,7 +28,8 @@ Panel set "Figure 2" from the dataset
 
 Figures are drawn by a real browser, because the plots are built by the AnnZarro client (WebGL points, automatic
 point size and opacity, the legend, the embedded fonts, the recipe). There is no second renderer in Python that
-could drift away from it. The command uses a browser that is **already on the computer**, in this order:
+could drift away from it. A file drawn by another browser than the one the page is open in may still draw the edges of
+letters a little differently. The command uses a browser that is **already on the computer**, in this order:
 
 1. `--browser PATH`, or the `ANNZARRO_BROWSER` environment variable. A path that does not exist is an error, not a
    reason to look further.
