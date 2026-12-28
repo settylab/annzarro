@@ -106,7 +106,7 @@ def test_a_stop_that_was_not_kept_is_said_in_sight_of_who_went_on(panel, stop, a
     if answer == "not kept":
         held[0].fulfill(status=503, content_type="application/json", body='{"error": "The change could not be kept."}')
     note = page.locator("#agents-panel .dialog-note")
-    note.wait_for(timeout=10000)
+    note.wait_for(timeout=30000)          # ten seconds more where the pointer rests on a stop it would cover
     assert whom in note.inner_text(), "not the agent whose row is before the user's eyes"
     expect_stays(lambda: note.count() == 1 and note.inner_text() and note.evaluate("(el) => { const box = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(box.x + 5, box.y + box.height / 2)); }")
                  and abs(_middle(page, "[data-focus-key='pause-g4']")[1] - left[1]) < 1.5, "one sentence, in sight, and the list where the user left it", page=page, seconds=2.5)

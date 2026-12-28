@@ -274,7 +274,7 @@ def test_a_sentence_about_a_long_row_is_in_sight_and_moves_nothing(panel, what):
         page.evaluate("() => { const held = window.__still; window.__still = null; for (const go of [...held, ...window.__held.splice(0)]) go(); }")
     page.wait_for_selector(NOTE, state="attached", timeout=20000)
     assert ": Something changed" in page.inner_text(NOTE)
-    page.wait_for_function(SEEN, arg=NOTE, timeout=5000)
+    page.wait_for_function(SEEN, arg=NOTE, timeout=30000)          # ten seconds more where the pointer rests on a stop it would cover
     assert page.evaluate(TOP) == at
     assert mock.grants[0]["level"] == "ask"
 

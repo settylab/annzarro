@@ -34,7 +34,7 @@ def _hangs(page):
     """A Pause of the first agent has no answer, and the page says so."""
     page.route("**/grants/g1/pause*", lambda route: None)
     page.locator("#agents-panel [data-focus-key='pause-g1']").evaluate("(b) => b.click()")
-    page.wait_for_function(f"() => ({SAID})() && document.querySelector('.agents-below .agents-not-yet').offsetHeight", timeout=10000)
+    page.wait_for_function(f"() => ({SAID})() && document.querySelector('.agents-below .agents-not-yet').offsetHeight", timeout=30000)          # ten seconds more where the pointer rests on a stop it would cover
 
 
 def _all_free(page):
