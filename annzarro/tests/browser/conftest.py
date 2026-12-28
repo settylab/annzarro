@@ -45,15 +45,17 @@ def _the_page_policy_refused_nothing(request, monkeypatch):
 
 #: what the tests see of a card by themselves, ten times a second and without the program's word: how long each button of a card, and each control of the
 #: part "Agents", has stood as it is.
-#: It is new too where it moved on the screen in the same tenth of a second in which the panel changed: such a move may be the change's doing.
+#: It is new too where it moved on the screen in the same tenth of a second in which the panel changed, or by a scroll within 50 ms of the change: such a
+#: move may be the change's doing. At a press it looks once more, so that its word is of that moment.
 #: A flicker between two looks is none a user could have pressed on. It begins anew where the card was out of sight: panel, part, dialog, tab.
 STANDS = """() => { const seen = window.__stands = new Map();
     const text = (n) => [...n.childNodes].map((c) => c.nodeType === 3 ? c.data : c.classList && !c.classList.contains('text-muted') ? text(c) : '').join('');
-    let changed = false, watched = null;
+    let changed = false, watched = null, changedAt = -1e9, scrolledAt = -1e9;
     document.addEventListener('visibilitychange', () => seen.clear());
-    setInterval(() => {
+    const look = window.__look = () => {
         const panel = document.getElementById('agents-panel');
-        if (panel && panel !== watched) new MutationObserver((all) => { if (all.some((c) => !(c.target.closest || (() => c.target.parentNode && c.target.parentNode.closest('.agents-too-soon'))).call(c.target, '.agents-too-soon'))) changed = true; })
+        if (panel && panel !== watched) panel.addEventListener('scroll', () => { scrolledAt = performance.now(); }, { passive: true });
+        if (panel && panel !== watched) new MutationObserver((all) => { if (all.some((c) => !(c.target.closest || (() => c.target.parentNode && c.target.parentNode.closest('.agents-too-soon'))).call(c.target, '.agents-too-soon'))) { changed = true; changedAt = performance.now(); } })
             .observe(watched = panel, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open', 'class', 'style'] });
         if (document.querySelector('.modal.show')) { seen.clear(); return; }
         const there = new Set();
@@ -63,13 +65,14 @@ STANDS = """() => { const seen = window.__stands = new Map();
             const key = JSON.stringify(card.dataset.render || card.dataset.proposal || card.dataset.offer || row.dataset.grant || card.dataset.drawn) + (el.dataset.focusKey || el.id || el.textContent);
             const now = [text(card), el.checked, Math.round(box.left), Math.round(box.top + document.getElementById('agents-panel').scrollTop), el.disabled].join('|'), was = seen.get(key);
             there.add(key);
-            if (!was || was.now !== now || (changed && Math.abs(was.top - box.top) >= 4)) seen.set(key, { now, top: box.top, since: performance.now() });
+            if (!was || was.now !== now || ((changed || Math.abs(scrolledAt - changedAt) < 50) && Math.abs(was.top - box.top) >= 4)) seen.set(key, { now, top: box.top, since: performance.now() });
             else was.top = box.top;
             el.__stood = () => { const at = seen.get(key); return at ? performance.now() - at.since : 0; };      // out of sight between two looks: as new
         }
         for (const key of [...seen.keys()]) if (!there.has(key)) seen.delete(key);
         changed = false;
-    }, 100); }"""
+    };
+    setInterval(look, 100); }"""
 #: more than the program asks for, and the look before
 STOOD_LONG_MS = 900
 
@@ -102,6 +105,7 @@ def _a_press_that_came_too_soon_is_given_again(request, monkeypatch):
                 original(self, *args, **{**kwargs, "trial": True})          # it is there and can be pressed
                 stood = element(self, args, kwargs).evaluate("""(el) => { const said = document.querySelector('.agents-too-soon'), card = el.closest('#agents-pane-you .agents-card, #agents-pane-agents');
                     if (said) said.textContent = '';
+                    if (window.__look) window.__look();
                     return card || !el.isConnected ? (el.__stood && card ? el.__stood() : 0) : null; }""")          # drawn anew meanwhile: as new
                 if stood is None:
                     return original(self, *args, **kwargs)

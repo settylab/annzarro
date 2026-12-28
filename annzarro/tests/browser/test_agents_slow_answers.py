@@ -12,9 +12,10 @@ from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_page import browser, on_server  # noqa: F401
 from annzarro.tests.browser.waits import card_stood, dialog_open
 
-HOLD = """(() => { const real = window.fetch; window.__held = []; window.__hold = null; window.__early = window.__lost = false;
+HOLD = """(() => { const real = window.fetch; window.__held = []; window.__hold = null; window.__early = window.__lost = false; window.__still = null;
  window.fetch = async (...a) => { const url = String(a[0] && a[0].url || a[0]), hold = window.__hold && url.includes(window.__hold), early = window.__early, lost = window.__lost;
    if (hold) window.__hold = null;
+   if (window.__still && /\\/state(\\?|$)/.test(url)) await new Promise(r => window.__still.push(r));
    const wait = () => new Promise(r => window.__held.push(r));
    if (hold && early) await wait();
    const reply = await real(...a); if (hold && !early) await wait(); if (hold && lost) throw new TypeError('Failed to fetch'); return reply; }; })()"""
@@ -198,9 +199,11 @@ def test_the_level_shown_takes_back_a_wider_one_that_is_still_being_sent(panel):
     page.click("[data-focus-key='level-add-g1']")
     page.click(".session-card-ask button:has-text('Allow until this tab closes')")
     page.wait_for_selector(".agents-level[data-level='add']")
+    page.evaluate("() => { window.__still = []; }")      # no state comes meanwhile: one that shows the wider choice takes the question down
     _raise(page, early=False)
     page.click("[data-focus-key='level-add-g1']")
     page.click(".session-card-ask button:has-text('Allow until this tab closes')")
+    page.evaluate("() => { const held = window.__still; window.__still = null; for (const r of held) r(); }")
     _release(page)
     assert _sent(mock) == ["add", "change", "add"] and mock.grants[0]["level"] == "add" and _row(page) == "add"
 

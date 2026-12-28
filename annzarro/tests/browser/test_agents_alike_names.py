@@ -9,6 +9,7 @@ import pytest
 
 from annzarro.tests.browser.test_agents_levels import World, _open_panel, _serve, browser  # noqa: F401  (a fixture)
 from annzarro.tests.browser.test_agents_proposals import _store
+from annzarro.tests.browser.waits import card_stood
 
 ROW = ".agents-row"
 TICKS, WORDS = f"{ROW} input[id$='-values']", f"{ROW} label[for$='-values']"
@@ -62,6 +63,7 @@ def test_a_press_at_a_dataset_is_for_that_dataset(server, browser, tmp_path, nam
             assert images() == ["ask", "off"]
         else:
             page.locator(TICKS).nth(2).focus()
+            card_stood(page)            # a tick that gives, in a fold just opened; none before the second Space, which takes away and counts at once
             assert sent(lambda: page.keyboard.press("Space")) == second and held() == [False, True]
             assert sent(lambda: page.keyboard.press("Space")) == second, "the focus is where it was"
         assert held() == [False, press in ("words", "tick")]
