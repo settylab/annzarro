@@ -208,6 +208,7 @@ def test_an_unlock_that_has_spent_its_key_is_over_before_a_lock_begins(world, mo
     assert ended and not owner.token_valid(app.config, token)
 
 
+@pytest.mark.steps_once("it counts who comes first: a step broken off and run again lets the other decision in between")
 @pytest.mark.parametrize("by", ["pause", "lock", "ask"])
 def test_a_level_is_judged_and_written_in_one_step_against_another_decision(world, monkeypatch, by):
     """While a level is being written the other decision waits; it then ends that level."""
