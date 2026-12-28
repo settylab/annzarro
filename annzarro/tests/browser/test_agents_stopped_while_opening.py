@@ -499,3 +499,32 @@ def test_a_proposal_of_an_agent_that_was_paused_before_opens_as_any_other(server
     page.wait_for_selector(f"{BAR} button:has-text('Keep'):not([disabled])", timeout=60000)
     assert P3 in _tiles(page)
     ctx.close()
+
+
+@pytest.mark.parametrize("change", [False, True], ids=["no change", "a change while it opens"])
+def test_a_discard_keeps_the_part_of_the_kept_filter_that_this_dataset_lacks(server, browser, change):  # noqa: F811
+    """It is for the user's other datasets. The entry of the change stands where the proposal's was, which held what to give back."""
+    _, a, b = server
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock, ONE, subset=ZS)
+    _entry_written(page)
+    kept = [*ZS["where"], {"col": "in no dataset here", "op": "<", "value": 1}]
+    page.evaluate(KEEP_FILTER, kept)
+    stored = "() => JSON.parse(sessionStorage.getItem(`annzarro.subsetSize:${location.origin}|local`)).where"
+    card = _card(page, mock.propose(_doc(CHANGED, subset=FEWER), dataset=a))
+    page.evaluate(FILTER_KNOWN)
+    cells = Held(page, WAITS["its cells"])
+    page.click(f"{card} button:has-text('Preview')")
+    _wait(page, lambda: cells.routes, "the cells are read")
+    if change:
+        page.evaluate(RESIZE.replace("4.21", "6.5"), P1)
+    cells.let_go()
+    page.wait_for_selector(BAR, timeout=30000)
+    _wait(page, lambda: P3 in _tiles(page), "the proposal is on screen")
+    page.click(f"{BAR} button:has-text('Discard')")
+    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SIZE, P1) == (6.5 if change else 3) and page.evaluate(SETTLED), "the user's view", timeout=30)
+    assert page.evaluate(stored) == kept
+    start_open_dataset(page, b)
+    _wait(page, lambda: dataset_path(page) == b and page.evaluate(SETTLED), "another dataset", timeout=30)
+    assert page.evaluate(stored) == kept, "and it is there for the next one"
+    ctx.close()

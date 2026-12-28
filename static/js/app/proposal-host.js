@@ -41,7 +41,7 @@ export function createProposalHost(page) {
     viewBusyWhen(() => applying(0));
     let last = position();
     let users = {};                     // {before, at, written}: the entry of the user's view that a proposal was opened over
-    let own = null;                     // {url, label, mine, landed}: a change of the user's made since, for an entry of its own right behind that one, as the step out of the proposal lands
+    let own = null;                     // {path, payload, label, mine, landed}: a change of the user's made since, for an entry of its own right behind that one, as the step out of the proposal lands
     let step = null;                    // a Back or Forward under way: where it started, and the intent and write count then
     const landed = new Set();
     /** The stored intent with its filter replaced. */
@@ -58,21 +58,23 @@ export function createProposalHost(page) {
         last = position();
     }, true);
     /** The change gets its entry, where the page stands on that of the view it was made on. */
-    const enter = ({ url, label, mine }) => {
+    const enter = ({ path, payload, label, mine }) => {
         if (position() !== mine.at) { page.notify('Change not kept', 'You went further back while a proposal was left. What you had changed while it opened is not in the history.', 'warning'); return; }
-        page.history.push(url, label);
-        entries.pushed(position());
+        const url = syncedLocation(window.location.href, path, payload);      // against the address of that entry, not of the proposal's, which may be the same change
+        if (url) { page.history.push(url, label); entries.pushed(position()); }      // else that entry holds it already
         Object.assign(mine, { at: position(), written: true });
     };
     page.history.subscribe((detail) => {
         if (own && own.landed) {      // before the address is read: the step shows this entry, and what opens next comes behind it
-            const change = own;
+            const change = own, there = position(), known = entries.list();
             own = null;
             enter(change);
+            if (step && position() !== there) step.over = { at: position(), there, known };      // the proposal's place is the change's now: what the step does to the filter is reckoned as if it had landed below
         }
         if (detail && 'said' in detail) stepLanded();       // the step's view is on screen
         if (step && detail && 'said' in detail) {       // the step has landed (app/view-history.js emits `said` then only)
-            const filter = intentAfterStep({ from: step.from, to: position(), entries: entries.list(), snapshot: step.snapshot, mainWrote: viewWrites !== step.writes });
+            const { at, there, known } = step.over || {};
+            const filter = intentAfterStep({ from: step.from, to: position() === at ? there : position(), entries: known || entries.list(), snapshot: step.snapshot, mainWrote: viewWrites !== step.writes });
             if (filter) writeFilter(filter);
             step = null;
         } else if (!step && position() > last) {
@@ -159,7 +161,7 @@ export function createProposalHost(page) {
             let change = null;
             if (changed && !mine.written) {
                 const path = page.labelOf(DataManager.getCurrentDataset());
-                change = { mine, label: describeFrom(null, before, path), url: syncedLocation(window.location.href, path, await encodeViewPayload(before)) };
+                change = { mine, path, label: describeFrom(null, before, path), payload: await encodeViewPayload(before) };
             }
             // from here to the step in one turn: where the user stands is asked now, not before the wait
             const by = at ? at - 1 - position() : stepsOutOfPreview();      // what was done on a proposal that could not be left has entries of its own

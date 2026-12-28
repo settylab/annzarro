@@ -3258,6 +3258,7 @@
   "test_two_stops_without_an_answer_are_both_named_and_each_goes_with_its_own"
  ],
  "annzarro/tests/browser/test_agents_stopped_while_opening.py": [
+  "test_a_discard_keeps_the_part_of_the_kept_filter_that_this_dataset_lacks",
   "test_a_link_opens_also_where_the_proposal_before_it_is_stopped_while_it_waits",
   "test_a_link_opens_also_where_the_step_back_from_a_stopped_proposal_never_lands",
   "test_a_panel_set_or_a_switch_opens_also_where_the_proposal_before_it_is_stopped_while_it_waits",
@@ -10782,7 +10783,9 @@
  ],
  "annzarro/tests/js/agents-back-from-a-proposal.test.mjs": [
   "a change gets its own entry as the step out lands, before its view is read",
+  "a proposal that asks for just that change takes nothing from it, and an entry that holds it already gets no second",
   "a proposal that could not be left is never put over the entry the user went back to",
+  "the filter kept has its part for other datasets again, ${changed ? 'also with a change' : 'without a change'}",
   "the user leaves by their own Back before the step is asked for: the page steps no further, and the change stands",
   "they go further back before it: it is said, and nothing is written later",
   "without a change none is made"

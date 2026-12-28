@@ -8,20 +8,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const listeners = [];
-let subscribed = null, applied = {};
+let subscribed = null, applied = {}, intent = {}, opened = null;
 const did = [];
 globalThis.window = globalThis;
 globalThis.location = new URL('http://127.0.0.1:1/?dataset_path=a.zarr#view=x');
 globalThis.addEventListener = (type, fn) => { if (type === 'popstate') listeners.push(fn); };
 globalThis.history = { state: null, go: (n) => did.push(`go ${n}`) };
-const { createProposalHost, proposalHost } = await import('../../../static/js/app/proposal-host.js');
+const { encodeViewPayload, syncedLocation } = await import('../../../static/js/utils/deeplink.js');
+const { createProposalHost, noteViewFilterWrite, proposalHost } = await import('../../../static/js/app/proposal-host.js');
 createProposalHost({
     history: { subscribe: (fn) => { subscribed = fn; }, push: (url, label) => { did.push(`entry ${globalThis.history.state.azIdx + 1}`); globalThis.history.state = { azIdx: globalThis.history.state.azIdx + 1 }; subscribed({}); assert.match(url, /view=/); assert.ok(label); } },
-    labelOf: () => 'a.zarr', keptIntent: () => ({}), saveIntent() {}, panels: {},
+    labelOf: () => 'a.zarr', keptIntent: () => intent, saveIntent: (kept) => { intent = kept; }, panels: {},
+    open: async () => { at(2); subscribed({}); return { status: 'ok', position: 2, before: opened }; },
     applyView: async (_target, { still }) => { did.push('shown'); applied = { still }; return { status: 'success' }; },
     notify: (title) => did.push(title),
 });
 const host = proposalHost();
+const { SessionManager } = await import('../../../static/js/session-manager.js');
 const VIEW = () => ({ v: 1, layout: { v: 1, hierarchy: [], panelConfigs: {} } });
 const at = (index) => { globalThis.history.state = { azIdx: index }; };
 /** The browser lands on `index`; its view stands later (`stands`). */
@@ -57,6 +60,26 @@ test('the user leaves by their own Back before the step is asked for: the page s
     assert.deepEqual(did, ['entry 2', 'shown']);
 });
 
+test('a proposal that asks for just that change takes nothing from it, and an entry that holds it already gets no second', async () => {
+    const theirs = globalThis.location, view = VIEW();
+    globalThis.location = new URL(syncedLocation(theirs.href, 'a.zarr', await encodeViewPayload(view)), theirs);
+    const same = globalThis.location, back = host.back(2, view, true, 1);
+    await asked();
+    globalThis.location = theirs;
+    lands(1); stands();
+    assert.equal(await back, true);
+    assert.deepEqual(did, ['go -1', 'entry 2']);
+    did.length = 0;
+    at(2);
+    const again = host.back(2, VIEW(), true, 1);
+    await asked();
+    globalThis.location = same;
+    lands(1); stands();
+    globalThis.location = theirs;
+    assert.equal(await again, true);
+    assert.deepEqual(did, ['go -1']);
+});
+
 test('they go further back before it: it is said, and nothing is written later', async () => {
     const back = host.back(2, VIEW(), true, 1);
     lands(0); stands();
@@ -77,3 +100,27 @@ test('a proposal that could not be left is never put over the entry the user wen
     assert.equal(await host.back(null, before, false, 1), true);
     assert.deepEqual(did, ['shown']);
 });
+
+for (const changed of [false, true]) {
+    test(`the filter kept has its part for other datasets again, ${changed ? 'also with a change' : 'without a change'}`, async (t) => {
+        const sized = (pointSize) => ({ v: 1, layout: { v: 1, hierarchy: [{ type: 'tile', id: 'p' }], panelConfigs: { p: { id: 'p', pointSize } } } });
+        const real = Object.getOwnPropertyDescriptor(SessionManager, 'captureView');
+        Object.defineProperty(SessionManager, 'captureView', { value: () => sized(3), configurable: true });
+        t.after(() => { Object.defineProperty(SessionManager, 'captureView', real); intent = {}; });
+        const kept = [{ col: 'a', op: '<', value: 1 }, { col: 'not in this dataset', op: '<', value: 1 }];
+        intent = { where: kept };
+        at(1); subscribed({});
+        opened = sized(changed ? 6.5 : 3);
+        const done = await host.open({}, { preview: 'x' });
+        assert.equal(done.changed, changed);
+        const back = host.back(2, done.before, done.changed, 1);
+        await asked();
+        lands(1);
+        intent = { where: kept.slice(0, 1) };      // the view that lands writes its own filter, without what the dataset lacks (main.js)
+        noteViewFilterWrite();
+        stands();
+        assert.equal(await back, true);
+        assert.deepEqual(did, changed ? ['go -1', 'entry 2'] : ['go -1']);
+        assert.deepEqual(intent.where, kept);
+    });
+}
