@@ -4,6 +4,10 @@
  * the words its card has now. Until then a press does nothing, and the page says why. The user's own scrolling moves no button in this sense, nor does a
  * card that is only drawn again. A button that refuses an agent or takes something from it (`data-stops`) counts at once:
  * it gives nothing, and the agent can ask again.
+ *
+ * In the part "Agents" every button and tick waits its time in the same way, a new one too, unless it only takes away: one with `data-stops`, or a tick
+ * that is taken away. (Every tick there gives when it is set. One that meant the opposite, "keep out", would need the mark while it is empty.)
+ * There a row says much that is no question, so a control's words are its own, or those of the question it answers.
  */
 import { h } from './dom.js';
 
@@ -13,20 +17,34 @@ const NEAR_PX = 4;            // a line that is laid out anew by a pixel is not 
 const SAID_MS = 2500;
 const TOO_SOON = 'This card has just changed. Read it, then press again.';
 
+/** A control was shown by a press on something else (`detail`: nothing): its time begins now, wherever it stood before. */
+export const SHOWN = 'agents:shown';
+const CONTROL = 'button, input';
 const cardOf = (el) => el.closest('.agents-card');
-const controls = (host) => [...host.querySelectorAll('.agents-card button, .agents-card input')].filter((el) => !('stops' in el.dataset));
+/** What a control of the part "Agents" belongs to, and what its press is about: a question, else the control alone. */
+const rowOf = (el) => el.closest('[data-grant]');
+const questionOf = (el) => el.closest('.session-card-ask');
+/** In a fold that is shut: a browser gives what lies there a box all the same, and nobody sees it. */
+const folded = (el) => !!el.closest('details:not([open])') && !el.closest('summary');
+/** The tick whose click is on: the browser has switched it already, and takes that back where the click is refused. */
+let switched = null;
+const isTicked = (el) => el.type === 'checkbox' && el.checked === (el !== switched);
+const takesAway = (el) => 'stops' in el.dataset || isTicked(el);
+const controls = (host, plain) => [...host.querySelectorAll('.agents-card button, .agents-card input'), ...plain.querySelectorAll(CONTROL)].filter((el) => !takesAway(el));
 /** What a card asks. Its small grey lines (a time, an address) can change by themselves, and are no other question. */
 const wordsOf = (el) => {
+    if (!cardOf(el)) return (questionOf(el) || (el.labels && el.labels[0]) || el).textContent;
     const text = (node) => [...node.childNodes].map((n) => (n.nodeType === Node.TEXT_NODE ? n.data : n.classList && !n.classList.contains('text-muted') ? text(n) : '')).join('');
     return text(cardOf(el));
 };
 /** The control a press on `el` works: a label works its box. */
-const worked = (el) => { const label = el.closest('label'); return (label && label.control) || el.closest('button, input'); };
+const worked = (el) => { const label = el.closest('label'); return (label && label.control) || el.closest(CONTROL); };
 const idOf = (card) => { const { render, proposal, offer, grant, drawn } = card.dataset; return [render, proposal, offer, grant, drawn].join('|'); };
-const keyOf = (el) => `${idOf(cardOf(el))}|${el.dataset.focusKey || el.id || el.textContent}`;
+const ownerOf = (el) => (cardOf(el) ? idOf(cardOf(el)) : `row|${rowOf(el)?.dataset.grant || ''}`);
+const keyOf = (el) => `${ownerOf(el)}|${questionOf(el) ? 'asked|' : ''}${el.dataset.focusKey || el.id || el.textContent}`;
 
-/** Watch the cards of `host`, which `root` scrolls. */
-export function guardPresses(root, host) {
+/** Watch the cards of `host` and every control of `plain`, the part "Agents"; `root` scrolls both. */
+export function guardPresses(root, host, plain) {
     if (typeof MutationObserver === 'undefined') return;         // Node tests: nothing is laid out there
     let seen = new Map();        // control -> {words, left, top, at, since}
     let begun = null;            // the press that is on: {el's key, since: the time of its button then, ok}
@@ -44,10 +62,11 @@ export function guardPresses(root, host) {
         due = 0;
         const next = new Map(), cards = new Set([...host.querySelectorAll('.agents-card')].filter((card) => card.getClientRects().length).map(idOf));
         for (const [key, was] of seen) if (cards.has(was.card)) next.set(key, was);
-        for (const el of controls(host)) {
+        for (const el of controls(host, plain)) {
             const box = el.getBoundingClientRect();
-            if (!box.width || el.disabled) continue;             // in a part that is not shown: its time begins when it is
-            const now = { card: idOf(cardOf(el)), words: wordsOf(el), left: box.left, top: box.top, at: box.top + root.scrollTop, since: Infinity };
+            if (el.disabled && box.width && !cardOf(el) && seen.has(keyOf(el))) next.set(keyOf(el), seen.get(keyOf(el)));      // a row is always there, so only what is off keeps its time
+            if (!box.width || el.disabled || folded(el)) continue;             // in a part that is not shown: its time begins when it is
+            const now = { card: ownerOf(el), words: wordsOf(el), left: box.left, top: box.top, at: box.top + root.scrollTop, since: Infinity };
             const was = seen.get(keyOf(el));
             const stays = was && was.words === now.words && Math.abs(was.left - now.left) < NEAR_PX && Math.abs(was.at - now.at) < NEAR_PX
                 && (scrolled || Math.abs(was.top - now.top) < NEAR_PX);
@@ -71,17 +90,23 @@ export function guardPresses(root, host) {
 
     function tell(el) {
         said.textContent = TOO_SOON;
-        const { width, height } = said.getBoundingClientRect(), under = () => cardOf(el).getBoundingClientRect().bottom + 2;
+        const about = cardOf(el) || questionOf(el) || el.closest('.form-check') || el;
+        const { width, height } = said.getBoundingClientRect(), under = () => about.getBoundingClientRect().bottom + 2;
         const missing = under() + height + 4 - Math.min(innerHeight, root.querySelector('.agents-below').getBoundingClientRect().top);
         // under the card, never over what it asks, for that is to be read now; the panel's lower padding, above its foot, leaves room for it under the last one
         if (missing > 0) { root.scrollTop += missing; look(); }      // that was not the user's scrolling: every card's time begins anew
-        said.style.left = `${Math.max(4, Math.min(cardOf(el).getBoundingClientRect().left, innerWidth - width - 4))}px`;
+        said.style.left = `${Math.max(4, Math.min(about.getBoundingClientRect().left, innerWidth - width - 4))}px`;
         said.style.top = `${under()}px`;
         clearTimeout(hide);
         hide = setTimeout(() => { said.textContent = ''; }, SAID_MS);
     }
 
-    const target = (event) => { const el = event.target.closest && event.target.closest('.agents-card') && host.contains(event.target) ? worked(event.target) : null; return el && cardOf(el) && !('stops' in el.dataset) ? el : null; };
+    const target = (event) => {
+        const at = event.target;
+        switched = event.type === 'click' && at.type === 'checkbox' ? at : null;
+        const el = at.closest && (plain.contains(at) || (host.contains(at) && at.closest('.agents-card'))) ? worked(at) : null;
+        return el && !takesAway(el) ? el : null;
+    };
     root.addEventListener('pointerdown', (event) => {
         const el = target(event);
         lookNow();
@@ -89,7 +114,10 @@ export function guardPresses(root, host) {
     }, true);
     root.addEventListener('click', (event) => {
         const el = target(event);
-        if (!el) return;
+        if (el) judge(event, el);
+        switched = null;
+    }, true);
+    function judge(event, el) {
         lookNow();
         const key = keyOf(el);
         // a screen reader presses without a pointer or a key: its press begins and ends here
@@ -99,7 +127,7 @@ export function guardPresses(root, host) {
         event.preventDefault();
         event.stopPropagation();
         if (event.detail || !held) tell(el);      // the first press of a held key has said it
-    }, true);
+    }
     // a key that is held down presses again and again: only its first press is the user's
     let held = false;
     let keyed = null;            // the press of a key that is on: Space presses a button when it comes up, and must begin on it as a finger does
@@ -116,8 +144,9 @@ export function guardPresses(root, host) {
     document.addEventListener('visibilitychange', afresh);      // nobody read what came while the tab was hidden
     document.addEventListener('hidden.bs.modal', afresh);       // or while a dialog lay over it
     root.addEventListener('scroll', lookNow, { passive: true });      // with a change that is still to be looked at, the scrolling may be its doing
+    root.addEventListener(SHOWN, (event) => { seen.delete(keyOf(event.target)); look(); });
     addEventListener('resize', lookSoon);
     new MutationObserver((changes) => { if (changes.some((c) => c.target !== said && c.target.parentNode !== said)) lookSoon(); })
         .observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open', 'class', 'style'] });      // enum-scan-ok: the HTML attribute, not a word of the contract
-    if (typeof ResizeObserver !== 'undefined') { const sized = new ResizeObserver(lookSoon); for (const part of root.children) sized.observe(part); sized.observe(host); }
+    if (typeof ResizeObserver !== 'undefined') { const sized = new ResizeObserver(lookSoon); for (const part of [...root.children, host, plain]) sized.observe(part); }
 }

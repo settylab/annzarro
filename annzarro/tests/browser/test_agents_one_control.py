@@ -15,7 +15,7 @@ from annzarro.tests.browser.test_agents_page import on_server  # noqa: F401
 from annzarro.tests.browser.test_agents_proposals import P1, _wait
 from annzarro.tests.browser.test_agents_slow_answers import open_page, panel  # noqa: F401
 from annzarro.tests.browser.test_what_will_change import plot, view_of
-from annzarro.tests.browser.waits import expect_stays
+from annzarro.tests.browser.waits import card_stood, expect_stays
 
 OFF, YES = ".agents-off .agents-to-setting", ".session-card-ask button:has-text('Allow until this tab closes')"
 A, B = "a.zarr", "b.zarr"
@@ -25,6 +25,7 @@ def _off(panel):  # noqa: F811
     mock = AgentMock(policy={"values": True})
     page = panel(mock, [grant("g1", datasets=(A, B), scopes={A: {"images": "ask", "values": True}, B: {"images": "ask", "values": False}})])
     page.wait_for_selector(OFF)
+    card_stood(page)          # a press by a key is given once
     return mock, page
 
 
@@ -44,7 +45,8 @@ def test_what_is_off_leads_to_its_tick_and_switches_nothing(panel, press):  # no
     tick = page.locator(setting)
     assert tick.is_visible() and tick.evaluate("(t) => t === document.activeElement")
     expect_stays(lambda: not tick.is_checked() and not mock.count("POST", "/scope"), "nothing is switched", page=page, seconds=1.0)
-    page.keyboard.press("Space")
+    with page.expect_request(lambda r: "/scope" in r.url):
+        page.keyboard.press("Space")
     page.wait_for_function("(s) => document.querySelector(s).checked", arg=setting)
     assert len(mock.count("POST", "/scope")) == 1, "a press of the tick itself counts"
 

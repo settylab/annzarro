@@ -6,7 +6,7 @@ import { h, button, clock, framed, quoted } from './dom.js';
 import { agentName } from './frame.js';
 import { addLine, givesImages, levelLines } from './panel-levels.js';
 import { scopeKey, standing } from './images-reach.js';
-import { foldOf, notJustShown } from './show-setting.js';
+import { foldOf } from './show-setting.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { agentCalls, datasetElement, datasetWords } from './dataset-name.js';
 import { fromWords } from './allow-facts.js';
@@ -36,7 +36,7 @@ function scopeRow(grant, dataset, ctx, card) {
     if (scope.values && policy.values) cells.push(h('div', { class: 'small text-muted', text: READS_VALUES }));
     if (policy.images !== 'off') cells.push(h('label', { class: 'me-2', text: 'Images:', attrs: { for: `${id}-images` } }), images);
     if (policy.values) {
-        const values = notJustShown(h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `${id}-values`, checked: !!scope.values }, data: { focusKey: `${id}-values` } }));
+        const values = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `${id}-values`, checked: !!scope.values }, data: { focusKey: `${id}-values` } });
         values.addEventListener('change', () => act(grant.id, (api) => api.scope(grant.id, { dataset, values: values.checked, version })));
         cells.push(' ', h('div', { class: 'form-check' }, values, h('label', { class: 'form-check-label', text: 'Values (exact coordinates and the numbers of plots)', attrs: { for: `${id}-values` } })));
     }

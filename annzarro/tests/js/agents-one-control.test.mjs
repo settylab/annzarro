@@ -270,11 +270,11 @@ test('whatever is pressed in a row is sent with the version of the state its wor
 /** What a press of each control of a row does for the agent. One that is in none of these is new: say here which it is, and mark it with `data-stops` if it only takes away. */
 const TAKES = ['level-ask', 'stop', 'take-back', 'take', 'revoke', 'every-off'];
 const WAITS = ['level-add', 'level-change', 'choose', 'add-dataset', 'every-on', 'every-out', 'every-renew', 'back', 'page', 'to'];
-const OWN_CLOCK = ['pause'];
+const TURNS = ['pause'];           // Pause takes away; where it says Resume it gives
 
 test('every control of a row either only takes away, and is marked to count at once, or waits its time', async () => {
     const met = new Set(), ticks = {}, wrong = [];
-    const kindOf = (key) => [...TAKES, ...WAITS, ...OWN_CLOCK].filter((k) => key.startsWith(`${k}-`)).sort((x, y) => y.length - x.length)[0];
+    const kindOf = (key) => [...TAKES, ...WAITS, ...TURNS].filter((k) => key.startsWith(`${k}-`)).sort((x, y) => y.length - x.length)[0];
     const stops = (n) => 'stops' in n.dataset || n.getAttribute('data-stops') !== null;          // one thing in a browser
     const isControl = (n) => ['BUTTON', 'INPUT'].includes(n.tagName);          // a menu asks where it gives
     for (const row of [full(), full({ paused: true }), full({ level: 'ask', level_page: null, every: null }), full({ page: 'open' }), full({ level_page: 'another' }),
@@ -294,7 +294,8 @@ test('every control of a row either only takes away, and is marked to count at o
             const kind = kindOf(key);
             met.add(kind);
             if (!kind) { wrong.push(`${key || control.textContent}: in neither list`); continue; }
-            if (marked !== TAKES.includes(kind)) wrong.push(`${key}: ${marked ? '' : 'not '}marked`);
+            const takes = TAKES.includes(kind) || (TURNS.includes(kind) && control.textContent !== 'Resume');
+            if (marked !== takes) wrong.push(`${key}: ${marked ? '' : 'not '}marked`);
             if (control.disabled) continue;
             control.click();
             await settle();
@@ -306,7 +307,7 @@ test('every control of a row either only takes away, and is marked to count at o
         }
     }
     assert.deepEqual(wrong, []);
-    assert.deepEqual([...met].sort(), [...TAKES, ...WAITS, ...OWN_CLOCK].sort(), 'each of them is in one of these rows');
+    assert.deepEqual([...met].sort(), [...TAKES, ...WAITS, ...TURNS].sort(), 'each of them is in one of these rows');
     // ticked gives, so unticked takes away: the guard goes by that for every tick
     assert.deepEqual(Object.keys(ticks).sort(), ['values', 'view']);
     assert.match(ticks.values, /"values":true/);

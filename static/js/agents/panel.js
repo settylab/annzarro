@@ -91,7 +91,7 @@ export function createPanel(ctx) {
     const waitsLine = h('div', {}, waits);
     const below = createBelow(root, waitsLine, hosts.drawing);
     root.append(header, warning, visiting, locks, foot, tablist, below.el, h('div', { class: 'tab-content' }, ...Object.values(panes)));
-    guardPresses(root, panes.you);
+    guardPresses(root, panes.you, panes.agents);
     // a press on a card that the guard lets through is the user's answer to it, but for the two that only look
     panes.you.addEventListener('click', (event) => {
         const pressed = event.target.closest('button'), card = pressed && pressed.closest('.agents-card');

@@ -3104,6 +3104,14 @@
   "test_remove_ends_an_agent_that_is_not_the_users",
   "test_the_agent_stays_with_the_page_over_reload_back_and_a_second_dataset"
  ],
+ "annzarro/tests/browser/test_agents_row_guard.py": [
+  "test_a_row_that_goes_brings_no_tick_of_another_agent_under_the_finger",
+  "test_a_tick_that_comes_under_the_finger_gives_nothing_and_an_honest_press_counts",
+  "test_an_agents_requests_cost_the_controls_of_its_row_no_time",
+  "test_the_yes_of_a_question_waits_and_cancel_does_not",
+  "test_unticked_at_once_and_a_second_press_does_not_tick_again",
+  "test_what_takes_away_counts_right_after_the_part_is_shown"
+ ],
  "annzarro/tests/browser/test_agents_same_name.py": [
   "test_a_change_without_asking_leaves_the_dataset_of_the_same_name_alone",
   "test_a_grant_with_the_short_name_does_not_mean_the_dataset_of_the_same_name",

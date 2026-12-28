@@ -45,6 +45,7 @@ export function createPauseButtons(late) {
         }
         const el = button(paused ? words.resume : it.asked ? PAUSING : words.pause, press, { focusKey });
         it.el = el;
+        if (!paused) el.dataset.stops = '';      // Resume waits its place's time as well (press-guard.js)
         // a key that is held is one press, also where the button was drawn anew under it and has the focus again
         // (but not Space on Pause, which presses when it comes up: a browser might drop that press with the repeat, and a stop always counts)
         el.addEventListener('keydown', (event) => { if (event.repeat && (paused || event.key !== ' ')) event.preventDefault(); });

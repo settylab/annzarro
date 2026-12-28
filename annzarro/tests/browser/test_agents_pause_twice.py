@@ -4,7 +4,7 @@ import pytest
 
 from annzarro.tests.browser.agents_mock import grant
 from annzarro.tests.browser.test_agents_press_guard import browser, server, world  # noqa: F401
-from annzarro.tests.browser.waits import expect_stays
+from annzarro.tests.browser.waits import card_stood, expect_stays
 
 WHICH = {"all": ("pause-all", "Pause all agents", "Resume all agents", "**/agent/pause-all*"), "one": ("pause-g1", "Pause", "Resume", "**/grants/g1/pause*")}
 
@@ -35,7 +35,8 @@ AGAIN = """([at, resume, ms, key]) => { const el = () => document.querySelector(
 def test_a_second_press_after_the_word_has_changed_does_not_resume(pausing, ms):
     page, at, _pause, resume, _url, is_paused = pausing
     page.evaluate(AGAIN, [at, resume, ms, False])
-    page.click(at)
+    box = page.locator(at).bounding_box()          # by the mouse, once: the second press is refused with a word, which `click` would take for its own
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.wait_for_function("() => window.__again === 1")
     expect_stays(is_paused, "it stays paused", page=page)
     page.click(at)                  # Resume, once its word has stood
@@ -76,6 +77,7 @@ def test_a_held_enter_pauses_and_no_more_through_a_redraw_too(pausing, world):  
     page.keyboard.down("Enter")
     expect_stays(is_paused, "it stays paused on the new button", page=page)
     page.keyboard.up("Enter")
+    card_stood(page)                 # the new button says Resume, and that gives: it waits its time
     page.keyboard.press("Enter")     # a press of its own
     page.wait_for_function("([at, resume]) => document.querySelector(at).textContent !== resume", arg=[at, resume])
     assert not is_paused()
@@ -116,7 +118,8 @@ def test_while_it_is_pausing_it_says_so_through_a_redraw_and_a_second_press_paus
     world.mock.bump()
     page.wait_for_selector("#agents-pane-agents [data-grant=g1]:has-text('10.0.0.9')")
     assert page.inner_text(at) == "Pausing…"
-    page.click(at)
+    with page.expect_request(url):
+        page.click(at)
     assert len(held) == 2 and not any('"paused":false' in (route.request.post_data or "") for route in held)
     for route in held:
         route.fallback()             # on to the mock

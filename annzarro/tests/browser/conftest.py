@@ -43,24 +43,32 @@ def _the_page_policy_refused_nothing(request, monkeypatch):
     assert not found, "the page's script policy refused something the app needs:\n" + "\n".join(found[:5])
 
 
-#: what the tests see of a card by themselves, ten times a second and without the program's word: how long each button of a card has stood as it is.
+#: what the tests see of a card by themselves, ten times a second and without the program's word: how long each button of a card, and each control of the
+#: part "Agents", has stood as it is.
+#: It is new too where it moved on the screen in the same tenth of a second in which the panel changed: such a move may be the change's doing.
 #: A flicker between two looks is none a user could have pressed on. It begins anew where the card was out of sight: panel, part, dialog, tab.
 STANDS = """() => { const seen = window.__stands = new Map();
     const text = (n) => [...n.childNodes].map((c) => c.nodeType === 3 ? c.data : c.classList && !c.classList.contains('text-muted') ? text(c) : '').join('');
+    let changed = false, watched = null;
     document.addEventListener('visibilitychange', () => seen.clear());
     setInterval(() => {
+        const panel = document.getElementById('agents-panel');
+        if (panel && panel !== watched) new MutationObserver((all) => { if (all.some((c) => !(c.target.closest || (() => c.target.parentNode && c.target.parentNode.closest('.agents-too-soon'))).call(c.target, '.agents-too-soon'))) changed = true; })
+            .observe(watched = panel, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open', 'class', 'style'] });
         if (document.querySelector('.modal.show')) { seen.clear(); return; }
         const there = new Set();
-        for (const el of document.querySelectorAll('#agents-pane-you .agents-card button, #agents-pane-you .agents-card input')) {
-            const box = el.getBoundingClientRect(), card = el.closest('.agents-card');
-            if (!box.width) continue;
-            const key = JSON.stringify(card.dataset.render || card.dataset.proposal || card.dataset.offer || card.dataset.grant || card.dataset.drawn) + (el.dataset.focusKey || el.id || el.textContent);
-            const now = [text(card), Math.round(box.left), Math.round(box.top + document.getElementById('agents-panel').scrollTop), el.disabled].join('|'), was = seen.get(key);
+        for (const el of document.querySelectorAll('#agents-pane-you .agents-card button, #agents-pane-you .agents-card input, #agents-pane-agents button, #agents-pane-agents input')) {
+            const box = el.getBoundingClientRect(), card = el.closest('.agents-card') || el.closest('.session-card-ask') || el, row = el.closest('[data-grant]') || card;
+            if (!box.width || (el.closest('details:not([open])') && !el.closest('summary'))) continue;
+            const key = JSON.stringify(card.dataset.render || card.dataset.proposal || card.dataset.offer || row.dataset.grant || card.dataset.drawn) + (el.dataset.focusKey || el.id || el.textContent);
+            const now = [text(card), el.checked, Math.round(box.left), Math.round(box.top + document.getElementById('agents-panel').scrollTop), el.disabled].join('|'), was = seen.get(key);
             there.add(key);
-            if (!was || was.now !== now) seen.set(key, { now, since: performance.now() });
+            if (!was || was.now !== now || (changed && Math.abs(was.top - box.top) >= 4)) seen.set(key, { now, top: box.top, since: performance.now() });
+            else was.top = box.top;
             el.__stood = () => { const at = seen.get(key); return at ? performance.now() - at.since : 0; };      // out of sight between two looks: as new
         }
         for (const key of [...seen.keys()]) if (!there.has(key)) seen.delete(key);
+        changed = false;
     }, 100); }"""
 #: more than the program asks for, and the look before
 STOOD_LONG_MS = 900
@@ -68,7 +76,7 @@ STOOD_LONG_MS = 900
 
 @pytest.fixture(autouse=True)
 def _a_press_that_came_too_soon_is_given_again(request, monkeypatch):
-    """A card of the Agents panel takes a press only once it has stood a moment (press-guard.js), and Playwright presses within milliseconds. So in the tests
+    """A card of the Agents panel, or a control of its part "Agents", takes a press only once it has stood a moment (press-guard.js), and Playwright presses within milliseconds. So in the tests
     of the agents a press is given at once, as ever, and once more only where the page says that it came too soon. Then the card must have been new: a page
     that refuses a press on a card that stood fails the test, and so does one on which the card never stands."""
     if Page is None or not request.node.path.name.startswith("test_agent"):
@@ -92,9 +100,9 @@ def _a_press_that_came_too_soon_is_given_again(request, monkeypatch):
                 return original(self, *args, **kwargs)
             for _ in range(4):
                 original(self, *args, **{**kwargs, "trial": True})          # it is there and can be pressed
-                stood = element(self, args, kwargs).evaluate("""(el) => { const said = document.querySelector('.agents-too-soon'), card = el.closest('#agents-pane-you .agents-card');
+                stood = element(self, args, kwargs).evaluate("""(el) => { const said = document.querySelector('.agents-too-soon'), card = el.closest('#agents-pane-you .agents-card, #agents-pane-agents');
                     if (said) said.textContent = '';
-                    return card ? (el.__stood ? el.__stood() : 0) : null; }""")
+                    return card || !el.isConnected ? (el.__stood && card ? el.__stood() : 0) : null; }""")          # drawn anew meanwhile: as new
                 if stood is None:
                     return original(self, *args, **kwargs)
                 try:
