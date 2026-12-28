@@ -179,6 +179,10 @@ jobs:
           - {name: browser tests 8/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
              pytest: annzarro/tests/browser --shard 8/8}
     steps:
+      # for a red that comes on some runners alone; never fails the job
+      - name: Processor
+        run: grep -m1 '^model name' /proc/cpuinfo || true
+
       - uses: actions/checkout@v7
         with:
           # the commit Tests tested (workflow_run); empty = the event's own ref

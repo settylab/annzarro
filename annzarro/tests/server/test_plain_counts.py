@@ -147,7 +147,7 @@ def test_bars_and_tiles_hold_the_counts_of_the_data(served, tmp_path, name, fmt)
             (drawn("heatmap", value="share", base="row", labels="share"), want / want.sum(axis=0, keepdims=True)),
             (drawn("heatmap", value="share", base="column", min=0.1, center=0.3), want / want.sum(axis=1, keepdims=True)))):
         figure, said = run(script_of(client, path, view(), d), tmp_path / str(number))
-        assert "Warning" not in said, said
+        assert "Warning" not in said, f"figure {number}: {said}"
         np.testing.assert_allclose(figure["value"], value, err_msg=str(number))
 
 
