@@ -2614,6 +2614,9 @@
   "test_the_pages_step_after_a_second_back_ends_on_a_discarded_preview",
   "test_undo_after_a_lock_never_reaches_the_proposal"
  ],
+ "annzarro/tests/browser/test_agents_alike_names.py": [
+  "test_a_press_at_a_dataset_is_for_that_dataset"
+ ],
  "annzarro/tests/browser/test_agents_an_entry_stepped_out_of.py": [
   "test_a_change_in_a_proposal_that_could_not_be_left_is_not_the_users_on_the_entry_of_a_kept_one",
   "test_a_proposal_on_screen_is_not_written_onto_the_entry_of_another",
@@ -23204,6 +23207,11 @@
   "test_the_page_reads_the_servers_list",
   "test_the_tool_takes_the_list_and_nothing_else",
   "test_there_are_modules_to_read"
+ ],
+ "annzarro/tests/static/test_keys_from_names.py": [
+  "test_no_key_of_the_agents_interface_is_made_from_a_name_otherwise",
+  "test_no_name_is_made_safe_by_one_sign_for_many",
+  "test_the_two_rules_find_what_they_are_for"
  ],
  "annzarro/tests/static/test_layout_css.py": [
   "test_axis_lock_buttons_have_no_shared_ids",
