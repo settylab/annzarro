@@ -5,7 +5,7 @@
  */
 import { afterAwake } from './awake.js';
 import { h } from './dom.js';
-import { HAND_MS, underHand } from './hand.js';
+import { HAND_MS, RESTS_MS, underHand } from './hand.js';
 import { ROOM, STILL_MS, UNCOVERED } from './press-guard.js';
 
 const MOST = 0.6;             // of what the head and the parts' names leave: in a low window its lines scroll, and some of the list stays in sight
@@ -69,17 +69,27 @@ export function createBelow(root, ...lines) {
         fit();
     }
 
-    /** A sentence comes on top of the others. Where it would cover the stop under the user's hand it waits until the next press there is over. */
+    /** Whether the lower end, `high` as it would be, lies over the stop under the user's hand. */
+    function covers(under, high) {
+        return !!under && root.contains(under) && !el.contains(under) && !!under.closest('[data-stops]') && under.getBoundingClientRect().bottom > el.getBoundingClientRect().bottom - high;
+    }
+
+    /** A sentence comes on top of the others. Where it would cover the stop under the user's hand it waits for as long as the hand is there, RESTS_MS at the most. */
     function say(line, paint) {
         const comes = !line.offsetHeight, under = comes && underHand();
         sentences.add(line);
         if (comes) el.prepend(line);
         change(line, paint);
-        if (!comes || !under || !root.contains(under) || el.contains(under) || !under.closest('[data-stops]')) return;
-        if (under.getBoundingClientRect().bottom <= el.getBoundingClientRect().top) return;
+        const high = el.offsetHeight;
+        if (!comes || !covers(under, high)) return;
         line.style.display = 'none';
         fit();
-        afterAwake(HAND_MS, () => { line.style.display = ''; fit(); });
+        const wait = (ms, waited) => afterAwake(ms, () => {
+            if (waited + ms < RESTS_MS && covers(underHand(), high)) { wait(HAND_MS / 8, waited + ms); return; }
+            line.style.display = '';
+            fit();
+        });
+        wait(HAND_MS, 0);
     }
     return { el, change, say };
 }

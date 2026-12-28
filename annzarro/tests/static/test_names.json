@@ -2928,7 +2928,8 @@
   "test_a_panel_that_is_opened_again_says_that_its_buttons_are_new_and_not_that_they_were_covered",
   "test_a_part_of_a_pixel_uncovers_nothing_but_the_parts_add_up",
   "test_a_stop_without_an_answer_moves_no_other_and_none_lies_under_what_is_said",
-  "test_it_does_not_come_over_the_stop_under_the_pointer_at_once",
+  "test_a_stop_without_an_answer_that_is_pressed_again_and_again_is_asked_for_each_time",
+  "test_it_does_not_come_over_the_stop_under_a_pointer_that_rests_there_for_ten_seconds",
   "test_nor_under_it_or_the_bar_of_a_preview",
   "test_what_the_lower_end_uncovers_gives_nothing_at_once_and_a_stop_counts"
  ],

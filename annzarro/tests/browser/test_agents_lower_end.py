@@ -71,7 +71,7 @@ def test_nor_under_it_or_the_bar_of_a_preview(browser, server):  # noqa: F811
     ctx.close()
 
 
-def test_it_does_not_come_over_the_stop_under_the_pointer_at_once(world):  # noqa: F811
+def test_it_does_not_come_over_the_stop_under_a_pointer_that_rests_there_for_ten_seconds(world):  # noqa: F811
     page = _two(world.open(), world.mock)
     page.set_viewport_size({"width": 1400, "height": 700})
     world.show()
@@ -88,9 +88,35 @@ def test_it_does_not_come_over_the_stop_under_the_pointer_at_once(world):  # noq
             if (!under()) {{ window.__free = performance.now() - window.__came; clearInterval(timer); }} }}, 20); }}""", at)
     page.route("**/grants/g1/pause*", lambda route: None)
     page.locator("#agents-panel [data-focus-key='pause-g1']").evaluate("(b) => b.click()")
-    page.wait_for_function("() => window.__free !== undefined", timeout=25000)
+    page.wait_for_function("() => window.__free !== undefined", timeout=45000)
     assert page.evaluate("() => window.__before"), "the case: the pointer lies on the stop"
-    assert 1700 <= page.evaluate("() => window.__free") <= 4000
+    assert 9000 <= page.evaluate("() => window.__free") <= 20000          # and then it is told, for a pointer may lie there for good
+
+
+def test_a_stop_without_an_answer_that_is_pressed_again_and_again_is_asked_for_each_time(world):  # noqa: F811
+    """The user presses Pause at the panel's lower edge, nothing comes back, and they press on: what the page says of it does not come between."""
+    page = _two(world.open(), world.mock)
+    page.set_viewport_size({"width": 1400, "height": 700})
+    world.show()
+    show_part(page, "Agents")
+    page.wait_for_selector("#agents-panel [data-focus-key='pause-g2']")
+    at = page.evaluate("""() => { const panel = document.getElementById('agents-panel'), b = panel.querySelector("[data-focus-key='pause-g2']");
+        panel.scrollTop += b.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom + 6;
+        const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }""")
+    asked = []
+    page.route("**/grants/g2/pause*", lambda route: asked.append(route))
+    page.mouse.move(*at)
+    page.evaluate("() => { window.__began = performance.now(); }")
+    for n in range(1, 13):          # one press every half a second, for six
+        page.mouse.click(*at)
+        page.wait_for_function("(ms) => performance.now() - window.__began >= ms", arg=n * 500, polling="raf")
+    assert page.evaluate(SAID), "the case: the page has something to say of it by now"
+    waits = page.evaluate("""() => [document.querySelector('.agents-below .agents-not-yet').offsetHeight, document.querySelector('.agents-panel-head .agents-stopping').textContent,
+        document.querySelector("#agents-panel [data-focus-key='pause-g2']").textContent]""")
+    assert waits == [0, "Pausing\u2026", "Pausing\u2026"], "while that waits the panel's head and the button say that it is on its way, not that it is paused"
+    assert len(asked) == 12, "each press on Pause is asked of the server"
+    page.mouse.move(5, 5)
+    page.wait_for_function("() => document.querySelector('.agents-below .agents-not-yet').offsetHeight > 0", timeout=20000)          # the hand is gone: it is told
 
 
 @pytest.mark.parametrize("button, after", [("Resume", 30), ("Resume", 200), ("Resume", 1000), ("Pause", 30)])

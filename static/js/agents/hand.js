@@ -4,7 +4,7 @@
 import { sinceAwake } from './awake.js';
 
 export const HAND_MS = 2000;      // chosen: so long after a press or a movement the hand is still taken to be there, and the next press to be on its way
-const RESTS_MS = 10000;           // contract-value-ok: chosen, the same for a pointer that rests on a list, so that the news is not held back for as long as it lies there
+export const RESTS_MS = 10000;           // contract-value-ok: chosen, the same for a pointer that rests on a list, so that the news is not held back for as long as it lies there
 
 const at = sinceAwake(HAND_MS);      // the last press
 let x = 0, y = 0, moved = false;      // `moved`: whether the last pointermove was one, for a browser tells of one too where only the page moved under the pointer
