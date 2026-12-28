@@ -75,6 +75,7 @@ def test_the_visitors_stop_without_an_answer_says_what_the_owner_can_do(owner):
     card_stood(page)
     page.click(STOP)
     page.locator("#agents-panel .session-card-ask button").first.click()
+    page.wait_for_function("() => document.querySelector('.agents-stopping').textContent === 'Revoking… no answer yet'", timeout=6000)          # soon in the head
     page.locator("#agents-panel .agents-not-yet").wait_for(timeout=30000)          # ten seconds more where the pointer rests on a stop it would cover
     assert page.inner_text("#agents-panel .agents-not-yet") == (
         "AnnZarro has not answered, so it is not known whether the agents of visitors are revoked. "

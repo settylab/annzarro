@@ -105,6 +105,8 @@ def test_a_stop_that_was_not_kept_is_said_in_sight_of_who_went_on(panel, stop, a
     assert held, "the case: its answer is still to come"
     if answer == "not kept":
         held[0].fulfill(status=503, content_type="application/json", body='{"error": "The change could not be kept."}')
+    else:
+        page.wait_for_function("() => document.querySelector('.agents-stopping').textContent === 'Pausing… no answer yet'", timeout=6000)          # soon in the head
     note = page.locator("#agents-panel .dialog-note")
     note.wait_for(timeout=30000)          # ten seconds more where the pointer rests on a stop it would cover
     assert whom in note.inner_text(), "not the agent whose row is before the user's eyes"

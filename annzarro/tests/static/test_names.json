@@ -2923,14 +2923,21 @@
   "test_where_no_stop_can_be_pressed_the_card_is_in_sight"
  ],
  "annzarro/tests/browser/test_agents_lower_end.py": [
+  "test_a_button_of_what_came_over_a_stop_does_nothing_for_the_press_that_was_meant_for_that",
   "test_a_button_whose_middle_lay_just_on_the_edge_was_covered",
   "test_a_button_whose_middle_was_in_sight_loses_no_time_as_the_lower_end_goes_down",
   "test_a_panel_that_is_opened_again_says_that_its_buttons_are_new_and_not_that_they_were_covered",
   "test_a_part_of_a_pixel_uncovers_nothing_but_the_parts_add_up",
+  "test_a_press_for_a_stop_that_something_came_over_just_then_is_told",
+  "test_a_press_that_was_lost_so_and_slid_off_takes_nothing_from_a_later_one_without_a_pointer",
   "test_a_stop_without_an_answer_moves_no_other_and_none_lies_under_what_is_said",
   "test_a_stop_without_an_answer_that_is_pressed_again_and_again_is_asked_for_each_time",
+  "test_any_other_press_on_the_lower_end_is_told_nothing",
   "test_it_does_not_come_over_the_stop_under_a_pointer_that_rests_there_for_ten_seconds",
   "test_nor_under_it_or_the_bar_of_a_preview",
+  "test_the_head_is_no_higher_for_what_it_says_of_a_stop",
+  "test_the_head_says_that_no_answer_has_come_while_the_hand_is_on_the_stop",
+  "test_what_an_agent_does_puts_nothing_over_the_stop_under_a_pointer_that_rests_there",
   "test_what_the_lower_end_uncovers_gives_nothing_at_once_and_a_stop_counts"
  ],
  "annzarro/tests/browser/test_agents_names.py": [

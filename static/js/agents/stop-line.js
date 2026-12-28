@@ -1,6 +1,6 @@
 /**
- * What the page is doing for a stop the user pressed, until the server has answered: the word at once in the panel's head, where it moves nothing, and after
- * a while at its lower end that it is not known whether it came about, and what stops an agent for sure. One line for all stops: api.js begins it for each as it asks the server.
+ * What the page is doing for a stop the user pressed, until the server has answered: the word at once in the panel's head, where it moves nothing, with
+ * "no answer yet" after a while, and then at its lower end that it is not known whether it came about, and what stops an agent for sure. One line for all stops: api.js begins it for each as it asks the server.
  */
 import { afterAwake } from './awake.js';
 import { h } from './dom.js';
@@ -34,14 +34,14 @@ export const forSure = (kinds) => (kinds.every((kind) => kind === 'lock') ? '' :
  * @param {(paint: () => void) => void} [shown] - has `paint` change the line where it stands
  */
 export function createStopLine(told = () => {}, turned = () => {}, shown = (paint) => paint()) {
-    const doing = h('span', { class: 'agents-stopping small', attrs: { role: 'status' } });
+    const doing = h('span', { class: 'agents-stopping', attrs: { role: 'status' } });
     const notYet = h('div', { class: 'agents-not-yet', attrs: { role: 'alert', hidden: true } });
     const out = new Set();         // the stops without an answer: {kind, late}
     /** One is told by its own words, several by what the page is doing. */
     const say = () => {
         const all = [...out], last = all.at(-1);
-        doing.textContent = last ? WORDS[last.kind][0] : '';
         const late = all.filter((it) => it.late).map((it) => it.kind);
+        doing.textContent = last ? `${WORDS[last.kind][0]}${late.includes(last.kind) ? ' no answer yet' : ''}` : '';
         const what = late.length === 1 ? WORDS[late[0]][1] : `this has been done: ${[...new Set(late.map((kind) => WORDS[kind][0].slice(0, -1).toLowerCase()))].join(', ')}`;
         const words = late.length ? `AnnZarro has not answered, so it is not known whether ${what}.${forSure(late)}` : '';
         if (notYet.textContent === words) return;      // the same words again are not read out again

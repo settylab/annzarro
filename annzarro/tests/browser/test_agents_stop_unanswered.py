@@ -14,6 +14,12 @@ from annzarro.tests.browser.waits import card_stood, expect_stays
 DOING, NOT_YET = ".agents-stopping", ".agents-not-yet"
 #: what would come over the stop under a resting pointer waits ten seconds more: the time for a line of the lower end where the pointer is on a stop
 UNDER_THE_HAND = 30000
+
+
+def _late(page, doing="Pausing…"):
+    """The panel's head says soon that no answer has come, wherever the pointer is."""
+    page.wait_for_function("([css, words]) => document.querySelector(css).textContent === words", arg=[DOING, f"{doing} no answer yet"], timeout=6000)
+
 NO_ANSWER = "AnnZarro has not answered, so it is not known whether "
 FOR_SURE = " To stop {} for sure, quit AnnZarro, and end the agent before you start it again."          # not of Lock: an agent goes on reading
 #: the stop -> its request, what the page says at once, and what is not known without an answer
@@ -56,6 +62,7 @@ def test_a_stop_says_at_once_what_it_does_and_then_that_it_is_not_known(panel, n
     _url, doing, unknown = SAYS[name]
     _mock, page, held = _press(panel, name)
     assert page.inner_text(DOING) == doing and page.locator(NOT_YET).is_hidden()
+    _late(page, doing)
     page.locator(NOT_YET).wait_for(timeout=UNDER_THE_HAND)
     words = f"{NO_ANSWER}{unknown}.{'' if name == 'Lock' else FOR_SURE.format('it' if name in ('Pause', 'Revoke') else 'an agent')}"
     assert page.inner_text(NOT_YET) == words
@@ -101,6 +108,7 @@ def test_a_stop_that_is_answered_says_no_more_than_its_word(panel):  # noqa: F81
 def test_a_stop_without_an_answer_is_told_outside_the_panel_while_that_is_shut(panel):  # noqa: F811
     _mock, page, held = _press(panel, "Pause")
     notice = page.locator(".toast, .notification", has_text="it is not known whether the agent is paused")
+    _late(page)
     page.locator(NOT_YET).wait_for(timeout=UNDER_THE_HAND)
     expect_stays(lambda: notice.count() == 0, "the open panel says it", page=page)
     page.keyboard.press("Escape")
@@ -122,6 +130,7 @@ def test_a_press_on_another_stop_counts_while_the_line_turns(panel, when, how): 
     other = []
     page.route("**/grants/g2/pause*", lambda route: other.append(route))
     if when == "the answer comes":
+        _late(page)
         page.locator(NOT_YET).wait_for(timeout=UNDER_THE_HAND)
         card_stood(page)
     button = page.locator("[data-focus-key='pause-g2']")
@@ -134,12 +143,13 @@ def test_a_press_on_another_stop_counts_while_the_line_turns(panel, when, how): 
         page.mouse.down()
     assert page.locator(NOT_YET).is_hidden() == (when == "it is not known"), "the case: the line turns during the press"
     if when == "it is not known":
+        _late(page)
         page.locator(NOT_YET).wait_for(timeout=UNDER_THE_HAND)
     else:
         held[0].fallback()
         page.locator(NOT_YET).wait_for(state="hidden", timeout=20000)
     assert not other
     _finger(page, "touchEnd") if how == "finger" else page.mouse.up()
-    page.wait_for_function("(css) => document.querySelector(css).textContent === 'Pausing…'", arg=DOING, timeout=5000)
-    expect_stays(lambda: page.inner_text(DOING) == "Pausing…", "the request of the other is on its way", page=page)
+    page.wait_for_function("(css) => document.querySelector(css).textContent.startsWith('Pausing…')", arg=DOING, timeout=5000)
+    expect_stays(lambda: page.inner_text(DOING).startswith("Pausing…"), "the request of the other is on its way", page=page)
     assert len(other) == 1

@@ -34,6 +34,7 @@ def _hangs(page):
     """A Pause of the first agent has no answer, and the page says so."""
     page.route("**/grants/g1/pause*", lambda route: None)
     page.locator("#agents-panel [data-focus-key='pause-g1']").evaluate("(b) => b.click()")
+    page.wait_for_function("() => document.querySelector('.agents-stopping').textContent === 'Pausing\u2026 no answer yet'", timeout=6000)          # soon in the head
     page.wait_for_function(f"() => ({SAID})() && document.querySelector('.agents-below .agents-not-yet').offsetHeight", timeout=30000)          # ten seconds more where the pointer rests on a stop it would cover
 
 
@@ -113,10 +114,173 @@ def test_a_stop_without_an_answer_that_is_pressed_again_and_again_is_asked_for_e
     assert page.evaluate(SAID), "the case: the page has something to say of it by now"
     waits = page.evaluate("""() => [document.querySelector('.agents-below .agents-not-yet').offsetHeight, document.querySelector('.agents-panel-head .agents-stopping').textContent,
         document.querySelector("#agents-panel [data-focus-key='pause-g2']").textContent]""")
-    assert waits == [0, "Pausing\u2026", "Pausing\u2026"], "while that waits the panel's head and the button say that it is on its way, not that it is paused"
+    assert waits == [0, "Pausing\u2026 no answer yet", "Pausing\u2026"], "while that waits the panel's head says that no answer has come, and nothing says that it is paused"
     assert len(asked) == 12, "each press on Pause is asked of the server"
     page.mouse.move(5, 5)
     page.wait_for_function("() => document.querySelector('.agents-below .agents-not-yet').offsetHeight > 0", timeout=20000)          # the hand is gone: it is told
+
+
+LINES = {"not answered": ".agents-not-yet", "waits for you": ".agents-waits", "drawings": ".agents-drawing"}
+CAME_OVER = "Something came over a button just as you pressed, so nothing was pressed. Scroll down to that button, then press again."
+
+
+def _at_the_edge(world, size=(1400, 700), key="pause-g4"):  # noqa: F811
+    """The list with that stop at the panel's lower edge; the middle of the stop."""
+    page, mock = world.open(), world.mock
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    mock.grants += [grant(f"g{n}", f"Agent {n}") for n in range(2, 14)]
+    mock.bump()
+    world.show()
+    show_part(page, "Agents")
+    page.wait_for_selector(f"#agents-panel [data-focus-key='{key}']")
+    at = page.evaluate("""(key) => { const p = document.getElementById('agents-panel'), b = p.querySelector(`[data-focus-key='${key}']`);
+        p.scrollTop += b.getBoundingClientRect().bottom - p.getBoundingClientRect().bottom + 6;
+        const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }""", key)
+    page.evaluate("""([x, y]) => { window.__over = 0; const frame = () => { if (document.elementFromPoint(x, y)?.closest('.agents-below')) window.__over ||= performance.now(); requestAnimationFrame(frame); }; frame(); }""", at)
+    return page, mock, at
+
+
+def _comes(world, page, why):  # noqa: F811
+    mock = world.mock
+    if why == "not answered":
+        page.route("**/grants/g1/pause*", lambda route: None)
+        page.locator("#agents-panel [data-focus-key='pause-g1']").evaluate("(b) => b.click()")
+        return
+    if why == "waits for you":
+        KINDS["draw"].make(mock, 1, world.a)
+    else:
+        mock.renders.append(_render("d1", status="drawing", dataset=world.a))
+    mock.bump()
+
+
+@pytest.mark.parametrize("why", ["waits for you", "drawings"])
+def test_what_an_agent_does_puts_nothing_over_the_stop_under_a_pointer_that_rests_there(world, why):  # noqa: F811
+    page, mock, at = _at_the_edge(world)
+    page.mouse.move(*at)
+    _comes(world, page, why)
+    page.wait_for_function("(line) => { const el = document.querySelector(`.agents-below ${line}`); return !!el?.textContent.trim(); }", arg=LINES[why], timeout=20000)          # the page knows of it
+    expect_stays(lambda: page.evaluate("([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.dataset.focusKey", at) == "pause-g4", "nothing comes over the stop", page=page, seconds=4)
+    page.mouse.click(*at)
+    page.wait_for_function("() => document.querySelector(\"[data-focus-key='pause-g4']\").textContent !== 'Pause'", timeout=20000)
+    assert len(mock.count("POST", "g4/pause")) == 1, "the press counted"
+    page.mouse.move(5, 5)
+    page.wait_for_function("(line) => document.querySelector(`.agents-below ${line}`).offsetHeight > 0", arg=LINES[why], timeout=20000)          # the hand is gone: it is told
+
+
+@pytest.mark.parametrize("after", [50, 200])
+@pytest.mark.parametrize("why", list(LINES))
+@pytest.mark.parametrize("size", [(1400, 700), (320, 700), (1000, 380)], ids=lambda s: f"{s[0]}x{s[1]}")
+def test_a_press_for_a_stop_that_something_came_over_just_then_is_told(world, size, why, after):  # noqa: F811
+    """The pointer is on its way to the stop as the line comes."""
+    page, mock, at = _at_the_edge(world, size)
+    places = page.evaluate(PLACES)
+    _comes(world, page, why)
+    page.wait_for_function("(ms) => window.__over && performance.now() - window.__over >= ms", arg=after, polling="raf", timeout=25000)
+    page.mouse.click(*at)
+    assert page.locator(".agents-too-soon").inner_text(timeout=3000) == CAME_OVER
+    said = page.evaluate("""() => { const s = document.querySelector('.agents-too-soon').getBoundingClientRect(), b = document.querySelector('.agents-below').getBoundingClientRect();
+        return s.left >= 0 && s.right <= innerWidth && s.top >= 0 && s.bottom <= b.top; }""")
+    assert said, "in sight, and not over what came"
+    assert page.evaluate(PLACES) == places, "and it moves nothing"
+    expect_stays(lambda: [r for r in mock.count("POST", "/pause") if "g1/" not in str(r)] == [] and page.locator(".agents-too-soon").inner_text() == CAME_OVER, "nothing is stopped by it, and there is time to read that", page=page, seconds=4)
+    for key in ("pause-g4", "revoke-g4", "pause-g13", "revoke-g13"):          # the last agent's too, where the list ends
+        assert page.evaluate(FREE, key) is True, f"scrolled to, the stop is free: {key}"
+
+
+def test_a_press_that_was_lost_so_and_slid_off_takes_nothing_from_a_later_one_without_a_pointer(world):  # noqa: F811
+    """A screen reader on a touch screen presses by a click alone."""
+    page, mock, at = _at_the_edge(world)
+    _comes(world, page, "waits for you")
+    page.wait_for_function("(ms) => window.__over && performance.now() - window.__over >= ms", arg=50, polling="raf", timeout=25000)
+    page.mouse.move(*at)
+    page.mouse.down()
+    assert page.locator(".agents-too-soon").inner_text(timeout=3000) == CAME_OVER, "the case: that press is lost"
+    page.mouse.move(5, 5)
+    page.mouse.up()
+    page.evaluate("() => { window.__up = performance.now(); }")
+    page.wait_for_function("() => performance.now() - window.__up > 1300", polling="raf")
+    page.evaluate("""() => { document.querySelector("#agents-panel [data-focus-key='pause-g4']").dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })); }""")
+    page.wait_for_function("() => document.querySelector(\"[data-focus-key='pause-g4']\").textContent !== 'Pause'", timeout=20000)
+    assert len(mock.count("POST", "g4/pause")) == 1, "the press counted"
+
+
+@pytest.mark.parametrize("how", ["just as it comes", "a while later", "with a key"])
+@pytest.mark.parametrize("why, name", [("waits for you", "Show"), ("drawings", "Cancel")])
+def test_a_button_of_what_came_over_a_stop_does_nothing_for_the_press_that_was_meant_for_that(world, why, name, how):  # noqa: F811
+    """The stop is set to the place where that button will be: whether a stop of the list ever stands just there by itself is not known."""
+    page, mock, _at = _at_the_edge(world)
+    before = list(mock.renders)
+    _comes(world, page, why)
+    there = page.locator(f".agents-below {LINES[why]} button", has_text=name)
+    there.wait_for(timeout=20000)
+    box = there.bounding_box()
+    at = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]
+    mock.renders[:] = before
+    mock.bump()
+    page.wait_for_function("() => document.querySelector('.agents-below').offsetHeight === 0", timeout=20000)
+    page.evaluate("""([x, y]) => { const p = document.getElementById('agents-panel'), b = p.querySelector("[data-focus-key='pause-g4']"), middle = () => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+        const style = document.head.appendChild(document.createElement('style'));
+        style.textContent = `#agents-panel [data-focus-key='pause-g4'] { position: relative; z-index: 1; left: ${x - middle()[0]}px; }`;
+        p.scrollTop += middle()[1] - y; }""", at)
+    card_stood(page)
+    assert page.evaluate("([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.dataset.focusKey", at) == "pause-g4", "the case: the stop lies there"
+    page.evaluate("""([[x, y], name]) => { window.__over = 0; const frame = () => { const b = document.elementFromPoint(x, y)?.closest('.agents-below button'); if (b?.textContent === name) window.__over ||= performance.now(); requestAnimationFrame(frame); }; frame();
+        for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { window.__took = performance.now() - window.__over; }, true); }""", [at, name])
+    _comes(world, page, why)
+    page.wait_for_function("(ms) => window.__over && performance.now() - window.__over >= ms", arg=2 * STILL_MS if how == "a while later" else 50, polling="raf", timeout=20000)
+    if how == "with a key":
+        there.focus()
+        page.keyboard.press("Enter")
+    else:
+        page.mouse.click(*at)
+    done = lambda: bool(mock.count("POST", "/cancel")) if name == "Cancel" else page.evaluate("() => document.getElementById('agents-tab-you').classList.contains('active')")  # noqa: E731
+    took = page.evaluate("() => window.__took")
+    if how == "just as it comes":
+        assert took < STILL_MS, f"the case: at once, {took:.0f} ms"
+        assert page.locator(".agents-too-soon").inner_text(timeout=3000) == CAME_OVER
+        expect_stays(lambda: not done() and mock.count("POST", "g4/pause") == [], "nothing is done by it", page=page, seconds=1)
+    else:
+        assert how != "with a key" or took < STILL_MS, f"the case: at once, {took:.0f} ms"
+        end = page.evaluate("() => performance.now() + 5000")
+        while not done():
+            assert page.evaluate("() => new Promise((r) => requestAnimationFrame(() => r(performance.now())))") < end, "it does what it says"
+
+
+@pytest.mark.parametrize("why", ["no stop lay there", "it has stood a while"])
+def test_any_other_press_on_the_lower_end_is_told_nothing(world, why):  # noqa: F811
+    page, _mock, at = _at_the_edge(world)
+    if why == "no stop lay there":          # beside the stop, at its height, and not where the drawing's own button comes
+        at = page.evaluate("""([x, y]) => { const p = document.getElementById('agents-panel').getBoundingClientRect();
+            for (let to = p.left + 20; to < p.right - 30; to += 5) if (!document.elementFromPoint(to, y).closest('button, input, label, summary')) return [to, y]; return null; }""", at)
+        assert at, "the case: a place without a button"
+    _comes(world, page, "drawings")
+    page.wait_for_function("(ms) => window.__over && performance.now() - window.__over >= ms", arg=50 if why == "no stop lay there" else 2 * STILL_MS, polling="raf", timeout=25000)
+    page.evaluate("() => addEventListener('pointerdown', (e) => { window.__met = !!e.target.closest('.agents-below') && !e.target.closest('button'); }, true)")
+    page.mouse.click(*at)
+    assert page.evaluate("() => window.__met"), "the case: the press meets the line"
+    expect_stays(lambda: page.locator(".agents-too-soon").inner_text() == "", "nothing is said", page=page, seconds=0.5)
+
+
+def test_the_head_says_that_no_answer_has_come_while_the_hand_is_on_the_stop(world):  # noqa: F811
+    page, _mock, at = _at_the_edge(world)
+    page.route("**/grants/g4/pause*", lambda route: None)
+    page.mouse.move(*at)
+    page.mouse.click(*at)
+    page.wait_for_function("() => document.querySelector('.agents-stopping').textContent === 'Pausing\u2026'", polling="raf", timeout=1500)
+    page.wait_for_function("() => document.querySelector('.agents-stopping').textContent === 'Pausing\u2026 no answer yet'", timeout=4000)
+    assert page.evaluate(SAID) and page.evaluate("() => document.querySelector('.agents-not-yet').offsetHeight") == 0, "the line at the lower end still waits for the hand"
+
+
+@pytest.mark.parametrize("width", [1400, 390, 320])
+def test_the_head_is_no_higher_for_what_it_says_of_a_stop(world, width):  # noqa: F811
+    page = _two(world.open(), world.mock)
+    page.set_viewport_size({"width": width, "height": 700})
+    world.show()
+    high = """(words) => { const head = document.querySelector('.agents-panel-head'), says = head.querySelector('.agents-stopping'); says.textContent = words;
+        const inside = says.scrollWidth <= says.clientWidth, height = head.offsetHeight; says.textContent = ''; return [height, inside]; }"""
+    empty = page.evaluate(high, "")[0]
+    for words in ("Pausing\u2026", "Pausing\u2026 no answer yet", "Taking away\u2026 no answer yet", "Making a new key\u2026 no answer yet"):
+        assert page.evaluate(high, words) == [empty, True], words
 
 
 @pytest.mark.parametrize("button, after", [("Resume", 30), ("Resume", 200), ("Resume", 1000), ("Pause", 30)])

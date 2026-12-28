@@ -1,12 +1,13 @@
 /**
  * The foot of the Agents panel: what is being drawn, how much waits for the user, and that the server does not answer, only while there is something to say. Nobody chooses when these
  * lines come and go, so they move nothing: the foot lies over the panel's lower end, the list gets as much room below, and that room goes only when
- * the list does not have to slide for it. Where a line has gone its place takes the presses a moment longer: the finger was on its button.
+ * the list does not have to slide for it. Where a line has gone its place takes the presses a moment longer: the finger was on its button. A line that
+ * would come over the stop under the user's hand waits for as long as the hand is there, RESTS_MS at the most.
  */
 import { afterAwake } from './awake.js';
 import { h } from './dom.js';
 import { HAND_MS, RESTS_MS, underHand } from './hand.js';
-import { ROOM, STILL_MS, UNCOVERED } from './press-guard.js';
+import { COVERED, ROOM, STILL_MS, UNCOVERED } from './press-guard.js';
 
 const MOST = 0.6;             // of what the head and the parts' names leave: in a low window its lines scroll, and some of the list stays in sight
 const WITH_A_SENTENCE = 1 / 3;      // contract-value-ok: a part of the panel's height: a sentence stands for long, the newest on top, and the list stays in sight
@@ -15,16 +16,22 @@ export function createBelow(root, ...lines) {
     const el = h('div', { class: 'agents-below' }, ...lines);
     const keeps = new Map();      // line -> {own: its height without the kept place, timer}
     const sentences = new Set();  // lines that `say` has shown
+    const waiting = new Set();    // lines that wait for the user's hand
     let room = 0;
     let edge = 0;                 // where its upper edge stands in the window; 0 while the panel is shut
 
-    function fit() {
-        if (typeof ResizeObserver === 'undefined') return;       // Node tests have no layout
+    /** Its greatest height. */
+    function bound() {
         const most = [...sentences].some((line) => line.offsetHeight) ? root.clientHeight * WITH_A_SENTENCE : (root.clientHeight - parseFloat(getComputedStyle(root).scrollPaddingTop)) * MOST;
         if (el.style.maxHeight !== `${Math.round(most)}px`) el.style.maxHeight = `${Math.round(most)}px`;      // at every scroll: a style that is set again may be told as a change
+    }
+    function fit() {
+        if (typeof ResizeObserver === 'undefined') return;       // Node tests have no layout
+        bound();
         const height = el.offsetHeight, was = edge, now = el.getBoundingClientRect().top;
         if (!was || now < was || now - was >= 1) edge = now;             // parts of a pixel uncover nothing, but they add up
         if (was && edge > was) root.dispatchEvent(new CustomEvent(UNCOVERED, { detail: { from: was, to: edge } }));      // whatever brought it down: nobody saw what lies there now
+        if (now && now < was) root.dispatchEvent(new CustomEvent(COVERED, { detail: { from: now, to: was } }));
         const end = root.scrollHeight - room - root.clientHeight;      // as far as the list could be scrolled without the room
         const next = root.scrollTop > 0 ? Math.max(height, Math.min(room, Math.ceil(root.scrollTop - end))) : height;
         if (next === room) return;
@@ -52,6 +59,8 @@ export function createBelow(root, ...lines) {
      * state, so a place that is kept already keeps its first clock: only what goes now begins a new one.
      */
     function change(line, paint) {
+        if (waiting.has(line)) { paint(); return; }
+        const comes = !line.offsetHeight, under = comes && underHand();
         const kept = keeps.get(line);
         const place = line.offsetHeight, before = kept ? kept.own : place;
         paint();
@@ -66,6 +75,7 @@ export function createBelow(root, ...lines) {
                 keeps.set(line, { own, timer: setTimeout(() => release(line), STILL_MS) });
             }
         }
+        if (comes && line.offsetHeight) keepClear(line, under);
         fit();
     }
 
@@ -74,22 +84,27 @@ export function createBelow(root, ...lines) {
         return !!under && root.contains(under) && !el.contains(under) && !!under.closest('[data-stops]') && under.getBoundingClientRect().bottom > el.getBoundingClientRect().bottom - high;
     }
 
-    /** A sentence comes on top of the others. Where it would cover the stop under the user's hand it waits for as long as the hand is there, RESTS_MS at the most. */
-    function say(line, paint) {
-        const comes = !line.offsetHeight, under = comes && underHand();
-        sentences.add(line);
-        if (comes) el.prepend(line);
-        change(line, paint);
+    /** Let a line that has just come wait where it would cover the stop under the user's hand. */
+    function keepClear(line, under) {
+        bound();
         const high = el.offsetHeight;
-        if (!comes || !covers(under, high)) return;
+        if (!covers(under, high)) return;
+        waiting.add(line);
         line.style.display = 'none';
-        fit();
         const wait = (ms, waited) => afterAwake(ms, () => {
             if (waited + ms < RESTS_MS && covers(underHand(), high)) { wait(HAND_MS / 8, waited + ms); return; }
+            waiting.delete(line);
             line.style.display = '';
             fit();
         });
         wait(HAND_MS, 0);
+    }
+
+    /** A sentence comes on top of the others. */
+    function say(line, paint) {
+        sentences.add(line);
+        if (!line.offsetHeight) el.prepend(line);
+        change(line, paint);
     }
     return { el, change, say };
 }

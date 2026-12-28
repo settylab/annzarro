@@ -15,6 +15,7 @@ import { h } from './dom.js';
 export const STILL_MS = 600;      // contract-value-ok: how long a card stands before a press counts, in the page alone
 const NEAR_PX = 4;            // a line that is laid out anew by a pixel is not a move
 const SAID_MS = 2500;
+const LOST_MS = 6000;         // chosen: the same for a stop that was pressed and did not count, which has to be read to its end
 const MOMENT_MS = 300;      // contract-value-ok: chosen, in the page alone: a click so soon after a key came up is taken for that key's, not for a screen reader's; and one so soon after a click made here for the same press
 const LATE_MS = 1000;         // chosen, in the page alone: how much later than a click made here a finger's own may still come, counted from the end of its press
 const CARD_TOO_SOON = 'This card has just changed. Read it, then press again.';
@@ -23,6 +24,7 @@ const NOT_STOPPED = 'This was drawn anew under your press, so the press did not 
 const CHANGED_UNDER = 'This changed under your press, so the press did not count. Look at how it stands now.';
 const ROW_TOO_SOON = 'This has just changed. Look at it, then press again.';      // in an agent's row: a button or a tick, not a card
 
+const CAME_OVER = 'Something came over a button just as you pressed, so nothing was pressed. Scroll down to that button, then press again.';
 const OUT_OF_SIGHT = 'This was out of sight, so the press did not count. Look at it, then press again.';
 
 /** A control was shown by a press on something else (`detail`: nothing): its time begins now, wherever it stood before. */
@@ -59,6 +61,8 @@ const placeOf = (el) => `${ownerOf(el)}|${questionOf(el) ? `asked|${numberOf(que
 export const MOVED = 'agents-moved';
 /** Said of the panel where its lower end has come down (`detail`: {from, to}): what lies between stood there, and was out of sight. */
 export const UNCOVERED = 'agents-uncovered';
+/** Said of the panel where its lower end has grown (`detail`: {from, to}): it lies over what stood between. */
+export const COVERED = 'agents-covered';
 
 /** Said of the panel by who has just written a style to it because it was scrolled: room at its end, which moves nothing. */
 export const ROOM = 'agents-room';
@@ -113,6 +117,7 @@ export function guardPresses(root, host, plain) {
     /** Whether its middle can be seen: not scrolled away, nor under the panel's head or foot. */
     const inSight = (el) => { const { left, top, width, height } = el.getBoundingClientRect(), at = document.elementFromPoint(left + width / 2, top + height / 2); return !!at && worked(at) === el; };
 
+    const clear = (ms) => { clearTimeout(hide); hide = setTimeout(() => { said.textContent = ''; }, ms); };
     function tell(el, words = cardOf(el) ? CARD_TOO_SOON : ROW_TOO_SOON) {
         said.textContent = words;
         const about = cardOf(el) || questionOf(el) || el.closest('.form-check') || el;
@@ -122,8 +127,7 @@ export function guardPresses(root, host, plain) {
         if (missing > 0) { root.scrollTop += missing; look(); }      // that was not the user's scrolling: every card's time begins anew
         said.style.left = `${Math.max(4, Math.min(about.getBoundingClientRect().left, innerWidth - width - 4))}px`;
         said.style.top = `${under()}px`;
-        clearTimeout(hide);
-        hide = setTimeout(() => { said.textContent = ''; }, SAID_MS);
+        clear(SAID_MS);
     }
 
     const target = (event) => {
@@ -222,6 +226,36 @@ export function guardPresses(root, host, plain) {
         const { key, at, ok, done } = ended, on = event.target.closest && root.contains(event.target) ? worked(event.target) : null;
         ended = null;
         if (performance.now() - at > (event.detail ? LATE_MS : MOMENT_MS) || (ok && !done && on && placeOf(on) === key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+    }, true);
+    // a press for a stop that the panel's lower end came over in the same moment meets that instead: it is told, for a user who hears nothing takes the agent
+    // for stopped. Which stop was meant is not guessed, and a button of what came does nothing for it, a stop neither.
+    let cover = null, lost = null;            // {from, to, since}: where the lower end came last; the press that met it so, until its click or, where none comes, for a while after its end
+    const fresh = (time) => !!cover && time - cover.since < STILL_MS;
+    root.addEventListener(COVERED, ({ detail: { from, to } }) => {
+        const now = cover = { from, to: fresh(performance.now()) ? Math.max(to, cover.to) : to, since: Infinity };
+        requestAnimationFrame(() => requestAnimationFrame(() => { now.since = performance.now(); }));
+    });
+    root.addEventListener('pointerdown', ({ target: at, clientX: x, clientY: y, button, pointerId, timeStamp }) => {
+        lost = null;
+        const below = at.closest('.agents-below');
+        if (!below || button !== 0 || !fresh(timeStamp) || y < cover.from || y >= cover.to) return;
+        if (!document.elementsFromPoint(x, y).some((el) => !below.contains(el) && stopOf(el))) return;
+        lost = {};
+        stops.delete(pointerId);      // else a click is made for it as it ends (stopEnds)
+        said.textContent = CAME_OVER;
+        const { width, height } = said.getBoundingClientRect(), { left, top } = below.getBoundingClientRect();
+        said.style.left = `${Math.max(4, Math.min(left + 16, innerWidth - width - 4))}px`;
+        said.style.top = `${Math.max(4, top - height - 4)}px`;      // above what came, which is to be read too; it takes no press
+        clear(LOST_MS);
+    }, true);
+    for (const type of ['pointerup', 'pointercancel']) {
+        addEventListener(type, () => { const press = lost; if (press) setTimeout(() => { if (lost === press) lost = null; }, LATE_MS); }, true);
+    }
+    root.addEventListener('click', (event) => {
+        if (!lost || !event.detail) return;      // a key's own press counts
+        lost = null;
         event.preventDefault();
         event.stopPropagation();
     }, true);
