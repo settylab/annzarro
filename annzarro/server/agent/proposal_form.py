@@ -308,13 +308,21 @@ NEXT = {
     "pending": "Call wait_for_decision. The user has not accepted it yet. It waits for the user in AnnZarro: Agents at the top, "
                "For you.",
     "reviewing": "The user is looking at it. Call wait_for_decision.",
-    "accepted": "The user's page shows it now.",
+    "accepted": "The user's page has shown it; it may have changed since.",
     "declined": "The user declined. Do not propose the same again unless they ask.",
     "closed": "The user closed this proposal while its dataset was not open. Do not propose the same again unless they ask.",
     "expired": "Nobody decided in time. Ask the user before you propose it again.",
     "superseded": "A newer proposal of yours replaced it.",
     "withdrawn": "It was withdrawn.",
 }
+#: In place of "accepted" until the page has reported its plots since then. It is also what stands where the page was closed, or the change taken back, before that.
+NOT_REPORTED = ("Applied in the user's page, which has not reported it as drawn: it may still load, may have failed, or may have been undone. "
+                "Do not say that the user sees it. Call get_proposal in 10 seconds, at most three times; if it still says "
+                "this, tell the user that it was applied and that the page has not reported it.")
+NOT_DRAWN = "Applied, but the user's page reported that not every plot was drawn: see `result`. Do not say that the user sees it."
+#: Where the states are held back (``told.shown_or_failed``): the same whatever a plot did that did not fail.
+NOT_TOLD = "Applied, and the user's page reported no error. Whether each plot is drawn is not told to you: do not say that the user sees it."
+DRAWN = ("ready", "nodata", "empty")         # as told, of a plot that stands: also with its own words for why it holds nothing
 
 
 def _latest_result(record, detail, choice, values):
@@ -345,16 +353,30 @@ def _latest_result(record, detail, choice, values):
     return {"phase": phase, "at": iso(got["at"]), "panels": panels, "subset": subset, **more}
 
 
+def _after_accepted(result) -> str:
+    """What the agent may say of an accepted proposal: by ``result`` as the agent is told it, never by what the page wrote: this sentence would else
+    give away the states that are held back."""
+    panels = result["panels"] if result and result["phase"] == "accepted" else None          # a preview's result is of before
+    states = {(panel or {}).get("state") for panel in (panels or {}).values()}
+    if states - {None, told.HELD_BACK, *DRAWN}:
+        return NOT_DRAWN
+    if not states or None in states:
+        return NOT_REPORTED
+    return NOT_TOLD if told.HELD_BACK in states else NEXT["accepted"]
+
+
 def public(record, form, *, now, document=None, findings=None, detail=False, choice=None, values=False) -> dict:
     """One row as it is told. ``form``: ``card`` (``state.proposals``), ``page`` (``GET proposals/<id>``, with ``document`` text and
     ``findings``) or ``agent`` (``get_proposal``; ``detail`` and ``choice`` as in :func:`_latest_result`; without
     a choice, as while Values are off; ``values`` likewise). The agent form never holds the document."""
     if form == "agent":
         looked = reviewing(record, now)
+        result = _latest_result(record, detail, choice or told.strictest(record), values)
+        following = NEXT["reviewing" if looked else record["status"]] if record["status"] != "accepted" else _after_accepted(result)
         return {"proposal": record["id"], "dataset": record["dataset"], "mode": record["mode"], "status": record["status"],
                 "created": iso(record["created_ts"]), "expires": iso(record["expires_ts"]), "sha256": record["sha256"],
                 "reviewing": looked, "decided": iso(record["decided_ts"]), "applied": record["applied"], "why": record["why"],
-                "result": _latest_result(record, detail, choice or told.strictest(record), values), "next": NEXT["reviewing" if looked else record["status"]]}
+                "result": result, "next": following}
     out = {"id": record["id"], "grant": record["grant"], "agent": grants.shown(record["agent"]), "dataset": record["dataset"], "mode": record["mode"],
            "status": record["status"], "created": iso(record["created_ts"]), "expires": iso(record["expires_ts"]),
            "description": record["description"], "reason": record["reason"], "sha256": record["sha256"],

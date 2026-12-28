@@ -158,10 +158,13 @@ def without_numbers(value, key=""):
     return _DROP if isinstance(value, (int, float)) and not isinstance(value, bool) else value
 
 
+HELD_BACK = "shown"         # in place of every state that is no failure: no page writes it, so it also says that the states were held back
+
+
 def shown_or_failed(panels):
     """The page's records of the panels as ``shown`` or ``failed`` alone. Whether a condition leaves anything is an answer of the data, and a set applied
     without a press can ask it again and again: its state, its notices and what is missing are not told. ``None`` where the page said nothing."""
-    return panels and {k: v and {"state": "failed" if v.get("state") == "error" else "shown"} for k, v in panels.items()}
+    return panels and {k: v and {"state": "failed" if v.get("state") == "error" else HELD_BACK} for k, v in panels.items()}
 
 
 def subset_not_applied(record) -> bool:
