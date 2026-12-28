@@ -110,6 +110,32 @@ def test_a_setting_is_saved_while_the_list_of_data_folders_is_changed(world, mon
     assert world.stored()["policy"].get(key) == value
 
 
+@pytest.mark.parametrize("waits", [True, False], ids=["looks at it wait", "looks at it are answered"])
+@pytest.mark.parametrize("setting", SETTINGS)
+def test_a_setting_is_saved_while_nobody_changes_the_list(world, monkeypatch, setting, waits):
+    """With a share link into a folder of the list, opened by a guest."""
+    key, value = SETTINGS[setting]
+    shutil.copytree(world.own, world.places / "one" / "b.zarr")
+    own = os.path.realpath(world.places / "one" / "b.zarr")
+    world.lists("one")
+    link, guest = made(world.alice, own), Browser(world.app)
+    assert guest.post(f"{API}/open", {"token": link["token"]}).status_code == 200 and read(guest, own) == (200, None)
+    go_on = threading.Event()
+    if waits:
+        on_each_look(monkeypatch, world.places / "one", lambda path: go_on.wait(60))
+    with ThreadPoolExecutor(1) as threads:
+        try:
+            saving = threads.submit(world.send, "PUT", POLICY, {key: value})
+            until = time.monotonic() + SOON_S
+            while not saving.done() and time.monotonic() < until:
+                time.sleep(0.05)
+            assert world.stored()["policy"].get(key) == value
+            assert saving.done() and saving.result().status_code == 200
+            assert setting != "agents" or agents.turned_off(world.config)
+        finally:
+            go_on.set()
+
+
 @pytest.fixture
 def watched(world, monkeypatch):
     """Every look at a data folder that is made while the file is held."""

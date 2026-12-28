@@ -18591,6 +18591,7 @@
   "test_a_folder_somebody_else_added_meanwhile_is_there_already",
   "test_a_folder_that_is_given_back_opens_no_link_into_it",
   "test_a_list_that_changes_each_time_is_left_as_it_is_and_said_so",
+  "test_a_setting_is_saved_while_nobody_changes_the_list",
   "test_a_setting_is_saved_while_the_list_of_data_folders_is_changed",
   "test_no_data_folder_is_looked_at_while_the_file_is_held",
   "test_the_limit_of_folders_counts_those_that_were_added_meanwhile",
