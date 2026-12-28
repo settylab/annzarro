@@ -18,6 +18,7 @@ import urllib.request
 
 import pytest
 
+from annzarro.tests.browser.waits import _wait
 from annzarro.tests.browser.test_escape_titles import (  # noqa: F401  (fixture: browser; helpers)
     REPO, _port, _quiet, _store, browser)
 
@@ -338,6 +339,8 @@ def test_a_saved_sets_panel_list_says_what_its_filter_replaces_of_the_kept_one(s
         }""")
         strip = SETS_STRIP.format(name="filtered")
         page.wait_for_selector(strip, timeout=30000)
+        _wait(page, lambda: page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.getCurrentDataset()"),
+              "the dataset is open", timeout=60)      # compared once, as the list opens
         page.click(f"{strip} > i[data-panel-index='0']")
         page.wait_for_selector(POP)
         row = page.locator(f"{POP} .change-card li", has_text="Kept for other datasets")
