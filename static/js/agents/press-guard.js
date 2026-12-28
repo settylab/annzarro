@@ -45,7 +45,7 @@ const ownerOf = (el) => (cardOf(el) ? idOf(cardOf(el)) : `row|${rowOf(el)?.datas
 const asked = new WeakMap();      // question -> its number
 let asks = 0;
 const numberOf = (question) => { if (!asked.has(question)) asked.set(question, asks += 1); return asked.get(question); };
-const keyOf = (el) => `${ownerOf(el)}|${questionOf(el) ? `asked|${numberOf(questionOf(el))}|` : ''}${el.dataset.focusKey || el.id || el.textContent}`;
+const placeOf = (el) => `${ownerOf(el)}|${questionOf(el) ? `asked|${numberOf(questionOf(el))}|` : ''}${el.dataset.focusKey || el.id || el.textContent}`;
 
 /** Watch the cards of `host` and every control of `plain`, the part "Agents"; `root` scrolls both. */
 export function guardPresses(root, host, plain) {
@@ -68,18 +68,18 @@ export function guardPresses(root, host, plain) {
         for (const [key, was] of seen) if (cards.has(was.card)) next.set(key, was);
         for (const el of controls(host, plain)) {
             const box = el.getBoundingClientRect();
-            if (el.disabled && box.width && !cardOf(el) && seen.has(keyOf(el))) next.set(keyOf(el), seen.get(keyOf(el)));      // a row is always there, so only what is off keeps its time
+            if (el.disabled && box.width && !cardOf(el) && seen.has(placeOf(el))) next.set(placeOf(el), seen.get(placeOf(el)));      // a row is always there, so only what is off keeps its time
             if (!box.width || el.disabled || folded(el)) continue;             // in a part that is not shown: its time begins when it is
             const now = { card: ownerOf(el), words: wordsOf(el), left: box.left, top: box.top, at: box.top + root.scrollTop, since: Infinity };
-            const was = seen.get(keyOf(el));
+            const was = seen.get(placeOf(el));
             const stays = was && was.words === now.words && Math.abs(was.left - now.left) < NEAR_PX && Math.abs(was.at - now.at) < NEAR_PX
                 && (scrolled || Math.abs(was.top - now.top) < NEAR_PX);
             // small moves add up: it is held against the place where its time began
             if (stays) {
                 if (scrolled) was.top = now.top;
-                next.set(keyOf(el), was);
+                next.set(placeOf(el), was);
             } else {
-                next.set(keyOf(el), now);
+                next.set(placeOf(el), now);
                 requestAnimationFrame(() => { now.since = performance.now(); });       // from when it can be seen, however long the page was busy
             }
         }
@@ -123,7 +123,7 @@ export function guardPresses(root, host, plain) {
     }, true);
     function judge(event, el) {
         lookNow();
-        const key = keyOf(el);
+        const key = placeOf(el);
         // a screen reader presses without a pointer or a key: its press begins and ends here
         const start = event.detail ? begun : keyed;
         const ok = start ? !held && start.ok && start.key === key && start.since === seen.get(key)?.since : !held && stood(key, event.timeStamp);
@@ -135,7 +135,7 @@ export function guardPresses(root, host, plain) {
     // a key that is held down presses again and again: only its first press is the user's
     let held = false;
     let keyed = null;            // the press of a key that is on: Space presses a button when it comes up, and must begin on it as a finger does
-    const noted = (el, time) => { const key = el && keyOf(el); return { key, since: seen.get(key)?.since, ok: !!el && stood(key, time) }; };
+    const noted = (el, time) => { const key = el && placeOf(el); return { key, since: seen.get(key)?.since, ok: !!el && stood(key, time) }; };
     root.addEventListener('keydown', (event) => {
         held = event.repeat;
         // what counts at once is outside this guard, but there too a key that is held is one press
@@ -148,7 +148,7 @@ export function guardPresses(root, host, plain) {
     document.addEventListener('visibilitychange', afresh);      // nobody read what came while the tab was hidden
     document.addEventListener('hidden.bs.modal', afresh);       // or while a dialog lay over it
     root.addEventListener('scroll', lookNow, { passive: true });      // with a change that is still to be looked at, the scrolling may be its doing
-    root.addEventListener(SHOWN, (event) => { seen.delete(keyOf(event.target)); look(); });
+    root.addEventListener(SHOWN, (event) => { seen.delete(placeOf(event.target)); look(); });
     addEventListener('resize', lookSoon);
     new MutationObserver((changes) => { if (changes.some((c) => c.target !== said && c.target.parentNode !== said)) lookSoon(); })
         .observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open', 'class', 'style'] });      // enum-scan-ok: the HTML attribute, not a word of the contract
