@@ -60,7 +60,7 @@ export function createConnectSection(env) {
         const countdown = h('span', { class: 'small', attrs: { id: 'agents-countdown' } });
         const row = h('div', { class: 'd-flex align-items-center gap-2 mt-1' },
             button('Copy', async () => { status.textContent = (await copyText(text)) ? 'Copied.' : 'Could not copy: select the text and copy it.'; }, { kind: 'primary', focusKey: 'copy-prompt' }),
-            button('Cancel code', async () => { shown = null; try { await env.api.voidPairing(); } catch { message = 'Could not cancel the code.'; } env.onChanged(); }, { focusKey: 'void-code' }),
+            button('Cancel code', async () => { shown = null; try { await env.api.voidPairing(); } catch { message = 'Could not cancel the code.'; } env.onChanged(); }, { focusKey: 'void-code', attrs: { 'data-stops': '' } }),
             countdown, status);
         return h('div', {}, pre, row, h('div', { class: 'small text-muted mt-1', text: 'This code is not a password. It works once, and you still have to allow the agent here.' }));
     }

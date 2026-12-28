@@ -27,12 +27,16 @@ STOPS = {
     "Deny": (CARD.format("deny-w-p9"), "p9/deny"),
     "Pause all": ("[data-focus-key='pause-all']", "pause-all"),
     "Revoke all": ("[data-focus-key='revoke-all']", None),
+    "Cancel a drawing": (".agents-drawing [data-focus-key='cancel-d5']", "d5/cancel"),
 }
 
 
 def _stop(panel, name):  # noqa: F811
     mock, page = _open(panel, see_view=True)
     css, tail = STOPS[name]
+    if name == "Cancel a drawing":
+        mock.renders.append(_render("d5", status="drawing", dataset="a.zarr", current={"panel": "p2", "title": "Plot 0", "index": 2}))
+        mock.bump()
     if css.startswith("#agents-pane-you"):
         if name == "Decline a proposal":
             mock.propose(_doc(CHANGED), dataset="a.zarr", mode="replace", pid=f"{1:032x}")
@@ -55,6 +59,9 @@ def _drawn_anew(mock, page, found, n=1):
                    ".observe(document.getElementById('agents-panel'), { childList: true, subtree: true }); }")
     for row in mock.grants:
         row.update(last_used=f"2026-12-11T14:00:0{n}Z", last_address=f"10.0.0.{n}")
+    for row in mock.renders:
+        if row["status"] == "drawing":
+            row["current"] = {**row["current"], "title": f"Plot {n}"}      # it goes on to its next plot
     if found.evaluate("(b) => b.dataset.focusKey.endsWith('-all')"):
         mock.grants.append(grant(f"q{n}", name="Another", status="pending", datasets=[], scopes={}))      # the foot is drawn anew by how many there are
     mock.bump()
@@ -71,6 +78,8 @@ def _middle(found):
 def _finger(page, kind, *at):
     """Chromium's own finger: the touch the page hears, and the browser's click after it."""
     if kind == "touchStart":
+        if page.context.browser.browser_type.name != "chromium":
+            pytest.skip("this finger is Chromium's own tool")
         page.finger = page.context.new_cdp_session(page)
     page.finger.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": at[0], "y": at[1]}] if at else []})
 

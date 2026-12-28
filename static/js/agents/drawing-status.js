@@ -15,6 +15,6 @@ export function fillDrawing(mount, { renders, api, cancel }) {
     for (const row of statusRows(renders)) {
         const render = renders.find((r) => r.id === row.id);
         mount.append(h('div', { class: 'd-flex align-items-center gap-2' }, h('span', { class: 'flex-grow-1 small' }, ...(row.agent === undefined ? [row.text] : [row.lead, framed(row.agent), row.tail])),
-            button('Cancel', () => (cancel ? cancel(render) : api.cancelRender(render)), { focusKey: `cancel-${row.id}` })));
+            button('Cancel', () => (cancel ? cancel(render) : api.cancelRender(render)), { focusKey: `cancel-${row.id}`, attrs: { 'data-stops': '' } })));
     }
 }

@@ -33,7 +33,7 @@ function requestCard(request, ctx) {
             button('Dismiss', () => { ctx.told.request.add(endedLine(request)); ctx.repaint(request.id); }, { focusKey: `dismiss-${request.id}` }));
     }
     if (request.came) {        // the same code once more, from another tab: its agent is in its row
-        return card(h('div', { class: 'small', text: CAME_ALREADY }), code, button('Dismiss', () => ctx.act(request.id, (api) => api.deny(request.id)), { focusKey: `dismiss-${request.id}` }));
+        return card(h('div', { class: 'small', text: CAME_ALREADY }), code, button('Dismiss', () => ctx.act(request.id, (api) => api.deny(request.id)), { focusKey: `dismiss-${request.id}`, attrs: { 'data-stops': '' } }));
     }
     return card(h('div', { class: 'small', text: WAITING }), code,
         h('div', { class: 'small text-muted', text: `Until ${clock(request.expires)}${request.here ? '' : ' \u00b7 pasted in another page of yours'}` }),
