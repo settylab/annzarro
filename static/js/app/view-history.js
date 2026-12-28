@@ -19,7 +19,7 @@ import { createHistoryApplier } from './history-apply.js';
 import { createStepLedger, createStepReturn } from './step-ledger.js';
 import { watchLinkNavigation } from './link-navigation.js';
 import { createUndoControls } from './undo-controls.js';
-import { stateFor, noted, needsOwnEntry, previewEnding, proposalGone, proposalOnScreen, stepMissed, stepOutAwaited, steppingOut } from './preview-entry.js';
+import { stateFor, noted, needsOwnEntry, previewEnding, proposalGone, notToBeWritten, viewIsOf, stepMissed, stepOutAwaited, steppingOut } from './preview-entry.js';
 
 /**
  * @param {Object} host - what the main.js closure holds
@@ -199,8 +199,8 @@ export function createViewHistory(host) {
             // back from a step whose dataset did not open: the screen already shows this entry's view
             if (stepReturn.arrived(index)) {
                 _historyBusy = _begun = _labelFixed = false;
-                _entryBase = undefined;
-                try { _urlSyncView = _liveViewKey(); _historyPolicy.landed({ now: Date.now(), path: _urlSyncView.split('\n')[0] }); } catch { /* the next sync takes what is on screen */ }
+                try { _urlSyncView = _entryBase ?? _liveViewKey(); _entryBase = undefined; _syncUrlSoon();      // what the user changed while it opened is still to be written
+                      _historyPolicy.landed({ now: Date.now(), path: _urlSyncView.split('\n')[0] }); } catch { /* the next sync takes what is on screen */ }
                 ledger.wentBack(index, from);
                 ledger.landed(index);
                 _releaseStep();
@@ -342,7 +342,7 @@ export function createViewHistory(host) {
     }
     async function _syncUrlWrite({ force = false, capped = false, key: action = null, valueEvent = false } = {}, before = Promise.resolve()) {
         if (!_urlSyncOn) return;
-        const epoch = _historyEpoch, from = proposalOnScreen(), undone = !!_revertGate && _actionAt <= _revertAt;      // `undone`: begun after a Back that is being turned, by no act of the user's since: it holds what that Back takes away
+        const epoch = _historyEpoch, from = viewIsOf(), undone = !!_revertGate && _actionAt <= _revertAt;      // `undone`: begun after a Back that is being turned, by no act of the user's since: it holds what that Back takes away
         // An entry of the history being applied (Back, Forward) is not a change to record
         if (_historyBusy) return;
         // A load in flight, a restore drawing its panels, or a layout shown without data is not a view to keep (`force`: Close all, whose empty view is settled)
@@ -368,8 +368,8 @@ export function createViewHistory(host) {
             if (undone && !(_revertLate && epoch === _revertEpoch)) return;      // asked of the write, not of the gate: one that waited behind another finds it gone. Where that step stayed out, the change stands
             if (_historyBusy || !_urlSyncOn) return;
             if (epoch !== _historyEpoch && !(epoch + 1 === _historyEpoch && _revertEpoch === _historyEpoch)) return;
-            // taken from a proposal that has gone since: the next tick takes what is on screen now (and a revert that waited for its step is over)
-            if (proposalGone(from)) { if (_revertLate) { _revertLate = false; _emit({ said: null, failed: true }); } return _syncUrlSoon(); }
+            // taken from a proposal that has gone since, or of the user's under the entry of one that opens: the next tick takes what is on screen then (and a revert that waited for its step is over)
+            if (notToBeWritten(from)) { if (_revertLate) { _revertLate = false; _emit({ said: null, failed: true }); } return _syncUrlSoon(); }
             if (key === _urlSyncView) return;
             const next = syncedLocation(window.location.href, path, payload);
             if (host.isLoadingDataset()) return _syncUrlSoon();      // changed while encoding: the next tick takes it

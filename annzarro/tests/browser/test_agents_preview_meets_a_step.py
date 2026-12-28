@@ -6,9 +6,9 @@ import pytest
 
 from annzarro.tests.browser.test_agents_keep_over_another_view import BAR, KEEP, SLOW_ADDRESS, WHOSE
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (`server` and `browser` are fixtures)
-    CHANGED, CONFIGS, IDX, ONE, P1, P2, P3, SETTLED, _card, _doc, _entry_written, _open, _results, _sharing, _tiles, _wait, browser, server)
+    CELLS, CHANGED, CONFIGS, FEWER, IDX, ONE, P1, P2, P3, SETTLED, _card, _doc, _entry_written, _open, _results, _sharing, _tiles, _wait, browser, server)
 from annzarro.tests.browser.test_what_will_change import plot
-from annzarro.tests.browser.waits import card_stood
+from annzarro.tests.browser.waits import card_stood, expect_stays
 
 CHANGE = """([id, value]) => { window.PanelManager.getPanel(id).updateConfig({ pointOpacity: value, autoPointOpacity: false });
     document.dispatchEvent(new Event('change', { bubbles: true })); }"""
@@ -22,6 +22,15 @@ PRESS = """[...document.querySelectorAll(card + ' button')].find((b) => b.textCo
 #: presses Preview, and Back `gap` ms later, in the page's own time
 PREVIEW_THEN_BACK = """([card, gap]) => { PRESS
     setTimeout(() => history.back(), gap); }""".replace("PRESS", PRESS)
+#: each view encoded from now waits for its own `open`
+EACH_HELD = """() => { const Own = window.CompressionStream; window.streams = []; window.allFree = () => { window.CompressionStream = Own; };
+    window.CompressionStream = function (format) { const c = new Own(format); let open; const gate = new Promise((r) => { open = r; }); window.streams.push(open);
+        return { writable: c.writable, readable: c.readable.pipeThrough(new TransformStream({ async transform(chunk, to) { await gate; to.enqueue(chunk); } })) }; }; }"""
+#: the addresses written with a proposal's mark, and the views they hold
+MARKED = """() => { window.marked = []; for (const name of ['pushState', 'replaceState']) { const write = history[name].bind(history);
+    history[name] = (state, title, url) => { if (url && state && state.azPreview) window.marked.push(new URL(url, location.href).href); return write(state, title, url); }; } }"""
+MARKED_VIEWS = """async () => { const deep = await import('/static/js/utils/deeplink.js');
+    return Promise.all(window.marked.map((url) => deep.decodeViewPayload(deep.parseDeepLinkLocation(new URL(url)).payload))); }"""
 
 
 def _two_views(server, browser):
@@ -127,4 +136,64 @@ def test_undo_inside_a_preview_still_shows_the_proposal_and_keep_is_a_yes(server
     page.click(KEEP)
     page.wait_for_selector(BAR, state="detached", timeout=30000)
     assert len(mock.count("POST", "/accept")) == 1 and P3 in _tiles(page) and not page.evaluate(WHOSE)
+    ctx.close()
+
+
+def _discarded_with_the_change(page):
+    page.click(f"{BAR} button:has-text('Discard')")
+    page.wait_for_selector(BAR, state="detached", timeout=30000)
+    _wait(page, lambda: page.evaluate(SETTLED), "the user's view stands")
+    assert page.evaluate(CONFIGS)[P1].get("pointOpacity") == 0.37 and P3 not in _tiles(page), "Discard brings the view from before, with their change"
+    _changed(page, 0.37)
+    assert P3 not in _tiles(page)
+
+
+def test_a_change_whose_write_outlives_the_opening_is_never_the_content_of_the_proposals_entry(server, browser):  # noqa: F811
+    """The user changes a plot after Preview was pressed, before the proposal is on screen. Their view is not written under its mark, and Discard brings it back."""
+    ctx, page, mock, row, card = _two_views(server, browser)
+    _entry_written(page)
+    page.evaluate(MARKED)
+    page.evaluate(EACH_HELD)
+    page.click(f"{card} button:has-text('Preview')")
+    page.wait_for_function("() => window.streams.length === 1", timeout=30000)      # the entry of the proposal
+    page.evaluate(CHANGE, [P1, 0.37])
+    page.wait_for_function("() => window.streams.length === 2", timeout=30000)      # the user's change
+    page.evaluate("() => { window.allFree(); window.streams[0](); }")
+    page.wait_for_selector(KEEP, timeout=60000)
+    assert P3 in _tiles(page)
+    page.evaluate("() => window.streams[1]()")
+    _entry_written(page)
+    held = page.evaluate(MARKED_VIEWS)
+    assert held and all(P3 in view["layout"]["panelConfigs"] for view in held), "an entry with the proposal's mark holds the proposal"
+    _discarded_with_the_change(page)
+    ctx.close()
+
+
+@pytest.mark.parametrize("loads", [True, False], ids=["they come", "they do not"])
+def test_a_change_made_while_the_cells_of_a_proposal_load_is_kept(server, browser, loads):  # noqa: F811
+    ctx, page, mock, _, _ = _two_views(server, browser)
+    row = mock.propose(_doc(CHANGED, subset=FEWER), dataset=server[1])
+    card = _card(page, row)
+    _entry_written(page)
+    cells = page.evaluate(CELLS)
+    page.evaluate("""async () => { const { DataManager } = await import('/static/js/data-manager.js');
+        DataManager.previewSubset = async (path, subset) => ({ subset }); DataManager.clearCache(); }""")
+    held, holding = [], [True]
+    page.route("**/api/v1/data/subset*", lambda route: held.append(route) if holding else route.fallback())
+    page.click(f"{card} button:has-text('Preview')")
+    _wait(page, lambda: held, "the cells are asked for")
+    page.evaluate(CHANGE, [P1, 0.37])
+    holding.clear()
+    for route in held:
+        route.fallback() if loads else route.fulfill(status=500, content_type="application/json", body='{"error": "test"}')
+    if loads:
+        page.wait_for_selector(KEEP, timeout=60000)
+        _discarded_with_the_change(page)
+    else:
+        page.wait_for_function("() => document.getElementById('notification-container').textContent.includes('Proposal not opened')", timeout=30000)
+        _wait(page, lambda: page.evaluate(SETTLED), "the user's view stands")
+        assert page.query_selector(BAR) is None and page.evaluate(CONFIGS)[P1].get("pointOpacity") == 0.37
+        _entry_written(page)
+        _changed(page, 0.37)
+    assert page.evaluate(CELLS) == cells
     ctx.close()

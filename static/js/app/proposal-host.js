@@ -14,7 +14,7 @@ import { BY, onPreviewsEntry, proposalCame, stepLanded, stepOutAsked, stepOutAwa
 import { viewOpening } from './open-view.js';
 import { viewsDrawing } from './view-arrival.js';
 import { DatasetState } from '../utils/dataset-state.js';
-import { viewJson, withoutFilledIn } from '../utils/url-history.js';
+import { unrecordedChange, viewJson, withoutFilledIn } from '../utils/url-history.js';
 
 let host = null;
 let viewWrites = 0;
@@ -84,12 +84,14 @@ export function createProposalHost(page) {
         putState: page.history.putState,
         ask: page.ask,
 
-        /** Open a proposal's checked document on the open dataset; `before` is the view it replaces, `brought` takes the ids of the panels it adds; `into`: see `openDataset`; `since`: `steps()` when it was asked for: a later one ends the opening. Nothing is written to the intent. */
+        /** Open a proposal's checked document on the open dataset; `before` is the view it replaces, `changed` whether the user changed it while this opened (their entry lacks that), `brought` takes the ids of the panels it adds; `into`: see `openDataset`; `since`: `steps()` when it was asked for: a later one ends the opening. Nothing is written to the intent. */
         async open(document, { preview = null, brought, into = null, since = null } = {}) {
             const before = SessionManager.captureView();
             const done = await page.open({ datasetPath: DataManager.getCurrentDataset(), document, preview, brought, into, since });
             if (done.status === 'ok' && done.position) entries.record(done.position, page.keptIntent());
-            return { ...done, before };
+            const changed = !!done.before && unrecordedChange(done.before, before);
+            const { subset, store, ...cells } = before;      // the cells are those of the view it was asked on: as it arrives they may be the proposal's
+            return { ...done, before: changed ? { ...cells, layout: done.before.layout, constants: done.before.constants, ...('subset' in before && { subset }), ...(store && { store }) } : before, changed };
         },
 
         /**
@@ -121,19 +123,24 @@ export function createProposalHost(page) {
         /** Resolves when what changed on screen since the last entry of the history has its own. */
         written: () => page.history.writeNow({ key: {} }),
 
-        /** Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load; not at all where its step never lands: who waits says how long. */
-        back(at, before) {
+        /** Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load; `changed`: `before` has what that entry lacks, and is put on screen there; not at all where its step never lands: who waits says how long. */
+        async back(at, before, changed = false) {
+            const put = () => page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false }).then(viewStood);
             const by = at ? at - 1 - position() : stepsOutOfPreview();      // what was done on a proposal that could not be left has entries of its own
             // steps add up: with one still to come, a second would leave the view before as well. And where the page stands on that view's entry
             // already, no step shows it. So it is put on screen here
             if (stepOutAwaited() || !by) {
-                return page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false }).then(viewStood);
+                return put();
             }
-            return new Promise((resolve) => {
+            const back = await new Promise((resolve) => {
                 const stop = host.onStep((detail) => { if (detail && 'said' in detail) { stop(); resolve(!detail.failed); } });      // only a landing says that the view is back
                 stepOutAsked(true);
                 window.history.go(by);
             });
+            if (!back || !changed) return back;
+            const stood = await put();
+            page.history.soon();
+            return stood;
         },
 
         /** Every panel's id, closed ones and those only kept (utils/closed-restore.js) included: what an `add` brought is told by the difference. */

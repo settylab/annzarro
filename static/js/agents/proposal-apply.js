@@ -305,7 +305,7 @@ export function createProposals(env) {
                 if (done.status === 'cancelled' && !done.failed && mine === gaveUp) say(CHANGING, 'warning');      // enum-scan-ok: how the page's own opening of a view ended, no status of a drawing
                 return;
             }
-            preview = { proposal, dataset: host().dataset(), position: done.position, since, before: done.before, brought, pruned: done.pruned, subset: done.subset };
+            preview = { proposal, dataset: host().dataset(), position: done.position, since, before: done.before, changed: done.changed, brought, pruned: done.pruned, subset: done.subset };
             if (mine !== gaveUp) { busy = false; await discard({ tell: false }); return; }      // a lock did not wait for it
             outline(outlineIds(diff));
             bar.show(from(proposal), [...done.losses, done.tooMany ? `It has ${done.tiles} panels, so they are listed closed; reopen the ones you want.` : ''].filter(Boolean));
@@ -335,7 +335,7 @@ export function createProposals(env) {
     }
 
     /** Go back to the view before a preview; resolves when that has ended, well or not (`end` asks which view is on screen). */
-    const goBack = ({ position, before }) => host().back(position, before)
+    const goBack = ({ position, before, changed }) => host().back(position, before, changed)
         .catch((error) => { console.error('The view before a preview did not load:', error); });
 
     async function discard({ say: sentence = null, tell = true, then = null } = {}) {

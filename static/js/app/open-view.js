@@ -17,7 +17,7 @@ import { subsetRecord } from '../utils/subset-record.js';
 import { withKeptNamesOf } from '../utils/names-of-dataset.js';
 import { SessionManager } from '../session-manager.js';
 import { BACK_SENTENCE, withBackHint } from '../utils/back-hint.js';
-import { leaveForView, previewEnding, proposalCame, proposalShown, usersViewBrings } from './preview-entry.js';
+import { leaveForView, previewEnding, proposalCame, proposalShown, usersViewBrings, usersViewOn } from './preview-entry.js';
 import { once } from './view-arrival.js';
 
 /** A pasted link opens this many panels as they were; above it they come closed, as a panel set's do. */
@@ -61,9 +61,9 @@ export function createViewOpener(host) {
             ...(plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
             ...plan.closedPanels.map(p => p.id).filter(Boolean)
         ]);
-        let had = new Map();
+        let had = new Map(), before = null;      // `before`: the user's view as a preview arrives, with what they changed while it opened
         const applied = await host.applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels, keepFilter, what, retry,
-            onArrive: () => { if (preview) proposalCame(); else usersViewBrings(incoming); had = PanelManager.panelStates(); host.makeRoom(incoming); if (stuck) stuck.over(); },      // the view on screen stays until the dataset is in
+            onArrive: () => { if (preview) { if (usersViewOn()) before = SessionManager.captureView(); proposalCame(); } else usersViewBrings(incoming); had = PanelManager.panelStates(); host.makeRoom(incoming); if (stuck) stuck.over(); },      // the view on screen stays until the dataset is in
             onBuilt: (ids) => { shown(); brought.push(...ids.filter((id) => !had.has(id))); } });
         if (applied && applied.status === 'cancelled') {
             if (applied.failed) host.history.takeBack(pushed);      // nothing of it was applied: back to the entry of the view on screen
@@ -71,7 +71,7 @@ export function createViewOpener(host) {
         }
         PanelManager.updateSourcePanelSelection();
         PanelManager.ensureWelcomeFallback();
-        return { status: 'ok', tooMany, tiles, position };
+        return { status: 'ok', tooMany, tiles, position, before };
     }
 
     const closedWords = (tooMany, tiles) => (tooMany ? ` It has ${tiles} panels, so they are listed closed; reopen the ones you want.` : '');

@@ -112,6 +112,13 @@ export const usersAddress = () => (shown && shown.home) || window.location.href;
 
 /** The proposal that what is on screen is taken from now: its id here, null for the user's view, and for their last change while a preview only begins. */
 export const proposalOnScreen = () => (shown && shown.home ? shown.id : null);
+/**
+ * Whether a view taken while `from` was on screen (null: a view of the user's) is not to be written now. A preview has its entry before its view arrives: until then
+ * what is on screen, and what the user changes there, is theirs, and that entry never holds it.
+ */
+export const notToBeWritten = (from) => (from ? proposalGone(from) : !!(shown && shown.home));
+/** The proposal a view taken now is of, null for a view of the user's, also where a preview's entry exists already. */
+export const viewIsOf = () => (theirs ? null : proposalOnScreen());
 /** Whether a view taken while `id` was on screen is no longer to be written: that proposal has gone, and nobody kept it. */
 export const proposalGone = (id) => !!id && !(shown && shown.id === id) && !keptNow.has(id);
 

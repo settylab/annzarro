@@ -2945,6 +2945,8 @@
   "test_a_back_right_after_preview_ends_it",
   "test_a_back_right_after_the_opening_ends_it",
   "test_a_change_made_while_a_preview_opens_is_the_users",
+  "test_a_change_made_while_the_cells_of_a_proposal_load_is_kept",
+  "test_a_change_whose_write_outlives_the_opening_is_never_the_content_of_the_proposals_entry",
   "test_a_preview_pressed_while_a_back_is_read_does_not_open",
   "test_undo_inside_a_preview_still_shows_the_proposal_and_keep_is_a_yes"
  ],
