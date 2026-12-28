@@ -96,6 +96,46 @@ def test_an_interrupted_wait_leaves_no_server_behind(tmp_path, request):
     assert not alive and not list(tmp_path.rglob("server.pid"))
 
 
+#: runs the command with a Ctrl+C at one moment that the wait does not cover: while the server is being started, or before its number is noted
+AT = """import os, signal, subprocess, sys
+from annzarro.utils import private_files
+def interrupted_after(of, name, when):
+    real = getattr(of, name)
+    def call(*args, **kwargs):
+        done = real(*args, **kwargs)
+        if when(args):
+            os.kill(os.getpid(), signal.SIGINT)
+        return done
+    setattr(of, name, call)
+if sys.argv.pop(1) == "started":
+    interrupted_after(subprocess.Popen, "_execute_child", lambda args: "annzarro.cli" in args[1])
+else:
+    from annzarro.utils import paths
+    interrupted_after(paths, "pid_file", lambda args: True)
+from annzarro.cli import main
+sys.exit(main())"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="sends SIGINT")
+@pytest.mark.parametrize("moment", ["started", "answered"])
+def test_an_interrupt_beside_the_wait_leaves_no_server_behind_either(tmp_path, moment):
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    (tmp_path / "data").mkdir()
+    done = subprocess.run([sys.executable, "-c", AT, moment, "start", "--detach", "--host", "127.0.0.1", "--port", str(port), "--data-dir", str(tmp_path / "data"),
+                           "--no-browser"], env=_env(tmp_path), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=150)
+    left = [one for one in psutil.process_iter() if _is_server_of(one, tmp_path)]
+    for one in left:
+        one.kill()
+    assert done.returncode != 0 and not left and not list(tmp_path.rglob("server.pid"))
+
+
+def _is_server_of(process, tmp_path):
+    with contextlib.suppress(psutil.Error):
+        return process.username() == psutil.Process().username() and str(tmp_path / "data") in process.cmdline()
+    return False
+
+
 def test_where_nobody_may_look_the_server_is_left_running(monkeypatch):
     def refuse(self, kind="inet"):
         raise psutil.AccessDenied(self.pid)

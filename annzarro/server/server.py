@@ -11,7 +11,9 @@ import contextlib
 import json
 import logging
 import os
+import signal
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -128,6 +130,51 @@ def _wait_until_it_listens(proc, port, limit=None):
     return f"it ended with exit code {proc.returncode}.\n" + "\n".join(last)
 
 
+def _start_detached(cmd, port) -> bool:
+    """Start the server that stays when this command has ended, and note its number for `annzarro stop`. An interrupt (Ctrl+C) at any moment of it ends
+    the server that was started, for nobody would know of it."""
+    kept, was = [], signal.getsignal(signal.SIGINT)
+    # while it is being started there is no `proc` to end yet, so an interrupt is kept until there is
+    keeps = callable(was) and threading.current_thread() is threading.main_thread()
+    if keeps:
+        signal.signal(signal.SIGINT, lambda *args: kept.append(args))
+    proc = None
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+        if keeps:
+            signal.signal(signal.SIGINT, was)
+        if kept:
+            was(*kept[0])
+        problem = _wait_until_it_listens(proc, port)
+        if problem:
+            logger.error(f"The server did not start: {problem}")
+            return False
+        logger.info(f"Server started in detached mode (PID: {proc.pid})")
+        _note_pid(proc.pid)
+        return True
+    except BaseException:
+        if proc is not None:
+            _end(proc)
+        raise
+    finally:
+        if keeps:
+            signal.signal(signal.SIGINT, was)
+
+
+def _note_pid(pid):
+    """Store the number for `annzarro stop`, in the per-user state directory only: a file in the shared temp directory could be replaced by any user
+    on the machine."""
+    from annzarro.utils.paths import pid_file
+    path = pid_file()
+    try:
+        private_files.makedirs(path.parent)
+        with private_files.open_private(path, "w") as f:
+            f.write(str(pid))
+        logger.info(f"PID file written to {path}")
+    except OSError as e:
+        logger.error(f"Could not write the PID file {path} ({e}); stop the server with `kill {pid}`")
+
+
 def run_server(
     config_file: Optional[str] = None,
     config: Optional[Dict[str, Any]] = None,
@@ -238,8 +285,6 @@ def run_server(
     
     # Handle detached mode if requested
     if detach:
-        import subprocess
-        from pathlib import Path
         
         # Create a new process for running the server
         logger.info("Starting server in detached mode")
@@ -273,39 +318,9 @@ def run_server(
             cmd.append("--no-browser")
             logger.info("Using --no-browser flag for detached process")
         
-        # Start detached process
-        proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            start_new_session=True
-        )
-        try:
-            problem = _wait_until_it_listens(proc, port)
-        except BaseException:                       # Ctrl+C: no server that `annzarro stop` does not know
-            _end(proc)
-            raise
-        if problem:
-            logger.error(f"The server did not start: {problem}")
+        if not _start_detached(cmd, port):
             return False
 
-        # Server started successfully in background
-        logger.info(f"Server started in detached mode (PID: {proc.pid})")
-        
-        # Store the PID for `annzarro stop`, in the per-user state directory
-        # only: a file in the shared temp directory could be replaced by any
-        # user on the machine.
-        from annzarro.utils.paths import pid_file
-        path = pid_file()
-        try:
-            private_files.makedirs(path.parent)
-            with private_files.open_private(path, "w") as f:
-                f.write(str(proc.pid))
-            logger.info(f"PID file written to {path}")
-        except OSError as e:
-            logger.error(f"Could not write the PID file {path} ({e}); stop the server "
-                         f"with `kill {proc.pid}`")
-            
     else:
         entrance = app.extensions.get("annzarro_agent_entrance")
         try:
