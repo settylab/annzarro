@@ -9,7 +9,7 @@ import { appUrl } from '../utils/app-url.js';
 import { csrfFetch } from '../utils/csrf.js';
 import { readJson } from '../utils/load-scope.js';
 import { proofHeaders } from './visitor.js';
-import { headers, contract, routes } from './contract.js';
+import { enums, headers, contract, routes } from './contract.js';
 import { heldAgainst } from './open-dataset.js';
 
 export const INSTANCE_HEADER = headers.instance; // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
@@ -70,6 +70,17 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
     }
 
     const post = async (path, body = {}) => json(await call('POST', path, body));
+    let begun = () => () => {};
+    /** What stops an agent or takes something from it: told from the moment it is asked until its answer (stop-line.js). */
+    const stop = async (kind, ask) => {
+        const answer = ask();       // first: a stop is sent whatever becomes of the line that tells of it
+        let over = () => {};
+        try { over = begun(kind); } catch (error) { console.warn('A stop is not told of:', error); }
+        try { return await answer; } finally { over(); }
+    };
+    const stopIf = (stops, kind, ask) => (stops ? stop(kind, ask) : ask());
+    /** Images: only "Always" takes nothing away for certain. */
+    const lessImages = (images) => images !== undefined && images !== 'on';
     const asPage = (path, more = {}) => {
         const said = new URLSearchParams(Object.entries({ page: getPage(), ...more }).filter(([, value]) => value)).toString();
         return said ? `${path}?${said}` : path;
@@ -83,6 +94,8 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
 
     return {
         instance: () => instance,
+        /** @param {(kind: string) => () => void} begin - called as a stop is asked for; what it returns, at its answer */
+        watchStops(begin) { begun = begin; },
         /** `auth/me` (an existing route, not an agent one): who the filter the user kept belongs to. null when it cannot answer. */
         async me() {
             try {
@@ -124,9 +137,9 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         /** A visitor's secret for this browser, where visitors may have agents. */
         makeVisitor: async () => (await post('visitor')).visitor,
         /** Lock (contract 3b): ends the token this request carries, on the server. */
-        async lockOwner() { await json(await call('DELETE', 'owner')); },
+        lockOwner: () => stop('lock', async () => { await json(await call('DELETE', 'owner')); }),
         makePairing: () => post('pairing'),
-        async voidPairing() { await json(await call('DELETE', 'pairing')); },
+        voidPairing: () => stop('cancel', async () => { await json(await call('DELETE', 'pairing')); }),
         // `version`, where a call takes it: the state the user saw when they chose. The server refuses to widen anything from an older one.
         // `page`: the page an agent with a key belongs to from then on
         allow: (grant, { datasets, every, seeView, version, page }) => decide(`grants/${id(grant)}/allow`, { datasets, ...(every ? { every: true } : {}), see_view: !!seeView, version, ...(page ? { page } : {}) }),
@@ -140,37 +153,37 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         bye: async (page, load, count) => json(await call('POST', `pages/${id(page)}/bye`, { load, count }, {}, { keepalive: true })),
         /** A new key for AnnZarro: every agent ends. The route's name is the contract's, once there is one (`canMakeKey`). */
         newKey: () => post(routes.new_key.path),
-        deny: (grant) => decide(`grants/${id(grant)}/deny`),
-        revoke: (grant) => decide(`grants/${id(grant)}/revoke`),
-        pause: (grant) => decide(`grants/${id(grant)}/pause`),
+        deny: (grant) => stop('deny', () => decide(`grants/${id(grant)}/deny`)),
+        revoke: (grant) => stop('revoke', () => decide(`grants/${id(grant)}/revoke`)),
+        pause: (grant) => stop('pause', () => decide(`grants/${id(grant)}/pause`)),
         resume: (grant, version) => decide(`grants/${id(grant)}/resume`, { version }),
         /** A level for this page, or keeping the one it holds (`renew`); `keepalive` for the request a closing page sends. */
-        level: async (grant, level, page, { version, images = false, renew = false, keepalive = false } = {}) => json(await call('POST', asPage(`grants/${id(grant)}/level`),
-            { level, page, version, ...(images ? { images: true } : {}), ...(renew ? { renew: true } : {}) }, {}, keepalive ? { keepalive: true } : {})),
+        level: (grant, level, page, { version, images = false, renew = false, keepalive = false } = {}) => stopIf(level === enums.levels[0] && !renew, 'alter', async () => json(await call('POST', asPage(`grants/${id(grant)}/level`),
+            { level, page, version, ...(images ? { images: true } : {}), ...(renew ? { renew: true } : {}) }, {}, keepalive ? { keepalive: true } : {}))),
         /** "Add this dataset": the one way a grant gains a dataset. */
         addDataset: (grant, dataset, version) => decide(`grants/${id(grant)}/scope`, { dataset, add: true, version }),
         /** "Choose datasets…" of an allowed agent: all of them in one change, or none (`refused` names those that cannot be opened). */
         addDatasets: (grant, datasets, version) => decide(`grants/${id(grant)}/scope`, { datasets, add: true, version }),
         /** "Take away": the agent loses this dataset, given by name or not; it always applies. */
-        takeAway: (grant, mark, version) => decide(`grants/${id(grant)}/scope`, { mark, remove: true, version }),
+        takeAway: (grant, mark, version) => stop('take', () => decide(`grants/${id(grant)}/scope`, { mark, remove: true, version })),
         /** Datasets kept out of that rule, also before it is set: all of them or none. */
-        keepOut: (grant, datasets, version) => decide(`grants/${id(grant)}/scope`, { datasets, keep_out: true, version }),
+        keepOut: (grant, datasets, version) => stop('take', () => decide(`grants/${id(grant)}/scope`, { datasets, keep_out: true, version })),
         /** Datasets kept out, by the marks of their rows, are no longer. */
         letBack: (grant, marks, version) => decide(`grants/${id(grant)}/scope`, { let_back: marks, version }),
         /** The one choice of Images for all that the agent has under every dataset. */
-        everyImages: (grant, images, version) => decide(`grants/${id(grant)}/scope`, { every_images: images, version }),
+        everyImages: (grant, images, version) => stopIf(lessImages(images), 'alter', () => decide(`grants/${id(grant)}/scope`, { every_images: images, version })),
         /** The datasets the agent used under the rule, the last one first, and those kept out: the state only counts them. */
         everyLists: (grant) => call('GET', `grants/${id(grant)}/every`).then(json),
         /** Every dataset the user can open, for 7 days from now, or only the ones they name. */
-        everyDataset: (grant, every, version) => decide(`grants/${id(grant)}/every`, { every: !!every, version }),
+        everyDataset: (grant, every, version) => stopIf(!every, 'take', () => decide(`grants/${id(grant)}/every`, { every: !!every, version })),
         /** What that would reach now. */
         everyFound: () => call('GET', 'every').then(json),
         /** The row's tick after Allow: `{see_view}` alone (contract C9). */
-        seeView: (grant, seeView, version) => decide(`grants/${id(grant)}/scope`, { see_view: !!seeView, version }),
-        scope: (grant, { dataset, images, values, version }) => decide(`grants/${id(grant)}/scope`, { dataset, images, values, version }),
+        seeView: (grant, seeView, version) => stopIf(!seeView, 'take', () => decide(`grants/${id(grant)}/scope`, { see_view: !!seeView, version })),
+        scope: (grant, { dataset, images, values, version }) => stopIf(values === false || lessImages(images), 'alter', () => decide(`grants/${id(grant)}/scope`, { dataset, images, values, version })),
         consent: (render) => post(`renders/${id(render)}/consent`),
-        cancelRender: (render) => post(`renders/${id(render)}/cancel`),
-        decline: (render) => post(`renders/${id(render)}/decline`),
+        cancelRender: (render) => stop('cancel', () => post(`renders/${id(render)}/cancel`)),
+        decline: (render) => stop('decline', () => post(`renders/${id(render)}/decline`)),
         /** The page form of a proposal: the card form with `document` (text) and `findings`. */
         proposal: (pid) => call('GET', `proposals/${id(pid)}`).then(json),
         async proposalImage(pid) {
@@ -179,19 +192,19 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
             return response.blob();
         },
         acceptProposal: (pid, body) => post(`proposals/${id(pid)}/accept`, body),
-        declineProposal: (pid, body) => post(`proposals/${id(pid)}/decline`, body),
+        declineProposal: (pid, body) => stop('decline', () => post(`proposals/${id(pid)}/decline`, body)),
         startGuide: (gid, body) => post(`guides/${id(gid)}/start`, body),
-        declineGuide: (gid) => post(`guides/${id(gid)}/decline`),
+        declineGuide: (gid) => stop('decline', () => post(`guides/${id(gid)}/decline`)),
         /** `keepalive` for the request a closing page sends. */
         endGuide: async (gid, body, keepalive = false) => json(await call('POST', `guides/${id(gid)}/end`, body, {}, keepalive ? { keepalive: true } : {})),
         proposalResult: (pid, body) => post(`proposals/${id(pid)}/result`, body),
         /** Upload the current view while a grant with the tick is active (M2 contract 3a). */
         putView: async (body) => { await json(await call('PUT', 'view', body)); },
         /** `paused: false` is Resume all (contract 3b): resuming each grant leaves the user's switch on. */
-        pauseAll: (paused = true, version = undefined) => decide('pause-all', { paused: !!paused, version }),
-        revokeAll: () => decide('revoke-all'),
+        pauseAll: (paused = true, version = undefined) => stopIf(paused, 'pauseAll', () => decide('pause-all', { paused: !!paused, version })),
+        revokeAll: () => stop('revokeAll', () => decide('revoke-all')),
         /** The owner's, where visitors have agents of their own: all of theirs, and none of the owner's. */
-        revokeVisitors: () => decide('revoke-visitors'),
+        revokeVisitors: () => stop('revokeVisitors', () => decide('revoke-visitors')),
         /** Later on the notice of what waits: whom it says nothing of for a while; and the end of it. */
         later: (body) => post('later', body),
         async endLater() { await json(await call('DELETE', 'later')); },

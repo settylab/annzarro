@@ -29,6 +29,7 @@ import { createActivitySection } from './panel-activity.js';
 import { GUIDE_URL, offersOtherWays } from './facts.js';
 import { dialogNote, askInCard, leaveQuestions } from '../ui/card-dialog.js';
 import { UNLOCK_WORDS } from './unlock-dialog.js';
+import { createStopLine } from './stop-line.js';
 import { inOrder } from './proposal-check.js';
 
 const OWNER_WARNING = 'This AnnZarro has no sign-in: other users of this machine can open it and see its data.';
@@ -66,8 +67,10 @@ export function createPanel(ctx) {
     // why there is a lock at all, and who can change that (the unlock dialog says the same)
     const whyLocks = () => [h('p', { class: 'mb-1', text: UNLOCK_WORDS.signIn }), h('p', { class: 'mb-1', text: UNLOCK_WORDS.settings })];
     const locks = h('details', { class: 'small text-muted agents-why-locks', attrs: { hidden: true } }, h('summary', { text: 'Why pages are locked' }), ...whyLocks());
-    const header = h('div', { class: 'agents-panel-head' }, h('h2', { class: 'fs-5 mb-0 flex-grow-1', text: 'Agents' }), lockButton, unlockButton,
-        h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }));
+    const stops = createStopLine();
+    ctx.api.watchStops?.(stops.begin);
+    const header = h('div', { class: 'agents-panel-head' }, h('h2', { class: 'fs-5 mb-0 flex-grow-1', text: 'Agents' }), stops.doing, lockButton, unlockButton,
+        h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }), stops.notYet);
     const foot = h('div', { class: 'agents-foot d-flex gap-2 flex-wrap' });
     const hosts = { drawing: h('div'), waiting: h('div'), requests: h('div'), agents: h('div'), drawn: h('div'), foot };
     const connect = createConnectSection({ api: ctx.api, getState: () => state, instance: ctx.instance, dataset: ctx.dataset, onChanged: ctx.onChanged });

@@ -25,7 +25,9 @@
     .agents-panel { z-index: 99; box-shadow: none; }
     body[data-agents-room] .tile-container { margin-right: 26rem; }
 }
-.agents-panel-head { display: flex; align-items: center; gap: 0.5rem; margin: -0.75rem -1rem 0.5rem; padding: 0.75rem 1rem 0.4rem; position: sticky; top: -0.75rem; z-index: 2; background: var(--az-surface); }
+.agents-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: -0.75rem -1rem 0.5rem; padding: 0.75rem 1rem 0.4rem; position: sticky; top: -0.75rem; z-index: 2; background: var(--az-surface); }
+.agents-not-yet { flex: 1 0 100%; padding: 0.4rem 0.6rem; font-size: 0.85rem; font-weight: 600; background: var(--az-warn-bg); color: var(--az-warn-text); border: 1px solid var(--az-warn-border); border-radius: 0.25rem; }
+.agents-not-yet[hidden] { display: none; }
 .agents-warning { margin-bottom: 0.75rem; padding: 0.5rem 0.6rem; font-size: 0.85rem; background: var(--az-warn-bg); color: var(--az-warn-text); border: 1px solid var(--az-warn-border); border-radius: 0.25rem; }
 .agents-heading { font-size: 0.95rem; font-weight: 600; margin: 1rem 0 0.4rem; }
 .agents-row, .agents-card { padding: 0.5rem 0.6rem; margin-bottom: 0.5rem; border: 1px solid var(--az-border); border-radius: 0.25rem; background: var(--az-card-bg); }

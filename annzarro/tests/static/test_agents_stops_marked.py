@@ -47,5 +47,9 @@ def test_a_button_that_takes_away_has_the_mark_or_a_reason():
     assert ("panel-requests.js", "Dismiss", True) in stops
 
 
+def test_a_stop_that_is_made_by_a_helper_has_the_mark():
+    assert re.search(r"press\('Only the ones I name', .*'data-stops'", (AGENTS / "every-dataset.js").read_text(encoding="utf-8"))
+
+
 def test_the_pause_button_has_the_mark_while_it_pauses():
     assert re.search(r"if \(!paused\) el\.dataset\.stops = ''", (AGENTS / "pause-button.js").read_text(encoding="utf-8"))

@@ -1,0 +1,84 @@
+"""A stop that has no answer is never silent (static/js/agents/stop-line.js): the panel's head says at once what the page is doing, and after 2 s that it is
+not known whether it came about, and what stops an agent for sure, until the answer comes. The agent routes are the mock's, and hold their answer.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import pytest
+
+from annzarro.tests.browser.test_agents_levels import browser, owner_server  # noqa: F401
+from annzarro.tests.browser.test_agents_lost_stop import _stop
+from annzarro.tests.browser.test_agents_page import on_server  # noqa: F401
+from annzarro.tests.browser.test_agents_slow_answers import open_page, panel  # noqa: F401
+from annzarro.tests.browser.waits import card_stood, expect_stays
+
+DOING, NOT_YET = ".agents-stopping", ".agents-not-yet"
+NO_ANSWER = "AnnZarro has not answered, so it is not known whether "
+FOR_SURE = " To stop {} for sure, end the agent itself or quit AnnZarro."          # not of Lock: an agent goes on reading
+#: the stop -> its request, what the page says at once, and what is not known without an answer
+SAYS = {
+    "Pause": ("**/grants/g1/pause*", "Pausing…", "the agent is paused"),
+    "Pause all": ("**/pause-all*", "Pausing…", "all agents are paused"),
+    "Revoke": ("**/grants/g1/revoke*", "Revoking…", "the agent is revoked"),
+    "Revoke all": ("**/revoke-all*", "Revoking…", "all agents are revoked"),
+    "Lock": ("**/agent/owner", "Locking…", "this AnnZarro is locked"),
+    "Deny": ("**/grants/p9/deny*", "Denying…", "the request is denied"),
+    "Decline": ("**/renders/r1/decline", "Declining…", "the request is declined"),
+    "Decline a proposal": ("**/proposals/*/decline", "Declining…", "the request is declined"),
+    "Decline a guide": ("**/guides/*/decline", "Declining…", "the request is declined"),
+    "Cancel a drawing": ("**/renders/d5/cancel", "Cancelling…", "it is cancelled"),
+    "a tick taken away": ("**/grants/g1/scope*", "Taking away…", "it is taken away"),
+}
+
+
+def _press(panel, name):  # noqa: F811
+    """The stop is pressed and its request held: the page, and the requests that wait."""
+    mock, page, found, _tail = _stop(panel, "Pause" if name == "Lock" else name)
+    held = []
+    page.route(SAYS[name][0], lambda route: held.append(route) if route.request.method != "GET" else route.fallback())
+    if name == "Lock":
+        found = page.locator(".agents-panel-head button:text-is('Lock')")
+    stood = page.evaluate("() => document.querySelector('.agents-tabs').getBoundingClientRect().top")
+    found.click()
+    if name.startswith("Revoke"):
+        page.locator("#agents-panel .session-card-ask button").first.click()
+    page.wait_for_function("(css) => document.querySelector(css).textContent", arg=DOING, timeout=1000)
+    assert page.evaluate("() => document.querySelector('.agents-tabs').getBoundingClientRect().top") == stood, "the word moves nothing"
+    return mock, page, held
+
+
+@pytest.mark.parametrize("name", SAYS)
+def test_a_stop_says_at_once_what_it_does_and_then_that_it_is_not_known(panel, name):  # noqa: F811
+    _url, doing, unknown = SAYS[name]
+    _mock, page, held = _press(panel, name)
+    assert page.inner_text(DOING) == doing and page.locator(NOT_YET).is_hidden()
+    page.locator(NOT_YET).wait_for(timeout=6000)
+    words = f"{NO_ANSWER}{unknown}.{'' if name == 'Lock' else FOR_SURE.format('it' if name in ('Pause', 'Revoke') else 'an agent')}"
+    assert page.inner_text(NOT_YET) == words
+    expect_stays(lambda: page.inner_text(NOT_YET) == words, "it stays until the answer comes", page=page)
+    assert held
+    for route in held:
+        route.fallback()
+    page.wait_for_function("([a, b]) => !document.querySelector(a).textContent && document.querySelector(b).hidden", arg=[DOING, NOT_YET], timeout=20000)
+
+
+def test_two_stops_without_an_answer_are_both_named_and_each_goes_with_its_own(panel):  # noqa: F811
+    _mock, page, held = _press(panel, "Pause")
+    page.route("**/grants/g2/revoke*", lambda route: held.append(route))
+    card_stood(page)
+    page.click("[data-focus-key='revoke-g2']")
+    page.locator("#agents-panel .session-card-ask button").first.click()
+    page.wait_for_function("(css) => document.querySelector(css).textContent.includes(' whether this has been done: pausing, revoking. ')", arg=NOT_YET, timeout=8000)
+    held[0].fallback()
+    page.wait_for_function("(css) => document.querySelector(css).textContent.includes(' not known whether the agent is revoked. ')", arg=NOT_YET, timeout=20000)
+    held[1].abort()
+    page.locator(NOT_YET).wait_for(state="hidden", timeout=20000)
+
+
+def test_a_stop_that_is_answered_says_no_more_than_its_word(panel):  # noqa: F811
+    mock, page, _found, tail = _stop(panel, "Pause")
+    page.evaluate("() => { window.__said = []; new MutationObserver(() => window.__said.push(document.querySelector('.agents-stopping').textContent))"
+                  ".observe(document.querySelector('.agents-stopping'), { childList: true, characterData: true, subtree: true }); }")
+    page.click("[data-focus-key='pause-g1']")
+    page.wait_for_function("() => window.__said.at(-1) === ''", timeout=10000)
+    assert page.evaluate("() => window.__said") == ["Pausing…", ""] and len(mock.count("POST", tail)) == 1
+    expect_stays(lambda: page.locator(NOT_YET).is_hidden(), "nothing more is said after an answer", page=page, seconds=2.5)

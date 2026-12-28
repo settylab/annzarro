@@ -3205,6 +3205,11 @@
   "test_after_a_proposal_that_did_not_open_the_users_next_change_is_saved",
   "test_the_mark_of_a_kept_proposal_does_not_bring_the_bar"
  ],
+ "annzarro/tests/browser/test_agents_stop_unanswered.py": [
+  "test_a_stop_says_at_once_what_it_does_and_then_that_it_is_not_known",
+  "test_a_stop_that_is_answered_says_no_more_than_its_word",
+  "test_two_stops_without_an_answer_are_both_named_and_each_goes_with_its_own"
+ ],
  "annzarro/tests/browser/test_agents_stuck_proposal.py": [
   "test_a_retry_pressed_during_a_later_preview_opens_the_users_view_as_theirs",
   "test_a_switch_of_dataset_leaves_the_proposal_behind_though_the_view_before_cannot_be_loaded",
@@ -11144,6 +11149,11 @@
   "a connect string goes into a command only in its exact form",
   "every single changed character, and every two neighbours swapped, is noticed",
   "the check characters are the ones of the contract\\'s table"
+ ],
+ "annzarro/tests/js/agents-stop-told.test.mjs": [
+  "a stop is told of until it has ${how}",
+  "a stop whose line cannot be shown is sent all the same",
+  "what gives something is not told of as a stop"
  ],
  "annzarro/tests/js/agents-table-filters.test.mjs": [
   "Review has every condition and every value of a filter, where the server\\'s words count some",
@@ -23336,6 +23346,7 @@
  ],
  "annzarro/tests/static/test_agents_stops_marked.py": [
   "test_a_button_that_takes_away_has_the_mark_or_a_reason",
+  "test_a_stop_that_is_made_by_a_helper_has_the_mark",
   "test_the_pause_button_has_the_mark_while_it_pauses"
  ],
  "annzarro/tests/static/test_agents_user_guide.py": [
