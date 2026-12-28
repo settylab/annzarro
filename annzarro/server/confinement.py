@@ -200,6 +200,11 @@ def allowed_roots(config):
         return roots
 
 
+def within(real, roots):
+    """:func:`is_inside` for a path that is real already: the disk is not asked."""
+    return any(real == root or real.startswith(root.rstrip(os.sep) + os.sep) for root in roots)
+
+
 def is_inside(path, roots):
     """Whether ``path`` really resolves to one of ``roots`` or below it.
 

@@ -22,6 +22,7 @@ A corrupt overlay fails closed: no overlay roots, an ERROR in the log, and
 ``status()`` says so; the YAML roots keep working.
 """
 
+import json
 import os
 
 from .. import atomic_store, share_rights
@@ -29,6 +30,8 @@ from . import OVERLAY_KEYS, state_dir
 
 FILE_NAME = "overlay.json"
 VERSION = 1
+#: chosen: how often a change of the data folders is begun again because the list, or another file it goes by, changed meanwhile
+TRIES = 5
 
 
 def path(config):
@@ -130,20 +133,36 @@ def update(config, mutate):
     """Change the overlay under its lock: ``mutate(overlay)`` edits the dict
     (only ``OVERLAY_KEYS`` may be added or changed; other keys are kept as
     they are) and may return a value. Raises if the file is corrupt rather
-    than replace it."""
+    than replace it.
+
+    **No data folder is looked at while the file is held**, by ``mutate``
+    neither: every setting of the site is saved into the same one. What a
+    change needs to know of them is asked before, and ``mutate`` may run
+    more than once."""
     os.makedirs(state_dir(config, create=True), exist_ok=True)
     watcher = _watcher(config)
 
+    moved, asked = [], None
+
     def apply(data):
+        roots = json.dumps(data.get("data_roots"))
         before = {k: v for k, v in data.items() if k not in OVERLAY_KEYS}
         result = mutate(data)
         if {k: v for k, v in data.items() if k not in OVERLAY_KEYS} != before:
             raise ValueError("the overlay only takes the keys " + ", ".join(OVERLAY_KEYS))
         data["version"] = VERSION
+        moved[:] = [json.dumps(data.get("data_roots")) != roots]
         return result
 
     try:
-        return atomic_store.update_json(path(config), apply, _default(), around=lambda data: share_rights.guarded(config, path(config), data))
+        for _ in range(TRIES):
+            try:
+                result = atomic_store.update_json(path(config), apply, _default(), around=lambda data: share_rights.guarded(config, path(config), data, asked))
+                break
+            except share_rights.AskFirst as first:
+                asked = share_rights.asked_first(config, path(config), first.data)
+        else:
+            raise atomic_store.LockTimeout("the users, the grants or the settings are being changed")
     finally:
         watcher.invalidate()
         try:
@@ -152,3 +171,6 @@ def update(config, mutate):
                 g.__dict__.pop("_overlay_roots", None)
         except ImportError:
             pass
+    if moved[0]:
+        share_rights.folders_changed(config)
+    return result

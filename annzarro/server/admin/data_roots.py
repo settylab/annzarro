@@ -25,7 +25,7 @@ import time
 
 from flask import current_app, jsonify, request
 
-from .. import confinement, panel_sets, permissions, request_body
+from .. import atomic_store, confinement, panel_sets, permissions, request_body
 from ..routes import dataset_folders
 from . import audit, overlay
 from .guard import require_admin
@@ -243,6 +243,33 @@ def _typed_path():
     return path
 
 
+class _Unseen(Exception):
+    """The list names a data folder that was not looked at: somebody added it meanwhile."""
+
+
+def _change(config, look, mutate):
+    """``overlay.update`` with ``mutate(data, seen)``, where ``seen`` holds what ``look(path)`` said of each data folder on the list. They are looked at
+    before the file is held and held against it by their texts; one that was added meanwhile is looked at too, and the change begun again."""
+    seen = {}
+
+    def held(data):
+        roots = data.get("data_roots")
+        for item in roots if isinstance(roots, list) else []:
+            stored = item.get("path") if isinstance(item, dict) else None
+            if isinstance(stored, str) and os.path.isabs(stored) and stored not in seen:
+                raise _Unseen(stored)
+        return mutate(data, seen)
+    for _ in range(overlay.TRIES):
+        for one in overlay.data_roots(config):
+            if os.path.isabs(one["path"]) and one["path"] not in seen:
+                seen[one["path"]] = look(one["path"])
+        try:
+            return overlay.update(config, held)
+        except _Unseen:
+            continue
+    raise atomic_store.LockTimeout("the list of data folders is being changed")
+
+
 @require_admin
 def add_root():
     """POST /api/v1/admin/data-roots {path}"""
@@ -267,22 +294,21 @@ def add_root():
         return _error(400, "not_a_directory", "That is not a directory on the server.")
     username, _ = permissions.current_user()
     added_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    configured, state, own = confinement.configured_roots(config), [_real(place) for place in _server_state(config)], _own_folders(config)
 
-    def mutate(data):
+    def look(stored):
+        """The real path of a data folder that counts, else None."""
+        held = _real(stored)
+        return held if os.path.isdir(held) and confinement.is_inside(held, parents) else None
+
+    def mutate(data, seen):
         roots = data.setdefault("data_roots", [])
-        if confinement.is_inside(real, confinement.configured_roots(config)):
+        stored = [item.get("path") for item in roots if isinstance(item, dict)]
+        if confinement.within(real, configured + [seen[one] for one in stored if isinstance(one, str) and seen.get(one)]):
             return "already_allowed"
-        for item in roots:
-            stored = item.get("path") if isinstance(item, dict) else None
-            if isinstance(stored, str) and os.path.isabs(stored):
-                held = _real(stored)
-                if os.path.isdir(held) and confinement.is_inside(held, parents) \
-                        and confinement.is_inside(real, [held]):
-                    return "already_allowed"
         if real in parents:
             return "is_a_parent"
-        if any(confinement.is_inside(_real(state), [real]) for state in _server_state(config)) \
-                or confinement.is_inside(real, _own_folders(config)):
+        if any(confinement.within(place, [real]) for place in state) or confinement.within(real, own):
             return "contains_server_state"
         if len(roots) >= MAX_ADMIN_ROOTS:
             return "too_many"
@@ -290,7 +316,7 @@ def add_root():
         return None
 
     try:
-        problem = overlay.update(config, mutate)
+        problem = _change(config, look, mutate)
     except ValueError:
         logger.exception("The overlay could not be updated")
         return _error(503, "overlay_unreadable", "The admin state file cannot be read; see the server log.")
@@ -339,21 +365,22 @@ def remove_root():
         return _error(409, "from_config", "That directory comes from the server's configuration; edit the YAML.")
     gone = []
 
-    def mutate(data):
+    def mutate(data, seen):
         roots = data.get("data_roots")
         if not isinstance(roots, list):
             return
+        gone.clear()
         keep = []
         for item in roots:
             stored = item.get("path") if isinstance(item, dict) else None
-            if isinstance(stored, str) and (stored == path or (os.path.isabs(stored) and _real(stored) == real)):
+            if isinstance(stored, str) and (stored == path or seen.get(stored) == real):
                 gone.append(item)
             else:
                 keep.append(item)
         roots[:] = keep
 
     try:
-        overlay.update(config, mutate)
+        _change(config, _real, mutate)
     except ValueError:
         logger.exception("The overlay could not be updated")
         return _error(503, "overlay_unreadable", "The admin state file cannot be read; see the server log.")
