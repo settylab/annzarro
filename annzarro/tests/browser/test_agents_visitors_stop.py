@@ -66,3 +66,19 @@ def test_a_press_counts_while_visitors_agents_come_and_go(owner, name):
         _sent(page, mock, "pause-all")
     else:
         page.locator(FOOT + " .session-card-ask").wait_for(timeout=5000)
+
+
+def test_the_visitors_stop_without_an_answer_says_what_the_owner_can_do(owner):
+    _mock, page = owner
+    held = []
+    page.route("**/revoke-visitors*", lambda route: held.append(route))
+    card_stood(page)
+    page.click(STOP)
+    page.locator("#agents-panel .session-card-ask button").first.click()
+    page.locator("#agents-panel .agents-not-yet").wait_for(timeout=8000)
+    assert page.inner_text("#agents-panel .agents-not-yet") == (
+        "AnnZarro has not answered, so it is not known whether the agents of visitors are revoked. "
+        "To stop them for sure, quit AnnZarro, and look here again after you start it.")
+    assert held
+    held[0].fallback()
+    page.locator("#agents-panel .agents-not-yet").wait_for(state="hidden", timeout=20000)

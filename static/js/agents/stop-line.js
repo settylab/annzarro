@@ -21,8 +21,11 @@ const WORDS = {
     take: ['Taking away\u2026', 'it is taken away'],
     alter: ['Changing\u2026', 'your choice has arrived'],
 };
-/** Not said of Lock alone: that closes the pages, and an agent goes on reading. */
-const forSure = (kinds) => (kinds.every((kind) => kind === 'lock') ? '' : ` To stop ${kinds.length === 1 && ['pause', 'revoke'].includes(kinds[0]) ? 'it' : 'an agent'} for sure, quit AnnZarro, and end the agent before you start it again.`);
+/** Not said of Lock alone: that closes the pages, and an agent goes on reading. A visitor's agent is not the owner's to end where it runs. */
+// export-unused-ok: asked by its Node test (agents-stop-told.test.mjs)
+export const forSure = (kinds) => (kinds.every((kind) => kind === 'lock') ? '' : kinds.includes('revokeVisitors')
+    ? ' To stop them for sure, quit AnnZarro, and look here again after you start it.'
+    : ` To stop ${kinds.length === 1 && ['pause', 'revoke'].includes(kinds[0]) ? 'it' : 'an agent'} for sure, quit AnnZarro, and end the agent before you start it again.`);
 
 /**
  * @param {(words: string) => void} [told] - what the line says now, for a page whose panel is shut

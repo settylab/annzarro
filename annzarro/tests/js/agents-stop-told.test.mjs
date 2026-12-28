@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createAgentApi } from '../../../static/js/agents/api.js';
+import { forSure } from '../../../static/js/agents/stop-line.js';
 
 const answers = (status = 200) => new Response('{}', { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -181,4 +182,13 @@ test('a level that is only kept, or chosen higher, stops nothing', () => {
     quiet(api.level('g1', 'add', 'p', { version: 1 }));
     quiet(api.level('g1', 'ask', 'p', { version: 1, renew: true }));
     assert.equal(api.stopping('g1'), false);
+});
+
+test('where the agents of visitors may not be stopped the owner is not told to end them', () => {
+    for (const kinds of [['revokeVisitors'], ['pause', 'revokeVisitors'], ['revokeVisitors', 'lock']]) {
+        assert.equal(forSure(kinds), ' To stop them for sure, quit AnnZarro, and look here again after you start it.');
+    }
+    assert.match(forSure(['pause']), /^ To stop it for sure, .* end the agent before/);
+    assert.match(forSure(['pauseAll', 'lock']), /^ To stop an agent for sure, .* end the agent before/);
+    assert.equal(forSure(['lock']), '');
 });

@@ -3287,7 +3287,8 @@
  ],
  "annzarro/tests/browser/test_agents_visitors_stop.py": [
   "test_a_press_counts_while_visitors_agents_come_and_go",
-  "test_a_question_stays_while_visitors_agents_come_and_go"
+  "test_a_question_stays_while_visitors_agents_come_and_go",
+  "test_the_visitors_stop_without_an_answer_says_what_the_owner_can_do"
  ],
  "annzarro/tests/browser/test_agents_waiting_notice.py": [
   "test_a_card_that_show_brings_up_takes_no_press_at_once",
@@ -11177,7 +11178,8 @@
   "a stop under way is no reason on a card until it takes long",
   "a stop whose line cannot be shown is sent all the same",
   "an error of AnnZarro itself is an answer: the next state shows what holds",
-  "what gives something is not told of as a stop"
+  "what gives something is not told of as a stop",
+  "where the agents of visitors may not be stopped the owner is not told to end them"
  ],
  "annzarro/tests/js/agents-table-filters.test.mjs": [
   "Review has every condition and every value of a filter, where the server\\'s words count some",
