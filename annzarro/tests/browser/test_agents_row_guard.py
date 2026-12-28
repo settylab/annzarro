@@ -216,7 +216,7 @@ def test_a_question_that_is_open_while_a_row_above_goes_gives_nothing_to_another
     page.wait_for_selector(".agents-row[data-grant=g1]", state="detached", timeout=20000)
     page.wait_for_function("() => !document.querySelector('.session-card-ask')")
     assert mock.count("POST", "/scope") == []
-    assert row.locator(".dialog-note").inner_text(), "the row says that the question went"
+    assert page.locator(".agents-aside .dialog-note").inner_text(), "the page says that the question went"
 
 
 @pytest.mark.parametrize("pushed", [False, True], ids=["in sight", "pushed out of sight"])
@@ -241,13 +241,15 @@ def test_an_answer_moves_the_row_it_was_given_in_only_where_that_is_out_of_sight
 IN_SIGHT = """(what) => { const root = document.getElementById('agents-panel'), all = root.getBoundingClientRect(), box = (what ? document.querySelector(what) : document.activeElement).getBoundingClientRect();
     const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(root);
     return box.height > 0 && box.top >= all.top + (parseFloat(scrollPaddingTop) || 0) - 1 && box.bottom <= all.bottom - (parseFloat(scrollPaddingBottom) || 0) + 1; }"""
+SEEN = "(css) => { const el = document.querySelector(css), box = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(box.x + 5, box.y + box.height / 2)); }"      # at the lower end, over the list
+TOP = "() => document.getElementById('agents-panel').scrollTop"
 ENDS_UNDER = """(row) => { const root = document.getElementById('agents-panel'), edge = root.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(root).scrollPaddingBottom) || 0);
     return document.querySelector(row).getBoundingClientRect().bottom > edge + 40; }"""
-ROW, NOTE = "#agents-pane-agents .agents-row[data-grant=g1]", "#agents-pane-agents .agents-row[data-grant=g1] .dialog-note"
+ROW, NOTE = "#agents-pane-agents .agents-row[data-grant=g1]", ".agents-aside .dialog-note"
 
 
 @pytest.mark.parametrize("what", ["a choice refused", "a tick refused", "a question that went"])
-def test_a_sentence_at_the_end_of_a_long_row_comes_into_sight(panel, what):  # noqa: F811
+def test_a_sentence_about_a_long_row_is_in_sight_and_moves_nothing(panel, what):  # noqa: F811
     """It says that the choice did not count: unseen, the user takes it for one that did."""
     mock = AgentMock(policy={"values": True})
     page = panel(mock, [grant("g1", datasets=(A, B))])
@@ -261,7 +263,8 @@ def test_a_sentence_at_the_end_of_a_long_row_comes_into_sight(panel, what):  # n
         page.click("[data-focus-key='level-add-g1']")
     else:
         page.locator(VIEW.format("g1")).scroll_into_view_if_needed()
-    assert page.evaluate(ENDS_UNDER, ROW), "the case: the end of the row, where the sentence will stand, is out of sight"
+    assert page.evaluate(ENDS_UNDER, ROW), "the case: the end of the row is out of sight"
+    at = page.evaluate(TOP)
     if what == "a question that went":
         mock.elsewhere("grants/g1/scope", {"see_view": True})
     else:
@@ -270,8 +273,9 @@ def test_a_sentence_at_the_end_of_a_long_row_comes_into_sight(panel, what):  # n
         _hold(page, "/scope" if what == "a tick refused" else "/level", press)
         page.evaluate("() => { const held = window.__still; window.__still = null; for (const go of [...held, ...window.__held.splice(0)]) go(); }")
     page.wait_for_selector(NOTE, state="attached", timeout=20000)
-    assert page.inner_text(NOTE).startswith("Something changed")
-    page.wait_for_function(IN_SIGHT, arg=NOTE, timeout=5000)
+    assert ": Something changed" in page.inner_text(NOTE)
+    page.wait_for_function(SEEN, arg=NOTE, timeout=5000)
+    assert page.evaluate(TOP) == at
     assert mock.grants[0]["level"] == "ask"
 
 
@@ -287,26 +291,39 @@ def _long_rows(panel):  # noqa: F811
     return mock, page
 
 
-def test_a_sentence_said_while_the_user_was_in_another_part_is_shown_once_they_are_back(panel):  # noqa: F811
+def test_a_sentence_about_an_agent_is_in_sight_in_another_part_too_and_once_the_user_is_back(panel):  # noqa: F811
     mock, page = _long_rows(panel)
     show_part(page, "For you")
     mock.elsewhere("grants/g1/scope", {"see_view": True})
     page.wait_for_selector(NOTE, state="attached", timeout=20000)
+    page.wait_for_function(SEEN, arg=NOTE, timeout=5000)
     show_part(page, "Agents")
-    page.wait_for_function(IN_SIGHT, arg=NOTE, timeout=5000)
+    page.wait_for_function(SEEN, arg=NOTE, timeout=5000)
 
 
-def test_a_sentence_about_one_agent_moves_nothing_under_a_finger_in_the_row_of_another(panel):  # noqa: F811
+@pytest.mark.parametrize("hand", ["there", "gone"])
+def test_a_sentence_about_one_agent_moves_nothing_under_a_finger_in_the_row_of_another(panel, hand):  # noqa: F811
+    """Once the hand is gone the row above gives back the room of a question that was closed. A browser that holds the place itself does so; WebKit has none such, and there the rows below go up by that room."""
     mock, page = _long_rows(panel)
     page.evaluate("() => document.activeElement.blur()")
     mock.elsewhere("grants/g1/scope", {"see_view": True})
     page.wait_for_selector(NOTE, state="attached", timeout=20000)
-    page.evaluate("() => { const root = document.getElementById('agents-panel'); root.scrollTop = root.scrollHeight; document.querySelector(\"[data-focus-key='revoke-g2']\").focus({ preventScroll: true }); }")
-    assert not page.evaluate(IN_SIGHT, NOTE), "the case: the sentence is out of sight"
-    at = page.evaluate("() => document.getElementById('agents-panel').scrollTop")
+    stop, height = page.locator("[data-focus-key='revoke-g2']"), "() => document.querySelector('.agents-row').offsetHeight"
+    if hand == "there":
+        stop.evaluate("(b) => b.scrollIntoView({ block: 'center' })")
+        box = stop.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.mouse.wheel(0, 1)
+        card_stood(page)
+    else:
+        page.evaluate("() => { const root = document.getElementById('agents-panel'); root.scrollTop = root.scrollHeight; }")
+    stop.evaluate("(b) => b.focus({ preventScroll: true })")
+    place = "(b) => b.getBoundingClientRect().top"
+    at, was = stop.evaluate(place), page.evaluate(height)
     mock.elsewhere("grants/g2/scope", {"see_view": True})
     page.wait_for_function("() => document.getElementById('agents-view-g2').checked", timeout=20000)
-    expect_stays(lambda: page.evaluate("() => document.getElementById('agents-panel').scrollTop") == at, "the row of the second agent stands", page=page)
+    moves = hand == "gone" and page.context.browser.browser_type.name == "webkit"
+    expect_stays(lambda: abs(at - (was - page.evaluate(height) if moves else 0) - stop.evaluate(place)) < 2, "the row of the second agent stands", page=page)
 
 
 def test_a_question_under_the_edge_of_a_low_window_comes_into_sight(panel):  # noqa: F811
@@ -315,3 +332,53 @@ def test_a_question_under_the_edge_of_a_low_window_comes_into_sight(panel):  # n
     page.click("[data-focus-key='level-add-g1']")
     page.wait_for_function("() => document.activeElement.closest('.session-card-ask')")      # its Cancel
     page.wait_for_function(IN_SIGHT, arg=None, timeout=5000)
+
+
+def test_once_the_hand_is_away_the_browser_may_keep_the_place_of_the_list_again(panel):  # noqa: F811
+    """While the hand is there it may not (its scroll anchor). News that draws no row turned that off as well, and for good."""
+    mock = AgentMock(policy={"values": True})
+    page = panel(mock, [grant("g1", datasets=(A, B)), grant("g2", datasets=(A, B))])
+    page.set_viewport_size({"width": 1440, "height": 420})
+    card_stood(page)
+    stop, turned = page.locator("[data-focus-key='pause-g2']"), "(to) => getComputedStyle(document.getElementById('agents-panel')).overflowAnchor === to"
+    stop.evaluate("(b) => b.scrollIntoView({ block: 'center' })")
+    page.evaluate("() => { window.__row = document.querySelector('.agents-row[data-grant=g1]'); }")
+    assert page.evaluate(turned, "auto"), "the case: a browser that knows it, with no hand there"
+    box = stop.bounding_box()
+    page.mouse.move(box["x"] + 60, box["y"] - 20)
+    page.mouse.wheel(0, 1)
+    mock.bump()
+    page.wait_for_function(turned, arg="none", timeout=9000)
+    page.mouse.move(5, 5)
+    page.wait_for_function(turned, arg="auto", timeout=15000)
+    assert page.evaluate("() => window.__row.isConnected"), "the case: no row was drawn anew"
+
+
+#: where a press on it goes
+CENTER = "(b) => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }"
+
+
+def _five(panel):  # noqa: F811
+    """Five agents with long rows, scrolled to the fourth one's Pause."""
+    mock = AgentMock(policy={"values": True})
+    sets = tuple(f"{x}.zarr" for x in "abcdef")
+    page = panel(mock, [grant(f"g{n}", name=f"Agent {n}", datasets=sets) for n in range(1, 6)])
+    page.set_viewport_size({"width": 1500, "height": 900})
+    card_stood(page)
+    following = page.locator("[data-focus-key='pause-g4']")
+    following.evaluate("(b) => b.scrollIntoView({ block: 'end' })")
+    card_stood(page)
+    assert page.evaluate("() => document.getElementById('agents-panel').scrollTop") > 0, "the case: a list that is scrolled"
+    return mock, page
+
+
+def test_news_does_not_move_a_list_on_which_the_pointer_has_long_rested(panel):  # noqa: F811
+    """Its rows are let go by then. They are drawn anew by the news, and are gone for a moment as that happens: the browser may not go by that."""
+    mock, page = _five(panel)
+    page.mouse.click(*page.locator("[data-focus-key='pause-g3']").evaluate(CENTER))
+    page.wait_for_function("() => document.querySelector(\"[data-focus-key='pause-g3']\").textContent === 'Resume'", timeout=20000)
+    page.wait_for_function("() => getComputedStyle(document.getElementById('agents-panel')).overflowAnchor === 'auto'", timeout=25000)          # let go
+    at = page.evaluate("() => document.getElementById('agents-panel').scrollTop")
+    mock.elsewhere("grants/g5/scope", {"see_view": True})
+    page.wait_for_function("() => document.getElementById('agents-view-g5').checked", timeout=20000)
+    expect_stays(lambda: page.evaluate("() => document.getElementById('agents-panel').scrollTop") == at, "the list stays where the user scrolled it", page=page)

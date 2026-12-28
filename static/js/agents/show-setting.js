@@ -1,5 +1,6 @@
 /** From a line that says what is off to the setting itself: a press opens and focuses it and never switches it. And the folds of a row that a repaint keeps open. */
 import { h, button } from './dom.js';
+import { bring } from './panel-sight.js';
 import { SHOWN, STILL_MS } from './press-guard.js';
 
 const opened = new Set();
@@ -29,5 +30,5 @@ export function showSetting(row, focusKey, fold = null) {
     if (!target) return;
     target.focus({ preventScroll: true });
     target.dispatchEvent(new CustomEvent(SHOWN, { bubbles: true }));      // a press right now was still meant for the line
-    setTimeout(() => { const now = document.activeElement; if (now && now.dataset && now.dataset.focusKey === focusKey) now.scrollIntoView({ block: 'nearest' }); }, STILL_MS);
+    setTimeout(() => { const now = document.activeElement; if (now && now.dataset && now.dataset.focusKey === focusKey) bring(now); }, STILL_MS);
 }

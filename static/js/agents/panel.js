@@ -16,6 +16,8 @@ import { createNoticesAside } from './panel-notices.js';
 import { createPauseButtons, NO_ANSWER } from './pause-button.js';
 import { cardKey, createPlaces } from './card-places.js';
 import { h, button, repaint, clock } from './dom.js';
+import { createKeptEnd, createRowPlaces } from './panel-rows.js';
+import { bring, createSight } from './panel-sight.js';
 import { agentsSection } from './panel-agents.js';
 import { waitingSection, drawingSection, drawnSection } from './panel-waiting.js';
 import { showSetting } from './show-setting.js';
@@ -70,12 +72,14 @@ export function createPanel(ctx) {
     // why there is a lock at all, and who can change that (the unlock dialog says the same)
     const whyLocks = () => [h('p', { class: 'mb-1', text: UNLOCK_WORDS.signIn }), h('p', { class: 'mb-1', text: UNLOCK_WORDS.settings })];
     const locks = h('details', { class: 'small text-muted agents-why-locks', attrs: { hidden: true } }, h('summary', { text: 'Why pages are locked' }), ...whyLocks());
-    const stops = createStopLine((words) => ctx.stopUnanswered?.(words), () => ctx.stopTurned?.());
+    const stops = createStopLine((words) => ctx.stopUnanswered?.(words), () => ctx.stopTurned?.(), (paint) => below.say(notYet, paint));
+    const notYet = h('div', {}, stops.notYet);
     ctx.api.watchStops?.(stops.begin);
     const header = h('div', { class: 'agents-panel-head' }, h('h2', { class: 'fs-5 mb-0 flex-grow-1', text: 'Agents' }), stops.doing, lockButton, unlockButton,
-        h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }), stops.notYet);
+        h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }));
     const foot = h('div', { class: 'agents-foot d-flex gap-2 flex-wrap', attrs: { role: 'group', tabindex: '-1' } });
-    const hosts = { drawing: h('div'), waiting: h('div'), requests: h('div'), agents: h('div'), drawn: h('div'), foot };
+    const hosts = { drawing: h('div'), waiting: h('div'), requests: h('div'), agents: h('div'), drawn: h('div'), foot, aside: h('div', { class: 'agents-aside' }) };
+    const rowPlaces = createRowPlaces(hosts.agents, foot, root), sight = createSight(root);
     const connect = createConnectSection({ api: ctx.api, getState: () => state, instance: ctx.instance, dataset: ctx.dataset, onChanged: ctx.onChanged });
     const give = createGiveSection({ api: ctx.api, getState: () => state, instance: ctx.instance, isOpen: () => !root.hidden, paste: ctx.paste, hasDataset: () => !ctx.openPath || !!ctx.openPath() });
     const older = h('details', { class: 'agents-older' }, h('summary', { class: 'small', text: 'Other ways to connect' }),
@@ -95,14 +99,15 @@ export function createPanel(ctx) {
     }
     const tablist = h('ul', { class: 'nav nav-tabs agents-tabs', attrs: { role: 'tablist', 'aria-label': 'Agents' } },
         ...Object.values(tabs).map((tab) => h('li', { class: 'nav-item', attrs: { role: 'presentation' } }, tab)));
-    tablist.addEventListener('shown.bs.tab', (event) => { shown = event.target.dataset.part; if (state) moveOn(); paintCount(); if (said) showSaid(said.place); });
+    tablist.addEventListener('shown.bs.tab', (event) => { shown = event.target.dataset.part; end.forget(); if (state) moveOn(); paintCount(); });
     const waitsText = h('span', { class: 'flex-grow-1' });
     const waits = h('div', { class: 'agents-waits', attrs: { hidden: true } }, waitsText,
         button('Show', () => { showPart('you'); ((stranger && cardOf('grant', stranger.id)) || hosts.waiting.querySelector('.agents-heading')).focus(); }, { kind: 'primary', focusKey: 'show-waiting' }));
     let stranger = null;         // the agent that connected last, until the user has said whether it is theirs: told in every part
     const waitsLine = h('div', {}, waits);
-    const below = createBelow(root, waitsLine, hosts.drawing);
-    root.append(header, warning, visiting, locks, foot, tablist, below.el, h('div', { class: 'tab-content' }, ...Object.values(panes)));
+    const below = createBelow(root, notYet, waitsLine, hosts.drawing, hosts.aside);
+    const content = h('div', { class: 'tab-content' }, ...Object.values(panes)), end = createKeptEnd(root, content);
+    root.append(header, warning, visiting, locks, foot, tablist, below.el, content);
     guardPresses(root, panes.you, panes.agents);
     // a press on a card that the guard lets through is the user's answer to it, but for those that only look
     panes.you.addEventListener('click', (event) => {
@@ -163,10 +168,10 @@ export function createPanel(ctx) {
         repaint(host, build);
         // a question is about the state it was written from: it goes with that, and the row says so
         if (asked) {
-            if (said) dialogNote(said.host, '');
-            said = { place: { name, at: -1, id: about ? about.dataset.grant || about.dataset.render : null }, text: 'takes' in asked.dataset ? STOP_QUESTION_GONE : QUESTION_GONE };
+            if (said) unsay();
+            said = { place: besideRows({ name, at: -1, id: about ? about.dataset.grant || about.dataset.render : null }), text: 'takes' in asked.dataset ? STOP_QUESTION_GONE : QUESTION_GONE };
         }
-        if (said && said.place.name === name) saySo();
+        if (said && said.place.name === name) saySo(); else if (asked && said.place.name === 'aside') sayAside();
     }
 
     const inSight = (name) => !PART_OF[name] || PART_OF[name] === shown;
@@ -174,17 +179,41 @@ export function createPanel(ctx) {
     /** The sentence stands in the row or card it is about, else (the card is gone, or it is about all agents) at the end of its section. */
     function saySo() {
         const { name, id } = said.place;
-        said.host = itemsOf(hosts[name]).find((n) => n.dataset.grant === id || n.dataset.render === id) || hosts[name].appendChild(h('div', { class: 'w-100' }));
+        const own = itemsOf(hosts[name]).find((n) => n.dataset.grant === id || n.dataset.render === id);
+        said.host = own || hosts[name].appendChild(h('div', { class: 'w-100' }));
         dialogNote(said.host, said.text);
+        // away from its row or card it says whom it is about: "the button" would be the one of the agent before the user's eyes
+        const about = !own && (state.renders || []).find((r) => r.id === id)?.grant, whom = !own && (state.grants || []).find((g) => g.id === (about || id));
+        if (whom) said.host.querySelector('.dialog-note').prepend('The agent ', agentName(whom.name), ': ');
+        else if (id === 'all' && name === 'aside') said.host.querySelector('.dialog-note').prepend('All agents: ');
     }
+    /** Its own box goes with it: an empty one would still move what stands below it. */
+    function unsay() {
+        dialogNote(said.host, '');
+        if (!said.host.firstChild) said.host.remove();
+    }
+    /** Where the sentence's own place is out of sight, it stands at the panel's lower end, which is always seen and moves nothing. */
+    function asideIfUnseen() {
+        if (typeof ResizeObserver === 'undefined') return;       // Node tests have no layout
+        const note = !root.hidden && said && said.place.name !== 'aside' && said.host?.querySelector('.dialog-note');
+        if (!note || partlyInSight(note)) return;
+        unsay();
+        said.place = { ...said.place, name: 'aside', at: -1 };
+        sayAside();
+    }
+    /** A sentence in an agent's row would move the rows below it, just where the user is about to press the next stop. */
+    const besideRows = (place) => (place.name === 'agents' ? { ...place, name: 'aside', at: -1 } : place);
+    const sayAside = () => { hosts.aside.replaceChildren(); below.say(hosts.aside, saySo); };
     /** Say why the user's last decision is not what is shown, until the next one; no text takes the sentence back. */
     function say(place, text) {
-        if (text && place && !inSight(place.name)) place = { name: 'foot', at: -1, id: place.id };      // the user went to another part meanwhile
-        if (said) dialogNote(said.host, '');
+        if (text && place && !inSight(place.name)) place = { ...place, name: 'foot', at: -1 };      // the user went to another part meanwhile
+        if (text && place) place = besideRows(place);
+        if (said) unsay();
         said = text ? { place, text } : null;
         if (!said || !state) return;
         for (const name of ['waiting', 'requests', 'agents', 'foot']) delete sigs[name];      // a control may still show the choice that did not count
         refresh(state);
+        if (place.name === 'aside') sayAside(); else asideIfUnseen();
     }
 
     let theirStop = null;        // the button that ends visitors' agents, as it stands in the foot
@@ -221,11 +250,13 @@ export function createPanel(ctx) {
     function focused() {
         const active = document.activeElement;
         const item = active && active !== root && root.contains(active) && active.closest && active.closest('[data-grant], [data-render]');
-        return item ? placeOf(item.dataset.grant || item.dataset.render) : null;
+        const place = item && placeOf(item.dataset.grant || item.dataset.render);
+        return place ? { ...place, mark: sight.atPress() } : null;
     }
 
     function refresh(next) {
         state = next;
+        end.hold();
         const held = focused();
         warning.hidden = !state.owner_warning;
         if (state.owner_warning && !warning.firstChild) {
@@ -247,7 +278,7 @@ export function createPanel(ctx) {
         section('requests', hosts.requests, [ctx.toldKey ? ctx.toldKey() : 0, state.requests], () => (ctx.told ? requestsSection(state, context) : []));
         const openPath = ctx.openPath ? ctx.openPath() : null;
         // of the agents that have a row there: what the state still says of one that is gone changes by the clock
-        section('agents', hosts.agents, [(state.grants || []).filter((g) => g.status === 'allowed'), state.policy, state.paused, state.dataset_names, openPath], () => agentsSection(state, { ...context, openPath }));
+        rowPlaces.keep(() => section('agents', hosts.agents, [(state.grants || []).filter((g) => g.status === 'allowed'), state.policy, state.paused, state.dataset_names, openPath], () => agentsSection(state, { ...context, openPath })));
         section('drawn', hosts.drawn, [state.drawn, state.dataset_names], () => drawnSection(state, context));
         const connectSig = JSON.stringify([state.pairing, state.policy]);
         if (sigs.connect !== connectSig) { sigs.connect = connectSig; connect.refresh(); }
@@ -259,6 +290,7 @@ export function createPanel(ctx) {
         activity.refresh();
         paintFoot();
         focusAfter(held);       // the card may be gone: a request whose agent came is another card now
+        end.fit();
     }
 
     /** The user moved on: what kept its place goes, and what waits stands in its own order. */
@@ -308,7 +340,7 @@ export function createPanel(ctx) {
         showPart('you');
         // what stands above the parts can push the first card out of sight; but where the two have no room together (a low window, notices that make the panel short) a stop
         // for all (not Resume) is in sight before a yes is: the user goes down to the card
-        for (const el of [panes.you.querySelector('.agents-card'), root.querySelector("[data-focus-key='pause-all'][data-stops]:enabled")]) el?.scrollIntoView?.({ block: 'nearest' });
+        for (const el of [panes.you.querySelector('.agents-card'), root.querySelector("[data-focus-key='pause-all'][data-stops]:enabled")]) bring(el);
     }
 
     /** The server has answered the question the opening asked: it may name an agent that asked a moment ago. Unless the user went on by a press or a key. */
@@ -351,7 +383,7 @@ export function createPanel(ctx) {
         const card = cardOf({ new: 'grant', came: 'grant', guide: 'offer' }[kind] || kind, id);
         if (!card) return;
         card.focus({ preventScroll: true });
-        card.scrollIntoView({ block: 'nearest' });
+        bring(card);
     }
 
     /** The agent's row, at the choice that holds now: a press that changes nothing by itself. */
@@ -364,13 +396,14 @@ export function createPanel(ctx) {
     }
     /** Where a decision about to be taken stands: the section and the place of the card or row of `id` (a grant's or a drawing's). */
     function placeOf(id) {
-        if (id === 'all') return { name: 'foot', at: -1, id };
+        const mark = sight.now();
+        if (id === 'all') return { name: 'foot', at: -1, id, mark };
         for (const name of ['waiting', 'requests', 'agents']) {
             const items = itemsOf(hosts[name]);
             const at = items.findIndex((n) => n.dataset.grant === id || n.dataset.render === id);
-            if (at >= 0) return { name, at, id };
+            if (at >= 0) return { name, at, id, mark };
         }
-        return id ? { name: 'foot', at: -1, id } : null;       // no row or card of its own (Cancel): above the parts, where it is always seen
+        return id ? { name: 'foot', at: -1, id, mark } : null;       // no row or card of its own (Cancel): above the parts, where it is always seen
     }
 
     /** Whether some of `el` can be seen: not what lies under the panel's head or its foot, which stay (agents.css, scroll-padding). */
@@ -379,38 +412,27 @@ export function createPanel(ctx) {
         return at.top < all.bottom - (parseFloat(scrollPaddingBottom) || 0) && at.bottom > all.top + (parseFloat(scrollPaddingTop) || 0);
     }
     /**
-     * What was just said at the end of an agent's row, long as that may be: shown once, by the least that shows it. Only to who is at `place`, for in another
-     * agent's row it would move what is under the finger; and where the user has gone to another part, once they are back.
-     */
-    function showSaid(place) {
-        if (root.hidden || !inSight('agents') || !said || said.shown || said.place.id !== place.id) return false;
-        const note = said.host && hosts.agents.contains(said.host) && said.host.querySelector('.dialog-note');
-        if (!note) return false;
-        said.shown = true;
-        if (note.scrollIntoView) note.scrollIntoView({ block: 'nearest' });
-        return true;
-    }
-    /**
      * After a change is drawn: keep the focus in the part that is shown. The same agent's card or row if it has one there, else the next one, else a heading.
-     * In an agent's row the user has just pressed and reads on: it moves only for a sentence that is new there, or where what stands above pushed it out of sight.
+     * In an agent's row the user has just pressed and reads on: it moves only where what stands above pushed it out of sight.
      */
     function focusAfter(place) {
         if (!place || root.hidden) return;
         const active = document.activeElement;
-        if (active && active !== document.body && root.contains(active)) { showSaid(place); return; }
+        if (active && active !== document.body && root.contains(active)) return;
         const row = place.id && ['waiting', 'agents'].filter(inSight).flatMap((name) => itemsOf(hosts[name])).find((n) => n.dataset.grant === place.id);
         const host = inSight(place.name) ? hosts[place.name] : panes[shown];
         const items = itemsOf(host);
         const target = row || items[Math.min(place.at, items.length - 1)] || host.querySelector('.agents-heading') || (shown === 'activity' ? tabs[shown] : panes[shown].querySelector('.agents-heading'));
         target.focus({ preventScroll: true });
-        if (showSaid(place) || !target.scrollIntoView || (target === row && hosts.agents.contains(row) && partlyInSight(row))) return;
-        target.scrollIntoView({ block: 'nearest' });       // the sections above it may have changed their height
+        if (hosts.agents.contains(target) && partlyInSight(target)) return;
+        sight.bringSince(target, place.mark);       // the sections above it may have changed their height
     }
     /** The card of a request that was just pasted: there the user sees that it waits. It may come with a later answer. */
-    let awaited = null;
+    let awaited = null, since;      // `since`: what the user had done as it was pasted
     function showRequest(id) {
         if (root.hidden) return;
         awaited = id;
+        since = sight.now();
         showPart('you');
         findRequest();
     }
@@ -420,7 +442,7 @@ export function createPanel(ctx) {
         if (!card) return;
         awaited = null;
         card.focus({ preventScroll: true });
-        card.scrollIntoView({ block: 'nearest' });
+        sight.bringSince(card, since);
     }
     return { el: root, answered: places.answered, applied: places.applied, stopped: places.stopped, forget: places.clear, showRequest, refresh, looked, say, review, showAgent, open, close, opened, placeOf, focusAfter, locking, isOpen: () => !root.hidden };
 }

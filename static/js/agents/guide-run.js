@@ -11,6 +11,7 @@
  */
 import { asking, locate, locateMade, madeBy, standing } from './guide-find.js';
 import { createCallout, createPresses } from './guide-callout.js';
+import { bring } from './panel-sight.js';
 
 const GONE = 'The guide ended: its agent was paused, its access ended, its dataset was replaced, or its time ran out.';
 const OTHER = 'The guide ended: another dataset was opened.';
@@ -69,7 +70,7 @@ export function createGuides(env) {
         const key = `${run.at}|${found.way}|${found.made}`;
         if (found.why === 'away' && run.sought !== key) {
             run.sought = key;            // once: the user may scroll away again
-            found.seek.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            bring(found.seek);
             return;
         }
         run.callout.show(run.steps, run.at, found);

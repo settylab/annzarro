@@ -55,6 +55,9 @@ let asks = 0;
 const numberOf = (question) => { if (!asked.has(question)) asked.set(question, asks += 1); return asked.get(question); };
 const placeOf = (el) => `${ownerOf(el)}|${questionOf(el) ? `asked|${numberOf(questionOf(el))}|` : ''}${el.dataset.focusKey || el.id || el.textContent}`;
 
+/** Said of the panel where the page itself has scrolled it. */
+export const MOVED = 'agents-moved';
+
 /** Watch the cards of `host` and every control of `plain`, the part "Agents"; `root` scrolls both. */
 export function guardPresses(root, host, plain) {
     if (typeof MutationObserver === 'undefined') return;         // Node tests: nothing is laid out there
@@ -262,6 +265,7 @@ export function guardPresses(root, host, plain) {
     document.addEventListener('visibilitychange', afresh);      // nobody read what came while the tab was hidden
     document.addEventListener('hidden.bs.modal', afresh);       // or while a dialog lay over it
     root.addEventListener('scroll', lookNow, { passive: true });      // with a change that is still to be looked at, the scrolling may be its doing
+    root.addEventListener(MOVED, () => look());
     root.addEventListener(SHOWN, (event) => { seen.delete(placeOf(event.target)); look(); });
     addEventListener('resize', lookSoon);
     new MutationObserver((changes) => { if (changes.some((c) => c.target !== said && c.target.parentNode !== said)) lookSoon(); })

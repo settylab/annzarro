@@ -1,7 +1,8 @@
 /**
  * What the page is doing for a stop the user pressed, until the server has answered: the word at once in the panel's head, where it moves nothing, and after
- * a while that it is not known whether it came about, and what stops an agent for sure. One line for all stops: api.js begins it for each as it asks the server.
+ * a while at its lower end that it is not known whether it came about, and what stops an agent for sure. One line for all stops: api.js begins it for each as it asks the server.
  */
+import { afterAwake } from './awake.js';
 import { h } from './dom.js';
 import { stack } from './proposal-notice.js';
 
@@ -30,8 +31,9 @@ export const forSure = (kinds) => (kinds.every((kind) => kind === 'lock') ? '' :
 /**
  * @param {(words: string) => void} [told] - what the line says now, for a page whose panel is shut
  * @param {() => void} [turned] - a stop has no answer for long, or has ended: what else tells of it is drawn anew
+ * @param {(paint: () => void) => void} [shown] - has `paint` change the line where it stands
  */
-export function createStopLine(told = () => {}, turned = () => {}) {
+export function createStopLine(told = () => {}, turned = () => {}, shown = (paint) => paint()) {
     const doing = h('span', { class: 'agents-stopping small', attrs: { role: 'status' } });
     const notYet = h('div', { class: 'agents-not-yet', attrs: { role: 'alert', hidden: true } });
     const out = new Set();         // the stops without an answer: {kind, late}
@@ -42,8 +44,9 @@ export function createStopLine(told = () => {}, turned = () => {}) {
         const late = all.filter((it) => it.late).map((it) => it.kind);
         const what = late.length === 1 ? WORDS[late[0]][1] : `this has been done: ${[...new Set(late.map((kind) => WORDS[kind][0].slice(0, -1).toLowerCase()))].join(', ')}`;
         const words = late.length ? `AnnZarro has not answered, so it is not known whether ${what}.${forSure(late)}` : '';
-        if (notYet.textContent !== words) { notYet.textContent = words; told(words); }      // the same words again are not read out again
-        notYet.hidden = !words;
+        if (notYet.textContent === words) return;      // the same words again are not read out again
+        shown(() => { notYet.textContent = words; notYet.hidden = !words; });
+        told(words);
     };
     return {
         doing, notYet,
@@ -51,9 +54,9 @@ export function createStopLine(told = () => {}, turned = () => {}) {
         begin(kind) {
             const it = { kind, late: false };
             out.add(it);
-            const timer = setTimeout(() => { it.late = true; say(); turned(); }, LATE_MS);
+            const cancel = afterAwake(LATE_MS, () => { it.late = true; say(); turned(); });
             say();
-            return () => { clearTimeout(timer); out.delete(it); say(); turned(); };
+            return () => { cancel(); out.delete(it); say(); turned(); };
         },
     };
 }

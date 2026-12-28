@@ -20,7 +20,7 @@ export function imagesSelect({ id, label, chosen, apart, policy, set, gives }) {
     select.addEventListener('change', async () => {
         const wanted = select.value;
         if (wanted !== FOLLOW && wanted !== 'on') { set(wanted); return; }
-        if (!(await gives(wanted))) { select.value = shown; select.focus(); }
+        if (!(await gives(wanted))) { select.value = shown; select.focus({ preventScroll: true }); }
     });
     select.shown = shown;
     return select;

@@ -2922,6 +2922,11 @@
   "test_undo_and_the_agents_button_are_back_when_the_panel_closes",
   "test_where_no_stop_can_be_pressed_the_card_is_in_sight"
  ],
+ "annzarro/tests/browser/test_agents_lower_end.py": [
+  "test_a_stop_without_an_answer_moves_no_other_and_none_lies_under_what_is_said",
+  "test_it_does_not_come_over_the_stop_under_the_pointer_at_once",
+  "test_nor_under_it_or_the_bar_of_a_preview"
+ ],
  "annzarro/tests/browser/test_agents_names.py": [
   "test_a_filter_that_a_name_hangs_on_waits_and_one_without_goes_through",
   "test_a_set_to_add_that_brings_names_waits_and_says_them_and_one_without_arrives",
@@ -3038,6 +3043,17 @@
   "test_what_an_agent_drew_to_check_its_work_stands_in_activity_with_the_pictures_sent",
   "test_wrong_keys_are_not_counted_the_page_says_the_key_did_not_work_and_the_right_one_still_unlocks"
  ],
+ "annzarro/tests/browser/test_agents_page_scrolls.py": [
+  "test_a_card_that_the_page_scrolls_under_the_finger_gives_nothing_at_once",
+  "test_a_drawing_does_not_cut_the_scrolling_back_while_a_stop_has_the_focus",
+  "test_a_list_that_gets_shorter_does_not_slide_under_who_reads_its_end",
+  "test_a_stop_that_was_not_kept_is_said_in_sight_of_who_went_on",
+  "test_a_user_who_went_on_to_the_next_agent_is_not_brought_back",
+  "test_ten_drawings_leave_the_scrolling_where_it_was",
+  "test_the_page_does_not_count_the_time_it_stood_still_as_no_answer",
+  "test_what_news_brings_under_the_hand_gives_nothing_at_once",
+  "test_what_the_page_scrolls_under_the_hand_gives_nothing_at_once"
+ ],
  "annzarro/tests/browser/test_agents_panel_beside_a_zoom.py": [
   "test_a_colour_with_a_legend_taken_back_beside_the_panel",
   "test_a_step_onto_a_marked_cell_beside_the_panel_leaves_redo",
@@ -3086,7 +3102,7 @@
   "test_a_key_and_a_screen_reader_press_after_the_same_time_and_a_held_key_presses_once",
   "test_a_key_let_go_elsewhere_is_no_longer_held",
   "test_a_key_on_a_card_that_is_exchanged_under_the_focus_does_nothing",
-  "test_a_list_that_gets_shorter_under_the_finger_is_no_scrolling_of_the_users",
+  "test_a_list_that_gets_shorter_keeps_its_end_and_the_button_stands_under_the_finger",
   "test_a_press_in_the_same_moment_as_the_scrolling_to_it_counts",
   "test_a_press_meant_for_the_card_before_does_nothing_and_an_honest_one_counts",
   "test_a_press_must_begin_after_the_cards_time_and_not_only_end_there",
@@ -3241,18 +3257,30 @@
   "test_a_question_that_is_open_while_a_row_above_goes_gives_nothing_to_another_agent",
   "test_a_question_under_the_edge_of_a_low_window_comes_into_sight",
   "test_a_row_that_goes_brings_no_tick_of_another_agent_under_the_finger",
+  "test_a_sentence_about_a_long_row_is_in_sight_and_moves_nothing",
+  "test_a_sentence_about_an_agent_is_in_sight_in_another_part_too_and_once_the_user_is_back",
   "test_a_sentence_about_one_agent_moves_nothing_under_a_finger_in_the_row_of_another",
-  "test_a_sentence_at_the_end_of_a_long_row_comes_into_sight",
-  "test_a_sentence_said_while_the_user_was_in_another_part_is_shown_once_they_are_back",
   "test_a_tick_that_comes_under_the_finger_gives_nothing_and_an_honest_press_counts",
   "test_an_agents_requests_cost_the_controls_of_its_row_no_time",
   "test_an_answer_moves_the_row_it_was_given_in_only_where_that_is_out_of_sight",
+  "test_news_does_not_move_a_list_on_which_the_pointer_has_long_rested",
+  "test_once_the_hand_is_away_the_browser_may_keep_the_place_of_the_list_again",
   "test_the_question_of_two_datasets_with_one_name_says_which",
   "test_the_word_beside_what_is_no_button_leads_there_and_nothing_is_said",
   "test_the_yes_of_a_question_waits_and_cancel_does_not",
   "test_two_questions_open_in_one_row_have_each_their_own_time",
   "test_unticked_at_once_and_a_second_press_does_not_tick_again",
   "test_what_takes_away_counts_right_after_the_part_is_shown"
+ ],
+ "annzarro/tests/browser/test_agents_rows_keep_their_place.py": [
+  "test_a_dataset_kept_out_is_not_let_back_by_a_press_where_the_page_scrolled_it",
+  "test_a_page_that_stood_still_has_seen_no_hand_go",
+  "test_a_row_that_goes_leaves_its_place_until_the_hand_is_away",
+  "test_after_a_revoke_by_key_the_focus_is_in_the_next_row",
+  "test_an_agent_that_asks_meanwhile_moves_no_stop",
+  "test_no_stop_moves_while_the_hand_is_there_and_by_one_line_at_most_as_it_goes",
+  "test_pause_all_moves_no_stop_of_a_row",
+  "test_two_agents_paused_one_after_the_other_are_both_paused"
  ],
  "annzarro/tests/browser/test_agents_same_name.py": [
   "test_a_change_without_asking_leaves_the_dataset_of_the_same_name_alone",
@@ -10871,6 +10899,12 @@
   "resume all carries the version of all agents; refused, it shows every agent as it is and says so once",
   "the button stops saying that an agent is connected once it has been quiet for 5 minutes, though the answers do not change",
   "without an answer the page does not say that nothing was done"
+ ],
+ "annzarro/tests/js/agents-awake.test.mjs": [
+  "how long ago something was leaves a standstill out, also where it is asked before anything else has run",
+  "it is over after its time awake, and begins anew each time",
+  "what arrived while the page stood still is taken in before the time is over",
+  "without an answer the time ends all the same, and not before it has passed awake"
  ],
  "annzarro/tests/js/agents-back-from-a-proposal.test.mjs": [
   "${way} gives back the whole filter kept before a change that opened unasked",
@@ -23648,6 +23682,7 @@
   "test_a_button_that_takes_away_has_the_mark_or_a_reason",
   "test_a_stop_that_is_made_by_a_helper_has_the_mark",
   "test_every_route_that_ends_or_takes_something_is_told_as_a_stop",
+  "test_the_page_scrolls_the_panel_in_one_place_which_tells_the_guard",
   "test_the_pause_button_has_the_mark_while_it_pauses",
   "test_the_question_before_a_stop_is_a_stop_itself"
  ],

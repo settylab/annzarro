@@ -46,6 +46,8 @@ function scopeRow(grant, dataset, ctx, card) {
         ...(called ? [h('div', { class: 'small text-muted agents-calls', text: `The agent calls it ${called}.` })] : [])], box);
 }
 
+const PAUSED = 'Paused: its requests are refused.';
+
 function row(grant, ctx) {
     const { act, policy } = ctx;
     const card = h('div', { class: 'agents-row', attrs: { tabindex: '-1' }, data: { grant: grant.id, status: grant.status } });
@@ -55,7 +57,6 @@ function row(grant, ctx) {
         lines.push(h('div', { class: 'small text-muted' }, `allowed ${clock(grant.created)}${used}`));
         const elsewhere = pageLine(grant, ctx, card);
         if (elsewhere) lines.push(elsewhere);
-        if (grant.paused || ctx.allPaused) lines.push(h('div', { class: 'small fw-semibold', text: 'Paused: its requests are refused.' }));
         lines.push(...levelLines(grant, ctx, card));
         // the row's tick after Allow: a scope of its own, `{see_view}` alone (contract C9)
         const tick = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `agents-view-${grant.id}` }, data: { focusKey: `view-${grant.id}` } });
@@ -82,8 +83,9 @@ function row(grant, ctx) {
         ctx.places.stopped(grant.id);
         act(grant.id, (api) => api.revoke(grant.id));
     }, { kind: 'danger', focusKey: `revoke-${grant.id}`, attrs: { 'data-stops': '' } }));
-    card.append(h('div', { class: 'agents-row-head' }, agentName(grant.name), grant.way ? h('span', { class: `agents-way agents-way-${grant.way}`, text: ` \u00b7 ${WAY[grant.way]}` }) : null), ...lines,
-        h('div', { class: 'agents-row-actions d-flex gap-2 mt-1', data: { focusKey: `acts-${grant.id}` }, attrs: { role: 'group', tabindex: '-1', 'aria-label': `The agent ${quoted(grant.name || 'agent')}${grant.paused || ctx.allPaused ? ', paused' : ''}` } }, ...actions));
+    card.append(h('div', { class: 'agents-row-head' }, agentName(grant.name), grant.way ? h('span', { class: `agents-way agents-way-${grant.way}`, text: ` \u00b7 ${WAY[grant.way]}` }) : null), h('div', { class: 'agents-row-text' }, ...lines),
+        h('div', { class: 'agents-row-actions', data: { focusKey: `acts-${grant.id}` }, attrs: { role: 'group', tabindex: '-1', 'aria-label': `The agent ${quoted(grant.name || 'agent')}${grant.paused || ctx.allPaused ? ', paused' : ''}` } }, ...actions,
+            h('span', { class: 'small fw-semibold agents-row-paused', text: grant.paused || ctx.allPaused ? PAUSED : '', data: { words: PAUSED } })));      // its room is there from the start
     return card;
 }
 

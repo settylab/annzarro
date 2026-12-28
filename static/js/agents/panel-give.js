@@ -9,6 +9,7 @@ import { h, button, repaint } from './dom.js';
 import { firstPrompt } from './connect-line.js';
 import { NO_CODE_HERE, OPEN_DATASET_FIRST, PASTE_HERE, UNENCRYPTED_PAGE, WSL } from './connect-words.js';
 import { offersOtherWays, reachFacts } from './facts.js';
+import { bring } from './panel-sight.js';
 import { copyText } from '../utils/clipboard.js';
 import { appRoot } from '../utils/app-url.js';
 import { isDesktop } from '../utils/host-words.js';
@@ -67,7 +68,7 @@ export function createGiveSection(env) {
             const why = await env.paste(text);
             if (why === null) { if (field.value === text) field.value = ''; } else {
                 say(why);
-                if (why && wrong.scrollIntoView) wrong.scrollIntoView({ block: 'nearest' });       // the field may stand at the panel's end
+                if (why) bring(wrong);       // the field may stand at the panel's end
             }
         } finally { sending = false; }
     }

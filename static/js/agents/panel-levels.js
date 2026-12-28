@@ -80,7 +80,7 @@ function choices(grant, ctx, { here, off }) {
         const holds = level === grant.level;
         const item = button('', async () => {
             // the level shown is sent too: it takes back a wider one still on its way
-            if (level !== LEVEL.ask && !(await askInCard(box, question(grant, level, !nowhere && !here, ctx), YES, 'primary'))) { item.focus(); return; }
+            if (level !== LEVEL.ask && !(await askInCard(box, question(grant, level, !nowhere && !here, ctx), YES, 'primary'))) { item.focus({ preventScroll: true }); return; }
             await ctx.chooseLevel(grant, level, level !== LEVEL.ask && namesImages(grant, ctx.policy));
         }, { focusKey: `level-${level}-${grant.id}`, attrs: { 'aria-pressed': String(holds), ...(level === LEVEL.ask ? { 'data-stops': '' } : {}) } });
         item.append(level === LEVEL.ask && always ? 'nothing else' : choiceWords(level, holds ? lifted(grant) : namesImages(grant, ctx.policy)), ...(holds ? [h('span', { class: 'agents-may-now', text: nowhere || here ? ' \u00b7 now' : ' \u00b7 in another tab' })] : []));

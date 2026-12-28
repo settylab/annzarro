@@ -268,7 +268,7 @@ def test_a_question_that_gives_says_when_it_goes_that_nothing_more_was_allowed(p
     mock.grants[0]["see_view"] = True
     mock.bump()
     _asks(page).wait_for(state="detached", timeout=20000)
-    assert "so nothing more was allowed." in page.locator(".agents-row[data-grant=g1] .dialog-note").inner_text()
+    assert "so nothing more was allowed." in page.locator(".agents-aside .dialog-note").inner_text()
 
 
 def test_a_control_that_gives_is_not_pressed_where_it_was_drawn_anew_under_the_press(panel):  # noqa: F811
@@ -316,8 +316,8 @@ def test_a_question_that_goes_before_its_yes_says_that_nothing_was_taken_away(pa
     mock.grants[0]["see_view"] = True
     mock.bump()
     _asks(page).wait_for(state="detached", timeout=20000)
-    note = page.locator(".agents-row[data-grant=g1] .dialog-note")
-    assert note.inner_text() == "Something changed while the question was open, so nothing was taken away yet. Choose again if you still want it."
+    note = page.locator(".agents-aside .dialog-note")
+    assert note.inner_text().startswith("The agent ") and note.inner_text().split(": ", 1)[1] == "Something changed while the question was open, so nothing was taken away yet. Choose again if you still want it."
     assert mock.count("POST", "g1/revoke") == []
 
 

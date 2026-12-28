@@ -94,3 +94,16 @@ def test_the_question_before_a_stop_is_a_stop_itself():
             if call and call[1] in stops:
                 asked.append((path.name, call[1], text[found.end():at - 1].endswith(", true")))
     assert sorted(asked) == [("controller.js", "revokeAll", True), ("every-dataset.js", "takeAway", True), ("panel-agents.js", "revoke", True), ("panel.js", "newKey", True), ("panel.js", "revokeVisitors", True)]
+
+
+def test_the_page_scrolls_the_panel_in_one_place_which_tells_the_guard():
+    """press-guard.js takes any other scrolling for the user's, and what gives something would take a press at once where it comes to lie."""
+    scrolls = re.compile(r"\.scrollIntoView\w*\(|\.scroll(?:To|By)?\(|\.scrollTop\s*[-+*/]?=(?!=)|\.focus\((?!\{ preventScroll: true \}\))")
+    found = {path.name: [" ".join(line.split()) for line in path.read_text(encoding="utf-8").splitlines() if scrolls.search(line)] for path in sorted(AGENTS.rglob("*.js"))}
+    assert {name: len(lines) for name, lines in found.items() if lines} == {
+        "panel-sight.js": 1,
+        "press-guard.js": 2,           # its own sentence, and a button out of sight that was pressed by key: it looks anew itself
+        "panel-rows.js": 1,            # within the text of one row, to what has the focus there: the list stays
+        "panel.js": 2,                 # Show, and the focus back to what opened the panel: the user's own presses
+        "guide-run.js": 1, "unlock-dialog.js": 1,          # outside the panel
+    }, found

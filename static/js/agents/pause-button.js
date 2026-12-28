@@ -2,6 +2,7 @@
  * Pause and Resume: one button at one place that turns into its opposite. Pause counts at once, and pressed again while it says so it pauses again; it is
  * never said to have worked before the server has. Resume takes a press only once its word has stood: a second press, in a hurry, was meant for Pause.
  */
+import { afterAwake } from './awake.js';
 import { button } from './dom.js';
 
 const NO_ANSWER_MS = 5000;       // chosen: how long the button says that it is pausing before the user is told that nothing came back
@@ -23,7 +24,7 @@ export function createPauseButtons(late) {
         const wait = () => it.at + RESUME_MS - performance.now();
         const back = (asked) => {
             if (!asked || it.asked !== asked) return false;
-            clearTimeout(asked.timer);
+            asked.cancel?.();
             it.asked = null;
             if (!it.paused) it.el.textContent = words.pause;
             return true;
@@ -36,11 +37,11 @@ export function createPauseButtons(late) {
                 if (!early && wait() <= 0) go();
                 return;
             }
-            if (it.asked) clearTimeout(it.asked.timer);
+            it.asked?.cancel?.();
             const asked = {};
             it.asked = asked;
             el.textContent = PAUSING;
-            asked.timer = setTimeout(() => { if (back(asked) && !it.paused) late(about); }, NO_ANSWER_MS);
+            asked.cancel = afterAwake(NO_ANSWER_MS, () => { if (back(asked) && !it.paused) late(about); });
             try { await stop(); } finally { back(asked); }
         }
         const el = button(paused ? words.resume : it.asked ? PAUSING : words.pause, press, { focusKey });

@@ -1,21 +1,26 @@
 /**
- * The foot of the Agents panel: what is being drawn, and how much waits for the user, only while there is something to say. An agent chooses when these
+ * The foot of the Agents panel: what is being drawn, how much waits for the user, and that the server does not answer, only while there is something to say. Nobody chooses when these
  * lines come and go, so they move nothing: the foot lies over the panel's lower end, the list gets as much room below, and that room goes only when
  * the list does not have to slide for it. Where a line has gone its place takes the presses a moment longer: the finger was on its button.
  */
+import { afterAwake } from './awake.js';
 import { h } from './dom.js';
+import { HAND_MS, underHand } from './hand.js';
 import { STILL_MS } from './press-guard.js';
 
-const MOST = 0.6;      // of what the head and the parts' names leave: in a low window its lines scroll, and some of the list stays in sight
+const MOST = 0.6;             // of what the head and the parts' names leave: in a low window its lines scroll, and some of the list stays in sight
+const WITH_A_SENTENCE = 1 / 3;      // contract-value-ok: a part of the panel's height: a sentence stands for long, the newest on top, and the list stays in sight
 
 export function createBelow(root, ...lines) {
     const el = h('div', { class: 'agents-below' }, ...lines);
     const keeps = new Map();      // line -> {own: its height without the kept place, timer}
+    const sentences = new Set();  // lines that `say` has shown
     let room = 0;
 
     function fit() {
         if (typeof ResizeObserver === 'undefined') return;       // Node tests have no layout
-        el.style.maxHeight = `${Math.round((root.clientHeight - parseFloat(getComputedStyle(root).scrollPaddingTop)) * MOST)}px`;
+        const most = [...sentences].some((line) => line.offsetHeight) ? root.clientHeight * WITH_A_SENTENCE : (root.clientHeight - parseFloat(getComputedStyle(root).scrollPaddingTop)) * MOST;
+        el.style.maxHeight = `${Math.round(most)}px`;
         const height = el.offsetHeight;
         const end = root.scrollHeight - room - root.clientHeight;      // as far as the list could be scrolled without the room
         const next = root.scrollTop > 0 ? Math.max(height, Math.min(room, Math.ceil(root.scrollTop - end))) : height;
@@ -60,5 +65,18 @@ export function createBelow(root, ...lines) {
         }
         fit();
     }
-    return { el, change };
+
+    /** A sentence comes on top of the others. Where it would cover the stop under the user's hand it waits until the next press there is over. */
+    function say(line, paint) {
+        const comes = !line.offsetHeight, under = comes && underHand();
+        sentences.add(line);
+        if (comes) el.prepend(line);
+        change(line, paint);
+        if (!comes || !under || !root.contains(under) || el.contains(under) || !under.closest('[data-stops]')) return;
+        if (under.getBoundingClientRect().bottom <= el.getBoundingClientRect().top) return;
+        line.style.display = 'none';
+        fit();
+        afterAwake(HAND_MS, () => { line.style.display = ''; fit(); });
+    }
+    return { el, change, say };
 }

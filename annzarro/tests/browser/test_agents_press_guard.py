@@ -661,7 +661,7 @@ def test_a_press_in_the_same_moment_as_the_scrolling_to_it_counts(world):
     world.takes(kind, "r6")
 
 
-def test_a_list_that_gets_shorter_under_the_finger_is_no_scrolling_of_the_users(world):
+def test_a_list_that_gets_shorter_keeps_its_end_and_the_button_stands_under_the_finger(world):
     page, kind = world.open(), KINDS["draw"]
     for n in range(1, 7):
         _drawing(world.mock, n, world.a)
@@ -672,11 +672,11 @@ def test_a_list_that_gets_shorter_under_the_finger_is_no_scrolling_of_the_users(
         more.style.height = '330px'; more.id = 'more'; document.getElementById('agents-pane-you').append(more); panel.scrollTop = panel.scrollHeight; }""")
     card_stood(page)
     x, y = world.middle(world.button(kind, "r6"))
-    page.evaluate("() => document.getElementById('more').remove()")      # the browser takes the list back to its new end
+    page.evaluate("() => document.getElementById('more').remove()")
     box = world.button(kind, "r6").bounding_box()
-    assert box["y"] > y + 50, "it slid down"
-    page.mouse.click(x, box["y"] + box["height"] / 2)
-    world.refused(kind, "r6")
+    assert abs(box["y"] + box["height"] / 2 - y) < 2, "the browser does not take the list back"
+    page.mouse.click(x, y)
+    world.takes(kind, "r6")
 
 
 def test_what_takes_an_agent_away_never_waits(world):
