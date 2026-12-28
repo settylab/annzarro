@@ -216,7 +216,8 @@ def test_what_is_pressed_while_the_disk_is_asked_counts_for_that_answer(tmp_path
 
 @pytest.mark.parametrize("press", ["pause", "revoke", "never"])
 def test_a_picture_is_not_read_after_what_was_pressed_while_the_disk_was_asked(tmp_path, monkeypatch, press):
-    """The agent's own doors: resources/read and get_render, with its inline picture, of one that is drawn, and a new drawing."""
+    """The agent's own door, resources/read, of a picture that is drawn. This holds what was right already: the last look before an answer
+    goes refuses it, whatever may_draw() said."""
     world = World(tmp_path, monkeypatch)
     token, gid = world.agent()
     drawn = world.render(token)["id"]

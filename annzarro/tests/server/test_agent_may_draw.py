@@ -76,7 +76,10 @@ class World:
 
     def read(self, token, rid, panel="cell-plot-a"):
         reply = rpc(self.client, "resources/read", {"uri": f"annzarro-render://{rid}/{panel}.png"}, token).get_json()
-        return "served" if "result" in reply else reply["error"]["message"]
+        if "result" in reply:
+            return "served"
+        error = reply["error"]          # an object from the protocol, a plain word from the door
+        return error["message"] if isinstance(error, dict) else error
 
     def shown(self, rid):
         return next(r for r in self.page.get("state").get_json()["renders"] if r["id"] == rid)
