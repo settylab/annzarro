@@ -12,6 +12,7 @@
  */
 import { guardPresses } from './press-guard.js';
 import { createBelow } from './panel-below.js';
+import { createNoticesAside } from './panel-notices.js';
 import { createPauseButtons, NO_ANSWER } from './pause-button.js';
 import { cardKey, createPlaces } from './card-places.js';
 import { h, button, repaint, clock } from './dom.js';
@@ -277,6 +278,8 @@ export function createPanel(ctx) {
     // the header above may take another line, and the window another width: both change the view's size
     const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(setTop);
 
+    const noticesAside = createNoticesAside(root);
+
     /** Show the panel or not, and with it the room the view leaves for it. */
     function place(open) {
         root.hidden = !open;
@@ -284,6 +287,7 @@ export function createPanel(ctx) {
         const view = document.getElementById('tile-container');
         if (sized && view) { if (open) sized.observe(view); else sized.disconnect(); }
         if (open) setTop();
+        noticesAside(open);
     }
 
     /** Opening ends at what waits for the user, if anything does. */

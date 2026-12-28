@@ -1,0 +1,115 @@
+"""The page's notices never lie over the open Agents panel: Pause all, Revoke all and Lock are in reach while one shows, and it stays as long as the pointer is on it.
+
+Asked by the point (`elementFromPoint`), not by the style. Needs Playwright with Chromium and WebKit; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import os
+
+import pytest
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") != "1":
+    pytest.importorskip("playwright")
+from playwright import sync_api as playwright
+
+from annzarro.tests.browser.agents_mock import AgentMock, grant
+from annzarro.tests.browser.agents_parts import show_part
+from annzarro.tests.browser.test_agents_page import DATA_DIR, _open, _ready, on_server  # noqa: F401  (fixture)
+from annzarro.tests.browser.test_agents_proposals import CHANGED, _card, _doc, _mock, _open as _open_view, server  # noqa: F401  (fixture)
+
+SIZES = [(390, 844), (390, 560), (720, 450), (1024, 768), (1440, 900)]
+#: what the page raises by itself: one of each severity stands beside the others, until it is closed; so do warnings that stay, for more than three
+RAISE = """async (n) => { const { NOTIFY_EVENT } = await import('/static/js/utils/notify.js');
+    for (const [type, title, message] of [['error', 'Dataset not opened', 
+            'The store could not be read, so nothing was opened and your view is as it was. Look whether the file is still there and whether you may read it, then open it again from the list of datasets.'],
+        ['warning', 'Panel not added', 'The panel needs a column that this dataset does not have.'],
+        ['info', 'Column removed', 'It followed the focused cell, and nothing is focused now.'],
+        ...Array.from({ length: Math.max(0, n - 3) }, (_, i) => ['warning', `Panel ${i + 2} not added`, 'The panel needs a column that this dataset does not have.'])].slice(0, n))
+        document.dispatchEvent(new CustomEvent(NOTIFY_EVENT, { detail: { title, message, type, duration: 0 } })); }"""
+STAND = """(n) => { const all = [...document.querySelectorAll('#notification-container .notification')];
+    return all.length === n && all.every((e) => getComputedStyle(e).opacity === '1'); }"""
+#: the controls of `where` whose middle belongs to a notice; one that is scrolled out of the panel is not in sight anyway
+UNDER = """(where) => [...document.querySelectorAll(where)].filter((el) => { const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const within = el.closest('#agents-panel')?.getBoundingClientRect();
+    return r.width && r.height && !(within && (y < within.top || y > within.bottom)) && document.elementFromPoint(x, y)?.closest('#notification-container'); }).map((el) => el.getAttribute('aria-label') || el.textContent || el.id)"""
+CONTROLS = "#agents-panel :is(button, select, input, summary, a)"
+#: whether a press at the middle of `el` is one on it
+REACHED = "(el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }"
+STOPS = ["#agents-panel button:text-is('Lock')", "#agents-panel button:text-is('Pause all agents')", "#agents-panel button:text-is('Revoke all')", "#agents-panel .agents-panel-head .btn-close"]
+CROSS = "#notification-container .notification-close"
+
+
+@pytest.fixture(scope="module", params=["chromium", "webkit"])
+def engine(request):
+    with playwright.sync_playwright() as p:
+        b = getattr(p, request.param).launch()
+        yield b
+        b.close()
+
+
+def _whole(mock):
+    """The stand-in answers each time in full: Playwright cannot give WebKit a 304."""
+    answer = mock.answer
+    mock.answer = lambda method, path, headers, *rest: answer(method, path, {k: v for k, v in headers.items() if k != "if-none-match"}, *rest)
+    return mock
+
+
+def _in_sight(page, size):
+    """In a window that has the height, every stop can be pressed as the panel stands, without scrolling it."""
+    if size[1] > 700:
+        page.wait_for_function("(all) => all.every((el) => (%s)(el))" % REACHED, arg=[page.locator(stop).element_handle() for stop in STOPS])
+
+
+def _raised(page, n):
+    page.evaluate(RAISE, n)
+    page.wait_for_function(STAND, arg=n)
+
+
+@pytest.mark.parametrize("n", [1, 3])
+@pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
+def test_no_notice_lies_over_a_control_of_the_panel(on_server, engine, size, n):  # noqa: F811
+    mock = _whole(AgentMock())
+    mock.grants = [grant("g1", name="Agent one"), grant("g2", name="Agent two", status="pending", datasets=[], scopes={})]
+    ctx, page = _open(engine, on_server[0], mock, path="/?dataset_path=" + os.path.join(DATA_DIR, "fixture_small.zarr"))
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    _ready(page)
+    page.click("#btn-agents")
+    page.wait_for_selector("#agents-panel:not([hidden])")
+    lock = page.locator(STOPS[0])
+    before, whole = lock.bounding_box(), page.locator("#agents-panel").bounding_box()
+    _raised(page, n)
+    _in_sight(page, size)
+    for part in ("For you", "Agents"):
+        show_part(page, part)
+        page.wait_for_function("(where) => !(%s)(where).length" % UNDER, arg=CONTROLS)
+        for stop in STOPS:
+            page.locator(stop).click(trial=True, timeout=5000)      # scrolled to where it has to be, and nothing else lies at its middle
+    assert abs(lock.bounding_box()["y"] - before["y"]) < 4, "the head stays where it is"      # the page's own header settles by some 2 px as the panel opens
+    for cross in page.locator(CROSS).all():
+        cross.click(trial=True, timeout=5000)      # each notice can be read and closed
+    page.locator("#notification-container .notification").first.hover()
+    lock.click(timeout=5000)
+    page.wait_for_function("() => document.getElementById('btn-agents').dataset.state === 'locked'")
+    page.evaluate("() => document.getElementById('notification-container').replaceChildren()")
+    page.wait_for_function("(h) => { const p = document.getElementById('agents-panel'); return p.hidden || p.getBoundingClientRect().height === h; }", arg=whole["height"])
+    ctx.close()
+
+
+@pytest.mark.parametrize("n", [3, 8])
+@pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
+def test_nor_over_the_bar_of_a_preview(server, engine, size, n):  # noqa: F811
+    mock = _whole(_mock(server[1]))
+    ctx, page = _open_view(engine, server, mock)
+    page.click(f"{_card(page, mock.propose(_doc(CHANGED), dataset=server[1]))} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    if not page.query_selector("#agents-panel:not([hidden])"):
+        page.click("#btn-agents")       # Preview shuts the panel where it would lie over the view
+    page.wait_for_selector("#agents-panel:not([hidden])")
+    _raised(page, n)
+    page.wait_for_function("(where) => !(%s)(where).length" % UNDER, arg=f"#agents-preview-bar button, {CONTROLS}")
+    _in_sight(page, size)
+    for answer in ("Discard", "Keep"):
+        assert page.locator(f"#agents-preview-bar button:has-text('{answer}')").evaluate(REACHED), answer
+    page.locator(STOPS[0]).click(trial=True, timeout=5000)      # Lock
+    for cross in page.locator(CROSS).all():
+        cross.click(trial=True, timeout=5000)
+    ctx.close()
