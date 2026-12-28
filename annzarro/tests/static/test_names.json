@@ -3106,9 +3106,12 @@
  ],
  "annzarro/tests/browser/test_agents_row_guard.py": [
   "test_a_question_that_is_open_while_a_row_above_goes_gives_nothing_to_another_agent",
+  "test_a_question_under_the_edge_of_a_low_window_comes_into_sight",
   "test_a_row_that_goes_brings_no_tick_of_another_agent_under_the_finger",
+  "test_a_sentence_at_the_end_of_a_long_row_comes_into_sight",
   "test_a_tick_that_comes_under_the_finger_gives_nothing_and_an_honest_press_counts",
   "test_an_agents_requests_cost_the_controls_of_its_row_no_time",
+  "test_an_answer_moves_the_row_it_was_given_in_only_where_that_is_out_of_sight",
   "test_the_question_of_two_datasets_with_one_name_says_which",
   "test_the_word_beside_what_is_no_button_leads_there_and_nothing_is_said",
   "test_the_yes_of_a_question_waits_and_cancel_does_not",

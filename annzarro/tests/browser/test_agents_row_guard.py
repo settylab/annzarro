@@ -8,7 +8,7 @@ import pytest
 from annzarro.tests.browser.agents_mock import AgentMock, grant
 from annzarro.tests.browser.test_agents_levels import browser, owner_server  # noqa: F401
 from annzarro.tests.browser.test_agents_page import on_server  # noqa: F401
-from annzarro.tests.browser.test_agents_slow_answers import open_page, panel  # noqa: F401
+from annzarro.tests.browser.test_agents_slow_answers import _hold, open_page, panel  # noqa: F401
 from annzarro.tests.browser.waits import card_stood, expect_stays
 
 A, B = "a.zarr", "b.zarr"
@@ -201,3 +201,67 @@ def test_a_question_that_is_open_while_a_row_above_goes_gives_nothing_to_another
     page.wait_for_function("() => !document.querySelector('.session-card-ask')")
     assert mock.count("POST", "/scope") == []
     assert row.locator(".dialog-note").inner_text(), "the row says that the question went"
+
+
+@pytest.mark.parametrize("pushed", [False, True], ids=["in sight", "pushed out of sight"])
+def test_an_answer_moves_the_row_it_was_given_in_only_where_that_is_out_of_sight(panel, pushed):  # noqa: F811
+    """Else the next button jumps under the finger, and an honest press on it is refused."""
+    page = panel(AgentMock(), [grant("g1")])
+    row = "#agents-pane-agents .agents-row[data-grant=g1]"
+    at = "(row) => { const root = document.getElementById('agents-panel').getBoundingClientRect(), box = document.querySelector(row).getBoundingClientRect(); return [box.top, box.top < root.bottom && box.bottom > root.top, box.bottom > root.bottom]; }"
+    page.click("[data-focus-key='level-add-g1']")
+    top, seen, longer = page.evaluate(at, row)
+    assert seen and longer, "the case: the row begins in sight and is longer than what is left of the panel"
+    _hold(page, "/level", lambda: page.click(".session-card-ask button:has-text('Allow until this tab closes')"))
+    if pushed:
+        page.evaluate("() => { document.getElementById('agents-pane-agents').style.paddingTop = '3000px'; }")
+        assert not page.evaluate(at, row)[1]
+    page.evaluate("() => { for (const go of window.__held.splice(0)) go(); }")
+    page.wait_for_function("(row) => document.activeElement === document.querySelector(row)", arg=row)      # the answer is drawn, and the focus is in the row
+    now = page.evaluate(at, row)
+    assert now[1] and (pushed or now[0] == top), "in sight, and where it was"
+
+
+IN_SIGHT = """(what) => { const root = document.getElementById('agents-panel'), all = root.getBoundingClientRect(), box = (what ? document.querySelector(what) : document.activeElement).getBoundingClientRect();
+    const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(root);
+    return box.height > 0 && box.top >= all.top + (parseFloat(scrollPaddingTop) || 0) - 1 && box.bottom <= all.bottom - (parseFloat(scrollPaddingBottom) || 0) + 1; }"""
+ENDS_UNDER = """(row) => { const root = document.getElementById('agents-panel'), edge = root.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(root).scrollPaddingBottom) || 0);
+    return document.querySelector(row).getBoundingClientRect().bottom > edge + 40; }"""
+ROW, NOTE = "#agents-pane-agents .agents-row[data-grant=g1]", "#agents-pane-agents .agents-row[data-grant=g1] .dialog-note"
+
+
+@pytest.mark.parametrize("what", ["a choice refused", "a tick refused", "a question that went"])
+def test_a_sentence_at_the_end_of_a_long_row_comes_into_sight(panel, what):  # noqa: F811
+    """It says that the choice did not count: unseen, the user takes it for one that did."""
+    mock = AgentMock(policy={"values": True})
+    page = panel(mock, [grant("g1", datasets=(A, B))])
+    page.set_viewport_size({"width": 1440, "height": 640})
+    page.evaluate("() => { for (const fold of document.querySelectorAll('.agents-one-dataset')) fold.open = true; }")
+    page.wait_for_selector(VIEW.format("g1"))
+    if what != "a question that went":
+        page.evaluate("() => { window.__still = []; }")      # this tab hears nothing of the change
+        card_stood(page)
+    if what != "a tick refused":
+        page.click("[data-focus-key='level-add-g1']")
+    else:
+        page.locator(VIEW.format("g1")).scroll_into_view_if_needed()
+    assert page.evaluate(ENDS_UNDER, ROW), "the case: the end of the row, where the sentence will stand, is out of sight"
+    if what == "a question that went":
+        mock.elsewhere("grants/g1/scope", {"see_view": True})
+    else:
+        mock.elsewhere("grants/g1/scope", {"dataset": A, "values": True})
+        press = (lambda: page.click(VIEW.format("g1"))) if what == "a tick refused" else (lambda: page.click(".session-card-ask button:has-text('Allow until this tab closes')"))
+        _hold(page, "/scope" if what == "a tick refused" else "/level", press)
+        page.evaluate("() => { const held = window.__still; window.__still = null; for (const go of [...held, ...window.__held.splice(0)]) go(); }")
+    page.wait_for_selector(NOTE, state="attached", timeout=20000)
+    assert page.inner_text(NOTE).startswith("Something changed")
+    page.wait_for_function(IN_SIGHT, arg=NOTE, timeout=5000)
+    assert mock.grants[0]["level"] == "ask"
+
+
+def test_a_question_under_the_edge_of_a_low_window_comes_into_sight(panel):  # noqa: F811
+    page = panel(AgentMock(), [grant("g1", datasets=(A, B))])
+    page.set_viewport_size({"width": 720, "height": 450})
+    page.click("[data-focus-key='level-add-g1']")
+    page.wait_for_function("() => document.activeElement.closest('.session-card-ask')")      # its Cancel
+    page.wait_for_function(IN_SIGHT, arg=None, timeout=5000)

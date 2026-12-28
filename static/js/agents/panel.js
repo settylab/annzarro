@@ -324,17 +324,34 @@ export function createPanel(ctx) {
         return id ? { name: 'foot', at: -1, id } : null;       // no row or card of its own (Cancel): above the parts, where it is always seen
     }
 
-    /** After a change is drawn: keep the focus in the part that is shown. The same agent's card or row if it has one there, else the next one, else a heading. */
+    /** Whether some of `el` can be seen: not what lies under the panel's head or its foot, which stay (agents.css, scroll-padding). */
+    function partlyInSight(el) {
+        const at = el.getBoundingClientRect(), all = root.getBoundingClientRect(), { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(root);
+        return at.top < all.bottom - (parseFloat(scrollPaddingBottom) || 0) && at.bottom > all.top + (parseFloat(scrollPaddingTop) || 0);
+    }
+    /** What was just said at the end of an agent's row, long as that may be: shown once, by the least that shows it. */
+    function showSaid() {
+        const note = said && !said.shown && said.host && hosts.agents.contains(said.host) && said.host.querySelector('.dialog-note');
+        if (!note) return false;
+        said.shown = true;
+        if (note.scrollIntoView) note.scrollIntoView({ block: 'nearest' });
+        return true;
+    }
+    /**
+     * After a change is drawn: keep the focus in the part that is shown. The same agent's card or row if it has one there, else the next one, else a heading.
+     * In an agent's row the user has just pressed and reads on: it moves only for a sentence that is new there, or where what stands above pushed it out of sight.
+     */
     function focusAfter(place) {
         if (!place || root.hidden) return;
         const active = document.activeElement;
-        if (active && active !== document.body && root.contains(active)) return;
+        if (active && active !== document.body && root.contains(active)) { showSaid(); return; }
         const row = place.id && ['waiting', 'agents'].filter(inSight).flatMap((name) => itemsOf(hosts[name])).find((n) => n.dataset.grant === place.id);
         const host = inSight(place.name) ? hosts[place.name] : panes[shown];
         const items = itemsOf(host);
         const target = row || items[Math.min(place.at, items.length - 1)] || host.querySelector('.agents-heading') || (shown === 'activity' ? tabs[shown] : panes[shown].querySelector('.agents-heading'));
         target.focus({ preventScroll: true });
-        if (target.scrollIntoView) target.scrollIntoView({ block: 'nearest' });       // the sections above it may have changed their height
+        if (showSaid() || !target.scrollIntoView || (target === row && hosts.agents.contains(row) && partlyInSight(row))) return;
+        target.scrollIntoView({ block: 'nearest' });       // the sections above it may have changed their height
     }
     /** The card of a request that was just pasted: there the user sees that it waits. It may come with a later answer. */
     let awaited = null;
