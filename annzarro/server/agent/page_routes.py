@@ -258,9 +258,10 @@ def void_pairing():
 
 # ---- the user's decisions on one grant -------------------------------------------------------------------------------------
 
-def _decide(gid, action, mutate, text, extra=None):
+def _decide(gid, action, mutate, text, extra=None, then=None):
     """Run ``mutate(data)`` -> grant under the store's lock and record it. ``text`` is a format string over ``name``, or makes the
-    record's words from the grant."""
+    record's words from the grant. ``then(grant)`` clears up after the decision (None: it was refused), before the answer asks a disk how the
+    grant now is."""
     def run(data):
         grant = mutate(data)
         return dict(grant)
@@ -272,12 +273,18 @@ def _decide(gid, action, mutate, text, extra=None):
             if action == "allow":
                 action, text = "scope", 'You changed what "{name}" may receive.'
             _event(grant, activity.phrase(text, name=grant["name"]), f"agent.{action}", **(extra or {}), refused=error.code)
+        if then:
+            then(None)
         return _error(error, gid)
     if grants.is_request(grant):          # every page of the user reads the activity, and this was pasted in one of them
+        if then:
+            then(grant)
         return jsonify(_now(gid, grant))
     if action == "deny" and grant["status"] == "revoked":          # an Allow was there first
         action, text = "revoke", REVOKED
     _event(grant, text(grant) if callable(text) else activity.phrase(text, name=grant["name"]), f"agent.{action}", **(extra or {}))
+    if then:
+        then(grant)
     return jsonify(_now(gid, grant))
 
 
@@ -337,14 +344,14 @@ def deny(gid):
 
 
 def _end(gid, action, mutate, text):
-    reply = _decide(gid, action, mutate, text)
-    if reply.status_code == 200:
-        proposals.end_for_grant(_config(), gid)
-    if reply.status_code != 200 or reply.get_json()["status"] == "revoked":      # a denied agent never saw a view
-        views.drop(_config(), _user())
-    _stop_drawings()
-    levels.sweep(_config())
-    return reply
+    def then(grant):
+        if grant is not None:
+            proposals.end_for_grant(_config(), gid)
+        if grant is None or grant["status"] == "revoked":      # a denied agent never saw a view
+            views.drop(_config(), _user())
+        _stop_drawings()
+        levels.sweep(_config())
+    return _decide(gid, action, mutate, text, then=then)
 
 
 def _stop_drawings():
@@ -358,10 +365,10 @@ def revoke(gid):
 
 
 def pause(gid):
-    reply = _decide(gid, "pause", lambda data: grants.set_paused(data, _user(), gid, True), 'You paused "{name}".')
-    _stop_drawings()
-    levels.sweep(_config())
-    return reply
+    def then(grant):
+        _stop_drawings()
+        levels.sweep(_config())
+    return _decide(gid, "pause", lambda data: grants.set_paused(data, _user(), gid, True), 'You paused "{name}".', then=then)
 
 
 def resume(gid):
@@ -455,10 +462,20 @@ def _take_away(gid, body):
             raise grants.GrantError("dataset_not_in_grant", 404)
         lost.update(about=datasets.said(config, g.agent_user, path), dataset=datasets.audited(path), path=path)
         return grants.take_away(data, _user(), gid, *_losing({datasets.real_of(config, path): path})(data, gid)[0])
-    reply = _decide(gid, "scope_remove", run,
-                    lambda grant: activity.about(config, _user(), 'You took {dataset} away from "{name}".', lost.pop("path"), name=grant["name"])["text"], lost)
-    _took_away()
-    return reply
+    with outside.ahead():
+        _ask_names(gid)
+        return _decide(gid, "scope_remove", run,
+                       lambda grant: activity.about(config, _user(), 'You took {dataset} away from "{name}".', lost.pop("path"), name=grant["name"])["text"], lost,
+                       then=lambda grant: _took_away())
+
+
+def _ask_names(gid):
+    """What a step that takes datasets away from the grant asks of the disk, asked with no lock held (:mod:`.outside`)."""
+    grant = store.read(_config())["grants"].get(gid)
+    if grant is not None and grant["user"] == _user():
+        datasets.names(_config(), g.agent_user, grant)
+        for entry in grant["datasets"]:
+            datasets.real_of(_config(), entry)
 
 
 def _losing(chosen):
@@ -491,12 +508,12 @@ def _keep_out(gid, body):
     chosen, refused = _clean_datasets(raw)
     if refused:
         return _bad_datasets(raw, refused)
-    lost = _losing(chosen)
-    reply = _decide(gid, "every_keep_out", lambda data: grants.keep_out(data, _user(), gid, lost(data, gid)),
-                    'You keep some datasets out of what "{name}" may read.', {"datasets": len(chosen)})
-    if reply.status_code == 200:
-        _took_away()
-    return reply
+    with outside.ahead():
+        lost = _losing(chosen)
+        _ask_names(gid)
+        return _decide(gid, "every_keep_out", lambda data: grants.keep_out(data, _user(), gid, lost(data, gid)),
+                       'You keep some datasets out of what "{name}" may read.', {"datasets": len(chosen)},
+                       then=lambda grant: grant is not None and _took_away())
 
 
 def _let_back(gid, body):

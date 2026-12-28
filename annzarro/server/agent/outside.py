@@ -103,3 +103,19 @@ def asked_outside(step):
         except Exception as error:              # the step meets it where it looked
             told[key] = (None, error)
     raise atomic_store.LockTimeout("what the agents' store is asked about kept changing")        # answered as busy: nothing was written
+
+
+# The bare questions of a path. What a grant or the clock says is reckoned above them, anew in every run of a step.
+@looks(config=False)
+def realpath(path) -> str:
+    return os.path.realpath(path)
+
+
+@looks(config=False)
+def exists(path) -> bool:
+    return os.path.exists(path)
+
+
+@looks(config=False)
+def lexists(path) -> bool:
+    return os.path.lexists(path)

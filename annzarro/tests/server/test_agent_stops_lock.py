@@ -6,9 +6,11 @@ import time
 import pytest
 
 from annzarro.server import access, atomic_store
-from annzarro.server.agent import limits, outside, renders, store
-from annzarro.tests.server.agent_helpers import Page, make_world
+from annzarro.server.agent import datasets, limits, outside, renders, store
+from annzarro.tests.server.agent_helpers import Page, kept, make_world
 from annzarro.tests.server.rich_store import make_rich_store
+from annzarro.tests.server.test_agent_every_dataset import decide
+from annzarro.tests.server.test_agent_level_images import Site
 
 PAGE = "a" * 16
 STATE = f"state?page={PAGE}&load={PAGE}"
@@ -118,3 +120,62 @@ def test_a_step_under_a_second_lock_lets_both_go_to_ask(tmp_path):
         assert outside.asked_outside(outer) == "x"
     assert held_while_asked == [[]]
 
+
+
+def test_a_pause_ends_the_drawing_of_a_dataset_that_hangs_while_it_hangs(tmp_path, monkeypatch):
+    site = Site(tmp_path, monkeypatch, True)
+    site.a.poll()
+    site.drawing()
+    config = site.app.config
+    bob = Page(site.app, "bob")
+    _, bobs = bob.pair()
+    assert bob.post(f"grants/{bobs}/allow", {"datasets": ["b.zarr"], "see_view": False}).status_code == 200
+    back, stat, lstat = threading.Event(), os.stat, os.lstat
+
+    def held(path):
+        if not isinstance(path, int) and "a.zarr" in os.fsdecode(path):
+            back.wait(LONG_S)
+    monkeypatch.setattr(os, "stat", lambda p, *a, **k: (held(p), stat(p, *a, **k))[1])
+    monkeypatch.setattr(os, "lstat", lambda p, *a, **k: (held(p), lstat(p, *a, **k))[1])
+
+    def now():
+        return (store.read(config)["grants"][site.gid]["paused"], sorted(r["status"] for r in renders.read(config)["requests"].values()))
+    assert now() == (False, ["queued"])
+    thread = threading.Thread(target=lambda: site.a.post(f"grants/{site.gid}/pause", {}), daemon=True)
+    try:
+        thread.start()
+        began = time.monotonic()
+        while now() != (True, ["declined"]) and time.monotonic() - began < SOON_S:
+            time.sleep(0.05)
+        assert now() == (True, ["declined"]) and time.monotonic() - began < SOON_S, now()
+        status, took = _timed(lambda: bob.post(f"grants/{bobs}/pause", {}))
+        assert status == 200 and took < SOON_S, (status, took)
+    finally:
+        back.set()
+        thread.join(30)
+
+
+@pytest.mark.parametrize("press", ["take out", "revoke"])
+def test_what_is_taken_while_a_step_asks_the_disk_is_taken_for_that_step(tmp_path, monkeypatch, press):
+    """The step lets its lock go to ask. What the grant says is read again when it runs again: an old yes stands for no new rule."""
+    site = Site(tmp_path, monkeypatch, False, every=True)
+    config, b = site.app.config, kept(site.app, "b.zarr")
+    realpath, pressed = os.path.realpath, []
+
+    def asked(path, *args, **kwargs):
+        if str(path) == b and not pressed and not getattr(atomic_store._held, "paths", None):
+            pressed.append(True)
+            reply = (decide(site.a, site.gid, "scope", datasets=["b.zarr"], keep_out=True) if press == "take out"
+                     else site.a.post(f"grants/{site.gid}/revoke", {}))
+            assert reply.status_code == 200, reply.get_json()
+        return realpath(path, *args, **kwargs)
+
+    def step():
+        with atomic_store.locked(store.path(config)):
+            grant = store.read(config)["grants"][site.gid]
+            return grant["status"] == "allowed" and datasets.named_in_grant(config, None, grant, b, kept=True)
+
+    with site.app.test_request_context("/"):
+        assert outside.asked_outside(step), "the rule gives it before the press"
+        monkeypatch.setattr(os.path, "realpath", asked)
+        assert not outside.asked_outside(step) and pressed

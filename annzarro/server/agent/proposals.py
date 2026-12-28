@@ -16,7 +16,7 @@ from pathlib import Path
 
 from annzarro.server import atomic_store
 
-from . import activity, datasets, forms, grants, levels, proposal_form as form, store, table_filters, tokens, views
+from . import activity, datasets, forms, grants, levels, outside, proposal_form as form, store, table_filters, tokens, views
 from .instance import state_dir
 from . import outside
 from annzarro.utils import private_files
@@ -247,17 +247,24 @@ def _record_lost(config, row, lost) -> None:
 
 def _withdraw_where(config, lost_of) -> None:
     """Withdraw each pending proposal for which ``lost_of(row)`` gives a reason (as :func:`_lost`)."""
+    def asked(row):
+        try:
+            return lost_of(row)
+        except OSError:             # a disk that does not say withdraws nothing, and keeps nobody else's row from being asked
+            return None
+
     def due(data):
-        return [(r, lost) for r, lost in ((r, lost_of(r)) for r in data["proposals"].values() if r["status"] == form.PENDING) if lost]
+        return [(r, lost) for r, lost in ((r, asked(r)) for r in data["proposals"].values() if r["status"] == form.PENDING) if lost]
 
     def run(data):
         ended = due(data)
         for row, lost in ended:
             _end_lost(row, lost)
         return [(dict(row), lost) for row, lost in ended]
-    if due(read(config)):
-        for row, lost in update(config, run):
-            _record_lost(config, row, lost)
+    with outside.ahead():       # every row's questions with no lock held, and the step takes its lock once
+        ended = update(config, run) if due(read(config)) else []
+    for row, lost in ended:
+        _record_lost(config, row, lost)
 
 
 def end_for_grant(config, gid) -> None:
@@ -346,7 +353,13 @@ def accept(config, user, pid, sha256, page, auto=False, filters=None, opened=Non
             return dict(row), None
         _finish(row, "accepted", None, clock(), applied="by_user")
         return dict(row), None
-    row, lost = update(config, run)
+    with outside.ahead():       # what the step asks of this row, asked anew for this accept with no lock held
+        asked = read(config)["proposals"].get(pid)
+        if asked is not None and asked["user"] == user:
+            _lost(config, asked)
+            if opened:
+                _on_its_dataset(config, asked, opened)
+        row, lost = update(config, run)
     if lost == "grant":
         raise ProposalError("not_pending", 409, status="withdrawn")
     if lost == "filter_unseen":

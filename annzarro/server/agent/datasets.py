@@ -77,10 +77,10 @@ def _as_page_reads(config, user_name, text) -> str:
     server's working directory is that one, as the page's own requests read it: so the page's list spells every dataset where the data
     directory itself was given as a relative path. Never on a confined server or for a restricted user."""
     path = spelled(config, written(user_name, text))
-    if os.path.isabs(os.path.expanduser(text)) or restricted(user_name) or confinement.is_confined(config) or os.path.exists(path):
+    if os.path.isabs(os.path.expanduser(text)) or restricted(user_name) or confinement.is_confined(config) or outside.exists(path):
         return path
     other = os.path.join(os.getcwd(), os.path.expanduser(text))
-    return other if os.path.exists(other) else path
+    return other if outside.exists(other) else path
 
 
 @outside.looks(user=True)
@@ -339,7 +339,7 @@ def _flat(config, user_name, text) -> Optional[str]:
         return None
     path = whole(config, user_name, text)
     flat = os.path.abspath(path)
-    return flat if os.path.realpath(flat) == os.path.realpath(path) else path
+    return flat if outside.realpath(flat) == outside.realpath(path) else path
 
 
 def holders(config, user_name, grant) -> dict:
@@ -352,7 +352,7 @@ def holders(config, user_name, grant) -> dict:
 
 def free(config, held, name, path) -> bool:
     """Whether the dataset at ``path`` may be called ``name``: not where the agent was told that name of another one (``held``: :func:`holders`)."""
-    return all(stored == path or real_of(config, stored) == os.path.realpath(path) for stored in held.get(name, ()))
+    return all(stored == path or real_of(config, stored) == outside.realpath(path) for stored in held.get(name, ()))
 
 
 def _given(config, user_name, grant, text, by_page=False):
@@ -446,12 +446,12 @@ def _rewrites(config, user_name, grant) -> dict:
             out[key] = ("", r"(?:[^/\s'\"]+/)*" + (r"(?=[^/\s'\"])" if key == os.sep else "") if not path_display.folds() else r"(?:[^\\/\s'\"]+[\\/]+)*")
         else:
             out[key] = (os.path.basename(root.rstrip(os.sep)) + "/", "")
-    for root in (base, os.path.realpath(base)):
+    for root in (base, outside.realpath(base)):
         if not _whole(root):
             out[root.rstrip(os.sep) + os.sep] = ("", "")
     for stored, name in names(config, user_name, grant).items():
         kept_as = spelled(config, stored)
-        for path in (stored, kept_as, os.path.realpath(kept_as)):
+        for path in (stored, kept_as, outside.realpath(kept_as)):
             if os.path.isabs(path):
                 out[path] = (name, _ENDS)
     return out

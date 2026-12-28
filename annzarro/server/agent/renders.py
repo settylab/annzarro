@@ -27,7 +27,7 @@ from typing import NamedTuple, Optional
 from annzarro.agent.describe import KEPT_CHARS, cut_paths, label, plain_label
 from annzarro.agent.schema import drop_user_keys
 from annzarro.server import atomic_store
-from . import datasets, forms, grants, page_text, pages, render_images, set_conditions, told, tokens, view_form
+from . import datasets, forms, grants, outside, page_text, pages, render_images, set_conditions, told, tokens, view_form
 from .instance import state_dir
 from . import outside
 from annzarro.utils import private_files
@@ -101,17 +101,9 @@ def closed(config, req) -> Optional[datasets.Refused]:
     return datasets.refusal(config, _name(req["user"]), None, req["dataset"])
 
 
-def may_draw(config, grant, dataset) -> Verdict:
-    """The one question, asked of the live state at every step: claim, upload, get_render, resources/read (and so inline images) and the
-    image route. ``grant`` needs only its ``id`` and ``user``; everything else is read again. ``dataset`` is the name the request holds."""
-    from annzarro.server.policy import agents as settings
-    from . import levels, store
+def _grant_says(config, data, grant) -> Optional[Verdict]:
+    """Why the grant, as the store has it, lets nothing be drawn, or None where only the dataset is left to ask."""
     user = grant["user"]
-    name = _name(user)
-    refused = datasets.refusal(config, name, None, dataset)
-    if refused is not None:
-        return _refused("not_in_scope", refused.ended, refused)
-    data = store.read(config)
     live = data["grants"].get(grant["id"])
     if live is None or live["user"] != user:
         return _refused("not_allowed", "The agent's access ran out.")
@@ -125,7 +117,22 @@ def may_draw(config, grant, dataset) -> Verdict:
         return _refused("paused", "The user paused all agents.")
     if live["paused"]:
         return _refused("paused", "The agent was paused.")
-    refused = datasets.refusal(config, name, live, dataset, kept=True)
+    return None
+
+
+def may_draw(config, grant, dataset) -> Verdict:
+    """The one question, asked of the live state at every step: claim, upload, get_render, resources/read (and so inline images) and the
+    image route. ``grant`` needs only its ``id`` and ``user``; everything else is read again. ``dataset`` is the name the request holds."""
+    from annzarro.server.policy import agents as settings
+    from . import levels, store
+    user = grant["user"]
+    name = _name(user)
+    data = store.read(config)
+    said = _grant_says(config, data, grant)             # what needs no dataset's disk is asked first: a stop never comes to the disk
+    if said is not None:
+        return said
+    live = data["grants"][grant["id"]]
+    refused = datasets.refusal(config, name, None, dataset) or datasets.refusal(config, name, live, dataset, kept=True)
     if refused is not None:
         return _refused("not_in_scope", refused.ended, refused)
     scope, cap = grants.scope_of(config, name, live, dataset), settings.setting(config, "agent.images")
@@ -828,15 +835,36 @@ def stop_paused(config, user):
     """Bring every queued and claimed request of ``user`` to what :func:`may_draw` says now: called by each route that stops a grant or
     changes a scope, and before each step of the page and the agent (expiry has no event of its own). A stopped grant's requests end at
     once; Resume starts nothing. It is not a Cancel and is not counted as one."""
-    def due(data):
-        return [(r, v) for r, v in ((r, _verdict(config, r)) for r in data["requests"].values()
-                                    if r["user"] == user and r["status"] in ("queued", "claimed")) if _overtaken(r, v)]
+    def waiting(data):
+        return [r for r in data["requests"].values() if r["user"] == user and r["status"] in ("queued", "claimed")]
 
-    def run(data):
-        for req, verdict in due(data):
-            _overtake(config, req, verdict, clock())
-    if due(read(config)):      # a poll of the state writes nothing when nothing is due: the state's stamp (its ETag, its 304) must not move
-        update(config, run)
+    def by_the_grant(data):
+        kept = store.read(config)
+        said = ((r, _grant_says(config, kept, {"id": r["grant"], "user": r["user"]})) for r in waiting(data))
+        return [(r, v) for r, v in said if v is not None]
+
+    def by_the_dataset(data):
+        due = []
+        for req in waiting(data):
+            try:
+                verdict = _verdict(config, req)
+            except OSError:         # a disk that does not say ends nothing, and keeps nobody else's row from being asked
+                continue
+            if _overtaken(req, verdict):
+                due.append((req, verdict))
+        return due
+
+    def apply(found):
+        def run(data):
+            for req, verdict in found(data):
+                _overtake(config, req, verdict, clock())
+        if found(read(config)):     # a poll of the state writes nothing when nothing is due: the state's stamp (its ETag, its 304) must not move
+            update(config, run)
+
+    from . import store
+    apply(by_the_grant)             # the stop first: it waits for no disk, whatever another row's dataset does
+    with outside.ahead():           # every row's questions with no lock held, and the step takes its lock once
+        apply(by_the_dataset)
 
 
 def put_panel(config, user, rid, token, panel, body, grant, values_allowed):

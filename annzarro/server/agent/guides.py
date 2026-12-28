@@ -16,7 +16,7 @@ from annzarro.server import atomic_store
 from annzarro.server.policy import agents as settings
 from annzarro.utils import private_files
 
-from . import datasets, forms, grants, proposals, store
+from . import datasets, forms, grants, outside, proposals, store
 from .instance import state_dir
 from .proposal_form import OPENED, iso
 from .shape import PAGE_ID, Shape
@@ -103,8 +103,13 @@ def _sweep(config, data, now, user) -> None:
         if row["status"] in (WAITING, RUNNING):
             if row["expires_ts"] <= now:
                 _finish(row, "expired", now)
-            elif row["user"] == user and (why := _withdrawn(config, row)):
-                _finish(row, "withdrawn", now, why)
+            elif row["user"] == user:
+                try:
+                    why = _withdrawn(config, row)
+                except OSError:         # a disk that does not say withdraws nothing, and keeps nobody else's row from being asked
+                    continue
+                if why:
+                    _finish(row, "withdrawn", now, why)
         elif now - row["created_ts"] >= KEEP_S:
             del data["guides"][gid]
 
@@ -130,10 +135,11 @@ def current(config, user) -> dict:
     """The rows as they are now; what the clock or an agent's access changed is written first. Creates nothing."""
     data = _load(config)
     probe = json.loads(json.dumps(data))
-    _sweep(config, probe, clock(), user)
-    if probe == data:
-        return data
-    update(config, user, lambda now: None)
+    with outside.ahead():       # every row's questions with no lock held, and the step takes its lock once
+        _sweep(config, probe, clock(), user)
+        if probe == data:
+            return data
+        update(config, user, lambda now: None)
     return _load(config)
 
 

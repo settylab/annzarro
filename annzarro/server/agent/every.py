@@ -16,6 +16,8 @@ from flask import current_app
 
 from annzarro.server import access, confinement, store_walk
 from annzarro.server.policy import agents as settings
+
+from . import outside
 from . import outside
 
 DAYS = 7
@@ -140,16 +142,25 @@ def in_force(config, grant, now) -> bool:
     return bool(rule and rule.get("until") and grant.get("key") and rule["from"] <= now < rule["until"] and offered(config, grant["user"]))
 
 
-def _starts(config, user_name) -> list:
+@outside.looks
+def _added(config) -> tuple:
+    """The added folders a walk begins at."""
     from annzarro.server.admin import overlay
+    from . import datasets
+    return tuple(root["path"] for root in overlay.resolve_roots(config)
+                 if root["active"] and not datasets._top(os.path.realpath(root["path"])))       # there a name would be the server's own path
+
+
+@outside.looks(user=True)
+def _leads(config, user_name, start, path, restricted) -> bool:
+    return store_walk.still_leads(config, start, path, restricted)
+
+
+def _starts(config, user_name) -> list:
     from . import datasets
     if datasets.restricted(user_name):
         return [Start(grant["real"], grant["name"]) for grant in access.grants_of(user_name).active()]
-    out = [Start(datasets._data_dir(config), "")]
-    for root in overlay.resolve_roots(config):
-        if root["active"] and not datasets._top(os.path.realpath(root["path"])):       # there a name would be the server's own path
-            out.append(Start(root["path"], os.path.basename(root["path"].rstrip(os.sep))))
-    return out
+    return [Start(datasets._data_dir(config), ""), *(Start(path, os.path.basename(path.rstrip(os.sep))) for path in _added(config))]
 
 
 def told_from(config, user_name, grant) -> None:
@@ -175,7 +186,7 @@ def another(grant, name, real) -> bool:
             continue
         below = name[len(prefix):].strip("/") if prefix else name
         path = os.path.join(folder, *below.split("/")) if below else folder
-        if os.path.lexists(path) and os.path.realpath(path) != real:
+        if outside.lexists(path) and outside.realpath(path) != real:
             return True
     return False
 
@@ -355,9 +366,9 @@ def _open_now(config, user_name, grant, dataset) -> bool:
     if dataset.start not in _starts(config, user_name):
         return False
     restricted = user_name if datasets.restricted(user_name) else None
-    if dataset.path != dataset.start.path and not store_walk.still_leads(config, dataset.start.path, dataset.path, restricted):
+    if dataset.path != dataset.start.path and not _leads(config, user_name, dataset.start.path, dataset.path, restricted):
         return False
-    if os.path.realpath(dataset.path) != dataset.real or datasets.resolve(config, user_name, dataset.path) != dataset.real:
+    if outside.realpath(dataset.path) != dataset.real or datasets.resolve(config, user_name, dataset.path) != dataset.real:
         return False
     return not _is_out(config, grant["every"].get("out"), dataset.real)
 
@@ -378,7 +389,7 @@ def holds(config, user_name, grant, path, now) -> bool:
     if not in_force(config, grant, now) or not isinstance(path, str) or not os.path.isabs(path):
         return False
     start = next((s for s in _starts(config, user_name) if path == s.path or datasets._below(path, s.path)), None)
-    return start is not None and _open_now(config, user_name, grant, Place(path, os.path.realpath(path), start))
+    return start is not None and _open_now(config, user_name, grant, Place(path, outside.realpath(path), start))
 
 
 def page_of(config, user_name, grant, after, most, without=()) -> dict:

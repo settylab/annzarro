@@ -520,6 +520,15 @@ def _no_dataset_disk_under_an_agent_store_lock(request, monkeypatch):
             finally:
                 held.depth -= agents
     monkeypatch.setattr(atomic_store, "locked", watched)
+    # nor is the walk that lists every dataset waited for under one: it runs in a thread of its own, where no look is recorded
+    from annzarro.server.agent import every
+    walked = every.found
+
+    def walked_free(*args, **kwargs):
+        if getattr(held, "depth", 0):
+            found.append("the list of every dataset was waited for under a lock")
+        return walked(*args, **kwargs)
+    monkeypatch.setattr(every, "found", walked_free)
 
     def looks(module, name):
         look = getattr(module, name)
