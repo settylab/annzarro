@@ -2886,6 +2886,7 @@
  ],
  "annzarro/tests/browser/test_agents_notices_aside.py": [
   "test_a_stop_pressed_as_a_notice_comes_under_it_counts_once",
+  "test_an_answer_that_comes_after_the_notices_scrolls_no_stop_away",
   "test_no_notice_lies_over_a_control_of_the_panel",
   "test_nor_over_the_bar_of_a_preview"
  ],

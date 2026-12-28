@@ -4,6 +4,7 @@ Asked by the point (`elementFromPoint`), not by the style. Needs Playwright with
 In Firefox too when the notices' place changes: --engine firefox (engine.py) is then the one "asked" for, Chromium otherwise.
 """
 import os
+import re
 
 import pytest
 
@@ -56,8 +57,8 @@ def _whole(mock):
 
 def _in_sight(page, size):
     """In a window that has the height, every stop can be pressed as the panel stands, without scrolling it."""
-    if size[1] > 700:
-        page.wait_for_function("(all) => all.every((el) => (%s)(el))" % REACHED, arg=[page.locator(stop).element_handle() for stop in STOPS])
+    if size[1] > 700:      # asked anew at each look: the panel draws its rows again when the server's answer has changed
+        _wait(page, lambda: all(page.locator(stop).evaluate(REACHED) for stop in STOPS), "every stop is in sight")
 
 
 def _raised(page, n):
@@ -114,6 +115,28 @@ def test_nor_over_the_bar_of_a_preview(server, engine, size, n):  # noqa: F811
     page.locator(STOPS[0]).click(trial=True, timeout=5000)      # Lock
     for cross in page.locator(CROSS).all():
         cross.click(trial=True, timeout=5000)
+    ctx.close()
+
+
+def test_an_answer_that_comes_after_the_notices_scrolls_no_stop_away(server, engine):  # noqa: F811
+    """The panel asks the server as it opens, and brings what waits into sight when that is answered: by then notices can have made the panel short."""
+    mock = _whole(_mock(server[1]))
+    ctx, page = _open_view(engine, server, mock)
+    page.click(f"{_card(page, mock.propose(_doc(CHANGED), dataset=server[1]))} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.wait_for_selector("#agents-panel", state="hidden")
+    held, holds = [], [True]
+    page.route(re.compile("/api/v1/agent/state"), lambda route: held.append(route) if holds[0] else route.fallback())
+    page.click("#btn-agents")
+    page.wait_for_selector("#agents-panel:not([hidden])")
+    _raised(page, 8)
+    _wait(page, lambda: held, "the opening asks the server")
+    holds[0] = False
+    with page.expect_response(lambda answer: "/api/v1/agent/state" in answer.url):
+        for route in held:
+            route.fallback()
+    expect_stays(lambda: all(page.locator(stop).evaluate(REACHED) for stop in STOPS), "every stop stays in sight", page=page, seconds=2.0)
     ctx.close()
 
 

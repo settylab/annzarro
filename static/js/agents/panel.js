@@ -304,9 +304,9 @@ export function createPanel(ctx) {
     function showWaiting() {
         if (!state || !waitingCount(state, ctx.told ? messageCount(state, ctx.told) : 0)) return;
         showPart('you');
-        // what stands above the parts can push the first card out of sight; but where the panel is low, a stop for all (not Resume) is in sight before a yes is: the user goes down to the card
-        const first = (root.dataset.low !== undefined && root.querySelector("[data-focus-key='pause-all'][data-stops]:enabled")) || panes.you.querySelector('.agents-card');
-        if (first && first.scrollIntoView) first.scrollIntoView({ block: 'nearest' });
+        // what stands above the parts can push the first card out of sight; but where the two have no room together (a low window, notices that make the panel short) a stop
+        // for all (not Resume) is in sight before a yes is: the user goes down to the card
+        for (const el of [panes.you.querySelector('.agents-card'), root.querySelector("[data-focus-key='pause-all'][data-stops]:enabled")]) el?.scrollIntoView?.({ block: 'nearest' });
     }
 
     /** The server has answered the question the opening asked: it may name an agent that asked a moment ago. Unless the user went on by a press or a key. */
