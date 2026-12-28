@@ -188,5 +188,5 @@ def test_a_card_that_show_brings_up_takes_no_press_at_once(browser, server):  # 
     expect_stays(lambda: not mock.count("POST", "/accept"), "the press at once gave nothing", page=page, seconds=1.0)
     card_stood(page)
     page.click(accept)
-    _wait(page, lambda: mock.count("POST", "/accept") == 1, "the press on the card that has stood counts")
+    _wait(page, lambda: len(mock.count("POST", "/accept")) == 1, "the press on the card that has stood counts")
     ctx.close()
