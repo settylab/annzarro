@@ -45,18 +45,24 @@ PRESS = """async ([gid, what, arg]) => {
   const at = (key) => document.querySelector(`#agents-panel [data-focus-key="${key}"]`);
   const sent = async (ms) => { for (const end = Date.now() + ms; Date.now() < end; await pause(5)) { const i = gate.calls.findIndex((c, n) => n >= before && c.what !== 'GET state'); if (i >= 0) return i; } return -1; };
   const click = (el) => { if (!el || el.disabled || el.hidden || el.getAttribute('aria-disabled')) return false; el.click(); return true; };
-  // a card that has just come or moved takes no press yet and says so (press-guard.js): pressed again after its time, as a user does
-  const onCard = async (key) => {
+  // what has just come or moved takes no press yet and says so (press-guard.js): pressed again after its time, and only then,
+  // as a user does, in the part where it stands and with its fold open
+  const stood = async (part, name, press) => {
+    const tab = document.getElementById(`agents-tab-${part}`);
+    if (!tab.classList.contains('active')) tab.click();
     for (let i = 0; i < 4; i++) {
+      for (const fold of document.querySelectorAll('#agents-pane-agents .agents-one-dataset:not([open])')) fold.open = true;
       const said = document.querySelector('.agents-too-soon');
       if (said) said.textContent = '';
-      if (!click(at(key))) return false;
+      if (!press()) return false;
       if (!said || !said.textContent) return true;
       await pause(700);
     }
-    throw new Error(`the card of ${key} never stands`);
+    throw new Error(`${name} never stands`);
   };
-  const yes = (word) => { const b = [...document.querySelectorAll('#agents-panel .session-card-ask button')].find(x => x.textContent === word); if (b) b.click(); };
+  const onCard = (key) => stood('you', key, () => click(at(key)));
+  const inRow = (key) => stood('agents', key, () => click(at(key)));
+  const yes = (word) => stood('agents', word, () => click([...document.querySelectorAll('#agents-panel .session-card-ask button')].find(x => x.textContent === word)));
   const set = (end, value) => { const el = document.querySelector(`#agents-panel [data-grant="${gid}"] [id$="${end}"]`); if (!el || el.disabled) return false;
     if (el.type === 'checkbox') { if (el.checked === value) return false; el.click(); } else { if (el.value === value) return false; el.value = value; el.dispatchEvent(new Event('change')); } return true; };
   if (what === 'unlock') {
@@ -80,11 +86,12 @@ PRESS = """async ([gid, what, arg]) => {
     await gate.until(() => !document.querySelector('.agents-dialog'));
     return sent(1000);
   }
-  const done = await { level: () => { const ok = click(at(`level-${arg}-${gid}`)); if (ok) yes('Allow until this tab closes'); return ok; }, stop: () => click(at(`stop-${gid}`)),
-    deny: () => onCard(`deny-w-${gid}`), revoke: () => { const ok = click(at(`revoke-${gid}`)); if (ok) yes('Revoke'); return ok; },
-    pause: () => { const b = at(`pause-${gid}`); return !!b && b.textContent === (arg ? 'Pause' : 'Resume') && click(b); },
+  const done = await { level: async () => { const ok = await inRow(`level-${arg}-${gid}`); if (ok) await yes('Allow until this tab closes'); return ok; }, stop: () => inRow(`stop-${gid}`),
+    deny: () => onCard(`deny-w-${gid}`), revoke: async () => { const ok = await inRow(`revoke-${gid}`); if (ok) await yes('Revoke'); return ok; },
+    pause: () => stood('agents', 'Pause', () => { const b = at(`pause-${gid}`); return !!b && b.textContent === (arg ? 'Pause' : 'Resume') && click(b); }),
     all: () => { const b = at('pause-all'); return !!b && b.textContent.startsWith(arg ? 'Pause' : 'Resume') && click(b); },
-    images: () => { const ok = set('-images', arg); if (ok && arg === 'on') yes('Allow always'); return ok; }, values: () => set('-values', arg), view: () => set(`agents-view-${gid}`, arg), lock: () => click(at('lock')) }[what]();
+    images: async () => { const ok = await stood('agents', 'Images', () => set('-images', arg)); if (ok && arg === 'on') await yes('Allow always'); return ok; },
+    values: () => stood('agents', 'Values', () => set('-values', arg)), view: () => stood('agents', 'the view', () => set(`agents-view-${gid}`, arg)), lock: () => click(at('lock')) }[what]();
   return done ? sent(300) : -1;
 }"""
 
