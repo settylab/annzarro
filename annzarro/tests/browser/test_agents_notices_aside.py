@@ -13,7 +13,8 @@ from playwright import sync_api as playwright
 from annzarro.tests.browser.agents_mock import AgentMock, grant
 from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_page import DATA_DIR, _open, _ready, on_server  # noqa: F401  (fixture)
-from annzarro.tests.browser.test_agents_proposals import CHANGED, _card, _doc, _mock, _open as _open_view, server  # noqa: F401  (fixture)
+from annzarro.tests.browser.waits import card_stood, expect_stays
+from annzarro.tests.browser.test_agents_proposals import CHANGED, _card, _doc, _mock, _open as _open_view, _wait, server  # noqa: F401  (fixture)
 
 SIZES = [(390, 844), (390, 560), (720, 450), (1024, 768), (1440, 900)]
 #: what the page raises by itself: one of each severity stands beside the others, until it is closed; so do warnings that stay, for more than three
@@ -112,4 +113,40 @@ def test_nor_over_the_bar_of_a_preview(server, engine, size, n):  # noqa: F811
     page.locator(STOPS[0]).click(trial=True, timeout=5000)      # Lock
     for cross in page.locator(CROSS).all():
         cross.click(trial=True, timeout=5000)
+    ctx.close()
+
+
+@pytest.mark.parametrize("stop", ["pause", "revoke"])
+def test_a_stop_pressed_as_a_notice_comes_under_it_counts_once(on_server, engine, stop):  # noqa: F811
+    """In a narrow window the notice comes where the panel's lowest row was, between the press's beginning and its end."""
+    mock = _whole(AgentMock())
+    mock.grants = [grant(f"g{n}", name=f"Agent {n}") for n in range(1, 13)]
+    ctx, page = _open(engine, on_server[0], mock, path="/?dataset_path=" + os.path.join(DATA_DIR, "fixture_small.zarr"))
+    page.set_viewport_size({"width": 390, "height": 844})
+    _ready(page)
+    page.click("#btn-agents")
+    page.wait_for_selector("#agents-panel:not([hidden])")
+    show_part(page, "Agents")
+    low = page.locator(f"[data-focus-key='{stop}-g12']")
+    low.wait_for(timeout=20000)
+
+    def in_sight():      # the list may be drawn once more just after the panel opened: then it is scrolled again
+        low.evaluate("(b) => b.scrollIntoView({ block: 'end' })")
+        card_stood(page)
+        return low.bounding_box()["y"] < 844
+
+    _wait(page, in_sight, "the last agent's button stands in sight")
+    box = low.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    _raised(page, 3)
+    page.wait_for_function("([x, y]) => document.elementFromPoint(x, y)?.closest('#notification-container')", arg=[x, y])
+    page.mouse.up()
+    if stop == "revoke":      # its question, in that very row
+        page.locator("#agents-panel .session-card-ask").wait_for(timeout=5000)
+        expect_stays(lambda: page.locator("#agents-panel .session-card-ask").count() == 1, "one question stands", page=page)
+    else:
+        expect_stays(lambda: len(mock.count("POST", "/pause")) <= 1, "one press and no more", page=page)
+        assert len(mock.count("POST", "g12/pause")) == 1 and len(mock.count("POST", "/pause")) == 1
     ctx.close()

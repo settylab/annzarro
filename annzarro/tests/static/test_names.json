@@ -2851,6 +2851,7 @@
   "test_what_says_something_else_of_a_group_waits_and_the_card_says_it_in_words"
  ],
  "annzarro/tests/browser/test_agents_notices_aside.py": [
+  "test_a_stop_pressed_as_a_notice_comes_under_it_counts_once",
   "test_no_notice_lies_over_a_control_of_the_panel",
   "test_nor_over_the_bar_of_a_preview"
  ],
