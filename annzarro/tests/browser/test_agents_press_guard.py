@@ -901,3 +901,117 @@ def test_the_line_covers_no_word_of_the_card_also_at_the_lower_edge(world, name,
         return [said, met, said[0] >= 0 && said[2] <= innerWidth && said[3] <= innerHeight];
     }""", f".agents-card[data-{kind.attr}='{card}']")
     assert shown == [] and whole, (said, shown)
+
+
+#: something that is not the panel's lies over the control; the panel looks meanwhile, as at any news, scroll or new size of the window
+LIES_OVER = """([what, x, y, w, h]) => { const el = document.createElement('div'); el.id = 'lies-over'; el.className = what === 'a menu' ? 'dropdown-menu show' : 'notification notification-info';
+    el.style.cssText = `position: fixed; inset: auto; z-index: 9999; margin: 0; left: ${x - 20}px; top: ${y - 10}px; width: ${w + 40}px; height: ${h + 20}px; transform: none; animation: none`; document.body.append(el); dispatchEvent(new Event('resize')); }"""
+FRAMES = "(n) => new Promise((done) => { const frame = () => { if (n-- > 0) requestAnimationFrame(frame); else done(); }; frame(); })"
+#: since when the control `css` can be pressed, by the page's clock, and how old that was at the press
+FREE = """(css) => { window.__freeAt = 0; const frame = () => { const el = document.querySelector(css), r = el && el.getBoundingClientRect(), at = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (!at || at !== el) window.__freeAt = 0; else window.__freeAt ||= performance.now(); requestAnimationFrame(frame); }; frame();
+    addEventListener('pointerdown', () => { window.__took = performance.now() - window.__freeAt; }, true); }"""
+FREE_FOR = "(ms) => window.__freeAt && performance.now() - window.__freeAt >= ms"
+TICK, STOP = "#agents-pane-agents input[type=checkbox]:not(:checked)", "#agents-pane-agents [data-focus-key^='pause-']"
+
+
+def _covered(world, target, how, times=1):
+    """`target` stood in sight for long; then something lay over it, or the tab was another one, and it is free again. The page, the target, and whether it was pressed."""
+    world.mock.grants[0]["paused"] = target == "Resume"
+    page, card = world.open(), None
+    if target == "Accept":
+        card = KINDS["accept"].make(world.mock, 1, world.a)
+        css = f"#agents-panel [data-focus-key='accept-{card}']"
+    else:
+        css = TICK if target == "a tick" else STOP
+    world.show()
+    if target != "Accept":
+        page.click("#agents-tab-agents")
+    found = page.locator(css).first
+    x, y = world.middle(found)
+    page.wait_for_function("(css) => !document.querySelector(css).disabled", arg=css, timeout=20000)
+    found.focus()
+    card_stood(page)
+    x, y = world.middle(found)
+    page.mouse.move(x, y)
+    card_stood(page)
+    assert target == "a tick" or target in found.inner_text(), "the case: this button"
+    box = found.bounding_box()
+    page.evaluate(FREE, css)
+    for n in range(times):
+        if n:
+            page.wait_for_function(FREE_FOR, arg=350, polling="raf")
+        if how == "another tab":
+            page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+        elif how == "a dialog":
+            page.evaluate("""() => { const el = document.createElement('div'); el.id = 'lies-over'; el.className = 'modal'; el.tabIndex = -1; el.innerHTML = '<div class="modal-dialog"><div class="modal-content">A dialog</div></div>';
+                document.body.append(el); new bootstrap.Modal(el).show(); }""")
+            page.wait_for_function("() => document.querySelector('#lies-over.show') && !window.__freeAt")
+            page.evaluate("() => bootstrap.Modal.getInstance(document.getElementById('lies-over')).hide()")
+        else:
+            page.evaluate(LIES_OVER, [how, box["x"], box["y"], box["width"], box["height"]])
+            page.wait_for_function("() => !window.__freeAt")
+            page.evaluate(FRAMES, 5)
+            page.evaluate("() => document.getElementById('lies-over').remove()")
+    page.wait_for_function(FREE_FOR, arg=0, polling="raf")
+    assert found.bounding_box() == box, "the case: it has not moved"
+    done = {"Accept": lambda: KINDS["accept"].done(page, world.mock, card), "a tick": lambda: len(world.mock.count("POST", "/scope")),
+            "Resume": lambda: len(world.mock.count("POST", "/resume")), "Pause": lambda: len(world.mock.count("POST", "/pause"))}[target]
+    return page, (x, y), done
+
+
+@pytest.mark.parametrize("how", ["a menu", "a notice", "a dialog", "another tab"])
+@pytest.mark.parametrize("target", ["Accept", "Resume", "a tick", "Pause"])
+def test_the_first_press_counts_a_second_after_what_lay_over_it_went_and_a_stop_at_once(world, target, how):
+    """Its time begins as it is free again, not at the press that asks for it. The user comes there by closing what they had opened; that it lies just there is made by the test."""
+    page, at, done = _covered(world, target, how)
+    if target != "Pause":
+        page.wait_for_function(FREE_FOR, arg=1000, polling="raf")
+    page.mouse.click(*at)
+    _wait(page, lambda: done() == 1, "the press counted")
+    assert page.locator(".agents-too-soon").inner_text() == "", "nothing was refused"
+
+
+@pytest.mark.parametrize("by, after", [("mouse", 100), ("mouse", 4000), ("key", 100), ("key", 1000)])
+def test_what_lay_under_a_notice_gives_by_mouse_and_by_key_only_after_its_time(world, by, after):
+    page, at, done = _covered(world, "Accept", "a notice")
+    page.wait_for_function(FREE_FOR, arg=after, polling="raf")
+    if by == "key":
+        page.keyboard.press("Enter")
+    else:
+        page.mouse.click(*at)
+    if after < STILL_MS:
+        expect_stays(lambda: done() == 0, "the press counted", page=page, seconds=0.4)
+        assert page.locator(".agents-too-soon").inner_text(timeout=3000) == MOVED
+    else:
+        _wait(page, lambda: done() == 1, "the press counted")
+
+
+def test_what_is_covered_again_within_its_time_begins_anew(world):
+    page, at, done = _covered(world, "Accept", "a notice", times=2)
+    page.wait_for_function(FREE_FOR, arg=100, polling="raf")
+    page.mouse.click(*at)
+    took = page.evaluate("() => window.__took")
+    assert took < STILL_MS, f"the case: too soon after the second time, {took:.0f} ms"
+    expect_stays(lambda: done() == 0, "the press counted", page=page, seconds=0.4)
+    assert page.locator(".agents-too-soon").inner_text(timeout=3000) == MOVED
+
+
+def test_the_page_looks_again_by_itself_only_while_something_lies_over_a_button(world):
+    page, kind, card = _one(world, "accept")
+    page.evaluate("""() => { const at = document.elementFromPoint.bind(document); window.__asked = 0; document.elementFromPoint = (x, y) => { window.__asked += 1; return at(x, y); }; }""")
+    world.show()
+    found = world.button(kind, card)
+    world.middle(found)
+    page.wait_for_function("() => [...document.querySelectorAll('#agents-pane-you .agents-card button')].every((b) => !b.disabled)", timeout=20000)
+
+    def rests():
+        """It looks no more: no question is asked for as long as twenty of its looks would take."""
+        page.wait_for_function("() => { if (window.__asked) { window.__asked = 0; window.__quiet = performance.now(); } window.__quiet ||= performance.now(); return performance.now() - window.__quiet > 1000; }", polling="raf", timeout=15000)
+    rests()
+    page.evaluate(LIES_OVER, ["a menu", *found.bounding_box().values()])
+    for _ in range(3):
+        page.evaluate("() => { window.__asked = 0; }")
+        page.wait_for_function("() => window.__asked", timeout=3000)
+    page.evaluate("() => document.getElementById('lies-over').remove()")
+    rests()

@@ -16,6 +16,7 @@ import { bring } from './panel-sight.js';
 /** Longer than a press that was already on its way (about 400 ms at most when it was tried), shorter than reading a card. */
 export const STILL_MS = 600;      // contract-value-ok: how long a card stands before a press counts, in the page alone
 const GAP_MS = 200;           // chosen: no more than this is counted from one frame to the next, for nobody saw anything new. So STILL_MS are two frames painted at least, and a slow page gets there too
+const AGAIN_MS = 50;          // chosen: how soon the page sees that nothing lies over a button any more, for nobody tells it
 const NEAR_PX = 4;            // a line that is laid out anew by a pixel is not a move
 const SAID_MS = 2500;
 const LOST_MS = 6000;         // chosen: the same for a stop that was pressed and did not count, which has to be read to its end
@@ -111,6 +112,16 @@ export function guardPresses(root, host, plain) {
     const count = () => { if (!lastFrame) { lastFrame = performance.now(); requestAnimationFrame(painted); } };
 
     let due = 0;
+    let covered = [];            // the buttons under something that is not the panel's: a menu, a notice, the page's own picture while its plots move
+    let again = 0;
+    /** Until they are free, and while a button is young: else its time would begin at the very press that asks for it. In a frame, so it rests while the tab is hidden. */
+    function lookAgain() {
+        clearTimeout(again);
+        const now = () => { if (lastFrame || covered.some(inSight)) look(); else lookAgain(); };
+        again = covered.length || lastFrame ? setTimeout(() => requestAnimationFrame(now), AGAIN_MS) : 0;
+    }
+    /** Under something outside the panel: what its own head and foot cover, a scroll or its new size tells of. */
+    const under = (x, y, { left, right, top, bottom }) => x > left && x < right && y > top && y < bottom && !root.contains(document.elementFromPoint(x, y));
     /**
      * Where every button stands now in the window. A button that is off or not there while its card is being filled again keeps what was known of it,
      * and is held against that when it is back.
@@ -120,8 +131,9 @@ export function guardPresses(root, host, plain) {
         cancelAnimationFrame(due);
         due = 0;
         if (focus.key !== focusedKey()) focus = { key: '', since: Infinity };       // a drawing puts the focus back before this
-        const next = new Map(), cards = new Set([...host.querySelectorAll('.agents-card')].filter((card) => card.getClientRects().length).map(idOf));
+        const next = new Map(), panel = root.getBoundingClientRect(), cards = new Set([...host.querySelectorAll('.agents-card')].filter((card) => card.getClientRects().length).map(idOf));
         for (const [key, was] of seen) if (cards.has(was.card)) next.set(key, was);
+        covered = [];
         for (const el of controls(host, plain)) {
             const box = el.getBoundingClientRect();
             if (el.disabled && box.width && !cardOf(el) && seen.has(placeOf(el))) next.set(placeOf(el), seen.get(placeOf(el)));      // a row is always there, so only what is off keeps its time
@@ -129,6 +141,7 @@ export function guardPresses(root, host, plain) {
             const now = { card: ownerOf(el), words: wordsOf(el), left: box.left, top: box.top, since: Infinity, read: Infinity };
             const x = box.left + box.width / 2, y = box.top + box.height / 2;      // outside the window nothing has to be asked: a long list is scrolled at each frame
             const was = seen.get(placeOf(el)), unseen = now.unseen = x < 0 || y < 0 || x > innerWidth || y > innerHeight || !inSight(el), came = was && was.unseen && !unseen;
+            if (unseen && under(x, y, panel)) covered.push(el);
             const same = was && was.words === now.words;
             // what comes into sight is new to the eye, whoever scrolled and whatever lay over it: its time begins now, and that of the focus on it
             if (came) { was.since = Infinity; was.shown = false; count(); if (focus.key === placeOf(el)) focus.since = performance.now(); }
@@ -143,6 +156,7 @@ export function guardPresses(root, host, plain) {
             }
         }
         seen = next;
+        lookAgain();
     }
     // what stood there for less than a frame nobody saw: a card that is built anew and filled at once has not changed
     const lookSoon = () => { if (!due) due = requestAnimationFrame(() => look()); };

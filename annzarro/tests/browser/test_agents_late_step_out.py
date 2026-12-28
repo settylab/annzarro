@@ -782,3 +782,30 @@ def test_back_while_a_change_to_a_kept_proposal_is_written_leaves_its_filter(ser
     _back_to(page, at - 1)
     _wait(page, lambda: page.evaluate(INTENT) == before, "a step back gives the filter from before the proposal")
     ctx.close()
+
+
+@pytest.mark.parametrize("after", [100, 1000, 4000])
+def test_after_a_plot_was_closed_the_first_press_on_preview_counts_once_it_can_be_seen(server, browser, after):  # noqa: F811
+    """Closing it writes the card anew and moves Preview; where the plots move too, no press reaches the page meanwhile. Its time begins as it stands there and is free, not at the press."""
+    ctx, page = _open(browser, server, mock := _sharing(server[1]), panels=ONE)
+    _wait(page, lambda: len(mock.views) > 0 and _tiles(page) == [P1] and page.evaluate(SETTLED), "the user's own view stands")
+    _entry_written(page)
+    preview = page.locator(f"{_card(page, mock.propose(_doc(CHANGED), dataset=server[1]))} button:has-text('Preview')")
+    preview.scroll_into_view_if_needed()
+    card_stood(page)
+    page.evaluate("""() => { window.__free = window.__last = window.__took = 0; addEventListener('pointerdown', (e) => { if (!e.target.closest('.tile')) window.__took = performance.now() - window.__free; }, true);
+        const frame = () => { const b = [...document.querySelectorAll('#agents-panel button')].find((n) => n.textContent.includes('Preview')), r = b && b.getBoundingClientRect();
+            const free = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b, top = r && r.top; if (!free || top !== window.__last) window.__free = performance.now(); window.__last = top;
+            requestAnimationFrame(frame); }; frame(); }""")
+    close = page.locator(f".tile[data-tile-id='{P1}'] .tile-close").bounding_box()
+    page.mouse.click(close["x"] + close["width"] / 2, close["y"] + close["height"] / 2)
+    page.wait_for_function("(ms) => !document.querySelector('.tile-container .tile[data-tile-id]') && performance.now() - window.__free >= ms", arg=after, polling="raf", timeout=20000)
+    box = preview.bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    if after < 600:
+        assert page.evaluate("() => window.__took") < 600, "the case: too soon"
+        assert page.locator(".agents-too-soon").inner_text(timeout=3000), "the page says why"
+        expect_stays(lambda: page.locator("#agents-preview-bar").count() == 0, "no preview opens by it", page=page)
+    else:
+        page.wait_for_selector("#agents-preview-bar", timeout=15000)
+    ctx.close()
