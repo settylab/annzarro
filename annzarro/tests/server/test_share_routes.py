@@ -1,6 +1,7 @@
 """Making, opening, listing and ending a share link over HTTP."""
 import json
 import os
+import time
 
 import pytest
 
@@ -20,7 +21,11 @@ def world(site):     # noqa: F811
 
 
 def made(alice, own, **body):
-    reply = alice.post(f"{API}/links", body, query_string={"dataset_path": own})
+    for _ in range(10):         # "The dataset is still being read. Try again in a moment.": on a slow machine, as whoever makes one does
+        reply = alice.post(f"{API}/links", body, query_string={"dataset_path": own})
+        if (reply.status_code, (reply.get_json(silent=True) or {}).get("reason")) != (503, "busy"):
+            break
+        time.sleep(0.5)
     assert reply.status_code == 200, reply.get_data()
     return reply.get_json()
 
