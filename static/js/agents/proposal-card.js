@@ -114,8 +114,10 @@ export function proposalCard(proposal, ctx) {
     card.append(host, why, problem, h('div', { class: 'd-flex gap-2 mt-1' }, ...buttons, decline));
 
     const say = (text) => { problem.textContent = text; problem.removeAttribute('hidden'); };
+    const whyNow = (names) => why.replaceChildren(...[waitsLine(ctx.waits?.(proposal, { names, said: moved || !!(proposal.unseen_filters || []).length }), { grant: proposal.grant, key: proposal.id, show: ctx.showAgent })].filter(Boolean));
     const drawn = ctx.cache.get(proposal.id);
-    if (drawn && drawn.key === ctx.key) host.append(drawn.node);      // at once, so that nothing under the card moves while the document is read again
+    // at once, both, so that nothing under the card moves while the document is read again: some browsers let the list slide and leave it there
+    if (drawn && drawn.key === ctx.key) { host.append(drawn.node); whyNow(drawn.names); }
     proposals.load(proposal).then((got) => {
         if (!got.document) { say(got.problem === 'insecure' ? INSECURE : NOT_INTACT); return; }
         // while this proposal is previewed the view on screen is the proposal's: the comparison drawn before stays
@@ -129,7 +131,7 @@ export function proposalCard(proposal, ctx) {
             if (!opening) ctx.cache.set(proposal.id, { key: ctx.key, node, names });
             host.replaceChildren(node);
         }
-        why.replaceChildren(...[waitsLine(ctx.waits?.(proposal, { names, said: moved || !!(proposal.unseen_filters || []).length }), { grant: proposal.grant, key: proposal.id, show: ctx.showAgent })].filter(Boolean));
+        whyNow(names);
         for (const b of buttons) b.disabled = !!previewing;       // one preview at a time
     }).catch((error) => { console.warn('A proposal was not read:', error); say(NOT_FETCHED); });
     return card;

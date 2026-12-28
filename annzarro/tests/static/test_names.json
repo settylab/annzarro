@@ -2989,6 +2989,7 @@
   "test_a_press_meant_for_the_card_before_does_nothing_and_an_honest_one_counts",
   "test_a_press_must_begin_after_the_cards_time_and_not_only_end_there",
   "test_a_press_that_went_down_before_the_cards_time_never_counts_whatever_ends_before_it",
+  "test_a_proposals_card_that_is_drawn_anew_is_as_high_at_once",
   "test_a_refusal_never_waits_and_a_held_key_refuses_once",
   "test_a_screen_readers_press_has_no_pointer_and_counts",
   "test_a_space_bar_that_gives_another_character_is_the_space_bar",

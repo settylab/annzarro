@@ -571,6 +571,24 @@ def test_a_card_under_a_proposal_takes_the_press_right_after_the_part_is_drawn_a
     world.takes(kind, card)
 
 
+def test_a_proposals_card_that_is_drawn_anew_is_as_high_at_once(world):
+    """For a moment lower, and some browsers let a list that stands at its end slide, and leave it there."""
+    page, kind = world.open(), KINDS["accept"]
+    _request(world.mock, 9, world.a)
+    card = kind.make(world.mock, 1, world.a)
+    world.show()
+    world.button(kind, card).wait_for(timeout=20000)
+    page.wait_for_function("() => [...document.querySelectorAll('.agents-proposal button')].every((b) => !b.disabled)", timeout=20000)
+    page.locator(".agents-proposal .agents-why-waits").wait_for(timeout=20000)
+    page.evaluate("""() => { const old = document.querySelector('.agents-proposal'), high = old.offsetHeight; window.__high = [];
+        new MutationObserver(() => { const now = document.querySelector('.agents-proposal'); if (now && now !== old) window.__high.push([high, now.offsetHeight]); })
+            .observe(document.getElementById('agents-pane-you'), { childList: true, subtree: true }); }""")
+    _redrawn(world, 1)
+    page.wait_for_function("() => window.__high.length && [...document.querySelectorAll('.agents-proposal button')].every((b) => !b.disabled)", timeout=20000)
+    heights = page.evaluate("() => window.__high")
+    assert all(now == was for was, now in heights), heights
+
+
 def test_a_card_that_came_under_a_dialog_has_its_time_when_the_dialog_goes(world):
     page, kind = world.open(), KINDS["draw"]
     _request(world.mock, 9, world.a)
