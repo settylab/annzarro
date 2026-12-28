@@ -10,7 +10,7 @@ import { SessionManager } from '../session-manager.js';
 import { DatasetState } from '../utils/dataset-state.js';
 import { onSessionStyleChange } from '../utils/session-style.js';
 import { ownNavigation } from '../utils/own-navigation.js';
-import { createHistoryPolicy, unrecordedChange, openingEntry, viewJson, sameButFilledIn } from '../utils/url-history.js';
+import { createHistoryPolicy, unrecordedChange, openingEntry, viewJson, sameButFilledIn, heldAfter } from '../utils/url-history.js';
 import { encodeViewPayload, syncedLocation } from '../utils/deeplink.js';
 import { describeFrom } from '../utils/step-label.js';
 import * as LayoutMotion from '../utils/layout-motion.js';
@@ -584,10 +584,10 @@ export function createViewHistory(host) {
             return _syncUrlNow(options);
         },
         putState: (state, url = window.location.href) => _replace(state, url),      // of a preview a reload leaves (app/preview-entry.js)
-        begin, join, takeBack, status, step,
+        begin, join, takeBack, status, step, isSwitch, beginSwitch,
+        setRight(act) { if (_historyBusy) act(); else _urlSyncView = heldAfter(act, _urlSyncView, () => _liveViewKey()); },      // see heldAfter(); a step under way notes its view as it ends
         /** Call `fn({said, failed})` when the steps, their names or the entry on screen change (both only of a step that ended; failed: its view is not on screen); returns what stops it. */
         subscribe(fn) { _listeners.add(fn); return () => _listeners.delete(fn); },
-        isSwitch, beginSwitch,
         changedSinceBegun: (view) => typeof _entryBase !== 'string' || _changedSinceWrite(_entryBase, view),      // whether `view` has a change that the entry under the one begun last does not hold
         /** Whether an entry begun or a step has not landed yet: the view on screen is not the one the history names. `stepAsked`: a button's or a key's step alone, until it lands; not the loading after. */
         stepAsked: () => _stepPending, underWay: () => (_begun && !_shown) || _stepPending || !!_historyBusy, turning: () => _revertedBack || _revertLate,      // `turning`: a Back took back a change not yet written, no more: the page steps forward again. Where that step stays out, too: the view on screen is not that entry's

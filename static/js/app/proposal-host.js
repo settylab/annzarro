@@ -225,6 +225,9 @@ export function createProposalHost(page) {
         /** Whether the view the page opened with has an entry in the history: before that no step returns to it. */
         recorded: () => page.history.recorded(),
 
+        /** What `act` does to the panels is the page's own doing: no step of the user's. */
+        setRight: (act) => page.history.setRight(act),
+
         /** Those of `ids` that are not open go: a panel on screen belongs to the view shown. */
         removeClosed(ids) {
             const open = new Set(page.panels.getActivePanels().map((p) => p.getId()));

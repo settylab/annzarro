@@ -225,10 +225,10 @@ export function createProposals(env) {
      * step has from its entry; the page reads that of a view without open panels as no list. One the user had, or made meanwhile, or that their view brings, is none of them.
      */
     function settle({ before, stood, brought, removeBar = () => {} }, by) {
-        try {
-            if (by === BY.view) host().closeAsBefore(before, isUsersPanel); else if (host().onEntryOf(before, stood)) host().closeAsBefore(before, () => false);
+        const right = () => { if (by === BY.view) host().closeAsBefore(before, isUsersPanel); else if (host().onEntryOf(before, stood)) host().closeAsBefore(before, () => false);
             host().removeClosed(brought.filter((id) => !isUsersPanel(id)));
-        } finally { previewSettled(); removeBar(); }      // whatever became of those panels, the view is saved again
+        };
+        try { host().setRight(right); } finally { previewSettled(); removeBar(); }      // whatever became of those panels, the view is saved again
     }
 
     /**

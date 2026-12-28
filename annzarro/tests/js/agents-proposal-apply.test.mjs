@@ -33,7 +33,7 @@ function decisions(t, { api = {}, host = {} } = {}) {
     t.mock.method(DataManager, 'getDatasetStructure', async () => ({}));
     const seen = { said: [], sent: [], removed: [], back: 0, kept: 0 };
     const page = { dataset: () => 'a.zarr', position: () => 1, steps: () => 0, chosen: () => 0, recorded: () => true, turning: () => false, keptWhere: () => undefined, onStep: () => () => {}, notify: (_, words) => seen.said.push(words),
-        open: async () => ({ status: 'ok', position: 1, losses: [], before: {} }), addPanels: async () => {}, keep: async () => { seen.kept += 1; }, back: async () => { seen.back += 1; }, closeAsBefore() {}, onEntryOf: () => false, busy: () => false, removeClosed: (ids) => seen.removed.push(ids), ...host };
+        open: async () => ({ status: 'ok', position: 1, losses: [], before: {} }), addPanels: async () => {}, keep: async () => { seen.kept += 1; }, back: async () => { seen.back += 1; }, setRight: (act) => act(), closeAsBefore() {}, onEntryOf: () => false, busy: () => false, removeClosed: (ids) => seen.removed.push(ids), ...host };
     // whose view is on screen, as the real page notes it: a proposal that opens, and the user's where the way back did not fail
     const { open, back } = page;
     page.open = async (document, given = {}) => { if (given.preview) proposalCame(); return open(document, given); };

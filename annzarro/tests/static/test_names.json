@@ -2809,6 +2809,11 @@
   "test_what_leaves_the_page_holds_a_proposal_once_it_is_kept",
   "test_without_an_autosave_the_page_opens_nothing_until_the_step_lands"
  ],
+ "annzarro/tests/browser/test_agents_left_without_an_entry.py": [
+  "test_a_change_as_a_proposal_is_left_has_one_entry",
+  "test_a_closed_plot_with_its_own_settings_back_is_no_entry",
+  "test_a_key_as_a_proposal_is_left_makes_no_entry"
+ ],
  "annzarro/tests/browser/test_agents_levels.py": [
   "test_a_change_by_its_level_keeps_its_place_only_for_what_stands_below",
   "test_a_change_its_level_did_not_apply_after_all_ends_like_any_other_request",
@@ -17814,6 +17819,7 @@
   "the view the page opened with is the first entry when something was changed before the first write",
   "viewJson: an empty zoom or camera is no key, so the draw that sets it by itself changes no view",
   "what an axis remembers of its earlier picks is not a change of the view",
+  "what the page sets right itself is no change to write; one of the user\\'s stays one",
   "with the opening entry written first, the changed view pushes: Back shows the opening view"
  ],
  "annzarro/tests/js/url-sync.test.mjs": [

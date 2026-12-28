@@ -170,6 +170,17 @@ export function withoutFilledIn(key) {
 /** Whether two keys of a view differ only in what the page fills in itself. */
 export const sameButFilledIn = (a, b) => withoutFilledIn(a) === withoutFilledIn(b);
 
+/**
+ * The view an entry is known to hold, after `act`, which sets right what the page itself left on screen: no change of the user's.
+ * Taken anew only where the screen (`live()`, a key) was that view before: a change of theirs that no entry has yet stays one to write.
+ */
+export function heldAfter(act, held, live) {
+    let same = false;
+    try { same = held !== null && sameButFilledIn(live(), held); } catch { /* not known: it stays as it is */ }
+    act();
+    try { return same ? live() : held; } catch { return held; }
+}
+
 /** JSON with the keys of every object sorted: equal values give equal text. */
 export function stableStringify(value) {
     return JSON.stringify(value, (key, v) => {
