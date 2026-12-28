@@ -7,7 +7,7 @@ import pytest
 
 from annzarro.tests.browser.agents_mock import grant
 from annzarro.tests.browser.test_agents_proposals import CHANGED, P3, _card, _doc, _open, _sharing, _tiles, _wait, browser, server  # noqa: F401  (fixtures)
-from annzarro.tests.browser.waits import expect_stays
+from annzarro.tests.browser.waits import card_stood, expect_stays
 
 pytest.importorskip("playwright.sync_api")
 
@@ -165,4 +165,28 @@ def test_with_the_panel_open_its_foot_tells_of_the_agent_in_every_part(browser, 
     _wait(page, lambda: page.evaluate("() => (document.activeElement.closest('.agents-card') || {dataset: {}}).dataset.grant") == "g9", "the agent's card has the focus")
     page.locator(f"{PANEL} [data-grant='g9'] button", has_text="Yes").click()
     line.wait_for(state="hidden", timeout=20000)
+    ctx.close()
+
+
+def test_a_card_that_show_brings_up_takes_no_press_at_once(browser, server):  # noqa: F811
+    """Show opens the panel under the finger: a press that follows at once was not meant for what the card asks."""
+    _, a, _ = server
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    _says(page, "proposes a change to your view.")
+    accept = f"{PANEL} .agents-proposal[data-proposal='{row['id']}'] button:text-is('Accept')"
+    page.evaluate("""() => { const at = setInterval(() => {
+        const button = [...document.querySelectorAll('#agents-panel:not([hidden]) .agents-proposal button')].find((b) => b.textContent === 'Accept');
+        if (!button || !button.getClientRects().length || button.disabled) return;
+        clearInterval(at);
+        button.click();
+        window.said = document.querySelector('.agents-too-soon').textContent; }, 5); }""")
+    page.locator(f"{NOTICE} button", has_text="Show").click()
+    page.wait_for_function("() => window.said !== undefined", timeout=20000)
+    assert page.evaluate("() => window.said") == "This card has just changed. Read it, then press again."
+    expect_stays(lambda: not mock.count("POST", "/accept"), "the press at once gave nothing", page=page, seconds=1.0)
+    card_stood(page)
+    page.click(accept)
+    _wait(page, lambda: mock.count("POST", "/accept") == 1, "the press on the card that has stood counts")
     ctx.close()

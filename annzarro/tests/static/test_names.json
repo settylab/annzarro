@@ -3230,6 +3230,7 @@
   "test_two_visitors_and_the_owner_each_have_agents_of_their_own"
  ],
  "annzarro/tests/browser/test_agents_waiting_notice.py": [
+  "test_a_card_that_show_brings_up_takes_no_press_at_once",
   "test_a_proposal_for_another_dataset_is_told_as_one_and_not_which",
   "test_an_agent_that_connects_during_a_preview_is_told_of_beside_the_bar",
   "test_later_quiets_the_agents_of_the_notice_and_no_other",

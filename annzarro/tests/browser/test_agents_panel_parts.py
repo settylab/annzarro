@@ -1,6 +1,7 @@
 """The three parts of the Agents panel: what waits is counted wherever the user is, the part changes only by a press, the view makes room for
 the panel in a wide window, and the button in the header opens and closes the panel and keeps the count."""
 import time
+
 import pytest
 
 from annzarro.tests.browser.agents_mock import AgentMock, grant
