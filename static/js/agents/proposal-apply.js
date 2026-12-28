@@ -302,7 +302,7 @@ export function createProposals(env) {
             if (done.status !== 'ok') {      // overtaken: by a Back, or by another view of the user's, whose panels these may be; or `failed`: nothing of it came on screen
                 closePreview();
                 end({ proposal, dataset: host().dataset(), before, brought });
-                if (done.status === 'cancelled' && !done.failed && mine === gaveUp) say(CHANGING, 'warning');
+                if (done.status === 'cancelled' && !done.failed && mine === gaveUp) say(CHANGING, 'warning');      // enum-scan-ok: how the page's own opening of a view ended, no status of a drawing
                 return;
             }
             preview = { proposal, dataset: host().dataset(), position: done.position, since, before: done.before, brought, pruned: done.pruned, subset: done.subset };
