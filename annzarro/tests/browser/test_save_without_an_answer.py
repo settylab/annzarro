@@ -105,13 +105,14 @@ def test_closed_before_anything_was_sent_nothing_is_saved_and_that_is_told(opene
         listed = _held(opened, LIST)
     else:
         opened.evaluate(HOLD_THE_SET)
-    _named(opened, "never")
+    name = "never_" + waits.split()[-1]      # its own: were one saved after all, the other would find its name taken
+    _named(opened, name)
     opened.click(BUTTON)
     _says(opened, BUTTON, "Saving…")
     if waits == "for the store":
         opened.wait_for_function("() => !!window.__make")
     _closed(opened)
-    _says(opened, NOTICE, CLOSED.format("never"))
+    _says(opened, NOTICE, CLOSED.format(name))
     for route in listed:
         route.continue_()
     opened.evaluate("() => { if (window.__make) window.__make(); }")

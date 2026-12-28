@@ -1,6 +1,7 @@
 """The page's notices never lie over the open Agents panel: Pause all, Revoke all and Lock are in reach while one shows, and it stays as long as the pointer is on it.
 
 Asked by the point (`elementFromPoint`), not by the style. Needs Playwright with Chromium and WebKit; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+In Firefox too when the notices' place changes: --engine firefox (engine.py) is then the one "asked" for, Chromium otherwise.
 """
 import os
 
@@ -38,10 +39,10 @@ STOPS = ["#agents-panel button:text-is('Lock')", "#agents-panel button:text-is('
 CROSS = "#notification-container .notification-close"
 
 
-@pytest.fixture(scope="module", params=["chromium", "webkit"])
+@pytest.fixture(scope="module", params=["asked", "webkit"])
 def engine(request):
     with playwright.sync_playwright() as p:
-        b = getattr(p, request.param).launch()
+        b = (p.webkit if request.param == "webkit" else p.chromium).launch()
         yield b
         b.close()
 
