@@ -7,6 +7,8 @@ following Content Security Policy directive: script-src ..."), so each page a te
 its end if one was reported. Refusals of other directives (the outbound-host tests make connect-src ones on purpose) are not
 counted. A test that injects a script to see it refused says so with ``@pytest.mark.expects_script_refusal``.
 """
+import re
+
 import pytest
 
 from annzarro.tests.browser.waits import card_stood
@@ -77,12 +79,20 @@ STANDS = """() => { const seen = window.__stands = new Map();
 STOOD_LONG_MS = 900
 
 
+#: a file is one of the agents' by its name, or by what it takes from them: a probe under any name has the same presses
+OF_THE_AGENTS = re.compile(r"^\s*(?:from|import)\s.*\b(?:agents_mock|agents_order|test_agents?_\w+)\b", re.M)
+
+
+def of_the_agents(path):
+    return path.name.startswith("test_agent") or bool(OF_THE_AGENTS.search(path.read_text(encoding="utf-8")))
+
+
 @pytest.fixture(autouse=True)
 def _a_press_that_came_too_soon_is_given_again(request, monkeypatch):
     """A card of the Agents panel, or a control of its part "Agents", takes a press only once it has stood a moment (press-guard.js), and Playwright presses within milliseconds. So in the tests
     of the agents a press is given at once, as ever, and once more only where the page says that it came too soon. Then the card must have been new: a page
     that refuses a press on a card that stood fails the test, and so does one on which the card never stands."""
-    if Page is None or not request.node.path.name.startswith("test_agent"):
+    if Page is None or not of_the_agents(request.node.path):
         return
     for cls in (Browser, BrowserContext):
         made = cls.new_page

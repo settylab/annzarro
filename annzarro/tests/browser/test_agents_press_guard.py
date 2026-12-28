@@ -222,6 +222,8 @@ def _early(world, name, order):
     """A press that goes down before the card's time, with ``order`` between that and its end after it. On a slow machine it may go down too late: then on a new card.
     The window's blur and the second finger are events sent by script."""
     page, kind = world.open(), KINDS[name]
+    if order == "the timer of a focus that moved" and page.context.browser.browser_type.name == "firefox":
+        pytest.skip("Firefox gives the key before the page is busy, so this order does not come about there")
     page.evaluate(CLOCK)
     world.show()
     for n in range(1, 9):
@@ -248,6 +250,9 @@ def _early(world, name, order):
             return page, kind, card, f"{order}: the press went down {stood:.0f} ms after the card could be seen, and must stand {STILL_MS} ms"
         world.forget(card)
         page.wait_for_selector(f"[data-{kind.attr}='{card}']", state="detached", timeout=20000)
+        away = page.locator("#agents-pane-you button:text-is('Put away')")
+        if away.count():            # after two cards that ended so, the agent's next request is one line until the user moves on
+            away.click()
     pytest.fail("no press went down before the card's time in eight tries")
 
 

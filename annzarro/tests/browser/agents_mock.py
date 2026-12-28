@@ -366,7 +366,8 @@ class AgentMock:
         if path == "state":
             opened = parse_qs(self.last_query).get("open", [None])[0]
             etag = f'W/"{self.version}-{zlib.crc32((opened or "").encode())}"'
-            if headers.get("if-none-match") == etag:
+            agent = headers.get("user-agent", "")          # Playwright cannot give WebKit a 304: there the whole state comes each time
+            if headers.get("if-none-match") == etag and ("AppleWebKit" not in agent or "Chrome" in agent):
                 return 304, None, {"ETag": etag}
             return 200, self.state(headers.get(owner.HEADER.lower()), opened), {"ETag": etag}
         if path == "prompt" and method == "POST":
