@@ -3250,6 +3250,10 @@
   "test_two_agents_paused_without_an_answer_are_not_told_as_one",
   "test_two_stops_without_an_answer_are_both_named_and_each_goes_with_its_own"
  ],
+ "annzarro/tests/browser/test_agents_stopped_while_opening.py": [
+  "test_a_proposal_of_an_agent_that_was_paused_before_opens_as_any_other",
+  "test_a_proposal_that_still_opens_never_comes_once_its_agent_is_stopped"
+ ],
  "annzarro/tests/browser/test_agents_stuck_proposal.py": [
   "test_a_retry_pressed_during_a_later_preview_opens_the_users_view_as_theirs",
   "test_a_switch_of_dataset_leaves_the_proposal_behind_though_the_view_before_cannot_be_loaded",
@@ -11391,7 +11395,6 @@
   "loadAxisData classifies ${name} instead of crashing",
   "nothing outside the try can throw unclassified",
   "plot and table agree -- ${c.name}",
-  "plot and table agree -- ${c.name}",
   "the plot states an all-blank obsp/layer column rather than drawing nothing"
  ],
  "annzarro/tests/js/axis-flip.test.mjs": [
@@ -12028,7 +12031,6 @@
  ],
  "annzarro/tests/js/cell-gene-model.test.mjs": [
   "P3: the mean of expressing cells of a group with no expressing cell is 0, flagged, in one place",
-  "ROW_RULE: one rule per statistic, the one place a row\\'s rule is chosen",
   "ROW_RULE: one rule per statistic, the one place a row\\'s rule is chosen",
   "a column header names statistic, layer and scaling",
   "a combined row with no gene having a value in a group has no value there, never 0",
