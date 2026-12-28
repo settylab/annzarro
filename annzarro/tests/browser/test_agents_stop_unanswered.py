@@ -26,7 +26,7 @@ SAYS = {
     "Decline": ("**/renders/r1/decline", "Declining…", "the request is declined"),
     "Decline a proposal": ("**/proposals/*/decline", "Declining…", "the request is declined"),
     "Decline a guide": ("**/guides/*/decline", "Declining…", "the request is declined"),
-    "Cancel a drawing": ("**/renders/d5/cancel", "Cancelling…", "it is cancelled"),
+    "Cancel a drawing": ("**/renders/d5/cancel", "Canceling…", "it is canceled"),
     "a tick taken away": ("**/grants/g1/scope*", "Taking away…", "it is taken away"),
 }
 

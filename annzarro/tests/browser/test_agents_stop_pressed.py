@@ -75,9 +75,10 @@ def test_a_change_under_way_ends_at_the_press(world, at):  # noqa: F811
     waits = []
     ours = (lambda url: "/proposals/" in url and "/accept" in url) if at == "it is accepted" else (lambda url: url.split("?")[0].rsplit("/", 2)[-2] == "proposals")
     page.route(ours, lambda route: waits.append(route))
-    proposed = world.propose(9)
-    expect_stays(lambda: _size(page) == 3, "the change waits for its answer", page=page, seconds=2.0)
-    assert waits, "the page is at it"
+    with page.expect_request(lambda request: ours(request.url), timeout=20000):      # the page is at it
+        proposed = world.propose(9)
+    expect_stays(lambda: _size(page) == 3, "the change waits for its answer", page=page, seconds=1.0)
+    assert waits
     _press(world, page)
     for route in waits:
         route.continue_()

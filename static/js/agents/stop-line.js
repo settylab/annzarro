@@ -16,7 +16,7 @@ const WORDS = {
     lock: ['Locking\u2026', 'this AnnZarro is locked'],
     deny: ['Denying\u2026', 'the request is denied'],
     decline: ['Declining\u2026', 'the request is declined'],
-    cancel: ['Cancelling\u2026', 'it is cancelled'],
+    cancel: ['Canceling\u2026', 'it is canceled'],
     newKey: ['Making a new key\u2026', 'there is a new key and every agent is disconnected'],
     take: ['Taking away\u2026', 'it is taken away'],
     alter: ['Changing\u2026', 'your choice has arrived'],

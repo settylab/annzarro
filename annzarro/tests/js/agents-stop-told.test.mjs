@@ -67,7 +67,7 @@ test('what gives something is not told of as a stop', async () => {
 /** The client over a server whose answers wait: `answer(n, status)` gives the n-th request its answer, 0 for a connection that breaks. */
 function waiting() {
     const out = [];
-    const api = createAgentApi({ url: (path) => path, fetchImpl: (target, init) => new Promise((done, fail) => {
+    const api = createAgentApi({ url: (path) => path, fetchImpl: () => new Promise((done, fail) => {
         out.push((status = 200, body = undefined) => (status ? done(status === 304 ? new Response(null, { status }) : body ? new Response(JSON.stringify(body), { status }) : answers(status)) : fail(new TypeError('Failed to fetch'))));
     }) });
     return { api, answer: async (n, status, body) => { out[n](status, body); await turn(); await turn(); }, count: () => out.length };
