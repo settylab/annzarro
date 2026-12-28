@@ -27,6 +27,10 @@ export const proposalHost = () => host;
 
 const position = () => (window.history.state || {}).azIdx || 0;
 
+let steps = 0;
+/** Counts each Back or Forward of the user's; not a step the page asked for itself, out of a proposal. */
+export const usersSteps = () => steps;
+
 /**
  * @param {{open: Function, history: {subscribe: Function}, keptIntent: Function, saveIntent: Function, addPanelSet: Function,
  *   applyView: Function, notify: Function, ask: Function, panels: Object}} page - `open` is the opener's `openProposal`
@@ -46,6 +50,7 @@ export function createProposalHost(page) {
     };
     // capture: before the view history's own listener applies anything, which may write the intent
     window.addEventListener('popstate', () => {
+        if (!stepOutAwaited()) steps += 1;
         stepOutAsked(false);
         if (!step) step = { from: last, snapshot: page.keptIntent(), writes: viewWrites };
         last = position();
@@ -127,7 +132,7 @@ export function createProposalHost(page) {
 
         /** Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load; `changed`: `before` has what that entry lacks, and is put on screen there; not at all where its step never lands: who waits says how long. */
         async back(at, before, changed = false) {
-            const put = () => page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false }).then(viewStood);
+            const put = () => page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false, back: true }).then(viewStood);
             const by = at ? at - 1 - position() : stepsOutOfPreview();      // what was done on a proposal that could not be left has entries of its own
             // steps add up: with one still to come, a second would leave the view before as well. And where the page stands on that view's entry
             // already, no step shows it. So it is put on screen here

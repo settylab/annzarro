@@ -83,7 +83,7 @@ import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
 import { createViewOpener } from './app/open-view.js';
-import { createProposalHost, noteViewFilterWrite } from './app/proposal-host.js';
+import { createProposalHost, noteViewFilterWrite, usersSteps } from './app/proposal-host.js';
 import { viewIsOf, leaveUndecidedPreview, takeNoIntent, leaveForSwitch, leaveForView, onUndecidedPreview, previewEnding, usersAddress, usersViewBrings, usersViewStands, viewStood, KEEP_FIRST } from './app/preview-entry.js';
 import { pageEntries } from './app/page-bridge.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
@@ -719,7 +719,7 @@ const App = (function() {
     const _viewOpener = createViewOpener({
         history: { begin: (target) => _history.begin(target), takeBack: (pushed) => _history.takeBack(pushed), soon: () => _history.soon() }, labelOf: _labelOf, locateStore: _locateStore, listedPath: _listedPathFor,
         applyView: _applyView, makeRoom: (ids) => SessionManager.makeRoom(ids), requestKeptSize: _requestKeptSize, linkSeed: () => _linkDefaults().seed || 0, notify: _showNotification,
-        aboutIt: (description, lead) => _cards.aboutIt(description, lead), keptIntent: () => _keptIntent(), onHere: () => hw.onHere, chosen: () => `${_viewEpoch}.${_switchSeq}.${_history.steps()}`
+        aboutIt: (description, lead) => _cards.aboutIt(description, lead), keptIntent: () => _keptIntent(), onHere: () => hw.onHere, acts: () => `${_acts}.${usersSteps()}`, chosen: () => `${_viewEpoch}.${_switchSeq}.${_history.steps()}`
     });
     const _openLink = _viewOpener.openLink;
 
@@ -898,7 +898,7 @@ const App = (function() {
         // the restore marker stands until every panel is drawn (session-manager.js)
         SessionManager.beginRestore('view');
         // a newer view, or the user choosing a dataset, ends this one (see _viewSuperseded)
-        const epoch = _supersedeViews();
+        const epoch = _supersedeViews(); if (!options.step && !options.back) _acts += 1;      // `step`, `back`: the page shows a view again
         _returning = options.returning ? target : null;
         try {
             const applied = await _applyViewNow(target, { ...options, epoch });
@@ -964,7 +964,7 @@ const App = (function() {
     }
     // Counts the views being applied and the datasets the user chose. A view that finds the count moved
     // on after an await was overtaken: it builds nothing more (no late panels on the wrong dataset).
-    let _viewEpoch = 0;
+    let _viewEpoch = 0, _acts = 0;      // _acts: what the user opened, a view or a dataset; none of the page's own steps, nor what those open
     function _supersedeViews() { return ++_viewEpoch; }   // ends the views being applied (their `gone()` turns true); the epoch of the one that takes over
     const _superseded = { status: 'cancelled', message: 'Another dataset or view was opened first.' };
     const _arrival = createArrival({ currentDataset: () => DataManager.getCurrentDataset(), loading: (path) => (_isLoadingDataset && _lastLoadedDatasetPath === path ? _datasetLoadDone : null) });
@@ -2770,7 +2770,7 @@ const App = (function() {
             if (mine) _returning = mine;
             return _openDataset(datasetPath, { source, tookBack: true }).finally(() => { if (mine && _returning === mine) _returning = null; });
         });
-        const seq = _supersedeOpen();
+        const seq = _supersedeOpen(); if (isUserSource(source)) _acts += 1;
         if (_growthHandle) { _growthHandle.cancel(); _growthHandle = null; }      // a newer switch withdraws the question of the older
         // the dataset's default panel set: asked BEFORE anything is loaded, by the table of design 4.4; an open it cannot apply to goes on as it always did
         if (!offerWanted({ source, panelsOpen: PanelManager.getActivePanels().length || (_returning ? 1 : 0), navigation: _bootNavigation.type, ticks: _offerTicks,

@@ -55,9 +55,9 @@ export function createViewOpener(host) {
         const stuck = what === 'proposal' ? null : await leaveForView();
         // asked before the entry is made: on the dataset that is open, with the same cells, nothing is waited for from there until the view arrives, so what the user
         // changes meanwhile has its own entry. A wait added between the two would lose it: other cells chosen then get no entry (begin() makes none behind a proposal's)
-        const chosen = host.chosen();
+        const acts = host.acts();      // of the user's alone: the step back out of that preview may still be on its way, and open its dataset late
         const located = found.path ? { ...found, listed: await host.listedPath(found.path, found.probe && found.probe.relPath) } : found;
-        if (host.chosen() !== chosen || (still && !still())) return { status: 'cancelled', tooMany, tiles, position: null };
+        if (host.acts() !== acts || (still && !still())) return { status: 'cancelled', tooMany, tiles, position: null };
         // the pending change is its own entry, then this one: both exist at once, not once its load has settled; a Back meanwhile ends it
         const pushed = await host.history.begin({ path: located.path ? host.labelOf(located.path) : '', view: plan.view, label, preview, own: !!stuck || (what !== 'proposal' && previewEnding()), into, since, still });
         if (pushed === null || (still && !still())) return { status: 'cancelled', tooMany, tiles, position: null };

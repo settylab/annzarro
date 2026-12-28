@@ -174,6 +174,78 @@ def test_a_panel_set_or_a_switch_opens_also_where_the_proposal_before_it_is_stop
     ctx.close()
 
 
+#: what the user opens meanwhile, how the agent is stopped, when the list of datasets answers, and what becomes of it
+OVER_A_VIEW_THAT_DOES_NOT_COME = [("link", "none", "late", "opens"), ("link", "pause", "late", "opens")]
+
+
+@pytest.mark.parametrize("how, stop, lists, comes", OVER_A_VIEW_THAT_DOES_NOT_COME)
+def test_what_the_user_opens_over_a_view_that_does_not_come_back_is_not_ended_by_the_page(server, browser, how, stop, lists, comes):  # noqa: F811
+    """
+    The proposal is given up on, and the user's own cells do not come either. Where the list of datasets answers only once the link has gone on, the page's own step back
+    opens its dataset then: that is no choice of the user's.
+    """
+    _, a, b = server
+    ctx, page, mock, row, cells, _ = _opening(server, browser, "its cells")
+    if how == "link":
+        page.evaluate(QUESTION_WAITS, ["/api/v1/datasets", "#open-link-open"])
+    page.evaluate("""(bar) => { new MutationObserver(() => { if ((document.querySelector(bar) || {}).textContent?.includes('could not be loaded again')) window.stuck = true; })
+        .observe(document.body, { childList: true, subtree: true, characterData: true }); }""", BAR)
+    if how == "another dataset":
+        start_open_dataset(page, b)
+    else:
+        _open_mine(page, how, a)
+    _wait(page, lambda: page.evaluate("() => !(history.state || {}).azPreview"), "the proposal's time is over", timeout=30)
+    page.evaluate("() => { document.getElementById('notification-container').textContent = ''; }")
+    if stop in STOPS:
+        STOPS[stop](page, mock, row)
+        page.wait_for_selector(HEARD[stop][0], state=HEARD[stop][1], timeout=30000)
+    if how == "link" and lists == "in time":
+        page.evaluate("() => window.goOn()")
+    page.wait_for_function("() => window.stuck", timeout=30000)      # and that of their own view: what they chose goes on
+    if lists == "late":
+        page.evaluate("() => window.goOn()")
+    expect_stays(lambda: "not opened" not in page.inner_text("#notification-container"), "it is not ended while its cells are read", page=page, seconds=2.0)
+    cells.let_go()
+    store, tile = (b, P1) if how == "another dataset" else (a, P4)
+    _wait(page, lambda: dataset_path(page) == store and tile in _tiles(page) and page.evaluate(SETTLED), "what the user chose opens", timeout=30)
+    expect_stays(lambda: P3 not in _tiles(page) and not page.query_selector(BAR) and page.evaluate("() => !(history.state || {}).azPreview"), "nothing of the proposal is left", page=page, seconds=2.0)
+    page.click("#view-undo")
+    _wait(page, lambda: page.evaluate(SETTLED) and dataset_path(page) == a and _tiles(page) == [P1] and page.evaluate(SIZE, P1) == 3, "one Undo: the user's view", timeout=30)
+    ctx.close()
+
+
+@pytest.mark.parametrize("does", ["Back", "another dataset"])
+def test_what_the_user_does_wins_over_a_link_also_where_the_pages_own_step_back_is_late(server, browser, does):  # noqa: F811
+    """The user's Back takes the same way through the page as its own step out of the proposal."""
+    _, a, b = server
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock, ONE)
+    _entry_written(page)
+    page.evaluate(RESIZE, P1)
+    _wait(page, lambda: page.evaluate(IDX) == 1, "a view of theirs to go back from")
+    card = _card(page, mock.propose(_doc(CHANGED, subset=FEWER), dataset=a))
+    page.evaluate(FILTER_KNOWN)
+    cells = Held(page, WAITS["its cells"])
+    page.click(f"{card} button:has-text('Preview')")
+    _wait(page, lambda: cells.routes, "the cells are read")
+    page.evaluate(QUESTION_WAITS, ["/api/v1/datasets", "#open-link-open"])
+    page.evaluate("(bar) => { new MutationObserver(() => { if (document.querySelector(bar)) window.stuck = true; }).observe(document.body, { childList: true, subtree: true }); }", BAR)
+    _open_mine(page, "link", a)
+    page.wait_for_function("() => window.asked && (history.state || {}).azIdx === 1", timeout=30000)
+    page.wait_for_function("() => window.stuck", timeout=30000)
+    if does == "Back":
+        page.go_back()
+        _wait(page, lambda: page.evaluate(IDX) == 0, "their step has landed")
+    else:
+        start_open_dataset(page, b)
+    page.evaluate("() => window.goOn()")
+    cells.let_go()
+    page.wait_for_selector("text=Link not opened", timeout=30000)
+    _wait(page, lambda: page.evaluate(SETTLED) and (dataset_path(page) == b if does != "Back" else page.evaluate(SIZE, P1) == 3), "what they did last stands", timeout=30)
+    expect_stays(lambda: P4 not in _tiles(page) and P3 not in _tiles(page) and not page.query_selector(BAR), "the link opens nothing over it", page=page, seconds=2.0)
+    ctx.close()
+
+
 @pytest.mark.parametrize("last", ["the link", "the switch"])
 def test_of_a_link_and_a_switch_that_wait_for_a_proposal_the_last_press_wins(server, browser, last):  # noqa: F811
     _, a, b = server
