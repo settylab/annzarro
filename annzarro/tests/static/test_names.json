@@ -2788,8 +2788,10 @@
   "test_a_kept_view_is_the_users_whatever_the_tab_remembers",
   "test_a_late_step_out_never_makes_the_proposal_the_users_view",
   "test_a_panel_that_cannot_be_taken_away_does_not_stop_the_saving",
+  "test_a_plot_closed_before_preview_is_one_entry_and_stays_closed_as_the_user_had_it",
   "test_a_press_while_discard_draws_the_view_before_writes_nothing",
   "test_a_proposal_that_only_changes_a_panel_is_not_the_users_view_either",
+  "test_a_size_changed_before_preview_is_one_entry_and_one_undo",
   "test_a_size_that_is_kept_is_in_each_place",
   "test_a_switch_of_dataset_whose_step_back_does_not_land_leaves_the_proposal_behind",
   "test_back_while_a_change_to_a_kept_proposal_is_written_leaves_its_filter",
@@ -2831,10 +2833,12 @@
   "test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so",
   "test_the_level_counts_for_an_open_dataset_the_agent_has_under_every_dataset",
   "test_the_question_to_add_this_dataset_stays_when_the_server_first_hears_which_one_is_open",
+  "test_the_undo_button_and_the_undo_of_the_notice_at_once_are_one_step",
   "test_three_undos_set_the_agent_to_ask",
   "test_undo_in_the_notice_leaves_an_edit_that_no_event_told_of",
   "test_undo_in_the_notice_never_takes_back_what_the_user_did_after_the_change",
   "test_undo_in_the_notice_pressed_right_after_an_edit_leaves_the_edit",
+  "test_undo_in_the_notice_takes_back_one_change_at_a_press",
   "test_undo_in_the_notice_works_after_a_step_away_and_back_with_every_panel_type",
   "test_undo_of_an_add_takes_a_panel_that_cannot_be_built_out_of_the_view_and_the_saved_session",
   "test_what_the_user_changes_while_a_change_waits_stays_and_the_change_becomes_a_card"
@@ -3261,6 +3265,7 @@
   "test_a_link_opens_also_where_the_proposal_before_it_is_stopped_while_it_waits",
   "test_a_link_opens_also_where_the_step_back_from_a_stopped_proposal_never_lands",
   "test_a_panel_set_or_a_switch_opens_also_where_the_proposal_before_it_is_stopped_while_it_waits",
+  "test_a_plot_the_user_closes_while_a_proposal_opens_stays_closed_as_they_had_it",
   "test_a_proposal_of_an_agent_that_was_paused_before_opens_as_any_other",
   "test_a_proposal_that_is_left_keeps_the_part_of_the_kept_filter_that_this_dataset_lacks",
   "test_a_proposal_that_still_opens_never_comes_once_its_agent_is_stopped",
@@ -10783,13 +10788,20 @@
   "without an answer the page does not say that nothing was done"
  ],
  "annzarro/tests/js/agents-back-from-a-proposal.test.mjs": [
+  "${way} gives back the whole filter kept before a change that opened unasked",
+  "Undo of a change that opened unasked is a Back of the user's, each time; a proposal discarded after it has its own way out",
   "a Back of the user that lands on the proposal's own entry takes nothing along: the page's step goes on, and the change gets its entry",
   "a Back of the user that lands while Discard is still at work: the filter kept is whole again",
   "a change gets its own entry as the step out lands, before its view is read",
+  "a change of theirs that got its entry as the proposal opened is none to make, though the view it was asked on lacks it",
+  "a change that leaves no panels gets the address the page gives such a view",
+  "a plot closed now has the settings of the user's view, whether it was open or closed in it",
   "a proposal that asks for just that change takes nothing from it, and an entry that holds it already gets no second",
   "a proposal that could not be left is never put over the entry the user went back to",
+  "a view to return to without its entry, or an entry without a view, is an error, not silence",
   "each landing is told anew: the page's own step out, or a Back of the user's, also one that is joined with it",
   "the filter kept has its part for other datasets again, ${changed ? 'also with a change' : 'without a change'}",
+  "the page stands on the entry of the user's view where that is, also behind it where a change got its own, and nowhere else",
   "the user leaves by their own Back before the step is asked for: the page steps no further, and the change stands",
   "they go further back before it: it is said, and nothing is written later",
   "without a change none is made"
@@ -11081,6 +11093,7 @@
   "a renewal refused for good ends the holding here; one without an answer does not",
   "a renewal the server answers with another page or ask ends the holding here",
   "a repaint that fails when a reason is noted keeps no proposal from being applied",
+  "an Undo of the notice that could not step leaves its button working: ${way}",
   "an agent that left for another page is not renewed here, also where the answer comes during the renewals",
   "an edit that went into the entry of the agent’s change is not taken back with it",
   "each agent has its own notice; the other’s change is a step after it, and an Undo counts for the one it names",
@@ -23784,7 +23797,8 @@
  "annzarro/tests/static/test_users_acts_table.py": [
   "test_each_act_is_counted_where_the_table_says",
   "test_every_place_that_opens_or_steps_is_known_as_the_users_or_the_pages_own",
-  "test_the_search_sees_a_new_place"
+  "test_the_search_sees_a_new_place",
+  "test_the_way_back_out_of_a_proposal_has_one_caller_which_gives_it_all_it_needs"
  ],
  "annzarro/tests/static/test_wait_for_function_rule.py": [
   "test_a_function_is_taken",

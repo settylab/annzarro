@@ -376,6 +376,21 @@ def test_of_a_link_and_a_switch_that_wait_for_a_proposal_the_last_press_wins(ser
     ctx.close()
 
 
+def test_a_plot_the_user_closes_while_a_proposal_opens_stays_closed_as_they_had_it(server, browser):  # noqa: F811
+    """It is their only one, and the proposal opens it in another size: after Discard its settings are theirs, on the page and in the entry it got."""
+    ctx, page, mock, row, cells, at = _opening(server, browser, "its cells")
+    page.evaluate("(s) => document.querySelector(s).click()", f".tile[data-tile-id='{P1}'] .tile-close")      # the page takes no mouse on the plots while a view loads; the keyboard reaches them
+    _wait(page, lambda: _tiles(page) == [], "it is closed")
+    cells.let_go()
+    page.wait_for_selector(f"{BAR} button:has-text('Discard'):not([disabled])", timeout=60000)
+    page.click(f"{BAR} button:has-text('Discard')")
+    _wait(page, lambda: _tiles(page) == [] and page.evaluate(SETTLED) and page.evaluate(IDX) == at + 1, "their change stands, in its own entry")
+    expect_stays(lambda: page.evaluate(SIZE, P1) == 3 and page.evaluate(IDX) == at + 1, "the closed plot has their size", page=page, seconds=2.0)
+    page.evaluate("(id) => window.PanelManager.reopenClosedPanel(id)", P1)
+    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SIZE, P1) == 3, "opened again as well")
+    ctx.close()
+
+
 @pytest.mark.parametrize("does", ["a change", "Back"])
 def test_what_the_user_does_while_a_link_waits_after_a_preview_was_left_for_it(server, browser, does):  # noqa: F811
     """The preview is off the screen before the link asks for anything. From then on the view is theirs: a change has its own entry, and a Back ends the link, which is said."""
@@ -405,7 +420,10 @@ def test_what_the_user_does_while_a_link_waits_after_a_preview_was_left_for_it(s
         _wait(page, lambda: P4 in _tiles(page) and page.evaluate(SETTLED), "the link opens", timeout=30)
         for wanted in (5.43, 4.21, 3):
             page.click("#view-undo")
-            _wait(page, lambda: page.evaluate(SETTLED) and _tiles(page) == [P1] and page.evaluate(SIZE, P1) == wanted and page.evaluate("() => !(history.state || {}).azPreview"), f"one Undo more: {wanted}", timeout=30)  # noqa: B023
+            try:
+                _wait(page, lambda: page.evaluate(SETTLED) and _tiles(page) == [P1] and page.evaluate(SIZE, P1) == wanted and page.evaluate("() => !(history.state || {}).azPreview"), f"one Undo more: {wanted}", timeout=30)  # noqa: B023
+            except AssertionError as error:
+                raise AssertionError(f"{error}; entry {page.evaluate(IDX)} of {page.evaluate('() => history.length')}, size {page.evaluate(SIZE, P1)}, tiles {_tiles(page)}, settled {page.evaluate(SETTLED)}") from error
     ctx.close()
 
 

@@ -131,8 +131,8 @@ async function world(over = {}) {
                 w.asked.push(notice);
             });
         },
-        written: async () => { if (w.unwritten) { w.unwritten = false; w.step(1); } },
-        back: async (at) => { w.position = at - 1; w.step(0); },
+        written: async () => { if (w.unwritable) { w.unwritable = false; throw new Error('not written'); } if (w.unwritten) { w.unwritten = false; w.step(1); } },
+        undo: async (at) => { if (w.stepping) { w.stepping = false; return false; } w.position = at - 1; w.step(0); },
         panelIds: () => [...w.ids], removePanels: (ids) => { w.removed.push(...ids); w.ids = w.ids.filter((i) => !ids.includes(i)); },
     };
     const released = [];
@@ -448,6 +448,23 @@ test('the notice’s Undo of a change steps back to before it, and not further o
     await tick();
     assert.equal(w.position, 1);
 });
+
+for (const way of ['unwritable', 'stepping']) {
+    test(`an Undo of the notice that could not step leaves its button working: ${way}`, async () => {
+        const w = await world();
+        await w.propose();
+        await w.auto.settled();
+        w[way] = true;
+        w.open()[0].answer('undo');
+        await tick();
+        assert.equal(w.position, 4);
+        assert.equal(w.notices.includes('Undo did nothing: a step is still under way. Press it again.'), way === 'stepping');
+        assert.deepEqual(w.open().map((n) => n.choices), [['undo', 'review']]);
+        w.open()[0].answer('undo');
+        await tick();
+        assert.deepEqual([w.position, w.open().length], [3, 0]);
+    });
+}
 
 const SINCE = /The view was changed since\. Undo at the top goes back step by step\./;
 const lines = (notice) => notice.options.detail.querySelectorAll('li').map((li) => li.textContent);

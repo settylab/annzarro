@@ -10,7 +10,7 @@
  *   Preview, Accept                                              openProposal (app/open-view.js)
  *   the Retry of a view                                          _applyView (main.js)
  *   Cancel of an opening                                         main.js, installOpenCancel
- *   Back, Forward, Undo, Redo, the Retry of a step               as the step lands (app/proposal-host.js); with it the step that the page adds to a press that
+ *   Back, Forward, Undo (the notice's too), Redo, the Retry of a step   as the step lands (app/proposal-host.js); with it the step that the page adds to a press that
  *                                                                was queued, or that only took back a change not written yet
  *
  * Not counted, the page's own

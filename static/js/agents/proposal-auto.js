@@ -129,16 +129,20 @@ export function createAutoApply(env) {
     const isLast = (change) => !!change.ids || (!!change.position && !change.mixed && host().position() === change.position);
 
     async function undo(change) {
-        if (change.undone) return;
+        if (change.undone || change.undoing) return;      // a second press while the step is on its way
         if (change.ids) {
             host().removePanels(change.ids);
             undone(change);
             return;
         }
-        await host().written();       // what the user changed a moment ago is a step too
-        if (isLast(change) && seen.differs(change.after)) change.mixed = true;      // the history put it into the agent's own step
-        // a step the browser never takes does not keep the notice's buttons away
-        if (isLast(change)) await Promise.race([host().back(change.position, null), new Promise((resolve) => { setTimeout(resolve, STEP_WAIT_MS); })]);
+        change.undoing = true;
+        try {
+            await host().written();       // what the user changed a moment ago is a step too
+            if (isLast(change) && seen.differs(change.after)) change.mixed = true;      // the history put it into the agent's own step
+            // a step the browser never takes does not keep the notice's buttons away
+            const back = !isLast(change) || await Promise.race([host().undo(change.position), new Promise((resolve) => { setTimeout(resolve, STEP_WAIT_MS); })]);
+            if (back === false && isLast(change)) host().notify('Agents', 'Undo did nothing: a step is still under way. Press it again.', 'info');
+        } finally { change.undoing = false; }
     }
 
     /** What the changes of `notice` come to now, against what the user had (changes-since.js). */

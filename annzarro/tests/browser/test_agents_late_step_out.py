@@ -10,8 +10,9 @@ import json
 import pytest
 
 from annzarro.tests.browser.agents_mock import grant
+from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (`server` and `browser` are fixtures)
-    CHANGED, IDX, INTENT, ONE, OPENED, P1, P2, P3, SETTLED, STUCK, _card, _discard, _doc, _entry_written, _open, _open_in_uploads, _back_to, _intent_stays, _reloaded, _sharing, _start_filter_case, _tiles, _wait,
+    CHANGED, FEWER, IDX, INTENT, ONE, OPENED, P1, P2, P3, SETTLED, STUCK, _card, _discard, _doc, _entry_written, _open, _open_in_uploads, _back_to, _intent_stays, _reloaded, _sharing, _start_filter_case, _tiles, _wait,
     _where, browser, server)
 from annzarro.tests.browser.test_a_step_writes_nothing import CAN, HOLD, _harmless
 from annzarro.tests.browser.test_back_while_a_change_is_written import HELD
@@ -509,6 +510,96 @@ def test_the_users_change_just_before_preview_is_theirs(server, browser, way):  
     assert _holding(page) == []
     page.click("#view-undo")
     _wait(page, lambda: _tiles(page) == [P1], "Undo takes that change back, and no more")
+    ctx.close()
+
+
+#: the size a plot has, on screen or closed, and whether its panel is open
+SIZE_OF = "(id) => { const p = window.PanelManager.getPanel(id); return p ? [p.getConfig().pointSize, window.PanelManager.getActivePanels().includes(p)] : null; }"
+
+
+@pytest.mark.parametrize("way", ["Discard", "Back", "a stop"])
+@pytest.mark.parametrize("when", ["at once", "later", "at once after a reload"])
+@pytest.mark.parametrize("had, theirs, subset", [([P1], {}, {}), ([P1, P2], {}, {}), ([P1], {"subset": {"n": None, "seed": 0, "where": [{"col": "A", "op": "in", "values": ["z"]}]}}, {}), ([P1], {}, {"subset": FEWER})],
+                         ids=["the only plot", "one of two", "the only plot, with a filter", "the only plot, the proposal has cells of its own"])
+def test_a_plot_closed_before_preview_is_one_entry_and_stays_closed_as_the_user_had_it(server, browser, had, theirs, subset, when, way):  # noqa: F811
+    """The proposal opens that very plot in another size. However it is left, the user's own size is the closed plot's, also after a reload."""
+    a = server[1]
+    mock = _sharing(a)
+    mock.grants = [grant(datasets=[a], see_view=True)]
+    ctx, page = _open(browser, server, mock, panels={pid: {**ONE, P2: plot(P2)}[pid] for pid in had}, **theirs)
+    _wait(page, lambda: len(mock.views) > 0 and _tiles(page) == had and page.evaluate(SETTLED), "the user's own view stands")
+    _entry_written(page)
+    first = page.evaluate(f"() => ({IDX})()")
+    row = mock.propose(_doc(CHANGED, **subset), dataset=a)
+    if when == "at once after a reload":      # the page has made no entry itself yet
+        _reloaded(page)
+        _wait(page, lambda: _tiles(page) == had and page.evaluate(SETTLED) and page.evaluate("async () => (await import('/static/js/app/proposal-host.js')).proposalHost().recorded()"), "the page is open again")
+        assert page.evaluate(f"() => ({IDX})()") == first
+    card = _card(page, row)
+    card_stood(page)
+    press = "(s) => [...document.querySelectorAll(s + ' button')].find((b) => b.textContent.includes('Preview')).click()"
+    if when == "later":
+        page.evaluate("(s) => document.querySelector(s).click()", f".tile[data-tile-id='{P1}'] .tile-close")
+        _wait(page, lambda: page.evaluate(f"() => ({IDX})()") == first + 1 and page.evaluate(SETTLED), "it has its entry")
+        card_stood(page)
+        page.evaluate(press, card)
+    else:
+        page.evaluate("([tile, card]) => { document.querySelector(tile).click(); (" + press + ")(card); }", [f".tile[data-tile-id='{P1}'] .tile-close", card])
+    page.wait_for_selector("#agents-preview-bar")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']")
+    if way == "Back":
+        page.go_back()
+    elif way == "Discard":
+        _discard(page)
+    else:
+        if not page.query_selector("#agents-panel:not([hidden])"):
+            page.click("#btn-agents")
+        show_part(page, "Agents")
+        page.click(".agents-row button:has-text('Revoke')")
+        page.click(".agents-row .session-card-ask button:has-text('Revoke')")
+        mock.end(row["id"], "withdrawn")
+    rest = [pid for pid in had if pid != P1]
+    _wait(page, lambda: _tiles(page) == rest and page.evaluate(SETTLED), "the user's change stands")
+    expect_stays(lambda: page.evaluate(f"() => ({IDX})()") == first + 1 and page.evaluate(SIZE_OF, P1) == [3, False], "one entry, and the closed plot is the user's", page=page, seconds=2.0)
+    assert page.evaluate(LEAVES_ALONE)["address"]["layout"]["panelConfigs"][P1]["pointSize"] == 3, "in its entry as well"
+    page.go_back()
+    _wait(page, lambda: _tiles(page) == had and page.evaluate(SETTLED), "to")
+    page.go_forward()
+    _wait(page, lambda: _tiles(page) == rest and page.evaluate(SETTLED), "and fro")
+    expect_stays(lambda: page.evaluate(SIZE_OF, P1) == [3, False] and page.evaluate(LEAVES_ALONE)["address"]["layout"]["panelConfigs"][P1]["pointSize"] == 3, "still theirs", page=page, seconds=2.0)
+    page.keyboard.press("Shift")      # an act of theirs: what changes without one just after a step is part of that step
+    page.evaluate("(id) => window.PanelManager.reopenClosedPanel(id)", P1)
+    _wait(page, lambda: page.evaluate(SIZE_OF, P1) == [3, True] and page.evaluate(f"() => ({IDX})()") == first + 2, "opened again it is as they had it")
+    page.go_back()
+    _wait(page, lambda: _tiles(page) == rest and page.evaluate(f"() => ({IDX})()") == first + 1, "closed")
+    page.go_back()
+    _wait(page, lambda: _tiles(page) == had and page.evaluate(SIZE_OF, P1) == [3, True] and page.evaluate(f"() => ({IDX})()") == first, "one step brings it back")
+    ctx.close()
+
+
+@pytest.mark.parametrize("way", ["Discard", "Back"])
+def test_a_size_changed_before_preview_is_one_entry_and_one_undo(server, browser, way):  # noqa: F811
+    a = server[1]
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock, panels=ONE)
+    _wait(page, lambda: len(mock.views) > 0 and page.evaluate(SETTLED), "the user's own view stands")
+    _entry_written(page)
+    first = page.evaluate(f"() => ({IDX})()")
+    _resize(page, 4.21)
+    _wait(page, lambda: page.evaluate(f"() => ({IDX})()") == first + 1 and page.evaluate(SETTLED), "it has its entry")
+    card = _card(page, mock.propose(_doc(CHANGED), dataset=a))
+    card_stood(page)
+    page.click(f"{card} button:has-text('Preview')")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']")
+    page.wait_for_selector("#agents-preview-bar")
+    if way == "Back":
+        page.go_back()
+    else:
+        _discard(page)
+    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SETTLED), "the user's view stands")
+    expect_stays(lambda: page.evaluate(f"() => ({IDX})()") == first + 1 and page.evaluate(SIZE_OF, P1) == [4.21, True], "one entry, in the user's size", page=page, seconds=2.0)
+    page.click("#view-undo")
+    _wait(page, lambda: page.evaluate(f"() => ({IDX})()") == first and page.evaluate(SIZE_OF, P1) == [3, True], "one Undo takes it back")
     ctx.close()
 
 

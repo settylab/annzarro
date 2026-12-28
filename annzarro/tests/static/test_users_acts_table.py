@@ -25,6 +25,7 @@ PLACES = {
     ("app/preview-entry.js", "history.go"): (2, PAGE, "the step out of a proposal"),
     ("app/proposal-host.js", "DatasetState.open"): (1, USER, "the dataset a proposal asks for, by a press on its card: _openDataset"),
     ("app/proposal-host.js", "applyView"): (1, PAGE, "`counted`: the view before a proposal comes back"),
+    ("app/proposal-host.js", "history.back"): (1, USER, "Undo in the notice of a change that opened unasked, as it lands"),
     ("app/proposal-host.js", "history.go"): (1, PAGE, "the step out of a proposal"),
     ("app/step-ledger.js", "history.go"): (1, PAGE, "the step back from an opening that failed: `wayBackTo`"),
     ("app/view-history.js", "history.back"): (1, USER, "Undo, as it lands"),
@@ -73,6 +74,13 @@ def test_every_place_that_opens_or_steps_is_known_as_the_users_or_the_pages_own(
 
 def test_each_act_is_counted_where_the_table_says():
     assert dict(_found(COUNTS)) == COUNTED, "one act counts once, at the press: enter the new place here and in the table of static/js/app/users-acts.js"
+
+
+def test_the_way_back_out_of_a_proposal_has_one_caller_which_gives_it_all_it_needs():
+    """`back` of app/proposal-host.js returns to a view of the user's: without that view and its entry it would stand still, or step where nobody asked."""
+    calls = [(path.relative_to(JS_ROOT).as_posix(), *re.findall(r"\bhost\(\)\.(back|undo)\(([^)]*)\)", line)[0])
+             for path in sorted((JS_ROOT / "agents").rglob("*.js")) for line in path.read_text(encoding="utf-8").splitlines() if re.search(r"\bhost\(\)\.(?:back|undo)\(", line)]
+    assert calls == [("agents/proposal-apply.js", "back", "position, before, changed, stood"), ("agents/proposal-auto.js", "undo", "change.position")]
 
 
 def test_the_search_sees_a_new_place():

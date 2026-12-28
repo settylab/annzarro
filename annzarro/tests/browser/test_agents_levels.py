@@ -614,6 +614,35 @@ def test_undo_in_the_notice_never_takes_back_what_the_user_did_after_the_change(
     page.wait_for_selector(CHANGED, state="detached", timeout=15000)
 
 
+def test_undo_in_the_notice_takes_back_one_change_at_a_press(world):
+    """Two presses at once are one, and the next change has its own; each lands on the entry before."""
+    page = world.page()
+    _set_level(world, page, "change")
+    own = _type_size(page, 12)
+    for size in (9, 8):
+        _applied(world, page, size)
+    last = page.evaluate("() => history.state.azIdx")
+    press = "(css) => { const undo = [...document.querySelectorAll(css)].find((n) => n.textContent.includes('changed this view')).querySelector('[data-action=\"undo\"]'); undo.click(); undo.click(); }"
+    for at, size in ((last - 1, 9), (last - 2, own)):
+        page.wait_for_selector(f"{CHANGED} button:text-is('Undo')", timeout=15000)
+        page.evaluate(press, NOTICE)
+        _size_is(page, size)
+        expect_stays(lambda: _size(page) == size and page.evaluate("() => history.state.azIdx") == at, "one step, and no more", page=page, seconds=2.0)
+    page.wait_for_selector(CHANGED, state="detached", timeout=15000)
+
+
+def test_the_undo_button_and_the_undo_of_the_notice_at_once_are_one_step(world):
+    page = world.page()
+    _set_level(world, page, "change")
+    own = _type_size(page, 12)
+    _applied(world, page, 9)
+    last = page.evaluate("() => history.state.azIdx")
+    page.evaluate("""(css) => { document.getElementById('view-undo').click();
+        [...document.querySelectorAll(css)].find((n) => n.textContent.includes('changed this view')).querySelector('[data-action="undo"]').click(); }""", NOTICE)
+    _size_is(page, own)
+    expect_stays(lambda: _size(page) == own and page.evaluate("() => history.state.azIdx") == last - 1, "the user's own change is not taken back with it", page=page, seconds=2.0)
+
+
 GROUPS = [{"source": {"type": "obs", "key": "A"}}]
 #: Every panel type, as an agent sets one up with little: what a panel writes by itself when it is built again comes on top.
 EACH_TYPE = {

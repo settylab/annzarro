@@ -8,17 +8,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const listeners = [];
-let subscribed = null, applied = {}, intent = {}, opened = null;
-const did = [];
+let subscribed = null, applied = {}, intent = {}, opened = null, stepAsked = false, written = false, bare = false;      // `bare`: the view has no panels
+const did = [], panels = {};
 globalThis.window = globalThis;
 globalThis.location = new URL('http://127.0.0.1:1/?dataset_path=a.zarr#view=x');
 globalThis.addEventListener = (type, fn) => { if (type === 'popstate') listeners.push(fn); };
-globalThis.history = { state: null, go: (n) => did.push(`go ${n}`) };
+globalThis.history = { state: null, go: (n) => did.push(`go ${n}`), back: () => did.push('back') };
 const { encodeViewPayload, syncedLocation } = await import('../../../static/js/utils/deeplink.js');
 const { createProposalHost, noteViewFilterWrite, proposalHost } = await import('../../../static/js/app/proposal-host.js');
 createProposalHost({
-    history: { subscribe: (fn) => { subscribed = fn; }, push: (url, label) => { did.push(`entry ${globalThis.history.state.azIdx + 1}`); globalThis.history.state = { azIdx: globalThis.history.state.azIdx + 1 }; subscribed({}); assert.match(url, /view=/); assert.ok(label); } },
-    labelOf: () => 'a.zarr', keptIntent: () => intent, saveIntent: (kept) => { intent = kept; }, panels: {},
+    history: { subscribe: (fn) => { subscribed = fn; }, changedSinceBegun: () => !written, stepAsked: () => stepAsked, underWay: () => true, push: (url, label) => { did.push(`entry ${globalThis.history.state.azIdx + 1}`); globalThis.history.state = { azIdx: globalThis.history.state.azIdx + 1 }; subscribed({}); assert.equal(/view=/.test(url), !bare); assert.ok(label); } },
+    labelOf: () => 'a.zarr', keptIntent: () => intent, saveIntent: (kept) => { intent = kept; }, panels,
     open: async () => { at(2); subscribed({}); return { status: 'ok', position: 2, before: opened }; },
     applyView: async (_target, { still }) => { did.push('shown'); applied = { still }; return { status: 'success' }; },
     notify: (title) => did.push(title),
@@ -26,7 +26,8 @@ createProposalHost({
 const { stepOutLanded } = await import('../../../static/js/app/preview-entry.js');
 const host = proposalHost();
 const { SessionManager } = await import('../../../static/js/session-manager.js');
-const VIEW = () => ({ v: 1, layout: { v: 1, hierarchy: [], panelConfigs: {} } });
+const NO_PANELS = () => ({ v: 1, layout: { v: 1, hierarchy: [], panelConfigs: {} } });
+const VIEW = () => ({ v: 1, layout: { v: 1, hierarchy: [], panelConfigs: { 'cell-plot-a': { pointSize: 3 } } } });
 const at = (index) => { globalThis.history.state = { azIdx: index }; };
 /** The browser lands on `index`; its view stands later (`stands`). */
 const lands = (index) => { at(index); for (const fn of listeners) fn({ state: globalThis.history.state }); subscribed({}); };
@@ -174,4 +175,106 @@ test("a Back of the user that lands on the proposal's own entry takes nothing al
     assert.equal(await back, true);
     assert.deepEqual(did, ['go -1', 'entry 2']);
     assert.equal(globalThis.history.state.azIdx, 2);
+});
+
+test("Undo of a change that opened unasked is a Back of the user's, each time; a proposal discarded after it has its own way out", async () => {
+    const { usersActs } = await import('../../../static/js/app/users-acts.js');
+    at(3); subscribed({});
+    for (const from of [3, 2]) {
+        did.length = 0;
+        const before = usersActs(), undone = host.undo(from);
+        assert.deepEqual(did, ['back'], `from ${from}`);
+        lands(from - 1); stands();
+        assert.equal(await undone, true);
+        assert.equal(host.position(), from - 1);
+        assert.notEqual(usersActs(), before, 'what waits gives way to it');
+    }
+    did.length = 0;
+    assert.equal(await host.undo(3), false, 'not where the page no longer stands on it');
+    stepAsked = true;
+    assert.equal(await host.undo(1), false, 'nor beside a step that has not landed');
+    stepAsked = false;
+    assert.deepEqual(did, []);
+    at(2); subscribed({});
+    const acts = usersActs(), back = host.back(2, VIEW(), true, 1);
+    await asked();
+    lands(1); stands();
+    assert.equal(await back, true);
+    assert.deepEqual(did, ['go -1', 'entry 2']);
+    assert.equal(usersActs(), acts, "the page's own step is none");
+});
+
+for (const way of ['Undo', 'Back']) {
+    test(`${way} gives back the whole filter kept before a change that opened unasked`, async (t) => {
+        const real = Object.getOwnPropertyDescriptor(SessionManager, 'captureView');
+        Object.defineProperty(SessionManager, 'captureView', { value: VIEW, configurable: true });
+        t.after(() => { Object.defineProperty(SessionManager, 'captureView', real); intent = {}; });
+        const kept = [{ col: 'a', op: '<', value: 1 }, { col: 'not in this dataset', op: '<', value: 1 }];
+        intent = { where: kept };
+        opened = VIEW();
+        at(1); subscribed({});
+        await host.open({}, { unasked: true });
+        const undone = way === 'Undo' ? host.undo(2) : null;
+        lands(1);
+        intent = { where: kept.slice(0, 1) };      // the view that lands writes its own
+        noteViewFilterWrite();
+        stands();
+        await undone;
+        assert.deepEqual(intent.where, kept);
+    });
+}
+
+test('a view to return to without its entry, or an entry without a view, is an error, not silence', async () => {
+    await assert.rejects(host.back(2, VIEW(), false), /and its entry/);
+    await assert.rejects(host.back(2, null, false, 1), /the view it returns to/);
+    assert.deepEqual(did, []);
+});
+
+test('a change of theirs that got its entry as the proposal opened is none to make, though the view it was asked on lacks it', async (t) => {
+    const real = Object.getOwnPropertyDescriptor(SessionManager, 'captureView');
+    const theirs = { ...VIEW(), subset: null, annzarro: 'x' };
+    const tile = { ...theirs, layout: { ...theirs.layout, hierarchy: [{ id: 'cell-plot-a', type: 'tile' }] }, constants: {} };
+    Object.defineProperty(SessionManager, 'captureView', { value: () => tile, configurable: true });
+    t.after(() => { Object.defineProperty(SessionManager, 'captureView', real); written = false; });
+    opened = { ...NO_PANELS(), constants: {} };
+    for (written of [true, false]) {
+        at(1); subscribed({});
+        const done = await host.open({}, {});
+        assert.equal(done.changed, !written);
+        assert.deepEqual(done.before.layout, opened.layout, 'the view to return to is without the plot');
+        assert.deepEqual(Object.keys(done.before), Object.keys(tile), 'its parts in the order the page writes them');
+        assert.equal(host.unwritten(opened, tile, 2), !written);
+        assert.equal(host.unwritten(opened, tile, null), true, 'no entry was made: the page has still to write it');
+    }
+});
+
+test('a change that leaves no panels gets the address the page gives such a view', async () => {
+    bare = true;
+    const back = host.back(2, NO_PANELS(), true, 1);
+    await asked();
+    lands(1); stands();
+    assert.equal(await back, true);
+    assert.deepEqual(did, ['go -1', 'entry 2']);
+    bare = false;
+});
+
+test("the page stands on the entry of the user's view where that is, also behind it where a change got its own, and nowhere else", async () => {
+    const view = VIEW();
+    assert.deepEqual([0, 1, 2].map((index) => { at(index); return host.onEntryOf(view, 1); }), [false, true, false]);
+    at(2);
+    const back = host.back(2, view, true, 1);
+    await asked();
+    lands(1); stands();
+    await back;
+    assert.deepEqual([1, 2, 3].map((index) => { at(index); return host.onEntryOf(view, 1); }), [false, true, false]);
+});
+
+test("a plot closed now has the settings of the user's view, whether it was open or closed in it", () => {
+    const tile = [{ id: 'cell-plot-a', type: 'tile' }], got = [];
+    for (const hierarchy of [tile, []]) {
+        panels.panelStates = () => new Map([['cell-plot-a', { open: false, config: { pointSize: 9 } }]]);
+        panels.restoreClosedPanels = (entries) => got.push(entries.map(({ id, config }) => [id, config.pointSize]));
+        host.closeAsBefore({ ...VIEW(), layout: { ...VIEW().layout, hierarchy } }, () => false);
+    }
+    assert.deepEqual(got, [[['cell-plot-a', 3]], [['cell-plot-a', 3]]]);
 });

@@ -3,7 +3,7 @@
  * closure; the Agents modules, loaded only when agents are on, take it from `proposalHost()`. This module draws no interface of its own and
  * does nothing until one of those modules calls it: with agents off nothing here shows or is written.
  */
-import { carried, reconcileClosed } from '../utils/closed-restore.js';
+import { carried, closedPanelsOfView, reconcileClosed } from '../utils/closed-restore.js';
 import { DataManager } from '../data-manager.js';
 import { SessionManager } from '../session-manager.js';
 import { closePlanPanels, encodeView, encodeViewPayload, panelSetToView, syncedLocation } from '../utils/deeplink.js';
@@ -86,6 +86,9 @@ export function createProposalHost(page) {
         for (const fn of [...landed]) fn(detail);
     });
 
+    /** Resolves once the next step has landed, to whether its view is on screen: only a landing says so; not where the user opened something else over it. */
+    const stepShown = () => new Promise((resolve) => { const stop = host.onStep((detail) => { if (detail && 'said' in detail) { stop(); resolve(!detail.failed && !detail.overtaken); } }); });
+
     host = {
         position,
         /** Whether the page steps forward again after a Back that only took back an unwritten change: the entry on screen is not where the user went. */
@@ -109,14 +112,14 @@ export function createProposalHost(page) {
         putState: page.history.putState,
         ask: page.ask,
 
-        /** Open a proposal's checked document on the open dataset; `before` is the view it replaces, `changed` whether the user changed it while this opened (their entry lacks that), `brought` takes the ids of the panels it adds; `into`: see `openDataset`; `since`: `steps()` when it was asked for: a later one ends the opening; `still`: whether it may still open. Nothing is written to the intent. */
+        /** Open a proposal's checked document on the open dataset; `before` is the view it replaces, `changed` whether the user changed it and their entry lacks that, `brought` takes the ids of the panels it adds; `into`: see `openDataset`; `since`: `steps()` when it was asked for: a later one ends the opening; `still`: whether it may still open. Nothing is written to the intent. */
         async open(document, { preview = null, brought, into = null, since = null, still, unasked = false } = {}) {
             const before = SessionManager.captureView();
             const done = await page.open({ datasetPath: DataManager.getCurrentDataset(), document, preview, brought, into, since, still, unasked });
             if (done.status === 'ok' && done.position) entries.record(done.position, page.keptIntent());
-            const changed = !!done.before && unrecordedChange(done.before, before);
-            const { subset, store, ...cells } = before;      // the cells are those of the view it was asked on: as it arrives they may be the proposal's
-            return { ...done, before: changed ? { ...cells, layout: done.before.layout, constants: done.before.constants, ...('subset' in before && { subset }), ...(store && { store }) } : before, changed };
+            // the cells are those of the view it was asked on: as it arrives they may be the proposal's
+            const theirs = done.before && unrecordedChange(done.before, before) ? { ...before, layout: done.before.layout, constants: done.before.constants } : before;
+            return { ...done, before: theirs, changed: theirs !== before && host.unwritten(theirs, before, done.position) };
         },
 
         /**
@@ -148,22 +151,27 @@ export function createProposalHost(page) {
         /** Resolves when what changed on screen since the last entry of the history has its own. */
         written: () => page.history.writeNow({ key: {} }),
 
-        /** Whether `now` holds a change of the user's that `before` lacks. */
-        differs: (now, before) => unrecordedChange(now, before),
+        /**
+         * Whether `now` holds a change of the user's that `before` lacks, and that no entry has. One made just before a proposal was asked for can be missing in `before`
+         * (a close still on its way), yet it was written as the proposal's entry was made, at `position`: the views are asked, for an entry's address may say the same in other words.
+         */
+        unwritten: (now, before, position) => unrecordedChange(now, before) && (!position || page.history.changedSinceBegun(now)),
 
         /**
          * Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load; not at all where
          * its step never lands: who waits says how long. `stood`: the entry of that view. `changed`: `before` has a change that no entry has yet: it gets one of its own.
          */
         async back(at, before, changed, stood) {
+            if (!before || typeof stood !== 'number') throw new Error('back() needs the view it returns to, and its entry');
             if (users.before !== before) users = { before, at: stood, written: false };
             const mine = users;
             let change = null;
             if (changed && !mine.written) {
                 const path = page.labelOf(DataManager.getCurrentDataset());
-                change = { mine, path, label: describeFrom(null, before, path), payload: encodeView(before) };
+                const none = !Object.keys(before.layout?.panelConfigs || {}).length;      // the address of a view without panels names none, as view-history.js writes it
+                change = { mine, path, label: describeFrom(null, before, path), payload: none ? null : encodeView(before) };
                 if (!own) own = change;      // a Back of theirs that lands in this wait takes it along, before its view is read
-                change.payload = await encodeViewPayload(before);
+                if (!none) change.payload = await encodeViewPayload(before);
                 if (change.landed) return true;      // one did: what it shows is on its way
                 if (own === change) own = null;
             }
@@ -180,12 +188,19 @@ export function createProposalHost(page) {
                 const applied = await page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false, retry: false, counted: true, still: there });
                 return !there() || viewStood(applied);
             }
-            return new Promise((resolve) => {
-                const stop = host.onStep((detail) => { if (detail && 'said' in detail) { stop(); resolve(!detail.failed && !detail.overtaken); } });      // only a landing says that the view is back; not where the user opened something else over it
-                own = change;
-                stepOutAsked(position() + by);
-                window.history.go(by);
-            });
+            const back = stepShown();
+            own = change;
+            stepOutAsked(position() + by);
+            window.history.go(by);
+            return back;
+        },
+
+        /** The user's Undo of the change on the entry `at`, where the page still stands on it and no other step is still to land, for two would add up (one whose view only loads is ended by this): a Back of theirs, and counted as one. Resolves as `back`; false: none was taken. */
+        async undo(at) {
+            if (position() !== at || stepOutAwaited() || wayBackTo() !== null || page.history.stepAsked()) return false;
+            const back = stepShown();
+            window.history.back();
+            return back;
         },
 
         /** Every panel's id, closed ones and those only kept (utils/closed-restore.js) included: what an `add` brought is told by the difference. */
@@ -195,9 +210,13 @@ export function createProposalHost(page) {
             carried.drop(new Set(carried.ids().filter((id) => !ids.includes(id))));
         },
 
-        /** The panels of `before` that are closed now have the settings they had there, not a proposal's; `except(id)`: another view's. */
+        /** Whether the page stands on the entry of the user's view `before`: `stood`, or the one its change got as the proposal was left. */
+        onEntryOf: (before, stood) => position() === (users.before === before ? users.at : stood),
+
+        /** The panels of `before`, open or closed in it, that are closed now have the settings they had there, not a proposal's; `except(id)`: another view's. */
         closeAsBefore(before, except) {
-            const { add, replace } = reconcileClosed(closePlanPanels({ view: before }).closedPanels.filter(({ id }) => !except(id)), page.panels.panelStates());
+            const theirs = [...closePlanPanels({ view: before }).closedPanels, ...closedPanelsOfView(before).closed];
+            const { add, replace } = reconcileClosed(theirs.filter(({ id }) => !except(id)), page.panels.panelStates());
             page.panels.restoreClosedPanels([...add, ...replace]);
         },
 

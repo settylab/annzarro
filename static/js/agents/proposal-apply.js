@@ -229,11 +229,11 @@ export function createProposals(env) {
 
     /**
      * A view of the user's is on screen: the panels the proposal brought go for good, and one of theirs that is closed has its settings back, as a
-     * step has from its entry. One the user had, or made meanwhile, or that their view brings, is none of them.
+     * step has from its entry; the page reads that of a view without open panels as no list. One the user had, or made meanwhile, or that their view brings, is none of them.
      */
-    function settle({ before, brought, removeBar = () => {} }, by) {
+    function settle({ before, stood, brought, removeBar = () => {} }, by) {
         try {
-            if (by === BY.view) host().closeAsBefore(before, isUsersPanel);
+            if (by === BY.view) host().closeAsBefore(before, isUsersPanel); else if (host().onEntryOf(before, stood)) host().closeAsBefore(before, () => false);
             host().removeClosed(brought.filter((id) => !isUsersPanel(id)));
         } finally { previewSettled(); removeBar(); }      // whatever became of those panels, the view is saved again
     }
@@ -275,7 +275,7 @@ export function createProposals(env) {
             let done = null;
             stopOpening = () => {
                 const never = usersViewOn(), now = SessionManager.captureView(), position = host().position() > at ? host().position() : null;
-                const ended = { proposal, dataset: host().dataset(), position, stood: position ? position - 1 : at, brought, never, changed: never && host().differs(now, before), before: never ? { ...before, layout: now.layout, constants: now.constants } : before };
+                const ended = { proposal, dataset: host().dataset(), position, stood: position ? position - 1 : at, brought, never, changed: never && host().unwritten({ ...before, layout: now.layout, constants: now.constants }, before, position), before: never ? { ...before, layout: now.layout, constants: now.constants } : before };
                 over = true;
                 stopOpening = opening = null;
                 busy = false;

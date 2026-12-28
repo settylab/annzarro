@@ -297,8 +297,7 @@ export function createViewHistory(host) {
         _emit();
     }
     /** The key of the view on screen, as _urlSyncView holds it. @private */
-    function _liveViewKey() {
-        const view = SessionManager.captureView();
+    function _liveViewKey(view = SessionManager.captureView()) {
         const hasPanels = Object.keys((view.layout && view.layout.panelConfigs) || {}).length > 0;
         const path = _currentPath();
         return `${path}\n${hasPanels ? viewJson(view) : ''}`;
@@ -314,14 +313,14 @@ export function createViewHistory(host) {
         try { return _liveViewKey() !== held; } catch { return false; }
     }
     /** Whether the view on screen differs from the last one written by more than a settling panel would: a change no entry holds yet. @private */
-    function _changedSinceWrite() {
+    function _changedSinceWrite(held = _urlSyncView, view = SessionManager.captureView()) {
         try {
-            const [path, ...rest] = _urlSyncView.split('\n');
+            const [path, ...rest] = held.split('\n');
             const json = rest.join('\n');
-            const live = _liveViewKey().split('\n');
+            const live = _liveViewKey(view).split('\n');
             if (live[0] !== path) return true;
             if (!json) return live.slice(1).join('\n') !== '';
-            return unrecordedChange(SessionManager.captureView(), JSON.parse(json));
+            return unrecordedChange(view, JSON.parse(json));
         } catch { return false; }
     }
     /** Whether the view on screen has a change no history entry holds yet. One on its way to being written counts, as the view written last lacks it; a write of what a control only notes for itself does not. @private */
@@ -589,8 +588,9 @@ export function createViewHistory(host) {
         /** Call `fn({said, failed})` when the steps, their names or the entry on screen change (both only of a step that ended; failed: its view is not on screen); returns what stops it. */
         subscribe(fn) { _listeners.add(fn); return () => _listeners.delete(fn); },
         isSwitch, beginSwitch,
-        /** Whether an entry begun or a step has not landed yet: the view on screen is not the one the history names. */
-        underWay: () => (_begun && !_shown) || _stepPending || !!_historyBusy, turning: () => _revertedBack || _revertLate,      // `turning`: a Back took back a change not yet written, no more: the page steps forward again. Where that step stays out, too: the view on screen is not that entry's
+        changedSinceBegun: (view) => typeof _entryBase !== 'string' || _changedSinceWrite(_entryBase, view),      // whether `view` has a change that the entry under the one begun last does not hold
+        /** Whether an entry begun or a step has not landed yet: the view on screen is not the one the history names. `stepAsked`: a button's or a key's step alone, until it lands; not the loading after. */
+        stepAsked: () => _stepPending, underWay: () => (_begun && !_shown) || _stepPending || !!_historyBusy, turning: () => _revertedBack || _revertLate,      // `turning`: a Back took back a change not yet written, no more: the page steps forward again. Where that step stays out, too: the view on screen is not that entry's
         /** The view of the entry begun last is on screen. */
         shown: () => { _shown = true; },
         /** How many steps of the user's (Back, Forward) this page took: a caller that began compares it to know it was left. */

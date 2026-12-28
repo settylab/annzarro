@@ -36,6 +36,10 @@ HOLD = """(name) => { const Own = window[name]; let open; const gate = new Promi
         return { writable: c.writable, readable: c.readable.pipeThrough(new TransformStream({ async transform(chunk, to) { await gate; to.enqueue(chunk); } })) }; }; }"""
 CHANGE = """(opacity) => { window.PanelManager.getPanel('%s').updateConfig({ pointOpacity: opacity, autoPointOpacity: false });
     document.dispatchEvent(new Event('change', { bubbles: true })); }""" % P1
+#: the entry on screen: its place, whether it is marked as a proposal's, and the view in its address, all of one moment
+HERE = """async () => { const at = (history.state || {}).azIdx, marked = !!(history.state || {}).azPreview, href = location.href;
+    const deep = await import('/static/js/utils/deeplink.js'), parts = deep.parseDeepLinkLocation(new URL(href));
+    return { at, marked, view: parts && parts.payload ? await deep.decodeViewPayload(parts.payload) : null }; }"""
 WRITTEN = """async () => { const deep = await import('/static/js/utils/deeplink.js'), views = [];
     for (const url of window.written || []) { const parts = deep.parseDeepLinkLocation(new URL(url)); views.push(parts && parts.payload ? await deep.decodeViewPayload(parts.payload) : null); }
     return views; }"""
@@ -98,10 +102,11 @@ def _a_step_put_off(page):
 
 def _theirs(page, mock, since):
     """Where the proposal is, or was, held or shown as the user's view."""
-    places = [("on screen", [json.loads(view) for view in page.evaluate("() => [...(window.seen || [])]")]), *page.evaluate(LEAVES).items(),
+    places = [("on screen", [json.loads(view) for view in page.evaluate("() => [...(window.seen || [])]")]), *((name, held) for name, held in page.evaluate(LEAVES).items() if name != "address"),
               *(("an entry", view) for view in page.evaluate(WRITTEN)), *(("upload", view) for view in mock.views[since:])]
-    if page.evaluate(MARK):
-        places = [(name, held) for name, held in places if name != "address"]      # the entry is the proposal's still
+    here = page.evaluate(HERE)      # the mark and the address of one moment: the page may step on between two readings
+    if not here["marked"]:      # else the entry is the proposal's still
+        places.append((f"address (entry {here['at']})", here["view"]))
     return sorted({name for name, held in places if THEIRS.search(json.dumps(held))})
 
 
