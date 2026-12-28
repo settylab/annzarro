@@ -197,3 +197,32 @@ def test_a_change_made_while_the_cells_of_a_proposal_load_is_kept(server, browse
         _changed(page, 0.37)
     assert page.evaluate(CELLS) == cells
     ctx.close()
+
+
+def test_other_cells_asked_for_while_a_proposal_opens_make_no_entry_under_its_mark(server, browser):  # noqa: F811
+    """The next part of the cells is asked for before the proposal is on screen: that view is the user's, and no entry of the proposal's holds it."""
+    _, a, _ = server
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock, ONE, subset={"n": 40, "seed": 0, "part": 0})
+    page.wait_for_selector("#subset-part-next:not([disabled])", timeout=30000)
+    row = mock.propose(_doc(CHANGED, subset=FEWER), dataset=a)
+    card = _card(page, row)
+    _entry_written(page)
+    page.evaluate("""async () => { const { DataManager } = await import('/static/js/data-manager.js');
+        DataManager.previewSubset = async (path, subset) => ({ subset }); DataManager.clearCache(); }""")
+    page.evaluate(MARKED)
+    held, holding = [], [True]
+    page.route("**/api/v1/data/subset*", lambda route: held.append(route) if holding else route.fallback())
+    page.click(f"{card} button:has-text('Preview')")
+    _wait(page, lambda: held, "the cells of the proposal are asked for")
+    page.evaluate("() => document.getElementById('subset-part-next').click()")
+    expect_stays(lambda: all(P3 in view["layout"]["panelConfigs"] for view in page.evaluate(MARKED_VIEWS)),
+                 "an entry with the proposal's mark holds the proposal", page=page, seconds=1.5)
+    holding.clear()
+    for route in held:
+        route.fallback()
+    _wait(page, lambda: page.evaluate("() => window.PanelManager.isReady()") and P3 in _tiles(page), "the proposal is on screen")
+    _entry_written(page)
+    held = page.evaluate(MARKED_VIEWS)
+    assert held and all(P3 in view["layout"]["panelConfigs"] for view in held), "nor afterwards"
+    ctx.close()

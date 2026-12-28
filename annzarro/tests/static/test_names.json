@@ -2948,6 +2948,7 @@
   "test_a_change_made_while_the_cells_of_a_proposal_load_is_kept",
   "test_a_change_whose_write_outlives_the_opening_is_never_the_content_of_the_proposals_entry",
   "test_a_preview_pressed_while_a_back_is_read_does_not_open",
+  "test_other_cells_asked_for_while_a_proposal_opens_make_no_entry_under_its_mark",
   "test_undo_inside_a_preview_still_shows_the_proposal_and_keep_is_a_yes"
  ],
  "annzarro/tests/browser/test_agents_prompt_helper.py": [
@@ -10932,6 +10933,7 @@
   "a proposal counts as previewed until its Discard is over: its card takes no decision that would be passed over",
   "a refusal is said in the words the server gives for what to do next, of Accept and of Decline",
   "a step of the user\\u2019s that lands while a preview opens has won: no bar stands, and a preview that was told of is told as left",
+  "a step out that lands while Keep waits for that entry has ended the preview: accepted, and said not to be open",
   "a view of the user\\u2019s own that is still drawn keeps no proposal from being accepted",
   "an accepted proposal (${mode}) that the page fails to open is said to the user and to the agent",
   "panels of a proposal that cannot be taken away do not keep the page from saving: the view before is on screen",

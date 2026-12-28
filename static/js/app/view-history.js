@@ -199,7 +199,7 @@ export function createViewHistory(host) {
             // back from a step whose dataset did not open: the screen already shows this entry's view
             if (stepReturn.arrived(index)) {
                 _historyBusy = _begun = _labelFixed = false;
-                try { _urlSyncView = _entryBase ?? _liveViewKey(); _entryBase = undefined; _syncUrlSoon();      // what the user changed while it opened is still to be written
+                try { _urlSyncView = _entryBase ?? null; if (!_changedSinceWrite()) _urlSyncView = _liveViewKey(); _entryBase = undefined; _syncUrlSoon();      // what the user changed while it opened is still to be written
                       _historyPolicy.landed({ now: Date.now(), path: _urlSyncView.split('\n')[0] }); } catch { /* the next sync takes what is on screen */ }
                 ledger.wentBack(index, from);
                 ledger.landed(index);
@@ -480,7 +480,7 @@ export function createViewHistory(host) {
         // a new action: the view this makes is a history entry of its own, not a change of the one before
         _actionKey = _keys.next('begin');
         _actionAt = Date.now();
-        if (!path) return false;      // the first view of a tab stays one entry (Back from it leaves the app)
+        if (!path || (!preview && !own && notToBeWritten(viewIsOf()))) return false;      // the first view of a tab stays one entry (Back from it leaves the app); and none of the user's behind the entry of a proposal that opens
         if (!joined && _historyPolicy.decide({ now: _actionAt, path, key: _actionKey, acted: true }) !== 'push') return false;
         const next = syncedLocation(window.location.href, path, payload);
         if (!next) return false;
