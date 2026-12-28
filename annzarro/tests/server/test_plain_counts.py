@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -48,7 +49,7 @@ ax = figures[0].axes[0]
 found = ax.get_legend()
 def plain(a):
     return None if a is None else np.asarray(a, dtype=float).tolist()
-json.dump({"printed": printed.getvalue(), "range": plain([g.get("low", np.nan), g.get("high", np.nan)]), "count": plain(g["count"]), "value": plain(g["value"]), "edges": plain(g.get("edges")),
+json.dump({"printed": printed.getvalue(), "range": plain([g.get("low", np.nan), g.get("high", np.nan)]), "count": plain(g["count"]), "written": np.asarray(g["text"]).tolist() if "text" in g else None, "value": plain(g["value"]), "edges": plain(g.get("edges")),
            "x": [t.label1.get_text() for t in ax.xaxis.get_major_ticks() if t.label1.get_visible()],
            "y": [t.label1.get_text() for t in ax.yaxis.get_major_ticks() if t.label1.get_visible()],
            "title": ax.get_title(), "titles": [ax.get_xlabel(), ax.get_ylabel()], "texts": [t.get_text() for t in ax.texts],
@@ -58,12 +59,13 @@ json.dump({"printed": printed.getvalue(), "range": plain([g.get("low", np.nan), 
 '''
 
 
-def made(folder, name, zarr_format=2):
+def made(folder, name, zarr_format=2, empty=()):
+    """`empty`: levels of both columns that the data names and no cell has."""
     rng = np.random.default_rng(5)
     numbers = np.round(rng.gamma(2.0, 6.0, CELLS), 1)
     numbers[::29], numbers[1], numbers[2] = np.nan, np.inf, -np.inf
-    obs = pd.DataFrame({COLUMN: pd.Categorical([NAMES[i % len(NAMES)] for i in range(CELLS)], categories=list(HOSTILE)),
-                        SPLIT: pd.Categorical([BATCHES[v] for v in rng.choice(3, CELLS, p=[0.5, 0.3, 0.2])], categories=BATCHES),
+    obs = pd.DataFrame({COLUMN: pd.Categorical([NAMES[i % len(NAMES)] for i in range(CELLS)], categories=[*HOSTILE, *empty]),
+                        SPLIT: pd.Categorical([BATCHES[v] for v in rng.choice(3, CELLS, p=[0.5, 0.3, 0.2])], categories=[*BATCHES, *empty]),
                         NUMBER: numbers, "whole": rng.integers(0, 40, CELLS)}, index=[f"c{i}" for i in range(CELLS)])
     data = anndata.AnnData(X=sparse.csr_matrix((CELLS, 2), dtype="float32"), obs=obs)
     path = folder / name
@@ -147,6 +149,35 @@ def test_bars_and_tiles_hold_the_counts_of_the_data(served, tmp_path, name, fmt)
         figure, said = run(script_of(client, path, view(), d), tmp_path / str(number))
         assert "Warning" not in said, said
         np.testing.assert_allclose(figure["value"], value, err_msg=str(number))
+
+
+def written(n, base, how):
+    """What a bar or tile of ``n`` of ``base`` cells says, by whole numbers alone."""
+    if how == "count":
+        return f"{n:,}"
+    if not base:
+        return ""
+    if how == "share":
+        return f"{float(round(Fraction(n, base), 3)):.3f}".rstrip("0").rstrip(".") if n else "0"
+    return "0%" if not n else "<0.1%" if Fraction(n, base) < Fraction(1, 2000) else f"{float(round(Fraction(100 * n, base), 1)):.1f}%".replace(".0%", "%")
+
+
+@pytest.mark.parametrize("how", ["count", "share", "percent"])
+@pytest.mark.parametrize("mode", ["bar", "heatmap"])
+def test_a_bar_or_tile_says_its_own_number(served, tmp_path, mode, how):
+    """Every label against the cells counted here, a level without a cell on both axes among them; and none is written
+    inside a numpy call that asks the processor afterwards whether something was invalid: it can say so of plain counts."""
+    folder, client = served
+    path, obs = made(folder, "a.zarr", empty=["nobody"])
+    x, y = [*NAMES, "nobody"], [*BATCHES, "nobody"]
+    want = table((obs[COLUMN].astype(object), x), (obs[SPLIT].astype(object), y)).astype(int)
+    d = drawn(mode, split=mode == "bar", value="share", base="x" if mode == "bar" else "column", labels=how)
+    d.update(x=levels(x), **({"split": levels(y, colors=True)} if mode == "bar" else {"y": levels(y)}))
+    script = script_of(client, path, view(), d)
+    figure, said = run(script, tmp_path / "run")
+    assert "Warning" not in said, said
+    assert figure["written"] == [[written(int(n), int(row.sum()), how) for n in row] for row in want]
+    assert "vectorize" not in script
 
 
 RECIPES = [{"method": "equal_width", "bins": 17}, {"method": "equal_count", "bins": 9}, {"method": "equal_count", "bins": 40},

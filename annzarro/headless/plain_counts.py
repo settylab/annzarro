@@ -243,12 +243,13 @@ def counts_script(view: Mapping, panel: str, settings: Mapping, drawn: Mapping, 
     share = f"np.divide(count, {total}, out=np.full_like(count, np.nan), where={total} > 0)"
     lines.append(f"value = {share}" if kind == "share" else "value = count")
     if labels == "count":
-        lines.append('text = np.vectorize(lambda v: f"{int(v):,}")(count)')
+        lines.append('text = np.array([[f"{int(v):,}" for v in row] for row in count.tolist()])')
     elif labels in ("share", "percent"):
         lines.append(f"of_base = {share if kind == 'share' else 'count / count.sum()'}")
-        lines.append('text = np.vectorize(lambda v: "" if np.isnan(v) else '
-                     + ('f"{v:.3f}".rstrip("0").rstrip(".") if v else "0")(of_base)' if labels == "share" else
-                        '"0%" if v <= 0 else "<0.1%" if v < 0.0005 else f"{100 * v:.1f}%".replace(".0%", "%"))(of_base)'))
+        lines.append('text = np.array([["" if np.isnan(v) else '
+                     + ('f"{v:.3f}".rstrip("0").rstrip(".") if v else "0"' if labels == "share" else
+                        '"0%" if v <= 0 else "<0.1%" if v < 0.0005 else f"{100 * v:.1f}%".replace(".0%", "%")')
+                     + ' for v in row] for row in of_base.tolist()])')
 
     lines += ["", 'plt.rcParams.update({"text.parse_math": False, "font.size": 9})       # a name with $ in it is not a formula',
               "fig, ax = plt.subplots(figsize=(WIDTH / 100, HEIGHT / 100))"]
