@@ -58,7 +58,7 @@ test('the user leaves by their own Back before the step is asked for: the page s
     const back = host.back(2, VIEW(), true, 1);
     lands(1); stands();
     assert.equal(await back, true);
-    assert.deepEqual(did, ['entry 2', 'shown']);
+    assert.deepEqual(did, ['entry 2'], 'that step shows it: no view is put over it');
 });
 
 test('a proposal that asks for just that change takes nothing from it, and an entry that holds it already gets no second', async () => {
@@ -140,4 +140,38 @@ test("each landing is told anew: the page's own step out, or a Back of the user'
     assert.equal(stepOutLanded(), false, 'both in one landing further below');
     stands();
     await joined;
+});
+
+test('a Back of the user that lands while Discard is still at work: the filter kept is whole again', async (t) => {
+    const real = Object.getOwnPropertyDescriptor(SessionManager, 'captureView');
+    const sized = (pointSize) => ({ v: 1, layout: { v: 1, hierarchy: [{ type: 'tile', id: 'p' }], panelConfigs: { p: { id: 'p', pointSize } } } });
+    Object.defineProperty(SessionManager, 'captureView', { value: () => sized(3), configurable: true });
+    t.after(() => { Object.defineProperty(SessionManager, 'captureView', real); intent = {}; });
+    const kept = [{ col: 'a', op: '<', value: 1 }, { col: 'not in this dataset', op: '<', value: 1 }];
+    intent = { where: kept };
+    opened = sized(6.5);
+    at(1); subscribed({});
+    const done = await host.open({}, { preview: 'x' });
+    const back = host.back(2, done.before, done.changed, 1);
+    lands(1);
+    intent = { where: kept.slice(0, 1) };
+    noteViewFilterWrite();
+    stands();
+    assert.equal(await back, true);
+    assert.deepEqual(did, ['entry 2']);
+    assert.deepEqual(intent.where, kept);
+});
+
+test("a Back of the user that lands on the proposal's own entry takes nothing along: the page's step goes on, and the change gets its entry", async () => {
+    at(3); subscribed({});      // a step the user made on the proposal
+    const back = host.back(2, VIEW(), true, 1);
+    lands(2); stands();
+    let over = false;
+    back.then(() => { over = true; });
+    while (!over && !did.includes('go -1')) await new Promise((resolve) => { setImmediate(resolve); });
+    assert.deepEqual(did, ['go -1']);
+    lands(1); stands();
+    assert.equal(await back, true);
+    assert.deepEqual(did, ['go -1', 'entry 2']);
+    assert.equal(globalThis.history.state.azIdx, 2);
 });

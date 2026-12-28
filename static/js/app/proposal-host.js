@@ -6,7 +6,7 @@
 import { carried, reconcileClosed } from '../utils/closed-restore.js';
 import { DataManager } from '../data-manager.js';
 import { SessionManager } from '../session-manager.js';
-import { closePlanPanels, encodeViewPayload, panelSetToView, syncedLocation } from '../utils/deeplink.js';
+import { closePlanPanels, encodeView, encodeViewPayload, panelSetToView, syncedLocation } from '../utils/deeplink.js';
 import { intentAfterProposal } from '../utils/subset-carry.js';
 import { openDatasetFacts } from './kept-filter.js';
 import { createIntentEntries, intentAfterStep, filterPart } from './proposal-intent.js';
@@ -53,7 +53,7 @@ export function createProposalHost(page) {
     window.addEventListener('popstate', () => {
         if (!stepOutAwaited() && position() !== wayBackTo()) userSteps();
         anyStepLanded();
-        if (own) own.landed = true;
+        if (own && position() <= own.mine.at) own.landed = true;      // above it the page is still on the proposal
         if (!step) step = { from: last, snapshot: page.keptIntent(), writes: viewWrites };
         last = position();
     }, true);
@@ -161,7 +161,11 @@ export function createProposalHost(page) {
             let change = null;
             if (changed && !mine.written) {
                 const path = page.labelOf(DataManager.getCurrentDataset());
-                change = { mine, path, label: describeFrom(null, before, path), payload: await encodeViewPayload(before) };
+                change = { mine, path, label: describeFrom(null, before, path), payload: encodeView(before) };
+                if (!own) own = change;      // a Back of theirs that lands in this wait takes it along, before its view is read
+                change.payload = await encodeViewPayload(before);
+                if (change.landed) return true;      // one did: what it shows is on its way
+                if (own === change) own = null;
             }
             // from here to the step in one turn: where the user stands is asked now, not before the wait
             const by = at ? at - 1 - position() : stepsOutOfPreview();      // what was done on a proposal that could not be left has entries of its own

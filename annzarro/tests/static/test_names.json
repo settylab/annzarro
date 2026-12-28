@@ -10783,6 +10783,8 @@
   "without an answer the page does not say that nothing was done"
  ],
  "annzarro/tests/js/agents-back-from-a-proposal.test.mjs": [
+  "a Back of the user that lands on the proposal's own entry takes nothing along: the page's step goes on, and the change gets its entry",
+  "a Back of the user that lands while Discard is still at work: the filter kept is whole again",
   "a change gets its own entry as the step out lands, before its view is read",
   "a proposal that asks for just that change takes nothing from it, and an entry that holds it already gets no second",
   "a proposal that could not be left is never put over the entry the user went back to",
