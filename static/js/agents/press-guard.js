@@ -37,12 +37,15 @@ const wordsOf = (el) => {
     const text = (node) => [...node.childNodes].map((n) => (n.nodeType === Node.TEXT_NODE ? n.data : n.classList && !n.classList.contains('text-muted') ? text(n) : '')).join('');
     return text(cardOf(el));
 };
-/** The control a press on `el` works: a label works its box. */
-const worked = (el) => { const label = el.closest('label'); return (label && label.control) || el.closest(CONTROL); };
+/** The control a press on `el` works: a label works its box. None where that is a menu or a field: a press on those gives nothing. */
+const worked = (el) => { const label = el.closest('label'); return ((label && label.control) || el).closest(CONTROL); };
 const idOf = (card) => { const { render, proposal, offer, grant, drawn } = card.dataset; return [render, proposal, offer, grant, drawn].join('|'); };
 const ownerOf = (el) => (cardOf(el) ? idOf(cardOf(el)) : `row|${rowOf(el)?.dataset.grant || ''}`);
-/** Two questions can be open in one row, with the same yes: each has its own time. */
-const keyOf = (el) => `${ownerOf(el)}|${questionOf(el) ? `asked|${questionOf(el).textContent}|` : ''}${el.dataset.focusKey || el.id || el.textContent}`;
+/** Two questions can be open in one row, with the same yes, and perhaps the same words: each has its own time. */
+const asked = new WeakMap();      // question -> its number
+let asks = 0;
+const numberOf = (question) => { if (!asked.has(question)) asked.set(question, asks += 1); return asked.get(question); };
+const keyOf = (el) => `${ownerOf(el)}|${questionOf(el) ? `asked|${numberOf(questionOf(el))}|` : ''}${el.dataset.focusKey || el.id || el.textContent}`;
 
 /** Watch the cards of `host` and every control of `plain`, the part "Agents"; `root` scrolls both. */
 export function guardPresses(root, host, plain) {

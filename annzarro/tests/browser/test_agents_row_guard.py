@@ -138,7 +138,7 @@ def test_an_agents_requests_cost_the_controls_of_its_row_no_time(panel):  # noqa
     _sent(page, mock, "/scope")
 
 
-@pytest.mark.parametrize("how", ["it came just now", "its words changed"])
+@pytest.mark.parametrize("how", ["it came just now", "it says the same as the lower one now"])
 def test_two_questions_open_in_one_row_have_each_their_own_time(panel, how):  # noqa: F811
     """Both say "Allow always": the time of the lower one, which has stood long, does not count for the upper one."""
     mock, page = _open(panel)
@@ -151,10 +151,10 @@ def test_two_questions_open_in_one_row_have_each_their_own_time(panel, how):  # 
     card_stood(page)
     images.nth(0).select_option("on")
     page.wait_for_function("() => document.querySelectorAll('.agents-row[data-grant=g1] .session-card-ask').length === 2")
-    if how == "its words changed":
+    if how != "it came just now":
         card_stood(page)
         upper = _middle(yes.nth(0))
-        asked.nth(0).locator("span").first.evaluate("(words) => { const text = document.createTreeWalker(words, NodeFilter.SHOW_TEXT).nextNode(); text.data = text.data.replace(/^./, 'X'); }")
+        page.evaluate("() => { const [upper, lower] = document.querySelectorAll('.agents-row[data-grant=g1] .session-card-ask > span'); upper.replaceChildren(...lower.cloneNode(true).childNodes); }")
         assert _middle(yes.nth(0)) == upper, "nothing moves, else this shows nothing"
     page.mouse.click(*_middle(yes.nth(0)))
     _refused(page, mock, "/scope")
@@ -162,3 +162,42 @@ def test_two_questions_open_in_one_row_have_each_their_own_time(panel, how):  # 
     page.mouse.click(*_middle(yes.nth(1)))
     _sent(page, mock, "/scope")
     assert mock.count("POST", "/scope")[0]["body"]["dataset"].endswith(B)
+
+
+@pytest.mark.parametrize("control", ["select[id$='-images']", "#agents-paste"], ids=["the menu of the images", "the field for a code"])
+def test_the_word_beside_what_is_no_button_leads_there_and_nothing_is_said(panel, control):  # noqa: F811
+    """A menu and a field give nothing by a press: no time is held against their labels."""
+    _mock, page = _open(panel)
+    page.evaluate("() => { for (const fold of document.querySelectorAll('#agents-pane-agents details')) fold.open = true; }")
+    found = page.locator(f"#agents-pane-agents {control}").first
+    word = page.locator(f"#agents-pane-agents label[for='{found.get_attribute('id')}']").first
+    page.mouse.click(*_middle(word))
+    page.wait_for_function("(id) => document.activeElement.id === id", arg=found.get_attribute("id"), timeout=5000)
+    assert page.locator(".agents-too-soon").text_content() == ""
+
+
+def test_the_question_of_two_datasets_with_one_name_says_which(panel):  # noqa: F811
+    mock = AgentMock(policy={"values": True})
+    mock.dataset_names = {path: path for path in ("first/x.zarr", "second/x.zarr")}      # as the server names two that end alike
+    page = panel(mock, [grant("g1", datasets=("first/x.zarr", "second/x.zarr"))])
+    page.wait_for_selector(".agents-one-dataset")
+    page.evaluate("() => { for (const fold of document.querySelectorAll('.agents-one-dataset')) fold.open = true; }")
+    for n, place in enumerate(("first", "second")):
+        fold = page.locator(".agents-one-dataset").nth(n)
+        fold.locator("select").select_option("on")
+        assert place in fold.locator(".session-card-ask").inner_text()
+
+
+def test_a_question_that_is_open_while_a_row_above_goes_gives_nothing_to_another_agent(panel):  # noqa: F811
+    mock, page = _open(panel)
+    row = page.locator(".agents-row[data-grant=g2]")
+    row.locator(".agents-one-dataset summary").first.click()
+    row.locator("select[id$='-images']").first.select_option("on")
+    row.locator(".session-card-ask").wait_for()
+    card_stood(page)
+    mock.grants[:] = [one for one in mock.grants if one["id"] != "g1"]
+    mock.bump()
+    page.wait_for_selector(".agents-row[data-grant=g1]", state="detached", timeout=20000)
+    page.wait_for_function("() => !document.querySelector('.session-card-ask')")
+    assert mock.count("POST", "/scope") == []
+    assert row.locator(".dialog-note").inner_text(), "the row says that the question went"

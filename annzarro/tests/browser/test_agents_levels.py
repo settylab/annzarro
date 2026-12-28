@@ -308,7 +308,8 @@ def test_a_change_by_its_level_keeps_its_place_only_for_what_stands_below(world,
     asks = below and world.propose(7, subset=None)["proposal"]      # one that names the cells shown always asks
     if below:
         page.wait_for_selector(f"[data-proposal='{asks}']", timeout=20000)
-        top = page.locator(f"[data-proposal='{asks}']").bounding_box()["y"]
+        at = "(id) => document.querySelector(`[data-proposal='${id}']`).getBoundingClientRect().top"      # in one step: the panel may be drawn anew at any time
+        top = page.evaluate(at, asks)
     page.evaluate("() => clearInterval(window.__busy)")
     _size_is(page, 9)
     assert world.unasked(proposed)
@@ -318,7 +319,7 @@ def test_a_change_by_its_level_keeps_its_place_only_for_what_stands_below(world,
         expect_stays(lambda: over.count() == 0, "no empty card where nothing can slide", page=page, seconds=2.5)
         return
     assert "It was applied by itself, as you allowed." in over.inner_text()
-    assert abs(page.locator(f"[data-proposal='{asks}']").bounding_box()["y"] - top) < 1
+    assert abs(page.evaluate(at, asks) - top) < 1
 
 
 def test_a_change_its_level_did_not_apply_after_all_ends_like_any_other_request(world):

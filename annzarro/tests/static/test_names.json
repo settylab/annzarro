@@ -3105,9 +3105,12 @@
   "test_the_agent_stays_with_the_page_over_reload_back_and_a_second_dataset"
  ],
  "annzarro/tests/browser/test_agents_row_guard.py": [
+  "test_a_question_that_is_open_while_a_row_above_goes_gives_nothing_to_another_agent",
   "test_a_row_that_goes_brings_no_tick_of_another_agent_under_the_finger",
   "test_a_tick_that_comes_under_the_finger_gives_nothing_and_an_honest_press_counts",
   "test_an_agents_requests_cost_the_controls_of_its_row_no_time",
+  "test_the_question_of_two_datasets_with_one_name_says_which",
+  "test_the_word_beside_what_is_no_button_leads_there_and_nothing_is_said",
   "test_the_yes_of_a_question_waits_and_cancel_does_not",
   "test_two_questions_open_in_one_row_have_each_their_own_time",
   "test_unticked_at_once_and_a_second_press_does_not_tick_again",
