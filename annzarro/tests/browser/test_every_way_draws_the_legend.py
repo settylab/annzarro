@@ -3,6 +3,9 @@
 Each plot type has a panel here, two of them without a colour and behind a table. The legend's lines on the page are those of the
 command line's SVG, and every way's PNG is the button's, pixel for pixel.
 
+When a picture differs, the button's, the other one and their difference are written to ``$ANNZARRO_TEST_ARTIFACTS`` (the
+public run stores it), and the message says where they differ and which browser drew each.
+
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import io
@@ -28,6 +31,7 @@ from annzarro.tests.browser.test_agent_lane import CONFIG, _agent_with_the_view_
 from annzarro.tests.browser.test_memory_guard import DATA_DIR, _serve, until  # noqa: E402
 from annzarro.tests.browser.test_python_file import DRAWN, POPOVER, run  # noqa: E402
 from annzarro.tests.browser.test_render_drift import NONE, _encode  # noqa: E402
+from annzarro.headless.browsers import browser_version  # noqa: E402
 from annzarro.headless.cdp import RENDER_FLAGS  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
@@ -81,6 +85,37 @@ def _other(png, wanted):
     return "another size" if a.shape != b.shape else int((a != b).any(-1).sum())
 
 
+def _installed():
+    """The browser ``annzarro export`` and the written file take, as they are run here."""
+    info = export.find_browser()
+    return f"{browser_version(info)} ({info.path})"
+
+
+def _same(way, made, button, folder, drawn_by):
+    """Every PNG of ``made`` ({plot: bytes}) is the button's, pixel for pixel; a red one leaves the pictures behind."""
+    from PIL import Image
+    counts = {pid: _other(png, button[pid]["png"]) for pid, png in made.items()}
+    told = []
+    for pid in (p for p, n in counts.items() if n):
+        folder = Path(os.environ.get("ANNZARRO_TEST_ARTIFACTS") or folder)
+        folder.mkdir(parents=True, exist_ok=True)
+        stem = f"legend-{way}-{pid}"
+        (folder / f"{stem}-button.png").write_bytes(button[pid]["png"])
+        (folder / f"{stem}-other.png").write_bytes(made[pid])
+        line = f"{pid}: {counts[pid]} pixels; button drawn by {button[pid]['browser']}; {way} by {drawn_by}"
+        a, b = _pixels(button[pid]["png"]), _pixels(made[pid])
+        if a.shape == b.shape:
+            differs = (a != b).any(-1)
+            rows, cols = np.nonzero(differs)
+            largest = int(np.abs(a.astype(int) - b.astype(int)).max())
+            line += f"; box x {cols.min()}..{cols.max()}, y {rows.min()}..{rows.max()} of {a.shape[1]} x {a.shape[0]}, largest step {largest} of 255"
+            marked = (255 - (255 - a) // 4).astype(np.uint8)
+            marked[differs] = (255, 0, 0, 255)
+            Image.fromarray(marked, "RGBA").save(folder / f"{stem}-difference.png")
+        told.append(f"{line}; files {folder / stem}-*.png")
+    assert counts == dict.fromkeys(made, 0), "\n".join(told)
+
+
 LINES = "(id) => [...document.querySelectorAll(`.tile[data-tile-id=\"${id}\"] .js-plotly-plot .legendtext`)].map((e) => e.textContent)"
 
 
@@ -99,6 +134,7 @@ def button(browser, tmp_path_factory):
     root, proc = _serve(tmp_path_factory)
     out = {}
     try:
+        drawer = f"Playwright's Chromium {browser.version}"
         context = browser.new_context(viewport={"width": 1900, "height": 2600}, accept_downloads=True)
         context.grant_permissions(["clipboard-read", "clipboard-write"], origin=root)
         tab = context.new_page()
@@ -113,7 +149,7 @@ def button(browser, tmp_path_factory):
             script = tab.evaluate("() => navigator.clipboard.readText()")
             with tab.expect_download(timeout=120000) as png:
                 pop.locator(".az-pop-export-btn[data-format='png'][data-how='full']").click()
-            out[pid] = {"lines": lines, "script": script, "png": Path(png.value.path()).read_bytes()}
+            out[pid] = {"lines": lines, "script": script, "png": Path(png.value.path()).read_bytes(), "browser": drawer}
             tab.keyboard.press("Escape")
             pop.wait_for(state="detached")
         context.close()
@@ -143,12 +179,12 @@ def test_the_command_line(button, tmp_path, formats):
     assert len(made) == 2 * len(PLOTS), sorted(made)
     lines = {pid: re.findall(r'<text class="legendtext"[^>]*>([^<]*)<', made[pid, ".svg"].read_text(encoding="utf-8")) for pid in PLOTS}
     assert lines == {pid: got["lines"] for pid, got in button.items()}
-    assert {pid: _other(made[pid, ".png"].read_bytes(), button[pid]["png"]) for pid in PLOTS} == dict.fromkeys(PLOTS, 0)
+    _same(f"command-line-{formats.replace(',', '-')}", {pid: made[pid, ".png"].read_bytes() for pid in PLOTS}, button, tmp_path, _installed())
 
 
 @pytest.mark.parametrize("pid", list(PLOTS))
 def test_the_file_of_copy_python(button, tmp_path, pid):
-    assert _other(run(button[pid]["script"], tmp_path / "run"), button[pid]["png"]) == 0
+    _same("copy-python", {pid: run(button[pid]["script"], tmp_path / "run")}, button, tmp_path, _installed())
 
 
 @pytest.fixture(scope="module")
@@ -174,17 +210,17 @@ def _drawn_by_an_agent(agents, page, tmp_path, doc, values=False, **options):
     return owner, agent.tool("get_render", id=made["id"])["structuredContent"], made
 
 
-def test_an_agents_drawing(button, page, agents, tmp_path):  # noqa: F811
+def test_an_agents_drawing(browser, button, page, agents, tmp_path):  # noqa: F811
     """The PNG is the second file the page makes of each figure."""
     root, _ = agents
     owner, got, made = _drawn_by_an_agent(agents, page, tmp_path, _doc(AGENTS), formats=["webp", "png"])
     assert got["ok"] == got["total"] == len(AGENTS), got
-    other = {}
+    drawn = {}
     for pid in AGENTS:
         url = f"{root}/api/v1/agent/renders/{made['id']}/panels/{pid}/png"
         with urllib.request.urlopen(urllib.request.Request(url, headers=owner), timeout=20) as reply:
-            other[pid] = _other(reply.read(), button[pid]["png"])
-    assert other == dict.fromkeys(AGENTS, 0)
+            drawn[pid] = reply.read()
+    _same("agent", drawn, button, tmp_path, f"Playwright's Chromium {browser.version}")
 
 
 def _huge(plots):
