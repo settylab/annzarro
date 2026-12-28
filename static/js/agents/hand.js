@@ -9,8 +9,10 @@ export const RESTS_MS = 10000;           // contract-value-ok: chosen, the same 
 const at = sinceAwake(HAND_MS);      // the last press
 let x = 0, y = 0, moved = false;      // `moved`: whether the last pointermove was one, for a browser tells of one too where only the page moved under the pointer
 let by = '';                      // 'mouse', 'pen' or 'touch' as the browser says it, or 'key'
-globalThis.addEventListener?.('pointermove', (event) => { moved = event.clientX !== x || event.clientY !== y; x = event.clientX; y = event.clientY; if (!by || by === 'touch') by = event.pointerType; }, { capture: true, passive: true });
-for (const type of ['pointerdown', 'pointerup']) globalThis.addEventListener?.(type, (event) => { at.begin(); x = event.clientX; y = event.clientY; by = event.pointerType; }, true);
+/** What a browser tells of a pointer has a place; what a script makes up may have none. */
+const placed = (event) => Number.isFinite(event.clientX) && Number.isFinite(event.clientY);
+globalThis.addEventListener?.('pointermove', (event) => { if (!placed(event)) { moved = false; return; } moved = event.clientX !== x || event.clientY !== y; x = event.clientX; y = event.clientY; if (!by || by === 'touch') by = event.pointerType; }, { capture: true, passive: true });
+for (const type of ['pointerdown', 'pointerup']) globalThis.addEventListener?.(type, (event) => { at.begin(); if (!placed(event)) return; x = event.clientX; y = event.clientY; by = event.pointerType; }, true);
 globalThis.addEventListener?.('keydown', () => { at.begin(); by = 'key'; }, true);
 
 /** Whether the last press was so short a time ago that another may follow it. */

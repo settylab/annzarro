@@ -414,3 +414,46 @@ def test_a_part_of_a_pixel_uncovers_nothing_but_the_parts_add_up(world):  # noqa
     assert page.evaluate(lower, 9.5) == [], "half a pixel"
     told = page.evaluate(lower, 8.75)
     assert len(told) == 1 and told[0] >= 1, told
+
+
+#: the page's own look at what lies under the hand, as the lower end asks for it, fails
+FAILS = """() => { const real = Document.prototype.elementFromPoint;
+    Document.prototype.elementFromPoint = function (...at) { if (new Error().stack.includes('panel-below.js')) { window.__failed = (window.__failed || 0) + 1; throw new TypeError('made to fail'); } return real.apply(this, at); }; }"""
+
+
+@pytest.mark.parametrize("when", ["as it comes", "while it waits"])
+@pytest.mark.parametrize("why", list(LINES))
+def test_a_fault_in_placing_a_line_keeps_neither_it_nor_a_stop_from_being_drawn(world, why, when):  # noqa: F811
+    page, mock, at = _at_the_edge(world)
+    page.mouse.move(*at)
+    if when == "as it comes":
+        page.evaluate(FAILS)
+    _comes(world, page, why)
+    page.wait_for_function("(line) => !!document.querySelector(`.agents-below ${line}`)?.textContent.trim()", arg=LINES[why], timeout=20000)
+    if when == "while it waits":
+        assert page.evaluate("(line) => !document.querySelector(`.agents-below ${line}`).checkVisibility()", LINES[why]), "the case: it waits for the hand"
+        page.evaluate(FAILS)
+    page.wait_for_function("(line) => window.__failed && document.querySelector(`.agents-below ${line}`).checkVisibility()", arg=LINES[why], timeout=20000)
+    mock.grants.append(grant("g99", "Agent 99"))
+    mock.bump()
+    stop = page.locator("#agents-panel [data-focus-key='pause-g99']")
+    stop.wait_for(state="attached", timeout=20000)
+    stop.scroll_into_view_if_needed()
+    card_stood(page)
+    stop.click()
+    page.wait_for_function("() => document.querySelector(\"[data-focus-key='pause-g99']\").textContent !== 'Pause'", timeout=20000)
+    assert len(mock.count("POST", "g99/pause")) == 1, "a stop that came afterwards is drawn, and its press counts"
+
+
+@pytest.mark.parametrize("why", ["waits for you", "drawings"])
+def test_a_movement_without_a_place_is_none(world, why):  # noqa: F811
+    """A script in the page can make one up, a browser does not: the hand stays where it was, and the panel is drawn."""
+    page, mock, at = _at_the_edge(world)
+    page.mouse.move(*at)
+    page.evaluate("() => { setInterval(() => window.dispatchEvent(new Event('pointermove')), 100); }")
+    _comes(world, page, why)
+    page.wait_for_function("(line) => !!document.querySelector(`.agents-below ${line}`)?.textContent.trim()", arg=LINES[why], timeout=20000)
+    expect_stays(lambda: page.evaluate("([x, y]) => !document.elementFromPoint(x, y)?.closest('.agents-below')", at), "nothing comes over the stop under the hand", page=page, seconds=4)
+    page.mouse.click(*at)
+    page.wait_for_function("() => document.querySelector(\"[data-focus-key='pause-g4']\").textContent !== 'Pause'", timeout=20000)
+    assert len(mock.count("POST", "g4/pause")) == 1, "the press counted"

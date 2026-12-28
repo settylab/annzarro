@@ -54,11 +54,30 @@ export function createBelow(root, ...lines) {
         fit();
     }
 
+    /** It stands where it is, without a kept place and without waiting for the hand. */
+    function plain(line, error) {
+        console.error('A line at the lower end of the Agents panel could not be placed:', error);
+        waiting.delete(line);
+        clearTimeout(keeps.get(line)?.timer);
+        keeps.delete(line);
+        line.style.display = line.style.minHeight = '';
+    }
+
+    /** Let `paint` change what stands in `line`. The stops are drawn after it: a fault in finding its place keeps neither the line nor them from being drawn. */
+    function change(line, paint) {
+        let begun = false, done = false;
+        try { settle(line, () => { begun = true; paint(); done = true; }); } catch (error) {
+            if (begun && !done) throw error;      // of what it says, not of its place
+            plain(line, error);
+            if (!done) paint();
+        }
+    }
+
     /**
-     * Let `paint` change what stands in `line`; where the line gets lower by it, it keeps its height for a moment. The panel is painted with every
+     * Have `paint` change what stands in `line`; where the line gets lower by it, it keeps its height for a moment. The panel is painted with every
      * state, so a place that is kept already keeps its first clock: only what goes now begins a new one.
      */
-    function change(line, paint) {
+    function settle(line, paint) {
         if (waiting.has(line)) { paint(); return; }
         const comes = !line.offsetHeight, under = comes && underHand();
         const kept = keeps.get(line);
@@ -92,10 +111,12 @@ export function createBelow(root, ...lines) {
         waiting.add(line);
         line.style.display = 'none';
         const wait = (ms, waited) => afterAwake(ms, () => {
-            if (waited + ms < RESTS_MS && covers(underHand(), high)) { wait(HAND_MS / 8, waited + ms); return; }
-            waiting.delete(line);
-            line.style.display = '';
-            fit();
+            try {
+                if (waited + ms < RESTS_MS && covers(underHand(), high)) { wait(HAND_MS / 8, waited + ms); return; }
+                waiting.delete(line);
+                line.style.display = '';
+                fit();
+            } catch (error) { plain(line, error); }
         });
         wait(HAND_MS, 0);
     }

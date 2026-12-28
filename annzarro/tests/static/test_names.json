@@ -2926,6 +2926,8 @@
   "test_a_button_of_what_came_over_a_stop_does_nothing_for_the_press_that_was_meant_for_that",
   "test_a_button_whose_middle_lay_just_on_the_edge_was_covered",
   "test_a_button_whose_middle_was_in_sight_loses_no_time_as_the_lower_end_goes_down",
+  "test_a_fault_in_placing_a_line_keeps_neither_it_nor_a_stop_from_being_drawn",
+  "test_a_movement_without_a_place_is_none",
   "test_a_panel_that_is_opened_again_says_that_its_buttons_are_new_and_not_that_they_were_covered",
   "test_a_part_of_a_pixel_uncovers_nothing_but_the_parts_add_up",
   "test_a_press_for_a_stop_that_something_came_over_just_then_is_told",
