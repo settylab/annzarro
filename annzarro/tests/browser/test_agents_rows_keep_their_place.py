@@ -41,6 +41,20 @@ def _lies_free(page, *keys):
     assert [page.evaluate(under, _middle(page, key)) for key in keys] == list(keys), "the case: both buttons are in sight"
 
 
+def _wheeled_free(page, key):
+    """In a window this narrow the panel's lower end, which tells of the agent that has just connected, may lie over the last button in sight: the user scrolls on, and the hand stays."""
+    page.mouse.move(5, 5)
+    page.wait_for_function(WHOLE, timeout=20000)          # every row has its whole height, so the wheel is the last that moves them
+    card_stood(page)
+    under = "(key) => { const end = document.querySelector('.agents-below').getBoundingClientRect(); return end.height ? Math.ceil(document.querySelector(`[data-focus-key='${key}']`).getBoundingClientRect().bottom - end.top) : 0; }"
+    by = page.evaluate(under, key)
+    if by > 0:
+        page.mouse.move(160, 600)
+        page.mouse.wheel(0, by + 8)
+        page.wait_for_function(f"(key) => ({under})(key) <= 0", arg=key, timeout=5000)
+        card_stood(page)
+
+
 def _middle(page, key):
     box = page.locator(f"[data-focus-key='{key}']").bounding_box()
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
@@ -64,6 +78,8 @@ def _a_folder_for_the_second(world, tmp_path):  # noqa: F811
 @pytest.mark.parametrize("by", ["mouse", "finger"])
 def test_two_agents_paused_one_after_the_other_are_both_paused(world, by, width):  # noqa: F811
     page, second = _two(world, by, width, 1000 if width == 1500 else 1200)
+    if width == 320:
+        _wheeled_free(page, f"pause-{second.grant}")
     _lies_free(page, f"pause-{world.gid}", f"pause-{second.grant}")
     before = page.evaluate(PLACES)
     first, then = (_middle(page, f"pause-{gid}") for gid in (world.gid, second.grant))
@@ -158,6 +174,7 @@ def test_after_a_revoke_by_key_the_focus_is_in_the_next_row(world):  # noqa: F81
 def test_an_agent_that_asks_meanwhile_moves_no_stop(world):  # noqa: F811
     """What a row says of its last use gets longer under the pointer, for a while; then it is all there again, though the pressed button has the focus."""
     page, second = _two(world, width=320, height=1200)
+    _wheeled_free(page, f"pause-{second.grant}")
     _lies_free(page, f"pause-{world.gid}", f"pause-{second.grant}")
     before = page.evaluate(PLACES)
     page.mouse.move(*_middle(page, f"pause-{world.gid}"))
