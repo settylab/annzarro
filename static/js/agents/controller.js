@@ -170,7 +170,7 @@ export function createController(env) {
     /** What the card of an agent's request is judged by (why-waits.js). */
     const allows = (request) => ({ grant: ((latest && latest.grants) || []).find((g) => g.id === request.grant), paused: !!latest && !!latest.paused, accounts: !!latest && latest.login !== false, pageId });
     const cardEnv = {
-        waits: (proposal, found) => proposalWaits(proposal, { ...allows(proposal), came: auto.why(proposal.id), ...found }), showAgent: (grant) => panel.showAgent(grant),
+        waits: (proposal, found) => proposalWaits(proposal, { ...allows(proposal), came: auto.why(proposal.id), unanswered: !!api.unanswered?.(proposal.grant), ...found }), showAgent: (grant) => panel.showAgent(grant),
         api, proposals, openDataset, cache: cards, moved: (id) => came.has(id) && onScreen.differs(came.get(id)), keptWhere: () => { const host = proposalHost(); return host ? host.keptWhere() : undefined; },
         get names() { return latest && latest.dataset_names; },
         get key() { return `${openDataset()}|${onScreen.count()}`; },
@@ -362,7 +362,7 @@ export function createController(env) {
             panel.stopped('all');
             await act('all', (a) => a.revokeAll());
         },
-        lock: () => lock.press(), stopUnanswered: stopSaid,
+        lock: () => lock.press(), stopUnanswered: stopSaid, stopTurned: () => { if (latest) panel.refresh(latest); },
         unlock: () => openUnlock(),
         canUnlock: () => mayUnlock,
         onChanged: () => poller.kick(),

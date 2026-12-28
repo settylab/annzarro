@@ -233,7 +233,9 @@ other; you press everything yourself, and **End guide** stops it. AnnZarro says 
 ## Pause and Revoke
 
 **Pause** in the agent's row holds it until you press **Resume**, and sets what it may do without asking back to **nothing**; what you chose for the images of a dataset stays. **Revoke** asks once and then
-disconnects it; to use it again you connect and allow it again. **Pause all agents** and **Revoke all**, above the three parts, do the same for every agent. Pressing **Pause** twice in a hurry does not resume: **Resume** takes a press a moment after it appears.
+disconnects it; to use it again you connect and allow it again. **Pause all agents** and **Revoke all**, above the three parts, do the same for every agent. Pressing **Pause** twice in a hurry does not resume: **Resume** takes a press a moment after it appears. Another open tab
+of yours can take 20 seconds or more to show it. A change that waits since a stop you pressed had no answer says so on its card: press the
+stop again.
 
 Quitting AnnZarro stops every agent within some seconds, but it is no **Revoke**: an agent that is allowed reads on as soon as AnnZarro runs
 again, and it may do so also where a **Pause** or **Revoke** you pressed before had no answer. A **Pause** that was answered still holds then.

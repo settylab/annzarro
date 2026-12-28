@@ -29,18 +29,21 @@ const ALWAYS = {
     level_ask: CAME_WORDS[CAME.other],
 };
 const PAUSED = 'This agent is paused.';
+const UNANSWERED = 'A stop you pressed had no answer, so this waits for you. Press the stop again.';
 /** `accounts`: this AnnZarro has some, so its settings can be another person's. */
 const limited = (what, setting, accounts) => ({ text: `The settings of this AnnZarro let no agent ${what} without asking (${setting}).${accounts ? ' Its administrator can change that.' : ''}` });
 
 /**
  * @param {{mode: string, always_asks: string|null}} proposal - the card form of `state.proposals`
  * @param {{grant: object|undefined, paused: boolean, accounts: boolean, pageId: string, names: boolean, came: string|undefined, said: boolean}} at - `names`: its set gives
- *   names or colors that ask; `came`: CAME; `said`: the card says already what held it when it came
+ *   names or colors that ask; `came`: CAME; `said`: the card says already what held it when it came;
+ *   `unanswered`: a stop of the user's for this agent had no answer (api.js), and nothing is applied until one has
  * @returns {{text: string, link?: string}|null}
  */
-export function proposalWaits(proposal, { grant, paused, accounts, pageId, names, came, said }) {
+export function proposalWaits(proposal, { grant, paused, accounts, pageId, names, came, said, unanswered = false }) {
     if (!grant) return null;
     if (paused || grant.paused) return { text: PAUSED };
+    if (unanswered && grant.level !== LEVEL.ask) return { text: UNANSWERED };
     const always = proposal.always_asks || (names ? 'names' : null);
     if (always) return { text: ALWAYS[always] || CAME_WORDS[CAME.other] };
     const replaces = proposal.mode !== MODE.add;

@@ -113,3 +113,28 @@ def test_an_answer_of_a_proxy_is_none_of_the_servers(world):  # noqa: F811
     assert not world.grant()["paused"]
     world.propose(9)
     expect_stays(lambda: _size(page) == 3 and not accepts, "nothing opens, and nothing is accepted", page=page, seconds=6.0)
+
+
+SAYS = "A stop you pressed had no answer, so this waits for you. Press the stop again."
+
+
+@pytest.mark.parametrize("how", ["it has no answer yet", "a proxy answers"])
+def test_the_card_says_that_a_stop_had_no_answer_until_one_has(world, how):  # noqa: F811
+    page, _accepts = _open(world)
+    held = _press(world, page)
+    if how == "a proxy answers":
+        held[0].fulfill(status=504, content_type="text/html", body="<h1>Gateway Time-out</h1>")
+    card = f"[data-proposal='{world.propose(9)['proposal']}'] .agents-why-waits"
+    _open_panel(page, "For you")
+    page.locator(card, has_text=SAYS).wait_for(timeout=20000)
+    assert _size(page) == 3
+    if how == "a proxy answers":
+        page.unroute("**/grants/*/pause*")
+        _open_panel(page)
+        card_stood(page)
+        page.click(f"[data-focus-key='pause-{world.gid}']")
+        _open_panel(page, "For you")
+    else:
+        held[0].continue_()
+    page.locator(card, has_text="This agent is paused.").wait_for(timeout=20000)
+    assert world.grant()["paused"]

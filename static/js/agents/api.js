@@ -13,10 +13,11 @@ import { enums, headers, contract, routes } from './contract.js';
 import { heldAgainst } from './open-dataset.js';
 
 export const INSTANCE_HEADER = headers.instance; // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
-/** With these nobody has kept the stop as far as this page knows: no answer, one of a proxy before AnnZarro, where the request may still wait, or a busy AnnZarro's. */
-const UNKEPT = [undefined, 502, 503, 504];
-/** Whether AnnZarro itself has said nothing: its own refusals have a code. */
-export const noAnswer = (error) => !error.code && UNKEPT.includes(error.status);
+/** Whether AnnZarro itself has said nothing: no answer came, or one of a proxy before it, where the request may still wait. AnnZarro's own refusals have a code. */
+export const noAnswer = (error) => error.status === undefined || (error.status >= 500 && !error.code);
+/** With these a busy AnnZarro says that nothing was kept. */
+const BUSY = [502, 503, 504];
+const LATE_MS = 1500;         // chosen: less than the panel takes to say that a stop has no answer (stop-line.js), which draws the cards anew
 
 /** Whom a stop is for, where it is for all. */
 const EVERY = 'all';
@@ -91,7 +92,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
      * nobody knows, and it stays so until the server answers another decision of the user's about the same.
      */
     const stop = async (kind, ask, whom = null) => {
-        const it = { whom, since: Infinity, out: true };
+        const it = { whom, since: Infinity, out: true, asked: Date.now() };
         if (whom) pressed.add(it);
         const answer = ask();       // first: a stop is sent whatever becomes of the line that tells of it
         const told = (tell) => { try { return tell(); } catch (error) { console.warn('A stop is not told of:', error); return null; } };
@@ -104,7 +105,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         } catch (error) {
             it.out = false;
             if (error.status >= 400 && error.status < 500) pressed.delete(it);
-            else if (!UNKEPT.includes(error.status)) answered(whom);
+            else if (!noAnswer(error) && !BUSY.includes(error.status)) answered(whom);
             throw error;
         } finally { if (over) told(over); }
     };
@@ -130,6 +131,8 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         watchStops(begin) { begun = begin; },
         /** Whether the user pressed a stop for this agent, or for all, that no state shows yet. */
         stopping: (grant) => [...pressed].some(({ whom }) => whom === EVERY || whom === grant),
+        /** The same of a stop that had no answer, or has none for long: its agent's cards say so. */
+        unanswered: (grant) => [...pressed].some((it) => (it.whom === EVERY || it.whom === grant) && it.since === Infinity && (!it.out || Date.now() - it.asked >= LATE_MS)),
         /** `auth/me` (an existing route, not an agent one): who the filter the user kept belongs to. null when it cannot answer. */
         async me() {
             try {

@@ -24,8 +24,11 @@ const WORDS = {
 /** Not said of Lock alone: that closes the pages, and an agent goes on reading. */
 const forSure = (kinds) => (kinds.every((kind) => kind === 'lock') ? '' : ` To stop ${kinds.length === 1 && ['pause', 'revoke'].includes(kinds[0]) ? 'it' : 'an agent'} for sure, quit AnnZarro, and end the agent before you start it again.`);
 
-/** @param {(words: string) => void} [told] - what the line says now, for a page whose panel is shut */
-export function createStopLine(told = () => {}) {
+/**
+ * @param {(words: string) => void} [told] - what the line says now, for a page whose panel is shut
+ * @param {() => void} [turned] - a stop has no answer for long, or has ended: what else tells of it is drawn anew
+ */
+export function createStopLine(told = () => {}, turned = () => {}) {
     const doing = h('span', { class: 'agents-stopping small', attrs: { role: 'status' } });
     const notYet = h('div', { class: 'agents-not-yet', attrs: { role: 'alert', hidden: true } });
     const out = new Set();         // the stops without an answer: {kind, late}
@@ -45,9 +48,9 @@ export function createStopLine(told = () => {}) {
         begin(kind) {
             const it = { kind, late: false };
             out.add(it);
-            const timer = setTimeout(() => { it.late = true; say(); }, LATE_MS);
+            const timer = setTimeout(() => { it.late = true; say(); turned(); }, LATE_MS);
             say();
-            return () => { clearTimeout(timer); out.delete(it); say(); };
+            return () => { clearTimeout(timer); out.delete(it); say(); turned(); };
         },
     };
 }

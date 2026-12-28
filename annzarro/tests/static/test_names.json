@@ -3215,7 +3215,8 @@
   "test_a_change_under_way_ends_at_the_press",
   "test_a_stop_that_was_refused_stops_nothing",
   "test_a_stop_the_server_could_not_keep_is_said_as_that",
-  "test_an_answer_of_a_proxy_is_none_of_the_servers"
+  "test_an_answer_of_a_proxy_is_none_of_the_servers",
+  "test_the_card_says_that_a_stop_had_no_answer_until_one_has"
  ],
  "annzarro/tests/browser/test_agents_stop_unanswered.py": [
   "test_a_stop_says_at_once_what_it_does_and_then_that_it_is_not_known",
@@ -11173,6 +11174,7 @@
   "a stop that is still out is not over by the answer to another one",
   "a stop that never has an answer stays, until the server answers another decision about the same and a state follows",
   "a stop the server refuses is over at once",
+  "a stop under way is no reason on a card until it takes long",
   "a stop whose line cannot be shown is sent all the same",
   "an error of AnnZarro itself is an answer: the next state shows what holds",
   "what gives something is not told of as a stop"
@@ -11254,6 +11256,7 @@
  "annzarro/tests/js/agents-why-waits.test.mjs": [
   "a drawing says what holds its images: the settings, the user\\'s own word for the dataset, or that the agent asks",
   "a proposal says the first reason that holds, in the words agreed",
+  "a stop without an answer is the reason where the agent may do something without asking, and the pause where that is known",
   "the link stands only where a wider choice of the user would have let the proposal through",
   "what came at the wrong moment says which, and nothing while the page still tries or where the card has said it"
  ],

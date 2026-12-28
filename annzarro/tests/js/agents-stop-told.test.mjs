@@ -109,7 +109,7 @@ test('a stop the server refuses is over at once', async () => {
     assert.equal(api.stopping('g1'), false);
 });
 
-for (const [status, whose, body] of [[502, 'a proxy'], [503, 'a proxy'], [504, 'a proxy'], [503, 'a busy AnnZarro', { error: 'AnnZarro is busy. Try again in a moment.', reason: 'busy' }]]) {
+for (const [status, whose, body] of [[500, 'nobody known'], [502, 'a proxy'], [524, 'a proxy'], [503, 'a proxy'], [504, 'a proxy'], [503, 'a busy AnnZarro', { error: 'AnnZarro is busy. Try again in a moment.', reason: 'busy' }]]) {
     test(`${status} of ${whose} lets go of nothing: no stop is known to be kept`, async () => {
         const { api, answer } = waiting();
         quiet(api.pause('g1'));
@@ -117,13 +117,29 @@ for (const [status, whose, body] of [[502, 'a proxy'], [503, 'a proxy'], [504, '
         quiet(api.state(null));
         await answer(1);
         assert.ok(api.stopping('g1'));
+        assert.ok(api.unanswered('g1') && !api.unanswered('g2'), 'its cards say so');
+        quiet(api.pause('g1'));
+        await answer(2);
+        assert.equal(api.unanswered('g1'), false, 'pressed again, and answered');
     });
 }
+
+test('a stop under way is no reason on a card until it takes long', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'] });
+    const { api, answer } = waiting();
+    quiet(api.pauseAll(true));
+    assert.equal(api.unanswered('g1'), false);
+    t.mock.timers.tick(3000);
+    assert.ok(api.unanswered('g1'));
+    await answer(0);
+    assert.equal(api.unanswered('g1'), false);
+    assert.ok(api.stopping('g1'), 'the state is still to come');
+});
 
 test('an error of AnnZarro itself is an answer: the next state shows what holds', async () => {
     const { api, answer } = waiting();
     quiet(api.pause('g1'));
-    await answer(0, 500);
+    await answer(0, 500, { error: 'broken' });
     assert.ok(api.stopping('g1'));
     quiet(api.state(null));
     await answer(1);

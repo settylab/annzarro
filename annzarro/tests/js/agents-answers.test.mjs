@@ -158,6 +158,9 @@ test('without an answer the page does not say that nothing was done', async () =
     assert.doesNotMatch(w.text(), /did not work/);
     w.press('Pause');
     await w.answer('pause', false, refusal(500, null, null));
+    assert.match(w.text(), /did not answer, so this choice may or may not have arrived/, 'an error without a word of AnnZarro may be of a proxy before it');
+    w.press('Pause');
+    await w.answer('pause', false, refusal(500, 'broken'));
     assert.match(w.text(), /That did not work\. Try again\./);
 });
 

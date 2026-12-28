@@ -26,6 +26,13 @@ test('a proposal says the first reason that holds, in the words agreed', () => {
     assert.equal(said({ always_asks: 'too_many_panels' }), `It has more than ${limits.unaskedPanels} panels. That always waits for you.`);
 });
 
+test('a stop without an answer is the reason where the agent may do something without asking, and the pause where that is known', () => {
+    const gone = 'A stop you pressed had no answer, so this waits for you. Press the stop again.';
+    for (const level of ['add', 'change']) for (const came of Object.values(CAME)) assert.equal(said({}, { level }, { unanswered: true, came }), gone);
+    assert.equal(said({}, { paused: true }, { unanswered: true }), 'This agent is paused.');
+    assert.equal(said({}, { level: 'ask', level_page: null }, { unanswered: true }), 'This agent asks before each change. | Choose what it may do');
+});
+
 test('what came at the wrong moment says which, and nothing while the page still tries or where the card has said it', () => {
     const words = Object.fromEntries(Object.values(CAME).map((came) => [came, said({}, {}, { came })]));
     assert.deepEqual(words, { trying: null, before: 'It came before you allowed this, so it waits for you.', guide: 'It came while a guide ran, so it waits for you.',
