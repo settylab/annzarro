@@ -502,7 +502,7 @@ export function createController(env) {
         // an answer that is on its way changes nothing any more
         begun() { poller.stop(); lockNote = null; shown += 1; panel.locking(true); leavePreview(); },
         locked(note) { lockNote = note; poller.stop(); gotLocked(); },      // a question that was out may have gone on with a newer key meanwhile
-        late(note) { if (lockNote === note) lockNote = null; }, done: () => panel.locking(false) });
+        late(note, so) { if (lockNote === note) lockNote = so; }, done: () => panel.locking(false) });
 
     // Lock in another tab of this browser clears the shared token: this tab goes to the locked state at once, unless that tab was unlocked again since
     if (ownerStore) ownerStore.watch(() => {

@@ -83,3 +83,6 @@ export const VISITORS_MAY = 'Every visitor of this AnnZarro can connect agents (
 
 // ---- New key
 export const NEW_KEY = 'Every agent is disconnected and must be connected again, and this page locks. Do this if somebody may have copied AnnZarro\u2019s files.';
+
+/** What Lock leaves: it ends the pages' access and the levels, not the agents (test_what_lock_ends_and_what_it_leaves_as_the_page_says). */
+export const LOCK_LEAVES = 'Agents you allowed can still read, and images set to Always stay so: Pause all or Revoke stops them.';

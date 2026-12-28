@@ -19184,6 +19184,7 @@
   "test_follow_is_a_raise_from_off_and_from_the_users_own_ask",
   "test_images_the_agent_has_not_fetched_are_not_given_once_the_level_ended",
   "test_no_act_that_takes_away_gives_more",
+  "test_no_stop_of_the_owner_reaches_a_visitors_agent",
   "test_only_the_agents_own_page_lets_it",
   "test_the_administrators_limits_stand_above_a_level",
   "test_the_page_is_told_beforehand_what_a_level_would_reach",
@@ -19202,6 +19203,7 @@
   "test_two_workers_agree",
   "test_under_a_level_always_taken_back_leaves_new_drawings_unasked",
   "test_what_is_said_before_a_press_is_what_a_request_meets_after_it",
+  "test_what_lock_ends_and_what_it_leaves_as_the_page_says",
   "test_what_the_user_chooses_for_one_dataset_is_their_word_for_it_also_as_above",
   "test_what_waits_when_the_level_ends_asks_and_what_is_drawn_stops",
   "test_with_no_word_for_all_a_level_reaches_a_named_one_when_the_rule_ends"

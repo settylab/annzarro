@@ -23,7 +23,7 @@ import { createGiveSection } from './panel-give.js';
 import { requestsSection, messageCount, elsewhere, arrivals } from './panel-requests.js';
 import { agentName } from './frame.js';
 import { waitingCount, waitingWords } from './button-state.js';
-import { CONNECTED_HERE, NEW_KEY, QUESTION_GONE, STOP_QUESTION_GONE, VISITORS_AGENTS, VISITORS_MAY } from './connect-words.js';
+import { CONNECTED_HERE, LOCK_LEAVES, NEW_KEY, QUESTION_GONE, STOP_QUESTION_GONE, VISITORS_AGENTS, VISITORS_MAY } from './connect-words.js';
 import { canMakeKey } from './api.js';
 import { createActivitySection } from './panel-activity.js';
 import { GUIDE_URL, offersOtherWays } from './facts.js';
@@ -55,7 +55,7 @@ export function createPanel(ctx) {
     const stills = {};           // the same without the time of an agent's last request
     const root = h('aside', { class: 'agents-panel', attrs: { id: 'agents-panel', role: 'complementary', 'aria-label': 'Agents', hidden: true, tabindex: '-1' } });
     const warning = h('div', { class: 'agents-warning', attrs: { hidden: true, id: 'agents-owner-warning' } });
-    const lockButton = button('Lock', () => ctx.lock(), { focusKey: 'lock', attrs: { 'data-stops': '', title: 'Lock this page again: it needs a new key to use agents' } });
+    const lockButton = button('Lock', () => ctx.lock(), { focusKey: 'lock', attrs: { 'data-stops': '', title: `Locks every page of yours and ends “Without asking, this agent may…” for all your agents. ${LOCK_LEAVES}` } });
     lockButton.hidden = true;
     /** Lock was pressed and the server has not answered yet. */
     const locking = (on) => { lockButton.textContent = on ? 'Locking\u2026' : 'Lock'; };

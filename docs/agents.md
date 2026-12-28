@@ -622,7 +622,9 @@ restarted may now lead to another program on the old port, which could read the 
 **Lock** was pressed no longer works: run the command again.
 
 **How long a page stays unlocked.** {limit}`setting:agent.owner_max_age_h|/24` days from the unlock, and no longer than {limit}`setting:agent.owner_idle_h` hours without the page asking the server
-anything; then it is locked again and takes a new key. The panel says until when. **Lock** ends it at once, for every page.
+anything; then it is locked again and takes a new key. The panel says until when. **Lock** ends it at once, for every page of yours,
+and sets **Without asking, this agent may…** back to **nothing** for all your agents. Agents you allowed can still read, and images set to
+**Always** stay so: **Pause all** or **Revoke** stops them.
 A restart of AnnZarro does too. Whoever runs AnnZarro can change both times with `agent.owner_max_age_h` and
 `agent.owner_idle_h`, in whole hours.
 

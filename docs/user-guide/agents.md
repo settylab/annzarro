@@ -35,8 +35,9 @@ annzarro agent unlock
 ```
 
 and paste the key it prints into the page. The page stays unlocked for {limit}`setting:agent.owner_max_age_h|/24` days at most, and
-{limit}`setting:agent.owner_idle_h` hours unused. **Lock** in the panel ends that at once, for every page. When AnnZarro was stopped and started again,
-unlock the page anew; your agents stay connected.
+{limit}`setting:agent.owner_idle_h` hours unused. **Lock** in the panel ends that at once, for every page of yours, and sets
+**Without asking, this agent may…** back to **nothing** for all your agents. Agents you allowed can still read, and images set to **Always** stay so:
+**Pause all** or **Revoke** stops them. When AnnZarro was stopped and started again, unlock the page anew; your agents stay connected.
 
 The panel has three parts:
 

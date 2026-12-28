@@ -239,11 +239,15 @@ test('Lock asks the server before the page does anything else, and says that it 
     assert.ok(!w.steps.includes('state'), 'no answer about the agents is acted on any more');
     await w.answer('lockOwner', true, { locked: true });
     assert.deepEqual([w.c.mode(), w.key.held, w.locks, w.text().includes('Locking')], ['locked', null, 1, false]);
+    w.unlock();
+    await settle();
+    assert.match(globalThis.document.body.textContent, /Every page of yours is locked, and “Without asking, this agent may…” has ended for all your agents\. Agents you allowed can still read, and images set to Always stay so: Pause all or Revoke stops them\./);
+    globalThis.document.querySelector('.agents-dialog')?.remove();
 });
 
 test('a Lock without an answer ends, and one that is refused is not said to have worked', async (t) => {
     const asks = async (w) => { w.unlock(); await settle(); return globalThis.document.body.textContent; };
-    for (const [answer, words] of [[null, /AnnZarro did not answer\. The key/], [refusal(500, null, null), /AnnZarro could not end this page's access\. The key/], [refusal(403, 'locked'), null]]) {
+    for (const [answer, words] of [[null, /AnnZarro did not answer\. The key/], [refusal(500, null, null), /AnnZarro could not end this page's access\. The key/], [refusal(403, 'locked'), /This page was locked already\./]]) {
         const w = w0 = await previewing();
         const real = globalThis.setTimeout;
         if (!answer) t.mock.method(globalThis, 'setTimeout', (run, ms, ...args) => real(run, ms >= 5000 ? 1 : ms, ...args));
@@ -253,7 +257,8 @@ test('a Lock without an answer ends, and one that is refused is not said to have
         t.mock.restoreAll();
         assert.deepEqual([w.c.mode(), w.key.held], ['locked', null]);
         const said = await asks(w);
-        if (words) assert.match(said, words); else assert.doesNotMatch(said, /The key this page held/);
+        assert.match(said, words);
+        assert.doesNotMatch(said, /Every page of yours is locked/, 'only where the server has locked: a key that ran out ended no level');
         globalThis.document.querySelector('.agents-dialog')?.remove();
         w.c.poller.stop();
         w.c.panel.close();

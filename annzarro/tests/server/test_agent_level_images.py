@@ -12,7 +12,7 @@ from annzarro.agent import wire
 from annzarro.server.agent import datasets, every, grants, levels, limits, renders, store
 from annzarro.tests.server import agent_keys
 from annzarro.tests.server.agent_helpers import kept, make_agent_app
-from annzarro.tests.server.agent_keys import Tab, connected
+from annzarro.tests.server.agent_keys import Tab, Visitor, connected
 from annzarro.tests.server.test_agent_every_dataset import ask, decide, no_kept_walk, let_back, take_away  # noqa: F401
 from annzarro.tests.server.test_agent_proposals import doc
 from annzarro.tests.server.test_agent_renders import CLAIM, png, uri
@@ -922,3 +922,45 @@ def test_as_above_from_always_wants_the_version_where_a_level_began_meanwhile(tm
     assert site.let().status_code == 200 and really(site, "a.zarr") == "ask"
     assert site.images("follow", a, seen=seen).status_code == 409 and really(site, "a.zarr") == "ask"
     assert site.images("off", a, seen=seen).status_code == 200, "what only takes away counts from a page of any age"
+
+
+def test_what_lock_ends_and_what_it_leaves_as_the_page_says(tmp_path, monkeypatch):
+    """Every half of the sentence at Lock (static/js/agents/lock.js): every page is locked and every level ends; reading goes on and images set to Always stay so;
+    Pause all, and Revoke, stop both."""
+    for stop in ("pause-all", "revoke"):
+        site = Site(tmp_path / stop, monkeypatch, False)
+        assert site.let("change").status_code == 200 and site.images("on").status_code == 200
+        always = site.finish(site.drawing())
+        pages = site.a, site.b
+        assert site.a.delete("owner").status_code == 200
+        assert [page.state().status_code for page in pages] == [403, 403], "every page, not this one alone"
+        assert site.fetch(always) == SERVED, "drawn before, and not fetched yet"
+        assert ask(site.agent, "describe_dataset", dataset="a.zarr")["n_obs"], "it reads on"
+        assert site.ask_for() == "no_page", "nothing is drawn while all is locked"
+        site.a = Tab(site.app, "a")          # unlocked again
+        assert site.a.row(site.gid)["level"] == "ask", "without asking it may change nothing"
+        assert site.asks() is False, "but images are drawn unasked, as before the Lock"
+        path, body = ("pause-all", {"paused": True, "version": site.a.poll()["version"]}) if stop == "pause-all" else (f"grants/{site.gid}/revoke", {})
+        assert site.a.post(path, body).status_code == 200
+        for tool, about in (("describe_dataset", {"dataset": "a.zarr"}), ("get_render", {"id": always})):
+            reply = site.agent.ask("POST", wire.MCP_PATH, json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": about}})
+            assert reply.status_code != 200 or reply.get_json()["result"].get("isError"), (stop, tool)
+
+
+def test_no_stop_of_the_owner_reaches_a_visitors_agent(tmp_path, monkeypatch):
+    """Lock says "yours", for it is so of Lock, Pause all and Revoke all alike: a visitor's page and agent, and its level, stand as they stood."""
+    site = Site(tmp_path, monkeypatch, False, visitors=True)
+    visitor = Visitor(site.app, "c")
+    agent, gid, _ = connected(site.app, visitor)
+    assert decide(visitor, gid, "level", level="change", page=visitor.load, images=True).status_code == 200 and site.let("change").status_code == 200
+    stops = {
+        "Pause all": lambda: site.a.post("pause-all", {"paused": True, "version": site.a.poll()["version"]}),
+        "Revoke all": lambda: site.a.post("revoke-all", {}),
+        "Lock": lambda: site.a.delete("owner"),
+    }
+    for name, stop in stops.items():
+        assert stop().status_code == 200, name
+        row = visitor.row(gid)
+        assert (row["level"], row["status"], row["paused"]) == ("change", "allowed", False), name
+        assert ask(agent, "describe_dataset", dataset="a.zarr")["n_obs"], name
+    assert site.a.state().status_code == 403 and visitor.state().status_code == 200

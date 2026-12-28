@@ -61,6 +61,7 @@ def test_the_server_is_asked_while_the_users_cells_still_load(server, browser, s
         assert "discarded" not in _results(mock) and row["status"] == "pending"
         page.click("#btn-agents")
         dialog_open(page)
+        assert "Every page of yours is locked, and “Without asking, this agent may…” has ended for all your agents. Agents you allowed can still read" in page.inner_text(".agents-dialog")
         page.fill("#agents-unlock-key", owner.make_unlock_key(mock.app.config)[0])
         page.click(".agents-dialog button:has-text('Unlock')")
         page.wait_for_selector(f"{card} button:has-text('Decline')", timeout=30000)
