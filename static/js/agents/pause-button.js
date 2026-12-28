@@ -7,7 +7,7 @@ import { STILL_MS } from './press-guard.js';
 
 const NO_ANSWER_MS = 5000;       // chosen: how long the button says that it is pausing before the user is told that nothing came back
 const PAUSING = 'Pausing\u2026';
-export const NO_ANSWER = 'AnnZarro has not answered yet, so this may not be paused. Press Pause again.';
+export const NO_ANSWER = 'AnnZarro has not answered yet, so this may not be paused. Press the button again.';
 
 /** @param {(about: string) => void} late - says that the pause of `about` ('all' or a grant's id) has no answer yet */
 export function createPauseButtons(late) {
