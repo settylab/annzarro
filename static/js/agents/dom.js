@@ -85,6 +85,9 @@ export function repaint(host, build) {
     }
 }
 
+/** `name` as a part of an id, another for each name: a label works the control that has its id, and the focus returns by it. */
+export const keyOf = (name) => name.replace(/[^A-Za-z0-9-]/g, (c) => (c === '.' ? '_' : `:${c.charCodeAt(0).toString(16)}:`));
+
 const pad = (n) => String(n).padStart(2, '0');
 
 /** "14:02" for today, "11 Dec 14:02" for another day; '' for a time that does not parse. */

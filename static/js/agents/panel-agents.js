@@ -2,7 +2,7 @@
  * The Agents section of the panel (amendment 1 item 2, amendment 3 "Permissions"): one row per agent. Name, address and dataset
  * names are text from outside, set as text. Only allowed agents have a row: a pending one is under Waiting for you. Revoke asks once.
  */
-import { h, button, clock, framed, quoted } from './dom.js';
+import { h, button, clock, framed, keyOf, quoted } from './dom.js';
 import { agentName } from './frame.js';
 import { levelLines } from './panel-levels.js';
 import { askInCard } from '../ui/card-dialog.js';
@@ -19,7 +19,7 @@ const VALUES_NOT_OFFERED = 'Values (exact coordinates and the numbers of plots):
 function scopeRow(grant, dataset, policy, act, names) {
     const { version } = grant;
     const scope = (grant.scopes && grant.scopes[dataset]) || { images: 'ask', values: false };
-    const id = `agents-scope-${grant.id}-${dataset}`.replace(/[^A-Za-z0-9_-]/g, '_');
+    const id = `agents-scope-${grant.id}-${keyOf(dataset)}`;
     const images = imagesSelect({ id: `${id}-images`, label: `Images of ${datasetWords(dataset, names)} for ${quoted(grant.name)}`, chosen: scope.images, policy,
         set: (chosen) => act(grant.id, (api) => api.scope(grant.id, { dataset, images: chosen, version })) });
     const called = agentCalls(grant, dataset);
