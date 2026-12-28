@@ -236,9 +236,12 @@ other; you press everything yourself, and **End guide** stops it. AnnZarro says 
 disconnects it; to use it again you connect and allow it again. **Pause all agents** and **Revoke all**, above the three parts, do the same for every agent. Pressing **Pause** twice in a hurry does not resume: **Resume** takes a press a moment after it appears.
 
 Quitting AnnZarro stops every agent within some seconds, but it is no **Revoke**: an agent that is allowed reads on as soon as AnnZarro runs
-again, also where a **Pause** or **Revoke** you pressed before had no answer. A **Pause** that was answered still holds then. If the page does not answer, run
-`annzarro agent new-key --now` in a terminal, as whoever runs AnnZarro: it ends every agent of everybody, whether or not AnnZarro runs, and
-says how many it ended.
+again, and it may do so also where a **Pause** or **Revoke** you pressed before had no answer. A **Pause** that was answered still holds then.
+
+If the page does not answer, run `annzarro agent new-key --now` in a terminal, as whoever runs AnnZarro: it ends every agent of everybody and
+says how many it ended. If AnnZarro was started with `--state-dir` or `--config`, give the command the same: else it means another folder, and the
+agent reads on. If it says that another program holds AnnZarro's files, nothing has ended: stop AnnZarro, then give this
+command again; start AnnZarro only after it has said how many it ended.
 
 Both also end a drawing or a guide that waits for your answer, and **Revoke** ends the agent's waiting proposals. **For you** then says what ended and why, until you
 press **Dismiss**.
