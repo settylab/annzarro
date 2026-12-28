@@ -207,12 +207,15 @@ def sweep(config) -> None:
 def lock(config, user) -> None:
     """Lock: every level of ``user`` goes, what waits for an agent is taken back and the user's version moves, in one step, so that no raise
     sent before it holds after it."""
+    gone = {}      # of every run: a step may run more than once (outside.py), and a later one finds the level gone from its own store
+
     def run(data):
         grants.user_decided(data, user)
         key_grants.lock(data, user, grants.clock())
-        return data, _take(config, data, lambda data, gid, row, now: "locked" if data["grants"].get(gid, {}).get("user") == user else None,
-                           grants.clock())
-    _fell(config, *store.update(config, run))
+        gone.update(_take(config, data, lambda data, gid, row, now: "locked" if data["grants"].get(gid, {}).get("user") == user else None,
+                          grants.clock()))
+        return data
+    _fell(config, store.update(config, run), list(gone.items()))
     pages.close(config, user)
 
 

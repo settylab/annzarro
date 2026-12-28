@@ -20261,6 +20261,7 @@
  ],
  "annzarro/tests/server/test_agent_stops_rerun.py": [
   "test_a_level_chosen_is_recorded_once_and_with_the_grant_as_it_is",
+  "test_a_lock_records_every_level_it_ended",
   "test_a_new_proposal_removes_only_what_its_last_run_dropped",
   "test_a_result_removes_only_what_its_last_run_dropped"
  ],

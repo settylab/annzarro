@@ -8,6 +8,9 @@ before its write: it changes only what it is given, and nothing on disk before i
 The stops that hang on no disk are Pause and Revoke, of one agent or all, and level Ask: each is written before any question. To take a
 dataset away, to keep one out and to set the images of one dataset ask first which dataset is meant, so those wait where its disk does.
 
+A step may run more than once, and what a run writes in a second store stays when the run is given up, so the next one finds it done. A
+step that writes a second store therefore gathers what each run changed, outside the step, and goes by that.
+
 A look made in another thread does not know of the step it is for, and would ask the disk under its lock. So a mechanism that asks in a
 thread of its own goes inside a function marked here, never around it."""
 from __future__ import annotations

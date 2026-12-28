@@ -6,7 +6,7 @@ import os
 import pytest
 
 from annzarro.server import atomic_store
-from annzarro.server.agent import limits, outside, proposals, store
+from annzarro.server.agent import grants, levels, limits, outside, proposals, store
 from annzarro.tests.server.test_agent_level_images import Site
 from annzarro.tests.server.test_agent_proposals import World
 
@@ -100,3 +100,20 @@ def test_a_level_chosen_is_recorded_once_and_with_the_grant_as_it_is(tmp_path, m
     assert site.let("change").status_code == 200
     said = [r["text"] for r in site.a.get("activity").get_json()["records"] if "change" in r["text"].lower()]
     assert again.asked == 1 and len(said) == 1 and "Renamed" in said[0], said
+
+
+def test_a_lock_records_every_level_it_ended(tmp_path, monkeypatch):
+    site = Site(tmp_path, monkeypatch, False)
+    site.a.poll()
+    assert site.let("change").status_code == 200
+    config, write_json = site.app.config, atomic_store.write_json
+    again = Again(tmp_path, monkeypatch)
+
+    def written(path, data, *args, **kwargs):
+        if str(path) == str(store.path(config)) and not again.asked:
+            again.here()          # the level is gone from its own store, and the step has said so, when the run is given up
+        return write_json(path, data, *args, **kwargs)
+    monkeypatch.setattr(atomic_store, "write_json", written)
+    levels.lock(config, grants.OWNER)
+    said = [r["text"] for r in site.a.get("activity").get_json()["records"] if "again" in r["text"]]
+    assert again.asked == 1 and len(said) == 1, said
