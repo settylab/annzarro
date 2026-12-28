@@ -69,6 +69,9 @@ function clear(el) {
     return el;
 }
 
+/** The box of a stop's button, before it in the order of the Tab key: where the focus goes when the button has turned into what gives, or is switched off. */
+function focusBox(el) { el.closest('.agents-row-actions, .agents-foot')?.focus({ preventScroll: true }); }
+
 /**
  * Replace the children of `host` with `build()`'s, keeping the keyboard focus on the control that held it: the panel is repainted
  * when the state changes, and a focused button must not be lost with the node it was.
@@ -76,12 +79,13 @@ function clear(el) {
 export function repaint(host, build) {
     const active = document.activeElement;
     const key = active && host.contains(active) && active.dataset ? active.dataset.focusKey : null;
+    const stopped = !!active && !!active.dataset && 'stops' in active.dataset;
     const nodes = build();
     clear(host);
     host.append(...[].concat(nodes).filter(Boolean));
     if (key) {
         const again = [...host.querySelectorAll('[data-focus-key]')].find((n) => n.dataset.focusKey === key);
-        if (again) again.focus({ preventScroll: true });
+        if (again && stopped && (again.disabled || !('stops' in again.dataset))) focusBox(again); else if (again) again.focus({ preventScroll: true });
     }
 }
 

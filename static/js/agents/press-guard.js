@@ -3,7 +3,7 @@
  * the finger, or one can move there. A button of a card therefore counts only a press that begins STILL_MS after the button came to its place, with
  * the words its card has now. Until then a press does nothing, and the page says why. The user's own scrolling moves no button in this sense, nor does a
  * card that is only drawn again. A button that refuses an agent or takes something from it (`data-stops`) counts at once:
- * it gives nothing, and the agent can ask again.
+ * it gives nothing, and the agent can ask again. A key on any other one that is out of sight brings it into sight, and the next one counts.
  *
  * In the part "Agents" every button and tick waits its time in the same way, a new one too, unless it only takes away: one with `data-stops`, or a tick
  * that is taken away. (Every tick there gives when it is set. One that meant the opposite, "keep out", would need the mark while it is empty.)
@@ -22,6 +22,8 @@ const NOT_STOPPED = 'This was drawn anew under your press, so the press did not 
 /** Where the next press there would give something (Pause has become Resume), nobody is told to press again. */
 const CHANGED_UNDER = 'This changed under your press, so the press did not count. Look at how it stands now.';
 const ROW_TOO_SOON = 'This has just changed. Look at it, then press again.';      // in an agent's row: a button or a tick, not a card
+
+const OUT_OF_SIGHT = 'This was out of sight, so the press did not count. Look at it, then press again.';
 
 /** A control was shown by a press on something else (`detail`: nothing): its time begins now, wherever it stood before. */
 export const SHOWN = 'agents:shown';
@@ -57,6 +59,7 @@ const placeOf = (el) => `${ownerOf(el)}|${questionOf(el) ? `asked|${numberOf(que
 export function guardPresses(root, host, plain) {
     if (typeof MutationObserver === 'undefined') return;         // Node tests: nothing is laid out there
     let seen = new Map();        // control -> {words, left, top, at, since}
+    let hidden = '';             // the control that could not be brought into sight: its very next key counts all the same
     let begun = null;            // the press that is on: {el's key, since: the time of its button then, ok}
     const pointers = new Map();  // pointer id -> its press, while it is down
     const said = h('div', { class: 'agents-too-soon', attrs: { role: 'status' } });
@@ -98,6 +101,9 @@ export function guardPresses(root, host, plain) {
     const lookSoon = () => { if (!due) due = requestAnimationFrame(() => look()); };
     const afresh = () => { seen = new Map(); look(); };
     const stood = (key, time) => { const it = seen.get(key); return !!it && time - it.since >= STILL_MS; };
+
+    /** Whether its middle can be seen: not scrolled away, nor under the panel's head or foot. */
+    const inSight = (el) => { const { left, top, width, height } = el.getBoundingClientRect(), at = document.elementFromPoint(left + width / 2, top + height / 2); return !!at && worked(at) === el; };
 
     function tell(el, words = cardOf(el) ? CARD_TOO_SOON : ROW_TOO_SOON) {
         said.textContent = words;
@@ -145,7 +151,14 @@ export function guardPresses(root, host, plain) {
         if (ok) return;
         event.preventDefault();
         event.stopPropagation();
-        if (event.detail || !(held || start?.again)) tell(el);      // the first press of a held key has said it
+        if (!event.detail && (held || start?.again)) return;      // the first press of a held key has said it
+        if (start?.unseen) {
+            el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            seen.delete(key);        // its time begins now: who scrolls on with the space bar presses it several times
+            look();
+            tell(el, OUT_OF_SIGHT);
+            hidden = inSight(el) ? '' : key;       // after the sentence, for which the page may have scrolled once more
+        } else tell(el);
     }
     // What takes something from an agent never waits, and no drawing takes its press: where the browser gives no click, for the button was built
     // anew, taken out and put back, or slid away meanwhile, the one at the same place gets it: the same agent's or card's, with the same key, wherever it
@@ -224,7 +237,10 @@ export function guardPresses(root, host, plain) {
         if (key !== ' ' && key !== 'Enter') return;
         if (!repeat) {
             lookNow();
-            keys.set(key, noted(target(event), event.timeStamp));
+            const el = target(event), press = noted(el, event.timeStamp);
+            if (el && !inSight(el) && hidden !== press.key) Object.assign(press, { ok: false, unseen: true });
+            hidden = '';
+            keys.set(key, press);
         } else if (key === 'Enter') keys.set(key, { ok: false, again: true });
         if (key === 'Enter') acts(key);
     }, true);

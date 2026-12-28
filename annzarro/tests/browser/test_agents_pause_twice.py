@@ -24,10 +24,11 @@ def pausing(request, world):  # noqa: F811
 
 
 #: presses once, and again so many ms after the word has changed, by the page's own clock
+BOX = "(at) => document.activeElement === document.querySelector(at).closest('.agents-row-actions, .agents-foot')"      # before the button, named: the agent, paused
 AGAIN = """([at, resume, ms, key]) => { const el = () => document.querySelector(at); window.__again = 0;
     const watch = new MutationObserver(() => { if (el().textContent !== resume) return;
         watch.disconnect();
-        setTimeout(() => { window.__again += 1; window.__focus = document.activeElement === el(); (key ? document.activeElement : el()).click(); }, ms); });
+        setTimeout(() => { window.__again += 1; window.__focus = document.activeElement === el().closest('.agents-row-actions, .agents-foot'); (key ? document.activeElement : el()).click(); }, ms); });
     watch.observe(document.getElementById('agents-panel'), { subtree: true, childList: true, characterData: true }); }"""
 
 
@@ -44,15 +45,17 @@ def test_a_second_press_after_the_word_has_changed_does_not_resume(pausing, ms):
     assert not is_paused()
 
 
-def test_enter_twice_does_not_resume_though_the_focus_comes_back(pausing):
+def test_enter_twice_does_not_resume_for_the_focus_goes_to_the_box_of_the_button(pausing):
     page, at, _pause, resume, _url, is_paused = pausing
     page.evaluate(AGAIN, [at, resume, 450, True])
     page.focus(at)
     page.keyboard.press("Enter")
     page.wait_for_function("() => window.__again === 1")
-    assert page.evaluate("() => window.__focus"), "the focus is on the button again"
+    assert page.evaluate("() => window.__focus"), "the focus is on the box before the button"
     expect_stays(is_paused, "it stays paused", page=page)
     page.wait_for_selector(f"{at}:not([aria-disabled])")
+    page.keyboard.press("Tab")
+    card_stood(page)
     page.keyboard.press("Enter")
     page.wait_for_function("([at, resume]) => document.querySelector(at).textContent !== resume", arg=[at, resume])
     assert not is_paused()
@@ -63,7 +66,7 @@ def test_a_held_enter_pauses_and_no_more_through_a_redraw_too(pausing, world):  
     page.focus(at)
     page.keyboard.down("Enter")
     page.wait_for_selector(f"{at}:text-is('{resume}')")
-    page.keyboard.down("Enter")      # the key repeats on the button that has the focus now
+    page.keyboard.down("Enter")      # the key repeats where the focus is now
     page.wait_for_selector(f"{at}:not([aria-disabled])")
     page.keyboard.down("Enter")
     expect_stays(is_paused, "it stays paused", page=page)
@@ -73,11 +76,13 @@ def test_a_held_enter_pauses_and_no_more_through_a_redraw_too(pausing, world):  
     world.mock.grants[0]["last_used"] = "2026-12-11T15:00:00Z"
     del world.mock.grants[1:]
     world.mock.bump()
-    page.wait_for_function("(at) => { const b = document.querySelector(at); return b && !b.__old && document.activeElement === b; }", arg=at)
+    page.wait_for_function("(at) => !document.querySelector(at).__old", arg=at)
+    assert page.evaluate(BOX, at)
     page.keyboard.down("Enter")
     expect_stays(is_paused, "it stays paused on the new button", page=page)
     page.keyboard.up("Enter")
-    card_stood(page)                 # the new button says Resume, and that gives: it waits its time
+    page.keyboard.press("Tab")
+    card_stood(page)                 # Resume gives: it waits its time
     page.keyboard.press("Enter")     # a press of its own
     page.wait_for_function("([at, resume]) => document.querySelector(at).textContent !== resume", arg=[at, resume])
     assert not is_paused()

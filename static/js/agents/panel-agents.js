@@ -82,7 +82,8 @@ function row(grant, ctx) {
         ctx.places.stopped(grant.id);
         act(grant.id, (api) => api.revoke(grant.id));
     }, { kind: 'danger', focusKey: `revoke-${grant.id}`, attrs: { 'data-stops': '' } }));
-    card.append(h('div', { class: 'agents-row-head' }, agentName(grant.name), grant.way ? h('span', { class: `agents-way agents-way-${grant.way}`, text: ` \u00b7 ${WAY[grant.way]}` }) : null), ...lines, h('div', { class: 'd-flex gap-2 mt-1' }, ...actions));
+    card.append(h('div', { class: 'agents-row-head' }, agentName(grant.name), grant.way ? h('span', { class: `agents-way agents-way-${grant.way}`, text: ` \u00b7 ${WAY[grant.way]}` }) : null), ...lines,
+        h('div', { class: 'agents-row-actions d-flex gap-2 mt-1', data: { focusKey: `acts-${grant.id}` }, attrs: { role: 'group', tabindex: '-1', 'aria-label': `The agent ${quoted(grant.name || 'agent')}${grant.paused || ctx.allPaused ? ', paused' : ''}` } }, ...actions));
     return card;
 }
 

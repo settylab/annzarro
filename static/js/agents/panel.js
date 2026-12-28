@@ -74,7 +74,7 @@ export function createPanel(ctx) {
     ctx.api.watchStops?.(stops.begin);
     const header = h('div', { class: 'agents-panel-head' }, h('h2', { class: 'fs-5 mb-0 flex-grow-1', text: 'Agents' }), stops.doing, lockButton, unlockButton,
         h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }), stops.notYet);
-    const foot = h('div', { class: 'agents-foot d-flex gap-2 flex-wrap' });
+    const foot = h('div', { class: 'agents-foot d-flex gap-2 flex-wrap', attrs: { role: 'group', tabindex: '-1' } });
     const hosts = { drawing: h('div'), waiting: h('div'), requests: h('div'), agents: h('div'), drawn: h('div'), foot };
     const connect = createConnectSection({ api: ctx.api, getState: () => state, instance: ctx.instance, dataset: ctx.dataset, onChanged: ctx.onChanged });
     const give = createGiveSection({ api: ctx.api, getState: () => state, instance: ctx.instance, isOpen: () => !root.hidden, paste: ctx.paste, hasDataset: () => !ctx.openPath || !!ctx.openPath() });
@@ -194,6 +194,8 @@ export function createPanel(ctx) {
         const some = grants.length + (state.requests || []).filter((r) => r.ended === null).length;       // Pause all takes back a pasted request too
         const unlocked = state.owner && !(state.policy && state.policy.reach && state.policy.reach.desktop) ? state.owner.expires : null;
         const theirs = state.visitors_agents;          // a number for the owner, where visitors may have agents
+        const whom = paused ? 'All agents, paused' : 'All agents';
+        if (foot.getAttribute('aria-label') !== whom) foot.setAttribute('aria-label', whom);
         section('foot', foot, [state.paused, state.version, grants.length, some, unlocked, state.visitor, theirs === undefined], () => {
             const pause = pauseButton({ about: 'all', paused: !!paused, words: { pause: 'Pause all agents', resume: 'Resume all agents' }, focusKey: 'pause-all',
                 stop: () => ctx.act('all', (api) => api.pauseAll(true)), go: () => ctx.act('all', (api) => api.pauseAll(false, version)) });

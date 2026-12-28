@@ -2690,6 +2690,18 @@
   "test_the_tick_is_kept_while_the_user_chooses_and_is_off_at_the_next_agent",
   "test_the_two_buttons_of_the_rule_do_not_touch"
  ],
+ "annzarro/tests/browser/test_agents_focus_beside_the_buttons.py": [
+  "test_a_button_out_of_sight_takes_no_key_and_comes_into_sight",
+  "test_a_key_after_a_pause_resumes_nobody",
+  "test_a_pause_that_was_not_kept_leaves_the_focus_on_pause",
+  "test_a_tick_that_was_taken_away_is_not_set_by_a_key_out_of_sight",
+  "test_from_a_paused_agent_the_next_stop_is_one_tab_more_and_no_further",
+  "test_in_a_low_window_a_key_out_of_sight_counts_in_the_end",
+  "test_resume_is_one_tab_from_there_and_counts",
+  "test_the_focus_on_an_agents_button_that_a_pause_of_all_switches_off_goes_to_its_box",
+  "test_the_rows_go_on_telling_of_the_other_agents_after_a_pause_by_mouse",
+  "test_who_scrolls_on_with_the_space_bar_presses_nothing_that_comes_into_sight"
+ ],
  "annzarro/tests/browser/test_agents_guide.py": [
   "test_a_control_is_looked_up_again_after_a_redraw_and_never_ringed_twice",
   "test_a_control_no_press_reaches_yet_is_not_ringed",
@@ -3040,7 +3052,7 @@
   "test_a_pause_that_did_not_work_is_said_and_can_be_pressed_again",
   "test_a_pause_without_an_answer_is_not_spoken_of_once_the_panel_was_closed",
   "test_a_second_press_after_the_word_has_changed_does_not_resume",
-  "test_enter_twice_does_not_resume_though_the_focus_comes_back",
+  "test_enter_twice_does_not_resume_for_the_focus_goes_to_the_box_of_the_button",
   "test_space_held_a_little_long_pauses_once_and_does_not_resume",
   "test_while_it_is_pausing_it_says_so_through_a_redraw_and_a_second_press_pauses_again"
  ],
