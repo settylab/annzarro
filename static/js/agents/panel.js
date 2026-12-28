@@ -57,6 +57,8 @@ export function createPanel(ctx) {
     const warning = h('div', { class: 'agents-warning', attrs: { hidden: true, id: 'agents-owner-warning' } });
     const lockButton = button('Lock', () => ctx.lock(), { focusKey: 'lock', attrs: { 'data-stops': '', title: 'Lock this page again: it needs a new key to use agents' } });
     lockButton.hidden = true;
+    /** Lock was pressed and the server has not answered yet. */
+    const locking = (on) => { lockButton.textContent = on ? 'Locking\u2026' : 'Lock'; };
     // whoever started this AnnZarro and went on as a visitor can still unlock the page
     const unlockButton = button('Unlock\u2026', () => ctx.unlock(), { focusKey: 'unlock-here' });
     unlockButton.hidden = true;
@@ -394,5 +396,5 @@ export function createPanel(ctx) {
         card.focus({ preventScroll: true });
         card.scrollIntoView({ block: 'nearest' });
     }
-    return { el: root, answered: places.answered, applied: places.applied, stopped: places.stopped, forget: places.clear, showRequest, refresh, looked, say, review, showAgent, open, close, opened, placeOf, focusAfter, isOpen: () => !root.hidden };
+    return { el: root, answered: places.answered, applied: places.applied, stopped: places.stopped, forget: places.clear, showRequest, refresh, looked, say, review, showAgent, open, close, opened, placeOf, focusAfter, locking, isOpen: () => !root.hidden };
 }

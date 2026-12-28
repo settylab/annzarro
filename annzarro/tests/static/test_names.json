@@ -2816,6 +2816,9 @@
   "test_undo_in_the_notice_works_after_a_step_away_and_back_with_every_panel_type",
   "test_undo_of_an_add_takes_a_panel_that_cannot_be_built_out_of_the_view_and_the_saved_session"
  ],
+ "annzarro/tests/browser/test_agents_lock_first.py": [
+  "test_the_server_is_asked_while_the_users_cells_still_load"
+ ],
  "annzarro/tests/browser/test_agents_lost_stop.py": [
   "test_a_card_that_went_under_the_press_stops_nothing_and_presses_no_other",
   "test_a_control_that_gives_is_not_pressed_where_it_was_drawn_anew_under_the_press",
@@ -10644,6 +10647,8 @@
   "under a root path the token is named for the root, and dropOthers touches only that root's own earlier runs (L18)"
  ],
  "annzarro/tests/js/agents-answers.test.mjs": [
+  "Lock asks the server before the page does anything else, and says that it is locking until the answer",
+  "a Lock without an answer ends, and one that is refused is not said to have worked",
   "a refused choice shows the new state at once and one sentence, which stays through a repaint and goes with the next choice",
   "a reply is painted before the state is asked again, and the next choice carries its version",
   "a reply that comes after a later one was shown is not shown; the state is asked again",
@@ -11067,6 +11072,7 @@
   "Preview is refused while the page still loads and has written no entry; not on a page that has loaded and writes none",
   "a Back past the proposal\\u2019s entry leaves it",
   "a Back that only took back a change not yet written does not leave the proposal: Discard brings the user\\u2019s view",
+  "a Decline of the proposal on screen asks the server first, before the step back ends",
   "a Decline that fails is said",
   "a Discard whose view does not come back leaves the proposal previewed, and the next Discard ends it",
   "a Keep whose answer was lost is kept once the server says that the proposal is accepted",

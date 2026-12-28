@@ -555,8 +555,10 @@ export function createProposals(env) {
     }
 
     async function decline(proposal) {
+        const refused = api.declineProposal(proposal.id, { dataset: host().dataset() }).then(() => null, (error) => error);      // first: the step back may take long
         if (preview && preview.proposal.id === proposal.id) await discard({ tell: false });
-        try { await api.declineProposal(proposal.id, { dataset: host().dataset() }); } catch (error) { say(refusedWords(error, 'Not declined'), 'warning'); }
+        const error = await refused;
+        if (error) say(refusedWords(error, 'Not declined'), 'warning');
         env.changed();
     }
 

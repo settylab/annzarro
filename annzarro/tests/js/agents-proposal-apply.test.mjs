@@ -286,6 +286,17 @@ test('a Decline that fails is said', async (t) => {
     assert.match(seen.said[1], /did not answer/);
 });
 
+test('a Decline of the proposal on screen asks the server first, before the step back ends', async (t) => {
+    let letGo = null;
+    const asked = [];
+    const { proposals, bar } = decisions(t, { api: { declineProposal: async (id) => { asked.push(id); } }, host: { back: () => new Promise((resolve) => { letGo = resolve; }) } });
+    await proposals.preview(PROPOSAL);
+    assert.ok(bar());
+    proposals.decline(PROPOSAL);
+    assert.deepEqual(asked, [PROPOSAL.id], 'in the press itself');
+    letGo();
+});
+
 for (const [name, wait] of [['is opening', 'open'], ['has a Keep that is never answered', 'acceptProposal']]) {
     test(`a page locked while a preview ${name} does not stay on it`, async (t) => {
         let go = null, begun = null;

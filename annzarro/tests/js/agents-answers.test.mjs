@@ -33,17 +33,17 @@ const grant = (over = {}) => ({ id: 'g1', name: 'Claude', status: 'allowed', cre
 const refusal = (status, code, data) => Object.assign(new Error(code), { status, code, data });
 
 /** A controller on a server of one's own: every call waits in `out` until it is answered by hand; `GET state` answers `now` at once unless `slow`. */
-async function page(first = grant()) {
+async function page(first = grant(), more = {}) {
     const w = { now: { login: true, version: 'u1', paused: false, grants: [first], renders: [], drawn: [], proposals: [], activity_tail: [], policy: { images: 'on', reach: {} } }, out: [], slow: false, states: 0, locks: 0 };
     const call = (name) => (...args) => new Promise((resolve, reject) => { w.out.push({ name, args, resolve, reject }); });
     const state = () => { w.states += 1; const reply = { status: 'changed', etag: `"${w.states}"`, state: structuredClone(w.now) }; return w.slow ? new Promise((resolve) => { w.out.push({ name: 'state', resolve: () => resolve(reply) }); }) : Promise.resolve(reply); };
     const api = { state, me: async () => null, putView: async () => {}, makePrompt: async () => { throw new Error('no prompt here'); }, activity: async () => ({ records: [] }) };
     for (const name of ['level', 'scope', 'seeView', 'pause', 'resume', 'deny', 'revoke', 'pauseAll', 'allow', 'lockOwner']) api[name] = call(name);
-    const button = { lock() { w.locks += 1; }, hide() {}, show() {}, isLocked: () => false, onOpen() {}, setExpanded() {} };
+    const button = { lock() { w.locks += 1; }, hide() {}, show() {}, isLocked: () => false, onOpen(fn) { w.unlock = fn; }, setExpanded() {} };
     const real = console.error;
     console.error = () => {};
     open = w.c = createController({ api, button, ownerStore: { get: () => null, clear() {}, watch() {} }, instance: '3f9c21ab6d0e4c57a1b2c3d4e5f60718',
-        location: HERE, openDatasets: () => [], later: () => {} });
+        location: HERE, openDatasets: () => [], later: () => {}, ...more });
     console.error = real;
     await w.c.start();
     w.c.openPanel();
@@ -209,6 +209,52 @@ test('a row that an answer brings has its name at once, and so has every older r
         await settle();
         await w.answer(name, ok, value);
         assert.deepEqual(names(), ['north/x.zarr', 'south/x.zarr'], way);
+        w.c.poller.stop();
+        w.c.panel.close();
+    }
+});
+
+/** A page whose way back from a preview never ends, with a key of its own. */
+async function previewing(at = {}) {
+    const steps = [], key = { held: 'azown_1' };
+    const w = await page(grant(), {
+        ownerStore: { get: () => key.held, clear() { key.held = null; }, set(value) { key.held = value; }, dropOthers() {}, watch() {} },
+        proposalPage: { proposalHost: () => null, proposalCard: () => null, createWaitingNotice: () => ({ onState() {}, paint() {}, panelTurned() {}, clear() {} }),
+            createProposals: () => ({ previewing: () => null, onState() { steps.push('state'); }, discard: () => { steps.push(`discard after ${w0.out.map((o) => o.name)}`); return new Promise(() => {}); } }) },
+        ...at });
+    return Object.assign(w, { steps, key });
+}
+let w0 = null;
+
+test('Lock asks the server before the page does anything else, and says that it is locking until the answer', async () => {
+    const w = w0 = await previewing();
+    w.steps.length = 0;
+    w.press('Lock');
+    assert.deepEqual([w.out.map((o) => o.name), w.steps], [['lockOwner'], ['discard after lockOwner']], 'in the press itself');
+    assert.deepEqual([w.c.mode(), w.text().includes('Locking\u2026')], ['ready', true], 'not said to be locked before it is');
+    w.press('Locking\u2026');
+    assert.equal(w.out.length, 1, 'a second press asks nothing more');
+    w.c.poller.kick();
+    await settle();
+    assert.ok(!w.steps.includes('state'), 'no answer about the agents is acted on any more');
+    await w.answer('lockOwner', true, { locked: true });
+    assert.deepEqual([w.c.mode(), w.key.held, w.locks, w.text().includes('Locking')], ['locked', null, 1, false]);
+});
+
+test('a Lock without an answer ends, and one that is refused is not said to have worked', async (t) => {
+    const asks = async (w) => { w.unlock(); await settle(); return globalThis.document.body.textContent; };
+    for (const [answer, words] of [[null, /AnnZarro did not answer\. The key/], [refusal(500, null, null), /AnnZarro could not end this page's access\. The key/], [refusal(403, 'locked'), null]]) {
+        const w = w0 = await previewing();
+        const real = globalThis.setTimeout;
+        if (!answer) t.mock.method(globalThis, 'setTimeout', (run, ms, ...args) => real(run, ms >= 5000 ? 1 : ms, ...args));
+        w.press('Lock');
+        await settle();
+        if (answer) await w.answer('lockOwner', false, answer);
+        t.mock.restoreAll();
+        assert.deepEqual([w.c.mode(), w.key.held], ['locked', null]);
+        const said = await asks(w);
+        if (words) assert.match(said, words); else assert.doesNotMatch(said, /The key this page held/);
+        globalThis.document.querySelector('.agents-dialog')?.remove();
         w.c.poller.stop();
         w.c.panel.close();
     }

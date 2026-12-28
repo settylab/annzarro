@@ -37,6 +37,7 @@ import { createGuides } from './guide-run.js';
 import { guideCard } from './guide-card.js';
 import { enums } from './contract.js';
 import { named } from './enum-names.js';
+import { createLock } from './lock.js';
 
 const PHASE = named(enums.proposalPhases);
 
@@ -358,7 +359,7 @@ export function createController(env) {
             panel.stopped('all');
             await act('all', (a) => a.revokeAll());
         },
-        lock: () => lockNow(),
+        lock: () => lock.press(),
         unlock: () => openUnlock(),
         canUnlock: () => mayUnlock,
         onChanged: () => poller.kick(),
@@ -366,7 +367,7 @@ export function createController(env) {
     });
 
     function apply(state) {
-        if (mode === 'locked') return;
+        if (mode === 'locked' || lock.waits()) return;
         if (mode === 'off' && tellOn && (state.grants || []).length) say(state.paused ? ON_AGAIN_PAUSED : ON_AGAIN);
         if (latest && !latest.visitor !== !state.visitor) { forget(); latest = null; }      // a visitor unlocked the page, here or in another tab: another user's agents
         ended.note(latest, state);
@@ -426,12 +427,15 @@ export function createController(env) {
         poller.kick();
     }
 
+    /** Not waited for, and the agent is not told: the page may not say so any more. */
+    const leavePreview = () => { proposals.discard({ tell: false }); };
+
     /** Nothing of the user whose agents were shown stays. A preview cannot be accepted any more: the view from before it comes back (M3 contract 6.3). */
     function forget() {
         ended.clear();
         panel.forget();
         guides.stop();
-        proposals.discard({ tell: false });
+        leavePreview();
         notices.clear();
         cards.clear();
         holder.clear();
@@ -493,19 +497,12 @@ export function createController(env) {
         if (had) say(TURNED_OFF);
     }
 
-    const NOT_ANSWERED = 'AnnZarro did not answer. The key this page held is no longer kept in this browser; it ends when AnnZarro stops.';
     let lockNote = null;
-
-    /** Lock (contract 3b): the server ends this page's token, then the page forgets it and shows the locked state whatever the answer was. */
-    async function lockNow() {
-        poller.stop();
-        lockNote = null;
-        await proposals.discard();          // while the page may still say so
-        try { await api.lockOwner(); } catch (error) { if (!error || error.status === undefined) lockNote = NOT_ANSWERED; }
-        if (ownerStore) ownerStore.clear();
-        poller.stop();                      // a question that was out may have gone on with a newer key meanwhile
-        gotLocked();
-    }
+    const lock = createLock({ api, ownerStore, visit: () => visit,
+        // an answer that is on its way changes nothing any more
+        begun() { poller.stop(); lockNote = null; shown += 1; panel.locking(true); leavePreview(); },
+        locked(note) { lockNote = note; poller.stop(); gotLocked(); },      // a question that was out may have gone on with a newer key meanwhile
+        late(note) { if (lockNote === note) lockNote = null; }, done: () => panel.locking(false) });
 
     // Lock in another tab of this browser clears the shared token: this tab goes to the locked state at once, unless that tab was unlocked again since
     if (ownerStore) ownerStore.watch(() => {
