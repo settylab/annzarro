@@ -309,7 +309,7 @@ def test_while_nothing_can_be_said_not_every_request_asks_again(site, monkeypatc
     from annzarro.server import share_rights
     used, jane, _ = site.links()
     asked, real, now = [], share_rights._answers, [1000.0]
-    monkeypatch.setattr(share_rights, "_answers", lambda config, links: asked.append(1) or real(config, links))
+    monkeypatch.setattr(share_rights, "_answers", lambda config, links, *halves: asked.append(1) or real(config, links, *halves))
     monkeypatch.setattr(share_rights, "monotonic", lambda: now[0], raising=False)
     path, stranger = settings.access_path(site.config), Browser(site.app)
     with open(path, encoding="utf-8") as handle:
