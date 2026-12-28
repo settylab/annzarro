@@ -14,6 +14,8 @@ from annzarro.tests.browser.waits import card_stood, expect_stays
 
 A, B = "a.zarr", "b.zarr"
 SAID = "This has just changed. Look at it, then press again."
+#: a press that began on what takes away, where the next one there would give
+TURNED = "This changed under your press, so the press did not count. Look at how it stands now."
 VIEW = "[id='agents-view-{}']"
 
 
@@ -32,9 +34,9 @@ def _middle(found):
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
 
-def _refused(page, mock, tail):
+def _refused(page, mock, tail, said=SAID):
     expect_stays(lambda: mock.count("POST", tail) == [], "nothing is given", page=page)
-    assert page.locator(".agents-too-soon[role=status]").inner_text(timeout=3000) == SAID
+    assert page.locator(".agents-too-soon[role=status]").inner_text(timeout=3000) == said
 
 
 def _sent(page, mock, tail, n=1):
@@ -104,7 +106,7 @@ def test_a_finger_that_went_down_to_take_a_tick_away_does_not_set_it_as_it_comes
     tick.evaluate("(el) => { el.checked = false; el.closest('.agents-row').classList.add('test-changed'); }")      # taken away elsewhere meanwhile
     card_stood(page)
     page.mouse.up()
-    _refused(page, mock, "/scope")
+    _refused(page, mock, "/scope", TURNED)
     assert not tick.is_checked()
 
 
