@@ -15,7 +15,8 @@ import { h } from './dom.js';
 export const STILL_MS = 600;      // contract-value-ok: how long a card stands before a press counts, in the page alone
 const NEAR_PX = 4;            // a line that is laid out anew by a pixel is not a move
 const SAID_MS = 2500;
-const TOO_SOON = 'This card has just changed. Read it, then press again.';
+const CARD_TOO_SOON = 'This card has just changed. Read it, then press again.';
+const ROW_TOO_SOON = 'This has just changed. Look at it, then press again.';      // in an agent's row: a button or a tick, not a card
 
 /** A control was shown by a press on something else (`detail`: nothing): its time begins now, wherever it stood before. */
 export const SHOWN = 'agents:shown';
@@ -93,7 +94,7 @@ export function guardPresses(root, host, plain) {
     const stood = (key, time) => { const it = seen.get(key); return !!it && time - it.since >= STILL_MS; };
 
     function tell(el) {
-        said.textContent = TOO_SOON;
+        said.textContent = cardOf(el) ? CARD_TOO_SOON : ROW_TOO_SOON;
         const about = cardOf(el) || questionOf(el) || el.closest('.form-check') || el;
         const { width, height } = said.getBoundingClientRect(), under = () => about.getBoundingClientRect().bottom + 2;
         const missing = under() + height + 4 - Math.min(innerHeight, root.querySelector('.agents-below').getBoundingClientRect().top);

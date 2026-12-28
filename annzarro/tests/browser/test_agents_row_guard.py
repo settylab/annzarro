@@ -13,7 +13,7 @@ from annzarro.tests.browser.test_agents_slow_answers import _hold, open_page, pa
 from annzarro.tests.browser.waits import card_stood, expect_stays
 
 A, B = "a.zarr", "b.zarr"
-SAID = "This card has just changed. Read it, then press again."
+SAID = "This has just changed. Look at it, then press again."
 VIEW = "[id='agents-view-{}']"
 
 
