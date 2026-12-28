@@ -419,9 +419,9 @@ def test_undo_between_the_users_changes_in_a_proposal_that_is_the_view_on_screen
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector(KEEP, timeout=60000)
     assert page.evaluate("() => location.href") == address, "the case: nothing was written before the preview"
-    page.evaluate("() => window.write()")
-    assert page.evaluate(IDX) == 0 and not page.evaluate("() => !!history.state.azPreview"), "no entry of its own"
-    page.evaluate(CHANGE, [P1, 0.41])
+    # released, looked at and changed in one go: the page writes within half a second of the release, and then the preview has an entry of its own first
+    at = page.evaluate("""([id, value]) => { window.write(); const at = [(history.state || {}).azIdx || 0, !!(history.state || {}).azPreview]; (CHANGE)([id, value]); return at; }""".replace("CHANGE", CHANGE), [P1, 0.41])
+    assert at == [0, False], "no entry of its own"
     page.wait_for_function(f"() => ({IDX})() === 1 && history.state.azPreview", timeout=20000)
     page.click(f".tile[data-tile-id='{P2}'] .tile-close")
     page.wait_for_function(f"() => ({IDX})() === 2 && history.state.azPreview", timeout=20000)
