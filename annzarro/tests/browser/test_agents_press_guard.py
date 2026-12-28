@@ -16,6 +16,7 @@ from annzarro.tests.browser.test_agents_proposals import CHANGED, _doc, _mock, _
 from annzarro.tests.browser.waits import card_stood, expect_stays  # noqa: E402
 
 SAID = "This card has just changed. Read it, then press again."
+STILL_MS = 600      # press-guard.js
 
 
 class Kind:
@@ -205,16 +206,126 @@ def test_a_screen_readers_press_has_no_pointer_and_counts(world):
     world.takes(kind, card)
 
 
-def test_space_must_go_down_after_the_cards_time_and_not_only_come_up_there(world):
-    page, kind, card = _one(world)
+#: when a card's button could first be seen, and when a press went down, both by the page's clock
+CLOCK = """() => { window.__shown = {}; window.__down = null;
+    for (const type of ['keydown', 'pointerdown']) addEventListener(type, (e) => { if (e.isTrusted && !e.repeat && !['Shift', 'Tab'].includes(e.key)) window.__down = e.timeStamp; }, true);
+    const look = () => { for (const b of document.querySelectorAll('#agents-panel .agents-card button')) { const id = Object.values(b.closest('.agents-card').dataset).find((v) => v in window.__shown || b.getBoundingClientRect().width);
+        if (id && !(id in window.__shown)) window.__shown[id] = performance.now(); } requestAnimationFrame(look); }; look(); }"""
+#: the focus moves, and before a timer can run the page is busy: what goes down now comes first
+BUSY = "(b) => { b.focus(); setTimeout(() => { b.blur(); b.focus(); const from = performance.now(); while (performance.now() - from < 300); }, 0); }"
+#: a second finger, on what is no control
+FINGER = """() => { const at = document.querySelector('.agents-panel-head');
+    at.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 77, pointerType: 'touch' })); }"""
+
+
+def _early(world, name, order):
+    """A press that goes down before the card's time, with ``order`` between that and its end after it. On a slow machine it may go down too late: then on a new card.
+    The window's blur and the second finger are events sent by script."""
+    page, kind = world.open(), KINDS[name]
+    page.evaluate(CLOCK)
     world.show()
-    world.button(kind, card).focus()
-    page.keyboard.down("Space")
-    card_stood(page)
-    page.keyboard.up("Space")
+    for n in range(1, 9):
+        card = kind.make(world.mock, n, world.a)
+        found = world.button(kind, card)
+        found.wait_for(timeout=30000)
+        if order == "a second finger":
+            page.mouse.move(*world.middle(found))
+            page.mouse.down()
+            page.evaluate(FINGER)
+        else:
+            found.evaluate(BUSY if order == "the timer of a focus that moved" else "(b) => b.focus()")
+            if order == "another key comes up":
+                page.keyboard.down("Shift")
+            page.keyboard.down("Space")
+            if order == "another key comes up":
+                page.keyboard.up("Shift")
+            if order == "the window loses the focus":
+                page.evaluate("() => window.dispatchEvent(new Event('blur'))")
+        card_stood(page)
+        page.mouse.up() if order == "a second finger" else page.keyboard.up("Space")
+        stood = page.evaluate("(id) => window.__down - window.__shown[id]", card)
+        if stood < STILL_MS:
+            return page, kind, card, f"{order}: the press went down {stood:.0f} ms after the card could be seen, and must stand {STILL_MS} ms"
+        world.forget(card)
+        page.wait_for_selector(f"[data-{kind.attr}='{card}']", state="detached", timeout=20000)
+    pytest.fail("no press went down before the card's time in eight tries")
+
+
+def test_space_must_go_down_after_the_cards_time_and_not_only_come_up_there(world):
+    page, kind, card, when = _early(world, "draw", "nothing")
+    expect_stays(lambda: kind.done(page, world.mock, card) == 0, f"the press counted; {when}", page=page, seconds=0.4)
     world.refused(kind, card)
     page.keyboard.press("Space")
     world.takes(kind, card)
+
+
+ORDERS = ["the timer of a focus that moved", "another key comes up", "the window loses the focus", "a second finger"]
+
+
+@pytest.mark.parametrize("name", ["draw", "accept"])
+@pytest.mark.parametrize("order", ORDERS)
+def test_a_press_that_went_down_before_the_cards_time_never_counts_whatever_ends_before_it(world, order, name):
+    page, kind, card, when = _early(world, name, order)
+    expect_stays(lambda: kind.done(page, world.mock, card) == 0, f"the press counted; {when}", page=page, seconds=0.6)
+    if order != "the window loses the focus":
+        assert page.locator(".agents-too-soon[role=status]").inner_text(timeout=3000) == SAID, when
+    card_stood(page)
+    world.button(kind, card).focus()
+    page.keyboard.press("Space")
+    world.takes(kind, card)
+
+
+def test_a_space_bar_that_gives_another_character_is_the_space_bar(world):
+    page, kind, card = _one(world)
+    world.show()
+    found = world.button(kind, card)
+    key = "(b, [type]) => { b.dispatchEvent(new KeyboardEvent(type, { key: '\\u00a0', code: 'Space', bubbles: true })); if (type === 'keyup') b.click(); }"
+    found.evaluate(key, ["keydown"])
+    card_stood(page)
+    found.evaluate(key, ["keyup"])
+    world.refused(kind, card)
+    found.evaluate(key, ["keydown"])
+    found.evaluate(key, ["keyup"])
+    world.takes(kind, card)
+
+
+@pytest.mark.parametrize("way", ["a space with another key let go", "a held space", "a screen reader, a key's end never told", "a screen reader after two fingers", "a screen reader",
+                                 "a mouse, a letter let go by another name", "a mouse, a key let go under Cmd", "a screen reader, a key let go under Cmd"])
+def test_an_honest_press_counts_whatever_ends_before_it(world, way):
+    """What a headless browser cannot be made to do is told by script: the window's blur, a key whose end is not told or comes under another name."""
+    page, kind, card = _one(world)
+    world.show()
+    found = world.button(kind, card)
+    found.focus()
+    if way == "a screen reader, a key's end never told":
+        found.evaluate("(b) => b.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))")
+        page.evaluate("() => window.dispatchEvent(new Event('blur'))")
+    if way == "a screen reader after two fingers":
+        page.evaluate(FINGER)
+    tell = "(b, [type, more]) => b.dispatchEvent(new KeyboardEvent(type, { bubbles: true, ...more }))"
+    if way == "a mouse, a letter let go by another name":
+        found.evaluate(tell, ["keydown", {"key": "A", "code": "KeyA", "repeat": True}])
+        found.evaluate(tell, ["keyup", {"key": "a", "code": "KeyA"}])
+    if way.endswith("under Cmd"):
+        for more in ({"key": "Meta"}, {"key": "Enter", "metaKey": True}, {"key": "Enter", "metaKey": True, "repeat": True}):
+            found.evaluate(tell, ["keydown", more])
+        found.evaluate(tell, ["keyup", {"key": "Meta"}])
+    card_stood(page)
+    if way.startswith("a mouse"):
+        page.mouse.click(*world.middle(found))
+    elif way.startswith("a screen reader"):
+        found.evaluate("(b) => b.click()")
+    else:
+        if way == "a space with another key let go":
+            page.keyboard.down("Shift")
+        page.keyboard.down("Space")
+        if way == "a space with another key let go":
+            page.keyboard.up("Shift")
+        else:
+            page.keyboard.down("Space")          # the key repeats
+        page.keyboard.up("Space")
+    world.takes(kind, card)
+    expect_stays(lambda: kind.done(page, world.mock, card) == 1, "one press and no more", page=page)
 
 
 @pytest.mark.parametrize("width", [390, 1440])

@@ -95,6 +95,19 @@ def test_unticked_at_once_and_a_second_press_does_not_tick_again(panel):  # noqa
     expect_stays(lambda: len(mock.count("POST", "/scope")) == 1 and not tick.is_checked(), "taken away stays taken away", page=page)
 
 
+def test_a_finger_that_went_down_to_take_a_tick_away_does_not_set_it_as_it_comes_up(panel):  # noqa: F811
+    mock, page = _open(panel, see_view=True)
+    tick = page.locator(VIEW.format("g1"))
+    card_stood(page)
+    page.mouse.move(*_middle(tick))
+    page.mouse.down()
+    tick.evaluate("(el) => { el.checked = false; el.closest('.agents-row').classList.add('test-changed'); }")      # taken away elsewhere meanwhile
+    card_stood(page)
+    page.mouse.up()
+    _refused(page, mock, "/scope")
+    assert not tick.is_checked()
+
+
 @pytest.mark.parametrize("answer", ["yes", "Cancel"])
 def test_the_yes_of_a_question_waits_and_cancel_does_not(panel, answer):  # noqa: F811
     mock, page = _open(panel)

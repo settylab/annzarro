@@ -15,6 +15,7 @@ import { h } from './dom.js';
 export const STILL_MS = 600;      // contract-value-ok: how long a card stands before a press counts, in the page alone
 const NEAR_PX = 4;            // a line that is laid out anew by a pixel is not a move
 const SAID_MS = 2500;
+const MOMENT_MS = 300;      // contract-value-ok: chosen, in the page alone: a click so soon after a key came up is taken for that key's, not for a screen reader's
 const CARD_TOO_SOON = 'This card has just changed. Read it, then press again.';
 const ROW_TOO_SOON = 'This has just changed. Look at it, then press again.';      // in an agent's row: a button or a tick, not a card
 
@@ -53,6 +54,7 @@ export function guardPresses(root, host, plain) {
     if (typeof MutationObserver === 'undefined') return;         // Node tests: nothing is laid out there
     let seen = new Map();        // control -> {words, left, top, at, since}
     let begun = null;            // the press that is on: {el's key, since: the time of its button then, ok}
+    const pointers = new Map();  // pointer id -> its press, while it is down
     const said = h('div', { class: 'agents-too-soon', attrs: { role: 'status' } });
     let hide = 0;
     root.append(said);
@@ -115,8 +117,15 @@ export function guardPresses(root, host, plain) {
     root.addEventListener('pointerdown', (event) => {
         const el = target(event);
         lookNow();
-        begun = el ? noted(el, event.timeStamp) : null;
+        begun = el ? noted(el, event.timeStamp) : { ok: false };      // what it went down on may give something by the time it comes up
+        pointers.set(event.pointerId, begun);
     }, true);
+    // two fingers: a click is the end of the press whose finger went up, not of the one that went down last
+    addEventListener('pointerup', (event) => {
+        if (pointers.has(event.pointerId)) begun = pointers.get(event.pointerId);
+        pointers.delete(event.pointerId);
+    }, true);
+    addEventListener('pointercancel', (event) => { pointers.delete(event.pointerId); }, true);
     root.addEventListener('click', (event) => {
         const el = target(event);
         if (el) judge(event, el);
@@ -126,26 +135,53 @@ export function guardPresses(root, host, plain) {
         lookNow();
         const key = placeOf(el);
         // a screen reader presses without a pointer or a key: its press begins and ends here
-        const start = event.detail ? begun : keyed;
+        const start = event.detail ? begun : acting || [...keys.values()].at(-1);
+        if (!event.detail) acting = null;
         const ok = start ? !held && start.ok && start.key === key && start.since === seen.get(key)?.since : !held && stood(key, event.timeStamp);
         if (ok) return;
         event.preventDefault();
         event.stopPropagation();
-        if (event.detail || !held) tell(el);      // the first press of a held key has said it
+        if (event.detail || !(held || start?.again)) tell(el);      // the first press of a held key has said it
     }
     // a key that is held down presses again and again: only its first press is the user's
-    let held = false;
-    let keyed = null;            // the press of a key that is on: Space presses a button when it comes up, and must begin on it as a finger does
+    let held = '';               // Space or Enter, while it repeats: no other key presses anything
+    const keys = new Map();      // Space or Enter, while it is down -> its press: only its own end takes it away, whatever else ends or loses the focus meanwhile
+    /** The space bar gives another character with some keys held, and presses all the same. */
+    const nameOf = (event) => (event.code === 'Space' ? ' ' : event.key);
+    /** The press of the key that just pressed or came up, until its click: one with no pointer is its doing. With none, and no key down, it is a screen reader's. */
+    let acting = null;
+    const acts = (key) => {
+        const press = acting = { ok: false, ...keys.get(key) };      // one whose beginning nobody saw does not count
+        setTimeout(() => { if (acting === press) acting = null; }, MOMENT_MS);
+    };
     const noted = (el, time) => { const key = el && placeOf(el); return { key, since: seen.get(key)?.since, ok: !!el && stood(key, time) }; };
     root.addEventListener('keydown', (event) => {
-        held = event.repeat;
+        const { repeat } = event, key = nameOf(event);
+        held = repeat && (key === ' ' || key === 'Enter') ? key : '';
         // what counts at once is outside this guard, but there too a key that is held is one press
-        if (held && event.key === 'Enter' && event.target.closest('[data-stops]')) event.preventDefault();
-        if (held || (event.key !== ' ' && event.key !== 'Enter')) return;
-        lookNow();
-        keyed = noted(target(event), event.timeStamp);
+        if (held && key === 'Enter' && event.target.closest('[data-stops]')) event.preventDefault();
+        if (key !== ' ' && key !== 'Enter') return;
+        if (!repeat) {
+            lookNow();
+            keys.set(key, noted(target(event), event.timeStamp));
+        } else if (key === 'Enter') keys.set(key, { ok: false, again: true });
+        if (key === 'Enter') acts(key);
     }, true);
-    for (const type of ['keyup', 'blur']) addEventListener(type, () => { held = false; setTimeout(() => { keyed = null; }, 0); }, true);      // its click comes right after
+    // Enter presses as it goes down, in an event of its own after that; Space as it comes up
+    addEventListener('keypress', (event) => { if (event.key === 'Enter') acts('Enter'); }, true);
+    addEventListener('keyup', (event) => {
+        const key = nameOf(event);
+        if (held === key) held = '';
+        if (key === ' ') acts(' ');
+        keys.delete(key);
+        if (key === 'Meta') { held = ''; keys.clear(); }      // a Mac tells of no key that was let go while Cmd was down
+    }, true);
+    addEventListener('blur', (event) => {
+        for (const press of keys.values()) press.ok = false;
+        if (event.target !== window) return;
+        held = '';
+        keys.clear();            // their ends are told elsewhere; should one come here after all, nobody saw it begin
+    }, true);
     document.addEventListener('visibilitychange', afresh);      // nobody read what came while the tab was hidden
     document.addEventListener('hidden.bs.modal', afresh);       // or while a dialog lay over it
     root.addEventListener('scroll', lookNow, { passive: true });      // with a change that is still to be looked at, the scrolling may be its doing

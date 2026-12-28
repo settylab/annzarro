@@ -2964,8 +2964,11 @@
   "test_a_press_in_the_same_moment_as_the_scrolling_to_it_counts",
   "test_a_press_meant_for_the_card_before_does_nothing_and_an_honest_one_counts",
   "test_a_press_must_begin_after_the_cards_time_and_not_only_end_there",
+  "test_a_press_that_went_down_before_the_cards_time_never_counts_whatever_ends_before_it",
   "test_a_refusal_never_waits_and_a_held_key_refuses_once",
   "test_a_screen_readers_press_has_no_pointer_and_counts",
+  "test_a_space_bar_that_gives_another_character_is_the_space_bar",
+  "test_an_honest_press_counts_whatever_ends_before_it",
   "test_in_a_low_window_the_foot_leaves_some_of_the_list_in_sight",
   "test_nothing_slides_at_the_lists_end_when_the_foot_comes_and_goes",
   "test_space_must_go_down_after_the_cards_time_and_not_only_come_up_there",
@@ -3107,6 +3110,7 @@
   "test_the_agent_stays_with_the_page_over_reload_back_and_a_second_dataset"
  ],
  "annzarro/tests/browser/test_agents_row_guard.py": [
+  "test_a_finger_that_went_down_to_take_a_tick_away_does_not_set_it_as_it_comes_up",
   "test_a_question_that_is_open_while_a_row_above_goes_gives_nothing_to_another_agent",
   "test_a_question_under_the_edge_of_a_low_window_comes_into_sight",
   "test_a_row_that_goes_brings_no_tick_of_another_agent_under_the_finger",
