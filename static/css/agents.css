@@ -17,7 +17,7 @@
 .agents-button[data-state="waiting"] { border-color: var(--az-link); color: var(--az-link); }
 .agents-button[data-state="locked"] { opacity: 0.85; }
 
-.agents-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(26rem, 100vw); z-index: 1045; overflow-y: auto; padding: 0.75rem 1rem calc(5rem + var(--agents-below, 0px));
+.agents-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(26rem, 100vw); z-index: 1045; overflow-y: auto; padding: 0.75rem 1rem 0;
     background: var(--az-surface); color: var(--az-text); border-left: 1px solid var(--az-border-strong); box-shadow: -4px 0 16px rgba(0, 0, 0, 0.15); }
 .agents-panel[hidden] { display: none; }
 /* In a wide window the view makes room for the panel, so that no plot lies under it; menus and pop-overs of the view and the header stand above it. */
@@ -87,6 +87,7 @@ body:has(#agents-preview-bar) #agents-notices { display: none; }
 .agents-too-soon:empty { padding: 0; }
 .agents-panel .btn[aria-disabled="true"] { opacity: 0.65; }
 .agents-panel { scroll-padding-bottom: var(--agents-below, 0px); }
-.agents-below { position: fixed; right: 0; bottom: 0; width: calc(min(26rem, 100vw) - 1px); max-height: 40vh; overflow-y: auto; z-index: 2; padding: 0 1rem; background: var(--az-surface); }      /* over the panel's lower end (panel-below.js) */
+.agents-panel > .tab-content { padding-bottom: calc(5rem + var(--agents-below, 0px)); }      /* not the panel's own: the head and the parts' names stick only within what is above that */
+.agents-below { position: fixed; right: 0; bottom: 0; width: calc(min(26rem, 100vw) - 1px); overflow-y: auto; z-index: 2; padding: 0 1rem; background: var(--az-surface); }      /* over the panel's lower end (panel-below.js) */
 .agents-below > * { display: flow-root; }      /* its height is with the room around what stands in it */
 .agents-below .agents-waits, .agents-below .agents-drawing { margin: 0.5rem 0; }

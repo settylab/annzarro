@@ -290,6 +290,18 @@ def test_a_drawing_that_waits_behind_another_is_seen_whole_in_the_foot_and_its_p
     assert page.evaluate("() => window.__there") == [True, True, True], "its place takes the presses"
 
 
+def test_in_a_low_window_the_foot_covers_less_than_half_of_the_panel(world):
+    page = world.open()
+    page.set_viewport_size({"width": 720, "height": 450})
+    KINDS["draw"].make(world.mock, 1, world.a)
+    world.mock.renders += [_render("d1", status="drawing", dataset=world.a), {**_render("d2", status="waiting_idle", dataset=world.a), "behind": True}]
+    world.show()
+    page.click("#agents-tab-agents")
+    page.wait_for_function("() => document.querySelectorAll('.agents-drawing button').length === 2 && document.querySelector('.agents-waits').offsetHeight")
+    page.wait_for_function("() => document.querySelector('.agents-below').offsetHeight <= document.getElementById('agents-panel').clientHeight / 2")
+    page.locator(".agents-drawing button").nth(1).scroll_into_view_if_needed()      # reached within the foot
+
+
 def test_the_place_of_a_line_that_has_gone_ends_after_its_time_however_often_the_panel_is_painted(world):
     """An agent at work brings one state after the other; the empty place must not lie over the user's card for as long."""
     page, kind = world.open(), KINDS["draw"]
