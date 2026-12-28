@@ -3258,7 +3258,6 @@
   "test_two_stops_without_an_answer_are_both_named_and_each_goes_with_its_own"
  ],
  "annzarro/tests/browser/test_agents_stopped_while_opening.py": [
-  "test_a_back_while_a_proposal_is_left_keeps_every_view_of_the_users_in_its_own_place",
   "test_a_link_opens_also_where_the_proposal_before_it_is_stopped_while_it_waits",
   "test_a_link_opens_also_where_the_step_back_from_a_stopped_proposal_never_lands",
   "test_a_panel_set_or_a_switch_opens_also_where_the_proposal_before_it_is_stopped_while_it_waits",
@@ -3266,6 +3265,7 @@
   "test_a_proposal_that_still_opens_never_comes_once_its_agent_is_stopped",
   "test_a_proposal_the_user_accepted_opens_also_where_its_agent_is_stopped_meanwhile",
   "test_a_switch_that_asks_the_server_goes_on_where_the_pages_own_step_back_is_late",
+  "test_every_view_of_the_users_keeps_its_place_where_a_proposal_is_left_for_a_link",
   "test_of_a_link_and_a_switch_that_wait_for_a_proposal_the_last_press_wins",
   "test_what_the_user_changes_while_what_they_opened_waits_is_one_undo_away",
   "test_what_the_user_does_while_a_link_waits_after_a_preview_was_left_for_it",

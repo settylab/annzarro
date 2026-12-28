@@ -244,9 +244,9 @@ PLAN_WAITS = """async (path) => { const { DataManager } = await import('/static/
 KEEP_FILTER = "(where) => sessionStorage.setItem(`annzarro.subsetSize:${location.origin}|local`, JSON.stringify({ where }))"
 
 
-@pytest.mark.parametrize("then", ["nothing", "Lock", "Back"])
+@pytest.mark.parametrize("then", ["nothing", "Lock"])
 def test_a_switch_that_asks_the_server_goes_on_where_the_pages_own_step_back_is_late(server, browser, then):  # noqa: F811
-    """The user's view comes back under the proposal while the server is asked about the other dataset: that ends no switch. A Back of the user's does."""
+    """The user's view comes back under the proposal while the server is asked about the other dataset: that ends no switch (a Back of the user's does: test_users_act_wins.py)."""
     _, a, b = server
     ctx, page, mock, row, cells, _ = _opening(server, browser, "its cells")
     page.evaluate(KEEP_FILTER, ZS["where"])
@@ -256,16 +256,11 @@ def test_a_switch_that_asks_the_server_goes_on_where_the_pages_own_step_back_is_
     if then == "Lock":
         STOPS["lock"](page, mock, row)
         page.wait_for_selector(HEARD["lock"][0], state=HEARD["lock"][1], timeout=30000)
-    if then == "Back":
-        page.evaluate("() => { window.popped = false; window.addEventListener('popstate', () => { window.popped = true; }); }")
-        page.click("#view-undo")
-        page.wait_for_function("() => window.popped", timeout=30000)
     cells.let_go()
     expect_stays(lambda: dataset_path(page) == a and P3 not in _tiles(page), "no dataset opens while the server is asked", page=page, seconds=2.0)
     page.evaluate("() => window.goOnThere()")
-    store = a if then == "Back" else b
-    _wait(page, lambda: dataset_path(page) == store and page.evaluate(SETTLED), "the dataset of the user's last act", timeout=30)
-    expect_stays(lambda: dataset_path(page) == store and P3 not in _tiles(page) and not page.query_selector(BAR), "and nothing of the proposal", page=page, seconds=2.0)
+    _wait(page, lambda: dataset_path(page) == b and page.evaluate(SETTLED), "the dataset of the user's last act", timeout=30)
+    expect_stays(lambda: dataset_path(page) == b and P3 not in _tiles(page) and not page.query_selector(BAR), "and nothing of the proposal", page=page, seconds=2.0)
     ctx.close()
 
 
@@ -305,54 +300,60 @@ def test_what_the_user_does_wins_over_a_link_also_where_the_pages_own_step_back_
 
 #: the size a panel has in the view that the address holds
 ADDRESS_SIZE = """async (id) => { const { parseDeepLinkLocation, decodeViewPayload } = await import('/static/js/utils/deeplink.js');
-    const view = await decodeViewPayload(parseDeepLinkLocation(new URL(location.href)).payload); return view.layout.panelConfigs[id].pointSize; }"""
+    const view = await decodeViewPayload(parseDeepLinkLocation(new URL(location.href)).payload); return view.layout.panelConfigs[id]?.pointSize ?? null; }"""
 
 
-@pytest.mark.parametrize("made", ["right before Preview", "while it opens"])
-def test_a_back_while_a_proposal_is_left_keeps_every_view_of_the_users_in_its_own_place(server, browser, made):  # noqa: F811
-    """A change made while the proposal opened has no entry when it is left: it comes with the view it was made on, and is written over no other."""
+@pytest.mark.parametrize("steps", ["no step", "Back"])
+@pytest.mark.parametrize("made", ["no change", "right before Preview", "while it opens"])
+def test_every_view_of_the_users_keeps_its_place_where_a_proposal_is_left_for_a_link(server, browser, made, steps):  # noqa: F811
+    """The proposal never came. A change made while it opened has no entry then: it gets one, behind the view it was made on and before the link's, and nothing is written over another."""
     a = server[1]
     mock = _sharing(a)
     ctx, page = _open(browser, server, mock, ONE)
     _entry_written(page)
     page.evaluate(RESIZE, P1)
-    _wait(page, lambda: page.evaluate(IDX) == 1 and page.evaluate(SETTLED), "a view of theirs to go back from")
+    _wait(page, lambda: page.evaluate(IDX) == 1 and page.evaluate(SETTLED), "two views of theirs")
     card = _card(page, mock.propose(_doc(CHANGED, subset=FEWER), dataset=a))
     page.evaluate(FILTER_KNOWN)
     cells = Held(page, WAITS["its cells"])
     change = RESIZE.replace("4.21", "6.5")
-    before = made == "right before Preview"
-    if before:
+    if made == "right before Preview":
         page.evaluate(change, P1)
     page.click(f"{card} button:has-text('Preview')")
     _wait(page, lambda: cells.routes, "the cells are read")
-    if not before:
+    if made == "while it opens":
         page.evaluate(change, P1)
-    below, size = (1, 4.21) if before else (0, 3)
+    sizes = [3, 4.21] if made == "no change" else [3, 4.21, 6.5]
+    top = len(sizes) - 1
     page.evaluate(QUESTION_WAITS, ["/api/v1/datasets", "#open-link-open"])
     _open_mine(page, "link", a)
-    page.wait_for_function("(at) => window.asked && (history.state || {}).azIdx === at", arg=below + 1, timeout=30000)
-    page.go_back()
-    _wait(page, lambda: page.evaluate(IDX) == below, "their step has landed")
+    page.wait_for_function("(at) => window.asked && !(history.state || {}).azPreview && (history.state || {}).azIdx === at", arg=top, timeout=30000)
+
+    def stands(at, size, why):
+        """Now, and some seconds later."""
+        there = lambda: (page.evaluate(IDX), page.evaluate(SIZE, P1), page.evaluate(ADDRESS_SIZE, P1)) == (at, size, size)  # noqa: E731
+        _wait(page, lambda: page.evaluate(SETTLED) and there(), why, timeout=30)
+        expect_stays(there, "on screen and in the address, and no other view comes over it", page=page, seconds=2.5)
+
+    if steps == "Back":
+        page.go_back()
+        _wait(page, lambda: page.evaluate(IDX) == top - 1, "their step has landed")
     page.evaluate("() => window.goOn()")
     cells.let_go()
-
-    def stands(at, there, why):
-        _wait(page, lambda: page.evaluate(SETTLED) and page.evaluate(IDX) == at and page.evaluate(SIZE, P1) == there, why, timeout=30)
-        expect_stays(lambda: page.evaluate(SIZE, P1) == there and page.evaluate(IDX) == at, "on screen, and no other view comes over it", page=page, seconds=4.0)
-
-    stands(below, size, "the view they went back to")
-    assert page.evaluate(ADDRESS_SIZE, P1) == size, "and its own address"
+    if steps == "Back":
+        stands(top - 1, sizes[top - 1], "the view they went back to")
+        page.go_forward()
+    else:
+        _wait(page, lambda: _tiles(page) == [P4] and page.evaluate(IDX) == top + 1 and page.evaluate(SETTLED), "the link, behind every view of theirs", timeout=30)
+        page.click("#view-undo")
+    for at in range(top, -1, -1):
+        stands(at, sizes[at], "each view in its place")
+        if at:
+            page.go_back()
     page.go_forward()
-    _wait(page, lambda: page.evaluate(SETTLED) and page.evaluate(SIZE, P1) == 6.5, "Forward: the view with their change", timeout=30)
-    _wait(page, lambda: page.evaluate(ADDRESS_SIZE, P1) == 6.5, "in its address too", timeout=30)
-    at = page.evaluate(IDX)
-    while at > below:
-        page.go_back()
-        at -= 1
-        _wait(page, lambda: page.evaluate(IDX) == at and page.evaluate(SETTLED), "Back again", timeout=30)
-    stands(below, size, "the older view is what it was")
-    assert page.evaluate(ADDRESS_SIZE, P1) == size, "and its address"
+    stands(1, 4.21, "Forward again")
+    page.reload()
+    _wait(page, lambda: page.evaluate("() => !!window.sessionManager") and page.evaluate(SIZE, P1) == 4.21, "and after a reload", timeout=60)
     ctx.close()
 
 

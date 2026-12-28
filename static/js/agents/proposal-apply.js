@@ -275,7 +275,7 @@ export function createProposals(env) {
             let done = null;
             stopOpening = () => {
                 const never = usersViewOn(), now = SessionManager.captureView(), position = host().position() > at ? host().position() : null;
-                const ended = { proposal, dataset: host().dataset(), position, brought, never, changed: never, before: never ? { ...before, layout: now.layout, constants: now.constants } : before };
+                const ended = { proposal, dataset: host().dataset(), position, brought, never, changed: never && host().differs(now, before), before: never ? { ...before, layout: now.layout, constants: now.constants } : before };
                 over = true;
                 stopOpening = opening = null;
                 busy = false;

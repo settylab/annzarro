@@ -577,7 +577,7 @@ export function createViewHistory(host) {
         watchActions: _watchActions, noteBootTarget: _noteBootTarget,
         holdAddress(url) { _cancelledLink = { url }; },
         start: _startUrlSync,
-        soon: _syncUrlSoon,
+        soon: _syncUrlSoon, push: (url, label) => _writeEntry('push', url, { label }),
         /** The address follows the view now, a pending write dropped; `key: {}`, which no action has, makes what changed an entry of its own. */
         writeNow(options = {}) {
             clearTimeout(_urlSyncTimer);

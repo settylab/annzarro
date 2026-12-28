@@ -880,7 +880,7 @@ const App = (function() {
 
     // What the Agents modules ask of the page to show a proposal (app/proposal-host.js); they load only when agents are on
     createProposalHost({
-        open: _viewOpener.openProposal, chosen: _viewOpener.chosen, history: _history, applyView: _applyView, keptIntent: () => _keptIntent(),
+        open: _viewOpener.openProposal, chosen: _viewOpener.chosen, history: _history, applyView: _applyView, labelOf: _labelOf, keptIntent: () => _keptIntent(),
         saveIntent: (intent) => saveKept(_recentsUserKey, intent),
         addPanelSet: _addPanelSet, notify: _showNotification, ask: _askNotification, panels: PanelManager
     });
@@ -997,8 +997,8 @@ const App = (function() {
         }
     }
 
-    async function _applyViewNow({ datasetPath, view }, { exact = false, located = null, trust = false, epoch = _viewEpoch, closedPanels = [], keepFilter = true, onArrive = null, onBuilt = null, what = 'view', retry = null } = {}) {
-        const gone = () => epoch !== _viewEpoch;
+    async function _applyViewNow({ datasetPath, view }, { exact = false, located = null, trust = false, epoch = _viewEpoch, closedPanels = [], keepFilter = true, onArrive = null, onBuilt = null, what = 'view', retry = null, still = null } = {}) {
+        const gone = () => epoch !== _viewEpoch || !!(still && !still());
         const enter = once(() => { _arrival.release(); if (onArrive) onArrive(); _adoptViewStyle(view); });     // what replaces the screen: when the dataset is in, at once for a view shown without it
         // Where the view's store is here: its path, the path relative to the
         // data directory. Not found: the layout opens without data.
