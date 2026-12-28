@@ -26,6 +26,7 @@ import runpy
 import ssl
 import subprocess
 import sys
+import threading
 import time
 import types
 import urllib.error
@@ -152,7 +153,8 @@ class _Cdn:
     def __init__(self, tool, monkeypatch, answers):
         self.answers, self.asked, self.pauses = list(answers), [], []
         monkeypatch.setattr(tool.urllib.request, "urlopen", self.open)
-        monkeypatch.setattr(time, "sleep", self.pauses.append)
+        sleep, me = time.sleep, threading.get_ident()         # the whole process's sleep: another test's server may still write its snapshots every 2 s
+        monkeypatch.setattr(time, "sleep", lambda s: self.pauses.append(s) if threading.get_ident() == me else sleep(s))
 
     def open(self, request, timeout=None):
         self.asked.append(request.full_url)
