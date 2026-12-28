@@ -141,7 +141,8 @@ not touched while a dataset is loading.
 **Cmd+Z** and **Shift+Cmd+Z** on a Mac) do what the browser's Back and Forward buttons do, and say what they undo ("Undo: close Cell Plot 2").
 Each change you make adds one entry to the browser's history, and Undo (or the browser's Back button) steps to the view before it: the panel you
 closed is back, the setting returns to its old value, the focused cell or gene is the previous
-one. Forward goes the other way. Changes made in one go share an entry: dragging a slider, clicking
+one. Forward goes the other way. The browser's Back button, pressed within about half a second of a change, takes that change back for good: Redo does not bring it.
+**Undo** at that moment keeps the change for Redo. Changes made in one go share an entry: dragging a slider, clicking
 a number box's arrows several times, typing, or an action that sets several things one after the
 other. Only the panels a step changes are rebuilt or redrawn; the others, large plots included, stay as they are, also when the step opens or closes a panel or moves a split. Switching to
 another dataset is an entry too, and Back returns to that dataset with the view it had. The zoom and pan of a
