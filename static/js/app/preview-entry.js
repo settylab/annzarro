@@ -6,7 +6,8 @@
  *
  * A reload can lose the history state: when the page writes its address while the browser is already reloading, the new page starts on the
  * entry with an older address of it and no state at all. The last marked entry is therefore also kept in the tab's storage (`OPEN`), with
- * the addresses it had, and a reload that finds no state takes it from there.
+ * the addresses it had, and a reload that finds no state takes it from there. The user's own entry gets its number back in the same way
+ * (`ENTRY`); the name of its step is not kept: it may speak of a panel of a proposal that was discarded.
  *
  * `viewSettled` is the one test of whether what is on screen may be read as the user's view (M2 contract 3h): not while a preview runs or is
  * being taken back, not while a history step or a view is being applied, not on an undecided preview's entry.
@@ -21,6 +22,7 @@ import { bareUrl } from '../utils/site-storage.js';
 const KEPT = 'annzarro.previewsKept';
 const NO_INTENT = 'annzarro.noIntentOnce';
 const OPEN = 'annzarro.previewOpen';      // {id, back, idx, links}: the undecided preview's entry on screen, and the hashes of the addresses written to it
+const ENTRY = 'annzarro.entry';      // {idx, links}: the user's entry written last, and the hashes of the addresses it may show: its own, and the one it was pushed from
 const WALL = 'annzarro.previewWall';      // [{at, id, past}]: for each preview nobody decided its first history position, and the first behind it that is the user's
 const MAX_LINKS = 50;      // addresses kept of one entry (chosen: far more than a preview is rewritten)
 /** A step the browser does not take is not waited for longer than this (chosen). */
@@ -263,10 +265,19 @@ export function stateFor(old, url, of = null) {
 /** Whether a write of a view taken from `of` would put a proposal nobody decided on an entry that is not its own, the user's or another proposal's: it has to be a new one. */
 export const needsOwnEntry = (old, of) => !!undecided(of) && (markOf(old) || {}).id !== of;
 
-/** The state an entry is about to be written with, as it is; that of an undecided preview is remembered with its address (see the top). */
+/** The user's entry about to be written or stepped onto (number `idx`; null: none of theirs) is the one whose number a reload may need. A copy of the app in a frame shares the tab's storage and has no say. */
+function remember(idx, url) {
+    if (window.self !== window.top) return;
+    const here = hashString(window.location.href), had = read(ENTRY), pushed = ((window.history.state || {}).azIdx || 0) !== idx;
+    const links = !pushed && had && had.idx === idx ? had.links : [here];
+    write(ENTRY, idx === null ? null : { idx, links: [...links, hashString(new URL(url, window.location.href).href)].slice(-MAX_LINKS) });
+}
+
+/** The state an entry is about to be written with, as it is; it is remembered with its address, before the write: the reload may have begun (see the top). */
 export function noted(state, url) {
     const mark = markOf(state);
     const at = state.azIdx || 0;      // the user's own: no preview's any more, or the first behind one: the lowest, for a push there ends those above
+    remember(mark ? null : at, url);
     if (!mark) setWalls(readWalls().filter((wall) => wall.at !== at).map((wall) => (wall.at < at && !(wall.past < at) ? { ...wall, past: at } : wall)));
     if (mark) {
         const open = read(OPEN);
@@ -289,9 +300,17 @@ export const onUndecidedPreview = () => {
     return !!mark && !keptNow.has(mark.id) && !kept().includes(mark.id);
 };
 
+/** A reload that lost the state of the user's own entry: the entry gets its number back. */
+function recoverNumber(write) {
+    const entry = read(ENTRY), here = hashString(window.location.href);
+    if (!entry || window.history.state || navigationType(window.performance) !== 'reload' || !entry.links.includes(here)) return;
+    write({ azIdx: entry.idx });
+}
+
 /** A reload that lost the state of a preview's entry: the entry gets it back, by `write`. */
 function recoverState(write) {
     if (window.self !== window.top) return;      // the mark is the tab's page's: a copy of the app in a frame of it has no say
+    recoverNumber(write);
     const open = read(OPEN);
     if (!open || markOf(window.history.state)) return;      // kept until the step out has landed (the popstate listener): this page may be reloaded too
     if (window.history.state || navigationType(window.performance) !== 'reload' || !open.links.includes(hashString(window.location.href))) {
@@ -314,6 +333,8 @@ if (typeof window !== 'undefined' && window.addEventListener) {
         }
         const out = stepsOutOfPreview(event.state);
         if (!out) {
+            const users = event.state && event.state.azPage && !markOf(event.state);
+            remember(users ? event.state.azIdx || 0 : null, window.location.href);      // the entry kept for a reload is always the one on screen
             if (!markOf(event.state)) setOpen(null);      // the address is no longer the preview's
             return;
         }

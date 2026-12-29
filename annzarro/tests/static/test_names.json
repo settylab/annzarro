@@ -7361,6 +7361,10 @@
  "annzarro/tests/browser/test_refresh_reads_disk.py": [
   "test_refresh_draws_values_written_to_the_store"
  ],
+ "annzarro/tests/browser/test_reload_while_the_address_is_written.py": [
+  "test_a_change_typed_just_before_a_reload_leaves_the_page_at_its_place",
+  "test_an_entry_rewritten_while_the_page_is_reloaded_keeps_its_number"
+ ],
  "annzarro/tests/browser/test_rename_tab_stays_open.py": [
   "test_shift_tab_in_the_group_editor_goes_back_and_stays_open",
   "test_tab_in_the_group_editor_keeps_the_next_editor_open_while_typing",
@@ -11387,6 +11391,9 @@
   "a proposal on screen is never written onto the entry of another: it gets one of its own, which leads back to the user\\u2019s",
   "a proposal shown while the address had ${name} has an entry of its own all the same; the user\\u2019s view on the entry before it has no mark",
   "a proposal\\u2019s own entry is rewritten and keeps its mark; the user\\u2019s view takes the mark off",
+  "a reload that lost the state gives the user\\u2019s entry its number back; the name of its step, which may speak of a discarded proposal, is not kept",
+  "after a step back the entry on screen is the one a reload finds: not the later one\\u2019s number; none on a fragment somebody typed",
+  "no number is given to a link, to another address, to an entry that has a state, or by a copy of the app in a frame",
   "over the entry of a kept proposal, which is the user\\u2019s, the next one has its own and leads back there",
   "the entry of a proposal keeps its mark where the dataset is spelled in another way from now on, and is stepped out of once it is over",
   "the entry of a proposal that an earlier version of the page marked, in a tab open over the update, is stepped out of",
