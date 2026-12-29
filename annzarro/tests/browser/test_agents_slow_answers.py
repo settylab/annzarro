@@ -241,6 +241,47 @@ def test_a_late_reply_raises_nothing_after_a_stop_a_pause_or_a_lock(panel, by, l
     assert _sent(mock) == ["add", "change"] and mock.grants[0]["level"] == "ask"
 
 
+ALL = "[data-focus-key='pause-all']"
+SAYS_RESUME_ALL = f"{ALL}:has-text('Resume all agents')"
+
+
+def _all_paused(page, mock):
+    assert mock.paused and len(mock.count("POST", "pause-all")) == 1, "one press, and all are paused"
+    assert page.is_visible(SAYS_RESUME_ALL) and mock.grants[0]["level"] == "ask" and _row(page) == "ask"
+
+
+@pytest.mark.parametrize("way", [{}, {"early": True}, {"lost": True}, {"early": True, "lost": True}], ids=["its reply is slow", "it is slow", "its reply is lost", "it is slow and its reply is lost"])
+def test_a_wider_choice_still_on_its_way_raises_nothing_after_pause_all_agents(panel, way):
+    mock = AgentMock()
+    page = panel(mock, [grant("g1")])
+    page.click("[data-focus-key='level-change-g1']")
+    _hold(page, "/level", lambda: page.click(".session-card-ask button:has-text('Allow until this tab closes')"), **way)
+    page.click(ALL)
+    page.wait_for_selector(SAYS_RESUME_ALL)
+    _release(page)
+    _all_paused(page, mock)
+
+
+@pytest.mark.parametrize("early", [False, True], ids=["its reply is slow", "it is slow"])
+@pytest.mark.parametrize("level", ["ask", "add"])
+def test_a_choice_in_another_tab_while_pause_all_agents_is_on_its_way_leaves_all_paused(panel, level, early):
+    mock = AgentMock()
+    page = panel(mock, [grant("g1")])
+    _choose(page, "change")
+    page.wait_for_selector(".agents-level[data-level='change']")
+    _hold(page, "pause-all", lambda: page.click(ALL), early=early)
+    if level == "add" and not early:          # the server has paused all already
+        with pytest.raises(AssertionError, match="paused"):
+            mock.elsewhere("grants/g1/level", {"level": level, "page": "b" * 16})
+        mock.bump()
+    else:
+        mock.elsewhere("grants/g1/level", {"level": level, "page": "b" * 16})
+    page.wait_for_selector(".agents-level[data-level='change']", state="detached")
+    _release(page)
+    page.wait_for_selector(SAYS_RESUME_ALL)
+    _all_paused(page, mock)
+
+
 def test_a_lost_raise_that_reaches_the_server_after_ask_every_time_raises_nothing(panel):
     mock = AgentMock()
     page = panel(mock, [grant("g1")])

@@ -3400,6 +3400,7 @@
  ],
  "annzarro/tests/browser/test_agents_slow_answers.py": [
   "test_a_cancel_while_the_key_is_checked_leaves_the_page_locked",
+  "test_a_choice_in_another_tab_while_pause_all_agents_is_on_its_way_leaves_all_paused",
   "test_a_deny_while_the_allow_is_sent_leaves_the_agent_without_access",
   "test_a_dialog_whose_close_was_refused_still_takes_an_answer",
   "test_a_late_reply_does_not_end_the_unlock_by_a_second_key",
@@ -3409,6 +3410,7 @@
   "test_a_second_unlock_waits_for_the_first",
   "test_a_tab_that_was_idle_says_once_that_something_changed_and_then_takes_the_choice",
   "test_a_tick_at_values_leaves_the_images_choice_alone",
+  "test_a_wider_choice_still_on_its_way_raises_nothing_after_pause_all_agents",
   "test_after_a_refused_key_the_right_one_unlocks",
   "test_ask_every_time_holds_where_the_raise_reaches_the_server_after_it",
   "test_ask_every_time_takes_back_a_level_that_is_still_being_sent",
