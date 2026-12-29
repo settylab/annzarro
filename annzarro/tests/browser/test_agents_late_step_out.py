@@ -12,7 +12,7 @@ import pytest
 from annzarro.tests.browser.agents_mock import grant
 from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_proposals import (  # noqa: F401  (`server` and `browser` are fixtures)
-    CHANGED, FEWER, IDX, INTENT, ONE, OPENED, P1, P2, P3, SETTLED, STUCK, _card, _discard, _doc, _entry_written, _open, _open_in_uploads, _back_to, _intent_stays, _reloaded, _sharing, _start_filter_case, _tiles, _wait,
+    BREAK, CHANGED, FEWER, IDX, INTENT, MEND, ONE, OPENED, P1, P2, P3, SETTLED, STUCK, _card, _discard, _doc, _entry_written, _open, _open_in_uploads, _back_to, _intent_stays, _reloaded, _sharing, _start_filter_case, _tiles, _wait,
     _where, browser, server)
 from annzarro.tests.browser.test_a_step_writes_nothing import CAN, HOLD, _harmless
 from annzarro.tests.browser.test_back_while_a_change_is_written import HELD
@@ -334,10 +334,16 @@ def test_a_proposal_that_ended_is_called_closed_only_once_it_is_off_the_screen(s
     Why it ended is said all the same, once: after a Keep that did not count above all."""
     ctx, page, mock = _previewed(server, browser, earlier=True)
     page.evaluate("() => { " + HELD_STEP + " }")
-    page.evaluate("""(id) => { window.__bare = 0; window.__said = []; const look = () => { const on = !!document.querySelector(`.tile[data-tile-id="${id}"]`);
+    page.evaluate(BREAK)      # nor does the view before load where the page tries again without that step, at the server's next state, whenever that comes
+    page.evaluate("() => { window.__tries = 0; for (const k of Object.keys(window.whole)) { const own = window.PanelManager[k]; window.PanelManager[k] = (...args) => { window.__tries += 1; return own(...args); }; } }")
+    page.evaluate("""(id) => { window.__bare = 0; window.__said = []; window.__why = window.__closed = 0; const look = () => { const on = !!document.querySelector(`.tile[data-tile-id="${id}"]`);
         if (on && !document.getElementById('agents-preview-bar')) window.__bare += 1;
         const told = [...document.querySelectorAll('.notification')].some((n) => n.textContent.includes('the preview was closed')); if (told && on) window.__said.push(on);
-        requestAnimationFrame(look); }; look(); }""", P3)
+        requestAnimationFrame(look); }; look();
+        new MutationObserver((all) => { for (const { addedNodes } of all) for (const n of addedNodes) if (n.nodeType === 1) {
+                if (n.textContent.includes('The agent withdrew this proposal.')) window.__why += 1;
+                if (n.textContent.includes('The agent withdrew this proposal, so the preview was closed.')) window.__closed += 1; } })
+            .observe(document.body, { childList: true, subtree: true }); }""", P3)
     if ending == "Revoke":
         page.click("#btn-agents")
         show_part(page, "Agents")
@@ -349,11 +355,23 @@ def test_a_proposal_that_ended_is_called_closed_only_once_it_is_off_the_screen(s
     else:
         mock.end(mock.proposals[-1]["id"], "withdrawn")
     page.wait_for_selector(STUCK, timeout=30000)
-    reason = "() => [...document.querySelectorAll('.notification')].filter((n) => n.textContent.includes('The agent withdrew this proposal.')).length"
-    _wait(page, lambda: page.evaluate(reason) == 1, "the user is told why")
+    _wait(page, lambda: page.evaluate("() => window.__why") == 1, "the user is told why")
     expect_stays(lambda: P3 in _tiles(page) and page.evaluate("() => [window.__bare, window.__said.length]") == [0, 0], "the bar stands, and nothing says that it was closed", page=page, seconds=2.0)
-    assert page.evaluate(reason) <= 1, "told once"
-    _discard(page)
+    if ending == "withdrawn":
+        for _ in range(2):
+            for shut in page.query_selector_all(".notification .notification-close"):      # one that still stands is not made anew by the same words
+                shut.click()
+            page.wait_for_selector(".notification", state="detached")
+            tries = page.evaluate("() => window.__tries")
+            mock.bump()
+            _wait(page, lambda: page.evaluate("() => window.__tries") > tries, "the page tries again")
+            page.wait_for_selector(f"{STUCK} button:has-text('Discard'):not([disabled])", timeout=30000)
+    assert page.evaluate("() => [window.__why, window.__bare, window.__said.length]") == [1, 0, 0], "why it ended is told once, however often the page tries"
+    page.evaluate(MEND)
+    mock.bump()      # the page's next try gets the proposal off the screen, and then it is called closed. Discard would come too late in a browser that tries by itself
+    _wait(page, lambda: page.evaluate("() => window.__closed") == 1, "the user is told that it was closed")
+    assert P3 not in _tiles(page) and page.evaluate("() => window.__said.length") == 0, "said only once it is off the screen"
+    expect_stays(lambda: page.evaluate("() => [window.__why, window.__closed]") == [1, 1], "each is told once", page=page, seconds=2.5)
     _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SETTLED), "the user's view is on screen")
     assert page.evaluate("() => window.__bare") == 0
     ctx.close()
@@ -647,7 +665,12 @@ def test_a_size_changed_before_preview_is_one_entry_and_one_undo(server, browser
         page.go_back()
     else:
         _discard(page)
-    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SETTLED), "the user's view stands")
+    try:
+        _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SETTLED), "the user's view stands")
+    except AssertionError as error:      # seen once in WebKit: the browser's Back had not moved at all
+        seen = page.evaluate("""() => ({ state: history.state, length: history.length, bar: (document.getElementById('agents-preview-bar') || {}).innerText || null,
+            entries: window.navigation ? [navigation.currentEntry.index, navigation.entries().length] : null })""")
+        raise AssertionError(f"{error}: {_tiles(page)}, settled {page.evaluate(SETTLED)}, {seen}") from None
     expect_stays(lambda: page.evaluate(f"() => ({IDX})()") == first + 1 and page.evaluate(SIZE_OF, P1) == [4.21, True], "one entry, in the user's size", page=page, seconds=2.0)
     page.click("#view-undo")
     _wait(page, lambda: page.evaluate(f"() => ({IDX})()") == first and page.evaluate(SIZE_OF, P1) == [3, True], "one Undo takes it back")

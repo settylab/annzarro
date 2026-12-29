@@ -3,6 +3,7 @@
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 """
 import os
+import time
 
 import pytest
 
@@ -218,17 +219,29 @@ PARTS = """async () => { const deep = await import('/static/js/utils/deeplink.js
 
 
 def _part_stands(page, part, plots, cells, why):
-    """Box, address and every plot are of one part of 40 cells: those drawn are ``cells``, or, where none are given, the same in all plots; returns them."""
-    def stands():
+    """Box, address and every plot are of one part of 40 cells: those drawn are ``cells``, or, where none are given, the same in all plots; returns them.
+    A plot that stays is drawn anew some time after a step and is not there for a moment: that is no other cells, and at the end every plot is there. A red tells its last looks."""
+    looks, stood, began = [], [], time.monotonic()
+
+    def look():
         now = page.evaluate(PARTS)
-        drawn = set(now["drawn"].values())
-        return sorted(now["drawn"]) == plots and len(drawn) == 1 and len(next(iter(drawn)).split(",")) == 40 and now["box"] == str(part + 1) and now["address"] == part and (cells is None or drawn == {cells})
+        looks.append((round(time.monotonic() - began, 2), now["box"], now["address"], {k: (len(v.split(",")), v[:24]) for k, v in now["drawn"].items()}))
+        return now, {v for v in now["drawn"].values() if v}
+
+    def right(now, drawn):
+        return len(drawn) <= 1 and all(len(one.split(",")) == 40 for one in drawn) and now["box"] == str(part + 1) and now["address"] == part and (cells is None or drawn <= {cells})
+
+    def stands():
+        now, drawn = look()
+        stood[:] = drawn if sorted(now["drawn"]) == plots and all(now["drawn"].values()) and right(now, drawn) else []
+        return bool(stood)
     try:
         _wait(page, stands, why, timeout=30.0)
-        expect_stays(stands, "nothing late puts other cells under it", page=page, seconds=1.5)
+        expect_stays(lambda: right(*look()), "nothing late puts other cells under it", page=page, seconds=1.5)
+        _wait(page, stands, f"{why}, and every plot is there at the end", timeout=30.0)
     except AssertionError as error:
-        raise AssertionError(f"{error}: {str(page.evaluate(PARTS))[:900]}") from None
-    return next(iter(page.evaluate(PARTS)["drawn"].values()))
+        raise AssertionError(f"{error}: the last looks (s, box, address, cells of each plot): {looks[-8:]}") from None
+    return stood[0]      # of the last look that stood: a new one may meet a plot that is drawn anew
 
 
 @pytest.mark.parametrize("cells", ["stand", "are asked for", "are still read"])

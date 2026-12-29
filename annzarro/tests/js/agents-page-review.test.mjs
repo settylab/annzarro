@@ -162,3 +162,9 @@ test('"For you" says where an agent of another page belongs, with the button, an
         if (said) assert.ok(lines[0].textContent.includes(` belongs to ${said[0]}`) && lines[0].querySelector('button').textContent === said[1], lines[0].textContent);
     }
 });
+
+test('an agent\'s row is never drawn without its Pause: where that cannot be made, the building fails and the rows that stand are kept', () => {
+    const { pauseButton, ...without } = ctx, state = { grants: [grant({ way: 'http' })], policy: {} };
+    assert.ok(text(agentsSection(state, { ...without, pauseButton })).includes('Pause'));
+    assert.throws(() => agentsSection(state, without), /pauseButton/);
+});
