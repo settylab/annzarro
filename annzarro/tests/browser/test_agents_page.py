@@ -143,18 +143,27 @@ def tls_server(on_server, tmp_path_factory):
 
 
 @pytest.fixture(scope="module")
-def browser():
+def browser(request):
+    # the name lab.example.org leads to this machine, each engine by its own means; WebKit has none
+    ways = {"chromium": {"args": ["--host-resolver-rules=MAP lab.example.org 127.0.0.1", "--ignore-certificate-errors"]},
+            "firefox": {"firefox_user_prefs": {"network.dns.localDomains": "lab.example.org"}}}
     with playwright.sync_playwright() as p:
-        b = p.chromium.launch(args=["--host-resolver-rules=MAP lab.example.org 127.0.0.1", "--ignore-certificate-errors"])
+        b = p.chromium.launch(**ways.get(request.config.getoption("--engine"), {}))
         yield b
         b.close()
 
 
 def _context(browser, mock, **kw):
-    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, **kw)
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, ignore_https_errors=True, **kw)
     if mock is not None:
         mock.install(ctx)
     return ctx
+
+
+def _goto(page, address):
+    if "//lab.example.org" in address and page.context.browser.browser_type.name == "webkit":
+        pytest.skip("WebKit cannot be told where a made-up host name leads")
+    page.goto(address)
 
 
 def _open(browser, root, mock, path="/", **kw):
@@ -162,7 +171,7 @@ def _open(browser, root, mock, path="/", **kw):
     if mock is not None and mock.token:
         ctx.add_init_script(f"if (!localStorage.getItem({json.dumps(STORAGE_KEY)})) localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(mock.token)});")
     page = ctx.new_page()
-    page.goto(root + path)
+    _goto(page, root + path)
     return ctx, page
 
 
@@ -1641,7 +1650,7 @@ def test_an_unlock_key_in_a_plain_http_address_beyond_loopback_is_never_sent_and
     mock = AgentMock(owner=False)
     ctx = _context(browser, mock)
     page = ctx.new_page()
-    page.goto(f"http://lab.example.org:{port}/#owner={OWNER_KEY}")
+    _goto(page, f"http://lab.example.org:{port}/#owner={OWNER_KEY}")
     _until_count(page, mock, "GET", "hello", 1)
     page.wait_for_function("() => !location.hash.includes('owner')")
     expect_stays(lambda: mock.count("POST", "owner") == [], "no key crosses the wire: nothing to wait for but a stretch with no request", page=page, seconds=1.5)
