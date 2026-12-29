@@ -300,7 +300,7 @@ CLOCK = """() => { window.__shown = {}; window.__down = null;
     const look = () => { for (const b of document.querySelectorAll('#agents-panel .agents-card button')) { const id = Object.values(b.closest('.agents-card').dataset).find((v) => v in window.__shown || b.getBoundingClientRect().width);
         if (id && !(id in window.__shown)) window.__shown[id] = performance.now(); } requestAnimationFrame(look); }; look(); }"""
 #: the focus moves, and before a timer can run the page is busy: what goes down now comes first
-BUSY = "(b) => { b.focus(); setTimeout(() => { b.blur(); b.focus(); const from = performance.now(); while (performance.now() - from < 300); }, 0); }"
+BUSY = "(b) => { b.focus(); setTimeout(() => { b.blur(); b.focus(); const from = window.__moved = performance.now(); while (performance.now() - from < 300); }, 0); }"
 #: a second finger, on what is no control
 FINGER = """() => { const at = document.querySelector('.agents-panel-head');
     at.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 77, pointerType: 'touch' })); }"""
@@ -334,14 +334,18 @@ def _early(world, name, order):
         card_stood(page)
         page.mouse.up() if order == "a second finger" else page.keyboard.up("Space")
         stood = page.evaluate("(id) => window.__down - window.__shown[id]", card)
-        if stood < STILL_MS:
+        # a key that went down before the focus moved is another case: the browser makes no click of it, so there is no press to refuse
+        too_soon = order == "the timer of a focus that moved" and page.evaluate("() => window.__down < window.__moved")
+        if stood < STILL_MS and not too_soon:
             return page, kind, card, f"{order}: the press went down {stood:.0f} ms after the card could be seen, and must stand {STILL_MS} ms"
+        if too_soon:
+            expect_stays(lambda: kind.done(page, world.mock, card) == 0, "a key without a click gives nothing", page=page, seconds=0.4)
         world.forget(card)
         page.wait_for_selector(f"[data-{kind.attr}='{card}']", state="detached", timeout=20000)
         away = page.locator("#agents-pane-you button:text-is('Put away')")
         if away.count():            # after two cards that ended so, the agent's next request is one line until the user moves on
             away.click()
-    pytest.fail("no press went down before the card's time in eight tries")
+    pytest.fail("no press went down in the order asked for before the card's time in eight tries")
 
 
 def test_space_must_go_down_after_the_cards_time_and_not_only_come_up_there(world):
