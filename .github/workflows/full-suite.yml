@@ -584,19 +584,21 @@ jobs:
 
   # The agents on Windows: the same helper and server tests as on macOS. Not in the verdict, and a failure does not fail the
   # run (continue-on-error): whether agents are offered on Windows is not decided. Each part has its own time limit, and a
-  # failure is printed when it happens, so that a part that runs out of time has still said what failed.
+  # failure is printed when it happens, so that a part that runs out of time has still said what failed. A test that runs for ten minutes
+  # prints where each of its threads stands.
   windows-agents:
     name: Windows agents (helper, server; may fail)
     needs: plan
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
     runs-on: windows-latest
-    timeout-minutes: 170           # more than the steps' limits together: a job that runs out of time is cancelled
+    timeout-minutes: 240           # more than the steps' limits together: a job that runs out of time is cancelled
     continue-on-error: true
     env:
       PYTHONUNBUFFERED: '1'
       # logical: `auto` counts physical cores, half of what the runner has
       PYTEST_ARGS: >-
         -v -rsxfE -n logical -p no:cacheprovider -p annzarro.tests.failures_at_once --tb=short --continue-on-collection-errors
+        -o faulthandler_timeout=600
       HELPER: annzarro/tests/agent/bridge
       SERVER: >-
         annzarro/tests/server/test_agent*.py
@@ -641,23 +643,35 @@ jobs:
         shell: bash
         run: python -m pytest $PYTEST_ARGS $HELPER --shard 2/2
 
-      - name: Server 1/3
+      - name: Server 1/5
         if: ${{ !cancelled() }}
         timeout-minutes: 30
         shell: bash
-        run: python -m pytest $PYTEST_ARGS $SERVER --shard 1/3
+        run: python -m pytest $PYTEST_ARGS $SERVER --shard 1/5 --dist worksteal
 
-      - name: Server 2/3
+      - name: Server 2/5
         if: ${{ !cancelled() }}
         timeout-minutes: 30
         shell: bash
-        run: python -m pytest $PYTEST_ARGS $SERVER --shard 2/3
+        run: python -m pytest $PYTEST_ARGS $SERVER --shard 2/5 --dist worksteal
 
-      - name: Server 3/3
+      - name: Server 3/5
         if: ${{ !cancelled() }}
         timeout-minutes: 30
         shell: bash
-        run: python -m pytest $PYTEST_ARGS $SERVER --shard 3/3
+        run: python -m pytest $PYTEST_ARGS $SERVER --shard 3/5 --dist worksteal
+
+      - name: Server 4/5
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        shell: bash
+        run: python -m pytest $PYTEST_ARGS $SERVER --shard 4/5 --dist worksteal
+
+      - name: Server 5/5
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        shell: bash
+        run: python -m pytest $PYTEST_ARGS $SERVER --shard 5/5 --dist worksteal
 
   # LQ1: the gzip budget of the Plotly bundle under stock zlib.
   stock-zlib:
