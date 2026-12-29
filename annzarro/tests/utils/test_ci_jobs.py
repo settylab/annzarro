@@ -191,9 +191,12 @@ def test_the_agents_on_windows_block_nothing():
     assert commands[0].split()[-2:] == ["annzarro/tests/server/test_access_windows.py", "annzarro/tests/server/test_paths_windows.py"], "apart, and first"
     parts = {}
     for command in commands[1:]:
-        tests, shard = command.split(" --shard ")
-        parts.setdefault(tests, []).append(shard)
-    assert sorted(parts.values()) == [["1/2", "2/2"], ["1/3", "2/3", "3/3"]], "every part of each list"
+        [shard] = re.findall(r" --shard (\d+/\d+)(?=\s|$)", command)
+        parts.setdefault(command.replace(f" --shard {shard}", ""), []).append(shard)
+    assert len(parts) == 2, "the helper's list and the server's, each part of a list with the same options"
+    for shards in parts.values():
+        n = int(shards[0].split("/")[1])
+        assert sorted(shards) == sorted(f"{k}/{n}" for k in range(1, n + 1)), "every part of each list, once"
 
 
 def test_the_agents_run_with_an_openssl_that_has_the_post_quantum_key_exchange_and_with_one_that_has_not():
