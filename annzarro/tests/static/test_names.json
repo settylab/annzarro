@@ -2826,6 +2826,7 @@
   "test_a_panel_that_cannot_be_taken_away_does_not_stop_the_saving",
   "test_a_plot_closed_before_preview_is_one_entry_and_stays_closed_as_the_user_had_it",
   "test_a_press_while_discard_draws_the_view_before_writes_nothing",
+  "test_a_proposal_that_ended_is_called_closed_only_once_it_is_off_the_screen",
   "test_a_proposal_that_only_changes_a_panel_is_not_the_users_view_either",
   "test_a_size_changed_before_preview_is_one_entry_and_one_undo",
   "test_a_size_that_is_kept_is_in_each_place",
@@ -11114,7 +11115,8 @@
   "J15: ENDED_WORDS names every ending of the server, the words as before",
   "S13: RANK is the order of the server levels, CHOICES names each, ELSEWHERE and QUESTION name each level above ask",
   "S14/J17: the unasked panels, the modes, the undo window and count, and the name cut are the contract\\'s",
-  "S19: the lease renewal of the page is levelRenewS of the server"
+  "S19: the lease renewal of the page is levelRenewS of the server",
+  "every sentence that says why a preview was closed ends with the words that are left out while it is still on screen"
  ],
  "annzarro/tests/js/agents-contract-scan.test.mjs": [
   "F8b: a dormant count over the maximum says the range it must be in",

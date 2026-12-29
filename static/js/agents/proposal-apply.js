@@ -15,7 +15,7 @@ import { forAnother, anotherWords } from './other-dataset.js';
 import { beginPreview, keepPreview, closePreview, previewSettled, previewEnding, onceUsersView, isUsersPanel, BY, beforeSwitch, proposalCame, stepOutAwaited, stepUnapplied, stepUnderWay, onPreviewsEntry, onPassedOver, usersViewOn, viewSettled } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { unanswered, refusedWords } from './refused-words.js';
-import { STUCK_WORDS, UNKNOWN_WORDS, NOT_READ, CLOSED_WORDS, NOT_ON_SCREEN, CHANGING, LOADING } from './proposal-words.js';
+import { STUCK_WORDS, UNKNOWN_WORDS, NOT_READ, CLOSED_WORDS, CLOSING, NOT_ON_SCREEN, CHANGING, LOADING } from './proposal-words.js';
 import { SWITCH_WAIT_MS, LEFT_WORDS, WAITS_WORDS, TOO_LONG_WORDS, NEVER_CAME_WORDS, STOPPED_WORDS, createGiveWay, endedInTime, isStopped } from './switch-wait.js';
 import { panelSetToView } from '../utils/deeplink.js';
 import { asksForNames, diffOnScreen } from '../app/kept-filter.js';
@@ -336,7 +336,7 @@ export function createProposals(env) {
             await end(ended, goBack(ended));
             if (tell) await ask(send(proposal, PHASE.discarded, null, null, null));
             if (then) send(proposal, then, null, null, null);      // not waited for: a switch is not held up by the server
-            if (sentence) say(sentence);
+            if (sentence && !(preview && ended.stuck)) say(preview ? sentence.replace(CLOSING, '') : sentence);      // still on screen (stuck): why it ended, once
         } finally {
             busy = false;
             leaving = null;

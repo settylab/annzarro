@@ -328,6 +328,37 @@ def test_undo_is_there_again_where_discards_step_never_lands(server, browser):  
     ctx.close()
 
 
+@pytest.mark.parametrize("ending", ["Revoke", "withdrawn", "Keep"])
+def test_a_proposal_that_ended_is_called_closed_only_once_it_is_off_the_screen(server, browser, ending):  # noqa: F811
+    """The step out of it never lands (held; a browser can lose one while the page writes its address): the proposal stays, and in no frame without its bar.
+    Why it ended is said all the same, once: after a Keep that did not count above all."""
+    ctx, page, mock = _previewed(server, browser, earlier=True)
+    page.evaluate("() => { " + HELD_STEP + " }")
+    page.evaluate("""(id) => { window.__bare = 0; window.__said = []; const look = () => { const on = !!document.querySelector(`.tile[data-tile-id="${id}"]`);
+        if (on && !document.getElementById('agents-preview-bar')) window.__bare += 1;
+        const told = [...document.querySelectorAll('.notification')].some((n) => n.textContent.includes('the preview was closed')); if (told && on) window.__said.push(on);
+        requestAnimationFrame(look); }; look(); }""", P3)
+    if ending == "Revoke":
+        page.click("#btn-agents")
+        show_part(page, "Agents")
+        page.click(".agents-row button:has-text('Revoke')")
+        page.click(".agents-row .session-card-ask button:has-text('Revoke')")
+    if ending == "Keep":      # the page has not heard of it yet
+        mock.proposals[-1].update(status="withdrawn", reviewing_until=None)
+        page.click("#agents-preview-bar button:has-text('Keep')")
+    else:
+        mock.end(mock.proposals[-1]["id"], "withdrawn")
+    page.wait_for_selector(STUCK, timeout=30000)
+    reason = "() => [...document.querySelectorAll('.notification')].filter((n) => n.textContent.includes('The agent withdrew this proposal.')).length"
+    _wait(page, lambda: page.evaluate(reason) == 1, "the user is told why")
+    expect_stays(lambda: P3 in _tiles(page) and page.evaluate("() => [window.__bare, window.__said.length]") == [0, 0], "the bar stands, and nothing says that it was closed", page=page, seconds=2.0)
+    assert page.evaluate(reason) <= 1, "told once"
+    _discard(page)
+    _wait(page, lambda: _tiles(page) == [P1] and page.evaluate(SETTLED), "the user's view is on screen")
+    assert page.evaluate("() => window.__bare") == 0
+    ctx.close()
+
+
 @pytest.mark.parametrize("earlier", [True, False], ids=["a change before the preview", "the preview is the first change"])
 @pytest.mark.parametrize("order", ["lands, Undo", "Undo, lands", "a change, lands, Undo"])
 def test_discards_step_lands_after_the_second_discard(server, browser, order, earlier):  # noqa: F811

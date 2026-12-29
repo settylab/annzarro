@@ -60,6 +60,11 @@ test('J15: ENDED_WORDS names every ending of the server, the words as before', a
     });
 });
 
+test('every sentence that says why a preview was closed ends with the words that are left out while it is still on screen', async () => {
+    const { ENDED_WORDS } = await load('agents/proposal-apply.js'), { CLOSED_WORDS, CLOSING } = await load('agents/proposal-words.js');
+    for (const words of [...Object.values(ENDED_WORDS), CLOSED_WORDS]) assert.ok(words.endsWith(`${CLOSING}.`) && words.split(CLOSING).length === 2, words);
+});
+
 // The values themselves are held by agents-contract-scan.test.mjs (by value); here each module must still read the contract.
 const source = (rel) => fs.readFileSync(new URL(`../../../static/js/agents/${rel}`, import.meta.url), 'utf8');
 for (const file of ['panel-levels.js', 'levels-hold.js', 'proposal-card.js', 'proposal-apply.js', 'proposal-auto.js', 'dom.js']) {
