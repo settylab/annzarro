@@ -76,10 +76,10 @@ function plotRow(api, drawn, panel, note, { names, fresh, openName }) {
         addPlot(another.document, panel, drawn.id);
         tell(['Added to your view.', ...anotherWords(another, { made: name, open: openName() })].join(' '));
     }, say);
-    const buttons = ofThisDataset(drawn) ? [button('Add to view', add, { kind: 'primary' })] : twoWays(name, { open, here, add: true, key: `${drawn.id}-${panel.id}` });
+    const buttons = ofThisDataset(drawn) ? [button('Add to view', add, { kind: 'primary', focusKey: `add-${drawn.id}-${panel.id}` })] : twoWays(name, { open, here, add: true, key: `${drawn.id}-${panel.id}` });
     return h('div', { class: 'agents-drawn-plot d-flex gap-2 align-items-start mb-2' }, thumb(api, panel.urls[first], panel.title || panel.id),
         h('div', { class: 'small flex-grow-1' }, h('div', {}, kindLabel(panel.type), panel.title ? ` ${quoted(panel.title)}` : ''),
-            h('div', { class: 'd-flex gap-1 flex-wrap mt-1' }, ...buttons, button('Download', save))));
+            h('div', { class: 'd-flex gap-1 flex-wrap mt-1' }, ...buttons, button('Download', save, { focusKey: `download-${drawn.id}-${panel.id}` }))));
 }
 
 /** The `drawn` hook of the panel (agents/hooks.js). */

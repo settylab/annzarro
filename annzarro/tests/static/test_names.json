@@ -2697,6 +2697,10 @@
   "test_the_first_answer_wins_and_a_click_during_the_fade_does_nothing",
   "test_the_other_tests_wait_until_the_dialog_takes_an_answer"
  ],
+ "annzarro/tests/browser/test_agents_drawing_of_several_plots.py": [
+  "test_a_key_opens_the_plot_that_has_the_focus_also_after_the_card_was_drawn_anew",
+  "test_the_first_press_opens_the_plot_it_is_for_also_while_others_are_out_of_sight"
+ ],
  "annzarro/tests/browser/test_agents_drawn_all_the_same.py": [
   "test_a_name_that_cannot_be_drawn_leaves_the_rows_of_the_others",
   "test_a_part_that_could_not_be_drawn_is_right_once_it_can",
