@@ -170,11 +170,13 @@ export function guardPresses(root, host, plain) {
 
     const clear = (ms) => { clearTimeout(hide); hide = setTimeout(() => { said.textContent = ''; look(); }, ms); };
     /** `stays`: the card is as the user read it, so the line may lie on it, and the page scrolls nothing for it: who brings the button to its place before each press would never meet it standing.
-     * Nor does it for the list of agents: the stops of the others would move. There the line stands above what was pressed, or above the question it answers. */
+     * Nor does it for the list of agents: the stops of the others would move. There the line stands above what was pressed, or above the question it answers.
+     * Nor for one plot of a drawing, whose card holds several: it stands at that plot's buttons, or a second press at the same place would be for another plot. */
     function tell(el, words, stays = false) {
         const lay = lain(el);
         said.textContent = words;
-        const about = cardOf(el) || questionOf(el) || el.closest('.form-check') || el, still = stays || !cardOf(el);
+        const plot = el.closest('.agents-drawn-plot') && el.parentElement;
+        const about = plot || cardOf(el) || questionOf(el) || el.closest('.form-check') || el, still = stays || !!plot || !cardOf(el);
         const { width, height } = said.getBoundingClientRect(), under = () => about.getBoundingClientRect().bottom + 2;
         const missing = under() + height + 4 - Math.min(innerHeight, root.querySelector('.agents-below').getBoundingClientRect().top);
         // under the card, never over what it asks, for that is to be read now; the panel's lower padding, above its foot, leaves room for it under the last one
@@ -245,7 +247,8 @@ export function guardPresses(root, host, plain) {
     function notCounted(key, at) {
         const near = standing(key), about = near || (at && root.contains(at) ? at : null);
         if (!about) return;
-        tell(about, near && takesAway(near) ? NOT_STOPPED : CHANGED_UNDER);
+        const stop = !!near && takesAway(near);
+        tell(about, stop ? NOT_STOPPED : CHANGED_UNDER, stop && !!cardOf(near));      // a stop keeps its place, for it is pressed again
         clear(SAID_MS);      // its full time in any case: who misses it takes the agent for stopped
     }
     function stopEnds(id, at, { clientX: x, clientY: y } = {}) {

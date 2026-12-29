@@ -3181,6 +3181,11 @@
   "test_space_held_a_little_long_pauses_once_and_does_not_resume",
   "test_while_it_is_pausing_it_says_so_through_a_redraw_and_a_second_press_pauses_again"
  ],
+ "annzarro/tests/browser/test_agents_press_answered_in_place.py": [
+  "test_a_stop_that_did_not_count_keeps_its_place_and_pressed_again_there_it_counts",
+  "test_add_to_view_pressed_too_soon_is_answered_at_that_plot_and_pressed_again_there_it_opens",
+  "test_what_the_sentence_lies_over_gives_nothing_until_it_has_been_in_sight_again"
+ ],
  "annzarro/tests/browser/test_agents_press_guard.py": [
   "test_a_card_that_came_under_a_dialog_has_its_time_when_the_dialog_goes",
   "test_a_card_that_moved_up_under_the_finger_takes_no_press_at_once",
