@@ -246,6 +246,59 @@ def test_who_turns_the_wheel_to_the_last_card_and_presses_soon_is_heard_the_firs
     assert page.locator(".agents-too-soon").inner_text() == "", "nothing was refused"
 
 
+#: the first button that draws, where a finger can come down on it
+A_DRAW = """() => { for (const b of document.querySelectorAll("#agents-pane-you [data-focus-key^='draw-']")) { const r = b.getBoundingClientRect(), y = r.top + r.height / 2; if (document.elementFromPoint(r.left + 15, y) === b) return [r.left + 15, y]; } return null; }"""
+
+
+@pytest.mark.parametrize("when", ["while it glides", "as it has just come to stand"])
+def test_a_finger_on_a_list_that_was_flung_gives_nothing_and_the_next_press_counts(world, when):  # noqa: F811
+    """While the list glides the browser takes the finger to stop it, and makes no press of it: nothing is given, and there is nothing to say."""
+    page = world.open()
+    if page.context.browser.browser_type.name != "chromium":
+        pytest.skip("this finger is Chromium's own tool")
+    for n in range(1, 9):
+        _drawing(world.mock, n, world.a)
+    page.set_viewport_size({"width": 1440, "height": 640})
+    world.show()
+    world.button(KINDS["draw"], "r8").wait_for(timeout=20000)
+    card_stood(page)
+    finger, around = page.context.new_cdp_session(page), page.locator("#agents-panel").bounding_box()
+
+    def touch(kind, *at):
+        finger.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": at[0], "y": at[1]}] if at else []})
+
+    def tap():
+        at = page.evaluate(A_DRAW)
+        assert at, "the case: a button lies free"
+        touch("touchStart", *at)
+        touch("touchEnd")
+
+    def given():
+        return len(world.mock.count("POST", "/consent"))
+    page.evaluate(f"""() => {{ const root = {ROOT}; root.addEventListener('scroll', () => {{ window.__stands = performance.now(); }}, true);
+        root.addEventListener('pointerdown', () => {{ window.__took = performance.now() - window.__stands; }}, true); }}""")
+    x, y = around["x"] + around["width"] / 2, around["y"] + 500
+    touch("touchStart", x, y)
+    for step in range(1, 11):
+        touch("touchMove", x, y - 30 * step)
+    was = page.evaluate(TOP)
+    touch("touchEnd")
+    page.wait_for_function(f"(was) => {ROOT}.scrollTop > was + 20", arg=was, polling="raf", timeout=10000)      # it goes on by itself
+    if when != "while it glides":
+        page.wait_for_function("() => performance.now() - window.__stands > 200", polling="raf", timeout=20000)
+        page.wait_for_function(f"() => {{ if (!({A_DRAW})()) {ROOT}.scrollTop += 40; return ({A_DRAW})() && performance.now() - window.__stands > 100; }}", polling="raf", timeout=10000)
+    tap()
+    took = page.evaluate("() => window.__took")
+    assert took < (100 if when == "while it glides" else 600), f"the case: {when}, not {took:.0f} ms after"
+    expect_stays(lambda: given() == 0, "nothing is given", page=page, seconds=0.6)
+    if when != "while it glides":
+        assert page.locator(".agents-too-soon").inner_text(timeout=3000) == MOVED
+    card_stood(page)
+    tap()
+    expect_stays(lambda: True, "the request is on its way", page=page, seconds=0.5)
+    assert given() == 1, "an honest press counts"
+
+
 #: news of the first agent that nobody pressed for, and what its row says without it: it moves the rows below
 NEWS = {
     "it asked, from an address": ({"last_used": "2026-12-11T14:00:09Z", "last_address": "10.0.0.9"}, {"last_used": None, "last_address": None}),

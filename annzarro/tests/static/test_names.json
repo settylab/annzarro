@@ -3071,6 +3071,7 @@
  "annzarro/tests/browser/test_agents_page_scrolls.py": [
   "test_a_card_that_the_page_scrolls_under_the_finger_gives_nothing_at_once",
   "test_a_drawing_does_not_cut_the_scrolling_back_while_a_stop_has_the_focus",
+  "test_a_finger_on_a_list_that_was_flung_gives_nothing_and_the_next_press_counts",
   "test_a_key_counts_at_once_on_a_button_that_has_had_the_focus_whatever_scrolled",
   "test_a_key_on_what_takes_away_counts_at_once_wherever_it_stands",
   "test_a_key_right_after_the_focus_came_and_scrolled_is_refused_once",
