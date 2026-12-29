@@ -156,7 +156,8 @@ def test_a_frame_the_host_did_not_make_refuses_even_while_a_claim_is_held(page):
         window.annzarroAgentStage = { accepts: () => false };      // a claim exists, but not for this frame
         const f = document.createElement('iframe'); f.id = 'other';
         const r = await fetch('/agent/stage?dataset_path=x', { headers: %s });
-        f.srcdoc = (await r.text()).replace('<head>', '<head><base href="/">');
+        // with this page's address, as the host hands it over: else a browser that holds 'self' against none there runs nothing in it, and nothing says why
+        f.srcdoc = (await r.text()).replaceAll('&#39;self&#39;', `&#39;self&#39; ${location.origin}`).replace('<head>', '<head><base href="/">');
         document.body.appendChild(f);
     }""" % __import__("json").dumps(page.owner))
     page.wait_for_function("() => document.getElementById('other').contentWindow.__azStage", timeout=30000)
