@@ -844,8 +844,8 @@ def test_a_list_that_gets_shorter_keeps_its_end_and_the_button_stands_under_the_
 
 @pytest.mark.parametrize("where", [".agents-below", "#agents-pane-you"], ids=["the lower end was higher", "the list was longer"])
 @pytest.mark.parametrize("how", ["wheel", "frame by frame"])
-def test_scrolling_up_from_an_end_that_is_kept_empty_costs_no_time(world, how, where):
-    """The empty end goes step by step as the user scrolls up: that is no change of what they see."""
+def test_scrolling_up_from_an_end_that_is_kept_empty_costs_the_time_of_the_scrolling_alone(world, how, where):
+    """The empty end goes step by step as the user scrolls up: that is no change of what they see, and once the list stands nothing more goes."""
     page, kind = world.open(), KINDS["draw"]
     for n in range(1, 7):
         _drawing(world.mock, n, world.a)
@@ -871,6 +871,10 @@ def test_scrolling_up_from_an_end_that_is_kept_empty_costs_no_time(world, how, w
     after = page.evaluate(high)
     assert after[0] < before[0] - 100 and after[1] < before[1] - 100, "the case: the empty end went with the scrolling"
     box = world.button(kind, "r6").bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    world.refused(kind, "r6", MOVED)
+    card_stood(page)
+    assert (world.button(kind, "r6").bounding_box(), page.evaluate(high)) == (box, after), "the list stands, and so does its end"
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     world.takes(kind, "r6")
 

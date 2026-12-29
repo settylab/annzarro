@@ -3159,7 +3159,7 @@
   "test_an_honest_press_counts_whatever_ends_before_it",
   "test_in_a_low_window_the_foot_leaves_some_of_the_list_in_sight",
   "test_nothing_slides_at_the_lists_end_when_the_foot_comes_and_goes",
-  "test_scrolling_up_from_an_end_that_is_kept_empty_costs_no_time",
+  "test_scrolling_up_from_an_end_that_is_kept_empty_costs_the_time_of_the_scrolling_alone",
   "test_space_must_go_down_after_the_cards_time_and_not_only_come_up_there",
   "test_the_first_press_counts_a_second_after_what_lay_over_it_went_and_a_stop_at_once",
   "test_the_line_covers_no_word_of_the_card_also_at_the_lower_edge",
