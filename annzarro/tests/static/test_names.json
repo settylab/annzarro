@@ -2609,6 +2609,7 @@
  "annzarro/tests/browser/test_agent_stage_calls_nobody.py": [
   "test_a_gene_set_in_the_frame_says_why_and_sends_nothing",
   "test_one_plot_asked_for_opens_that_plot_and_its_sources_only",
+  "test_the_frame_runs_the_app_s_own_files_and_no_script_of_another_address",
   "test_the_frame_s_own_policy_refuses_what_no_script_wrapper_sees"
  ],
  "annzarro/tests/browser/test_agent_stage_login.py": [
@@ -17498,6 +17499,12 @@
   "a data: URL becomes a Blob without fetch",
   "in the stage each section is told why instead of being sent",
   "outside the stage a request goes out; in the stage it never reaches fetch"
+ ],
+ "annzarro/tests/js/stage-host-policy.test.mjs": [
+  "an address a policy cannot name is left out, and the document stays as it was sent",
+  "no part of the address but where the page is comes into the policy",
+  "the page's own address stands beside every 'self' of the policy, whatever it is called",
+  "with sign-in the frame goes to the address, and nothing is rewritten"
  ],
  "annzarro/tests/js/stage-plan.test.mjs": [
   "a plot knows whether the set gave it a title, and the open titles cover the four plot types",

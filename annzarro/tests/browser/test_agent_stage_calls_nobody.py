@@ -119,3 +119,22 @@ def test_the_frame_s_own_policy_refuses_what_no_script_wrapper_sees(stage):
     blocked = page.evaluate("() => window.__frame.window().__azStage.blocked")
     assert "GET https://string-db.org" in blocked, "stage-mode refused it itself, before the policy was asked: " + str(blocked)
     assert services.calls == [] and services.unmocked == []
+
+
+def test_the_frame_runs_the_app_s_own_files_and_no_script_of_another_address(stage):
+    """The policy the page hands over with the document names this page's own address, for a browser that holds 'self' against none there: another port is
+    another address, and the user's own page keeps the policy it was sent with."""
+    page, services = stage
+    assert page.evaluate(OPEN, [_doc(), STORE, [A]])["status"] == "success", "the app started in the frame"
+    asked = []
+    page.on("request", lambda r: asked.append(r.url) if "elsewhere" in r.url else None)
+    root = page.evaluate("() => location.origin")
+    for other in ("http://127.0.0.1:9/elsewhere.js", root.replace("127.0.0.1", "localhost") + "/elsewhere.js"):
+        seen = page.evaluate("""(src) => new Promise((done) => { const w = window.__frame.window(), script = w.document.createElement('script');
+            w.document.addEventListener('securitypolicyviolation', (e) => done([e.violatedDirective, e.blockedURI]), { once: true });
+            script.onload = () => done('it ran'); script.src = src; w.document.head.appendChild(script); })""", other)
+        assert seen[0].startswith("script-src") and seen[1].startswith(other.rsplit("/", 1)[0]), seen
+    assert asked == [], "refused before anything is asked for"
+    policy = page.evaluate("() => window.__frame.window().document.querySelector('meta[http-equiv]').content")
+    assert {word for word in policy.replace(";", " ").split() if "//" in word} == {root}, "one address, and it is the page's"
+    assert page.evaluate("() => document.querySelector('meta[http-equiv=\"Content-Security-Policy\"]')") is None, "the user's own page has none but the server's"

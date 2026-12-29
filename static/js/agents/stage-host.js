@@ -33,6 +33,16 @@ const STEP_MS = 100;
 
 const STAGE = documents.stage;
 
+/** The policy tag the server writes into the document, 'self' as it stands there, and an address a policy can name: http or https, a name or an IPv4 address, a port. */
+const POLICY_TAG = /<meta http-equiv="Content-Security-Policy"[^>]*>/, SELF = /&#39;self&#39;/g, NAMEABLE = /^https?:\/\/[a-z0-9.-]+(:\d+)?$/;
+
+/**
+ * The document with this page's own address written beside 'self' in its policy tag. That is what 'self' means in a frame this page fills, but Firefox
+ * holds it against no address there and refuses the app's own files. It is the address the browser has the page from, and nothing that was sent; one a
+ * policy cannot name (IPv6) is left out: 'self' stands alone.
+ */
+const withOwnAddress = (text, { origin }) => (NAMEABLE.test(origin) ? text.replace(POLICY_TAG, (tag) => tag.replace(SELF, (self) => `${self} ${origin}`)) : text);
+
 /** The next animation frame, or `STEP_MS` later where the browser has paused frames (a tab in the background): a timer is the fallback. */
 function tick(win) {
     return new Promise((resolve) => {
@@ -109,7 +119,7 @@ export function createStageHost({ appUrl, headers = () => ({}), win = window, fe
                 const base = `<base href="${new URL(appUrl('/'), win.location.href).href}">`;
                 const text = await response.text();
                 if (frame !== there) return;      // given up meanwhile: a later frame is not this one's
-                there.srcdoc = text.replace('<head>', `<head>${base}`);
+                there.srcdoc = withOwnAddress(text, win.location).replace('<head>', `<head>${base}`);
             } else {
                 there.src = address;
             }
