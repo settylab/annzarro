@@ -177,8 +177,8 @@ def test_its_rows_have_their_names_while_the_next_state_is_on_its_way(world, mad
 
     def late(press_it, count):
         """What the rows say after ``press_it`` while the state is held back, once ``count`` datasets are given by name."""
-        holding.append(True)
-        with page.expect_request(lambda r: "/agent/state" in r.url, timeout=30000):
+        with page.expect_request(lambda r: "/agent/state" in r.url, timeout=30000):      # listens first: one that is held back is heard too
+            holding.append(True)
             press_it()
         page.wait_for_function("n => document.querySelectorAll('.agents-row .agents-scope-name').length === n", arg=count, timeout=30000)
         said = given.all_text_contents(), used.all_text_contents()
