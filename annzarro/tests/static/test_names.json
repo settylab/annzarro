@@ -20258,6 +20258,7 @@
   "test_a_claim_returns_the_document_and_is_single",
   "test_a_dataset_the_user_turned_off_declines_at_once_with_no_card",
   "test_a_decision_that_stops_an_agent_ends_its_claimed_drawing_before_it_answers",
+  "test_a_drawing_asked_for_before_a_start_waits_for_the_users_press",
   "test_a_drawing_of_ours_with_local_references_is_still_accepted_as_svg",
   "test_a_drawing_that_is_finished_after_a_pause_is_not_accepted",
   "test_a_format_nobody_asked_for_is_refused",
@@ -20277,6 +20278,8 @@
   "test_a_request_needs_the_users_consent_and_a_claim_is_never_consent",
   "test_a_resume_all_does_not_touch_a_claimed_drawing",
   "test_a_size_times_its_scale_over_the_export_limit_is_refused_when_asked_for",
+  "test_a_start_that_cannot_write_it_down_leaves_agents_off",
+  "test_a_worker_that_comes_anew_while_the_server_runs_is_no_start",
   "test_activity_says_how_many_plots_were_drawn_and_none_where_none_was",
   "test_an_agent_has_one_drawing_running_and_one_waiting",
   "test_an_agent_may_ask_for_twenty_requests_and_sixty_plots_an_hour",
@@ -20327,6 +20330,7 @@
   "test_the_users_page_can_read_its_drawing_and_nobody_else_can",
   "test_three_cancels_in_a_row_pause_the_agent_and_a_finished_drawing_resets_the_count",
   "test_waiting_for_a_browser_or_for_the_user_ends_after_ten_minutes",
+  "test_what_has_ended_and_what_waited_already_are_as_before_a_start",
   "test_without_a_page_that_asked_for_the_state_the_request_waits_for_a_browser"
  ],
  "annzarro/tests/server/test_agent_route_bodies.py": [

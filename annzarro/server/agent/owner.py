@@ -438,7 +438,7 @@ def start_views(config):
     problem = prepare_run_dir(config)
     if problem:
         return problem
-    from . import grants, key_grants, levels, limits, nonces, pages, store, views
+    from . import grants, key_grants, levels, limits, nonces, pages, renders, store, views
     mark = str(run_dir(config) / VIEWS_MARK)
     with atomic_store.locked(mark):             # the workers of one start come together
         if under_gunicorn() and _holder(config) == (owner_pid(), True):
@@ -450,6 +450,11 @@ def start_views(config):
         limits.clear(config)        # the counts belong to one start
         levels.drop_all(config)     # no level outlives the server that gave it
         remove_open_files(config)   # and so do the files that opened a page of an earlier run
+        try:
+            renders.restarted(config)
+        except (OSError, ValueError, atomic_store.LockTimeout) as error:
+            logger.error("Agents: the drawings that wait could not be written: %s", type(error).__name__)
+            return Problem("AnnZarro could not write down that the drawings asked for before this start wait for the user", advice="Look whether the disk is full, then start AnnZarro again")
         pages.restarted(config)
         nonces.start(config)
         if any(g["status"] == "pending" and g.get("key") for g in store.read(config)["grants"].values()):

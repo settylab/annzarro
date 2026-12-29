@@ -193,11 +193,29 @@ def _overtake(config, req, verdict, now):
         else:
             _end(req, "declined", verdict.why, now)
         return
+    _wait_for_the_user(config, req, now, ASKED_AFTER_ALL)
+
+
+def _wait_for_the_user(config, req, now, why):
     _forget_results(config, req)
-    req.update(status="queued", consent=False, claim=None, current=None, waiting_ts=now, why=ASKED_AFTER_ALL)
+    req.update(status="queued", consent=False, clicked=False, claim=None, current=None, waiting_ts=now, why=why)
 
 
 ASKED_AFTER_ALL = "The user is asked before this drawing: what let you draw without asking has ended."
+ASKED_AFTER_A_START = "The user is asked before this drawing: AnnZarro was started again since you asked for it."
+
+
+def restarted(config) -> None:
+    """A start: a drawing that was asked for before it, also one the user had pressed for or a page was drawing, waits for the user's press. Raises
+    where that cannot be written down: no agent may work then."""
+    def due(data):
+        return [r for r in data["requests"].values() if r["status"] == "claimed" or r["status"] == "queued" and (r["consent"] or r.get("clicked"))]
+
+    def run(data):
+        for req in due(data):
+            _wait_for_the_user(config, req, clock(), ASKED_AFTER_A_START)
+    if due(read(config)):
+        update(config, run)
 
 
 def _forget_results(config, req):

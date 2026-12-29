@@ -5,14 +5,16 @@ Every guard and limit here has a test that fails when it is removed; the mutatio
 import base64
 import json
 import os
+import pathlib
 import stat
 import struct
 import zlib
 
 import pytest
 
-from annzarro.server.agent import grants, pages, render_routes, renders, store
-from annzarro.tests.server.agent_helpers import PAGE_ID, Page, kept, make_world
+from annzarro.server import atomic_store
+from annzarro.server.agent import PROBLEM, grants, levels, owner, pages, render_routes, renders, store
+from annzarro.tests.server.agent_helpers import PAGE_ID, Page, kept, make_agent_app, make_world
 
 CLAIM = "X-AnnZarro-Claim"
 SEEN = f"state?page={PAGE_ID}&load={PAGE_ID}"          # the state as a page asks for it, saying which it is
@@ -1084,7 +1086,6 @@ def test_a_resume_all_does_not_touch_a_claimed_drawing(env):
 
 
 def test_a_render_store_that_is_locked_does_not_fail_a_pause(env, monkeypatch):
-    from annzarro.server import atomic_store
     rid, token = claimed(env)
     gid = env.record(rid)["grant"]
 
@@ -1118,3 +1119,76 @@ def test_every_plot_type_of_the_panel_registry_is_a_plot_of_a_document():
     kept = [p["type"] for p in renders.plots_of(document)]
     assert kept == ["cell-plot", "gene-plot", "cell-gene", "cell-count"]
     assert sorted(kept) == sorted(e["type"] for e in panel_types() if e.get("plot") is True)
+
+
+# ---- a start of the server -------------------------------------------------------------------------------------------------------
+
+def started_again(env):
+    """The problem that keeps agents off after another start on the same state directory, or None. The user then opens the page anew."""
+    problem = make_agent_app(pathlib.Path(env.app.config["state_dir"]).parent, auth=env.app.config["auth_enabled"], state_dir=env.app.config["state_dir"],
+                          agent=env.app.config["agent"]).extensions.get(PROBLEM)
+    env.page = Page(env.app, "alice")
+    return problem
+
+
+def waits_for_the_user(env, rid):
+    row = env.record(rid)
+    assert (row["status"], row["consent"], row["clicked"], row["claim"], row["results"]) == ("queued", False, False, None, {})
+    shown = next(r for r in env.page.get("state").get_json()["renders"] if r["id"] == rid)
+    assert shown["consent_needed"] is True and shown["status"] == "waiting_for_user" and renders.ASKED_AFTER_A_START in shown["status_why"]
+    reply, token = env.claim(rid)
+    assert (reply.status_code, reply.get_json()["error"], token) == (409, "needs_consent", None)
+    return True
+
+
+@pytest.mark.parametrize("images", ["on", "ask"], ids=["images on Always", "the user had pressed Draw"])
+@pytest.mark.parametrize("taken", [False, True], ids=["waiting", "a page had it"])
+def test_a_drawing_asked_for_before_a_start_waits_for_the_users_press(env, images, taken):
+    gid = env.agent(images)
+    rid = env.make(gid)["id"] if images == "on" else consented(env, gid)
+    env.page.get("state")
+    token = None
+    if taken:
+        token = env.claim(rid)[1]
+        assert env.put(rid, token, "cell-plot-a", env.ok(png())).status_code == 200
+    assert started_again(env) is None
+    assert waits_for_the_user(env, rid)
+    if taken:
+        assert not list((renders.root_dir(env.app.config) / rid).glob("*.png")), "nothing half drawn is kept"
+        late = env.put(rid, token, "cell-plot-b", env.ok(png()))
+        assert late.status_code == 409 and late.get_json()["error"] == "not_claimed", "the page of before is refused"
+    assert env.page.post(f"renders/{rid}/consent").status_code == 200
+    assert env.claim(rid)[1], "its own press lets it be drawn"
+
+
+def test_what_has_ended_and_what_waited_already_are_as_before_a_start(env):
+    ended, token = claimed(env)
+    finish(env, ended, token)
+    asked = env.make(env.agent())["id"]
+    before = env.record(ended), env.record(asked)
+    assert started_again(env) is None
+    assert (env.record(ended), env.record(asked)) == before
+
+
+@pytest.mark.parametrize("error", [OSError("no space"), atomic_store.LockTimeout("held")], ids=["a full disk", "a lock that is held"])
+def test_a_start_that_cannot_write_it_down_leaves_agents_off(env, monkeypatch, error):
+    gid = env.agent("on")
+    env.make(gid)
+    left = [pathlib.Path(levels.path(env.app.config)), owner.run_dir(env.app.config) / "open-of-before.html"]
+    left[0].write_text(json.dumps({gid: {"level": "add", "page": PAGE_ID, "until": env.now + 100}}), encoding="utf-8")
+    monkeypatch.setattr(owner, "remove_open_files", lambda config, older_than=None: left[1].unlink(missing_ok=True))
+    left[1].write_text("", encoding="utf-8")
+
+    def fails(config, mutate):
+        raise error
+    monkeypatch.setattr(renders, "update", fails)
+    assert "wait for the user" in str(started_again(env))
+    assert not any(path.exists() for path in left), "what takes away is not held up"
+
+
+def test_a_worker_that_comes_anew_while_the_server_runs_is_no_start(env, monkeypatch):
+    monkeypatch.setattr(owner, "under_gunicorn", lambda: True)
+    monkeypatch.setattr(owner, "owner_pid", lambda: os.getpid())
+    rid = env.make(env.agent("on"))["id"]
+    assert owner.start_views(env.app.config) is None
+    assert env.record(rid)["consent"] is True and env.claim(rid)[1]
