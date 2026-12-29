@@ -425,8 +425,12 @@ def test_a_tab_that_runs_no_animation_frames_still_draws(page):
 #: What stands for a minute of the page's timers, ms.
 MINUTE_MS = 1000
 
-#: what the page plans for a minute later comes after `MINUTE_MS`
-SHORT_MINUTE = """(ms) => { const real = window.setTimeout; window.setTimeout = (fn, wait, ...rest) => real.call(window, fn, wait === 60000 ? ms : wait, ...rest); }"""
+#: what the page plans for a minute later comes `ms` after `aMinute(ms)`, what it has planned already as well; the frame itself has its whole minute to start, for an engine may need seconds
+SHORT_MINUTE = """() => { const set = window.setTimeout, clear = window.clearTimeout, planned = new Map(); let short = null;
+    window.setTimeout = (fn, wait, ...rest) => { const id = set.call(window, fn, wait === 60000 && short !== null ? short : wait, ...rest);
+        if (wait === 60000 && short === null) planned.set(id, () => fn(...rest)); return id; };
+    window.clearTimeout = (id) => { planned.delete(id); clear.call(window, id); };
+    window.aMinute = (ms) => { short = ms; if (ms !== null) for (const [id, fn] of planned) { clear.call(window, id); set.call(window, fn, ms); } planned.clear(); }; }"""
 
 
 def test_a_drawing_and_a_pause_may_last_over_a_minute_and_closing_the_frame_ends_the_call(page):
@@ -440,7 +444,7 @@ def test_a_drawing_and_a_pause_may_last_over_a_minute_and_closing_the_frame_ends
             route.continue_()
     page.route("**/data/**", data)
     _start(page)
-    page.evaluate(SHORT_MINUTE, MINUTE_MS)
+    page.evaluate(SHORT_MINUTE)
     page.evaluate("""([doc, store]) => {
         window.ids = Object.keys(doc.view.layout.panelConfigs);
         window.later = (ms) => { window.isLater = false; setTimeout(() => { window.isLater = true; }, ms); };
@@ -448,8 +452,8 @@ def test_a_drawing_and_a_pause_may_last_over_a_minute_and_closing_the_frame_ends
         window.opens = (frame) => frame.headless().open(doc, { dataset: store, staged: true, only: ids, timeoutMs: 120000 });
         window.runs = (frame, open) => frame.run(open ? doc : null, { ids: ids.slice(0, 1), formats: ['png'], timeoutMs: 90000, width: 640, height: 480, ...(open ? { open: { dataset: store } } : {}) }, {});
     }""", [_doc(), STORE])
-    page.evaluate("async ([store, ms]) => { window.frame = await __host.open({ id: 'long', dataset: store }); window.opening = opens(frame); opening.catch(() => {}); later(ms); }",
-                  [STORE, MINUTE_MS * 1.3])
+    page.evaluate("async ([store, ms]) => { window.frame = await __host.open({ id: 'long', dataset: store }); aMinute(ms); window.opening = opens(frame); opening.catch(() => {}); later(ms * 1.3); }",
+                  [STORE, MINUTE_MS])
     page.wait_for_function("() => window.isLater", timeout=MINUTE_MS * 2 + 30000)
     assert held, "the case: the opening waits for the server"
     there = "() => !!document.querySelector('iframe[data-az-stage]')"
@@ -463,6 +467,7 @@ def test_a_drawing_and_a_pause_may_last_over_a_minute_and_closing_the_frame_ends
     assert page.evaluate(there), "the frame was removed while the drawing waited for a pause"
     assert page.evaluate("() => ends(runs(frame, false))") == "success"
     holding[0] = True
+    page.evaluate("() => aMinute(null)")      # the next frames start within their whole minute again
     for call in ("opens(frame)", "runs(frame, true)"):
         got = page.evaluate("async (store) => { const frame = await __host.open({ id: 'closed', dataset: store }); const call = ends(" + call + "); __host.close(); return call; }", STORE)
         assert got == "error: The drawing frame was closed.", call
