@@ -50,6 +50,14 @@ def _rest(page, why):
     return _seen(page)
 
 
+def _mouse_through_the_message(page):
+    """Where the page says that the browser has no graphics, its message lies over the plot and takes the mouse: here it lets it through. The message in a browser that has graphics is
+    a fault, and falls."""
+    if page.locator(".no-webgl").count():
+        assert not page.evaluate("() => !!document.createElement('canvas').getContext('webgl')"), "the page says there are no graphics, and there are"
+        page.add_style_tag(content=".no-webgl { pointer-events: none !important; }")
+
+
 def _zoomed(world, by="the mouse", beside=False):
     """The user's UMAP, zoomed; `beside`: a second one below or next to it, with a zoom of its own from the link."""
     whole = {"equalAspect": True, "pointSize": 3, "autoPointSize": False, **UMAP}
@@ -57,6 +65,7 @@ def _zoomed(world, by="the mouse", beside=False):
     page = world.page(panels={P1: plot(P1, **whole, **(zoom if by == "a link" else {})), **({P2: plot(P2, **whole, **zoom)} if beside else {})})
     page.wait_for_selector(f".tile[data-tile-id='{P1}'] .js-plotly-plot .nsewdrag", state="attached", timeout=60000)
     page.wait_for_function(SETTLED, timeout=30000)
+    _mouse_through_the_message(page)
     opened = _rest(page, "the view that opened")
     if by == "the mouse":
         _drag(page, (.35, .35), (.6, .65))
