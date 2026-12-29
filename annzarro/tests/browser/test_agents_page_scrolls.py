@@ -3,6 +3,9 @@ what gives something takes no press at once at its new place (press-guard.js). T
 
 Needs Playwright (Chromium, or another with --engine); skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import time
+import warnings
+
 import pytest
 
 from annzarro.tests.browser.agents_mock import AgentMock, grant
@@ -677,34 +680,52 @@ def test_the_tab_key_reaches_what_takes_away_below_the_edge_and_the_text_goes_ba
 SLOW = """() => { const spin = () => { const until = performance.now() + 480; while (performance.now() < until); requestAnimationFrame(spin); }; requestAnimationFrame(spin); }"""
 
 
+#: how many frames may be painted after the list has moved before a press for what gives counts: one sees the move, one shows the button, one begins its time,
+#: and that is three more, for no frame counts for more than 200 ms of the 600. One is left over
+FRAMES = 7
+
+
+@pytest.mark.parametrize("pace", ["twice a second", "as ever"])
 @pytest.mark.parametrize("what", ["Resume", "Pause"])
-def test_a_page_that_paints_twice_a_second_takes_a_press_all_the_same(panel, what):  # noqa: F811
-    """As with a large plot and no graphics card: what gives counts within three seconds, what takes away at once."""
+def test_a_page_that_paints_twice_a_second_takes_a_press_all_the_same(panel, what, pace):  # noqa: F811
+    """As with a large plot and no graphics card: what gives counts after a few frames, what takes away at once. At the ordinary pace what gives counts within three seconds."""
     mock, page = _four(panel, paused=what == "Resume")
     css, tail = GIVES["Resume"][0], "g4/resume" if what == "Resume" else "g4/pause"
     page.locator(css).scroll_into_view_if_needed()
     page.wait_for_selector(f"{css}:not([aria-disabled])")
     card_stood(page)
-    page.evaluate("""(css) => { window.__moved = 0; window.__first = 0; window.__downs = 0; window.__took = [];
-        addEventListener('pointerdown', () => { window.__first ||= performance.now(); window.__downs += 1; }, true);
-        addEventListener('click', (event) => { if (event.target.matches(css)) window.__took.push(performance.now() - window.__moved); }); }""", css)
-    page.evaluate(SLOW)
+    page.evaluate("""(css) => { window.__moved = 0; window.__downs = []; window.__took = []; window.__frames = [];
+        const each = () => { window.__frames.push(performance.now()); requestAnimationFrame(each); }; requestAnimationFrame(each);
+        addEventListener('pointerdown', () => { window.__downs.push(performance.now()); }, true);
+        addEventListener('click', (event) => { if (event.target.matches(css)) window.__took.push(performance.now()); }); }""", css)
+    if pace == "twice a second":
+        page.evaluate(SLOW)
     page.evaluate(f"() => {{ {ROOT}.scrollTop -= 40; window.__moved = performance.now(); }}")
     now = _middle(page, css)
-    for _ in range(1 if what == "Pause" else 20):
+    until = time.monotonic() + 15
+    while time.monotonic() < until:
         page.mouse.click(*now)
-        if page.evaluate("() => window.__took.length"):
+        if what == "Pause" or page.evaluate("() => window.__took.length"):
             break
     for _ in range(40):
         if mock.count("POST", tail):
             break
         page.evaluate("() => new Promise((done) => setTimeout(done, 50))")
-    took = page.evaluate("() => window.__took")
-    assert len(mock.count("POST", tail)) == 1 and len(took) == 1, "it counted once"
-    assert what == "Resume" or page.evaluate("() => window.__downs") == 1, "a stop counts by its first press"
-    after = took[0] - page.evaluate("() => window.__first - window.__moved")          # of the first press: until that is there, each step of the test waits for a frame in some browsers
-    assert after < (3000 if what == "Resume" else 1500), f"{after:.0f} ms after the first press"
-    assert what == "Pause" or took[0] > 600, f"after {took[0]:.0f} ms"
+    downs, took = page.evaluate("() => [window.__downs, window.__took]")
+    before = page.evaluate("() => window.__downs.map((at) => window.__frames.filter((it) => it > window.__moved && it <= at).length)")          # each press: the frames painted since the move
+    said = f"{what}, {pace}: the presses after {before} frames, at {[round(at - downs[0]) for at in downs]} ms from the first one; it counted {[round(at - downs[0]) for at in took]} ms after that"
+    warnings.warn(said)
+    assert len(mock.count("POST", tail)) == 1 and len(took) == 1, f"it counted once; {said}"
+    assert what == "Resume" or len(downs) == 1, f"a stop counts by its first press; {said}"
+    assert what == "Pause" or took[0] - page.evaluate("() => window.__moved") > 600, f"too soon after the move; {said}"
+    after = took[0] - downs[0]          # of the first press: until that is there, each step of the test waits for a frame in some browsers
+    if what == "Pause":
+        assert after < 1500, said
+    elif pace == "as ever":
+        assert after < 3000, said
+    else:
+        assert all(frames < FRAMES for frames in before[:-1]), f"a press after {FRAMES} frames was refused; {said}"
+        assert after < 10000, said
 
 
 def test_a_page_that_stands_still_gives_the_focus_that_came_no_time(panel):  # noqa: F811
