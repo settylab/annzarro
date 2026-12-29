@@ -211,6 +211,41 @@ def test_a_card_that_the_page_scrolls_under_the_finger_gives_nothing_at_once(wor
         world.takes(kind, card)
 
 
+#: three plots of 400,000 points each beside the panel, made here
+LARGE_PLOTS = """async () => { const n = 400000, x = Float32Array.from({ length: n }, Math.random), y = Float32Array.from({ length: n }, Math.random);
+    for (let i = 0; i < 3; i += 1) { const el = document.createElement('div'); el.className = 'large-plot'; el.style.cssText = `position: fixed; left: ${i * 330}px; top: 120px; width: 320px; height: 400px`; document.body.append(el);
+        await window.Plotly.newPlot(el, [{ type: 'scattergl', mode: 'markers', x, y, marker: { size: 2 } }], {}, { staticPlot: true }); } }"""
+
+
+@pytest.mark.parametrize("beside", ["a small view", "three large plots"])
+def test_who_turns_the_wheel_to_the_last_card_and_presses_soon_is_heard_the_first_time(world, beside):  # noqa: F811
+    """The every-day way: eight cards wait, the user goes to the last one, looks, and presses 0.8 s after the list stands."""
+    page, kind = world.open(), KINDS["draw"]
+    for n in range(1, 9):
+        _drawing(world.mock, n, world.a)
+    if beside != "a small view":
+        page.evaluate(LARGE_PLOTS)
+    page.set_viewport_size({"width": 1440, "height": 640})
+    world.show()
+    found = world.button(kind, "r8")
+    found.wait_for(timeout=20000)
+    around = page.locator("#agents-panel").bounding_box()
+    page.mouse.move(around["x"] + around["width"] / 2, around["y"] + around["height"] / 2)
+    page.evaluate(f"""() => {{ const root = {ROOT}; root.addEventListener('scroll', () => {{ window.__stands = performance.now(); }}, true);
+        root.addEventListener('pointerdown', () => {{ window.__took = performance.now() - window.__stands; }}, true); }}""")
+    _wheel(page, 3000)
+    box = found.bounding_box()
+    there = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).dataset.focusKey", list(there)) == found.get_attribute("data-focus-key"), "the case: the wheel alone brought it into sight"
+    page.mouse.move(*there)
+    page.wait_for_function("() => performance.now() - window.__stands >= 800", polling="raf")
+    page.mouse.click(*there)
+    took = page.evaluate("() => window.__took")
+    assert 800 <= took < 1100, f"the case: some 0.8 s after the list stands, not {took:.0f} ms"
+    world.takes(kind, "r8")
+    assert page.locator(".agents-too-soon").inner_text() == "", "nothing was refused"
+
+
 #: news of the first agent that nobody pressed for, and what its row says without it: it moves the rows below
 NEWS = {
     "it asked, from an address": ({"last_used": "2026-12-11T14:00:09Z", "last_address": "10.0.0.9"}, {"last_used": None, "last_address": None}),

@@ -190,7 +190,7 @@ def test_a_card_that_moves_while_the_user_scrolls_takes_no_press_at_once(world, 
             if (n < 12) requestAnimationFrame(step); else done(was - place()); }; step(); })""")
     assert moved > 20, "the case: the card moved in the list meanwhile"
     page.mouse.click(*world.middle(world.button(kind, "r3")))
-    world.refused(kind, "r3")
+    world.refused(kind, "r3", MOVED)
 
 
 def _one(world, name="draw"):
@@ -233,13 +233,22 @@ PAINTED_LATE = """([told, found, ms]) => { const panel = document.getElementById
 
 
 @pytest.mark.parametrize("ms", [450, 700])
-@pytest.mark.parametrize("told", ["agents-moved", "agents:shown"], ids=["the page scrolls to it", "a press shows it"])
+@pytest.mark.parametrize("told", ["scroll", "agents:shown"], ids=["the page scrolls to it", "a press shows it"])
 def test_the_time_of_a_button_begins_when_it_can_be_seen_however_late_that_is(world, told, ms):
-    page, kind, card = _one(world)
+    page, kind = world.open(), KINDS["draw"]
+    for n in range(1, 7 if told == "scroll" else 1):
+        _drawing(world.mock, n, world.a)
+    card = _drawing(world.mock, 9, world.a)
     here = f".agents-card[data-{kind.attr}='{card}'] button[data-focus-key^='draw-']"
-    if told == "agents-moved":
-        page.evaluate(PAINTED_LATE, [told, here, ms])
+    if told == "scroll":
+        page.set_viewport_size({"width": 1440, "height": 640})
         world.show()
+        world.button(kind, card).wait_for(timeout=20000)
+        card_stood(page)
+        was = page.evaluate("() => document.getElementById('agents-panel').scrollTop")
+        page.evaluate(PAINTED_LATE, [told, here, ms])
+        page.evaluate("async (here) => { const { bring } = await import('/static/js/agents/panel-sight.js'); bring(document.querySelector(here)); }", here)
+        assert page.evaluate("() => document.getElementById('agents-panel').scrollTop") > was + 50, "the case: the page scrolled to it"
     else:
         world.show()
         card_stood(page)
@@ -250,7 +259,7 @@ def test_the_time_of_a_button_begins_when_it_can_be_seen_however_late_that_is(wo
         world.takes(kind, card)
     else:
         assert page.evaluate("() => window.__after") < STILL_MS - 20, "the case: too soon"
-        world.refused(kind, card)
+        world.refused(kind, card, MOVED if told == "scroll" else SAID)
 
 
 def test_a_screen_readers_press_has_no_pointer_and_counts(world):

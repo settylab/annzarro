@@ -3093,7 +3093,8 @@
   "test_twenty_drawings_at_the_end_of_the_list_take_and_add_no_part_of_a_pixel",
   "test_what_moves_in_a_box_that_scrolls_by_itself_has_its_time_from_then",
   "test_what_news_brings_under_the_hand_gives_nothing_at_once",
-  "test_what_the_page_scrolls_under_the_hand_gives_nothing_at_once"
+  "test_what_the_page_scrolls_under_the_hand_gives_nothing_at_once",
+  "test_who_turns_the_wheel_to_the_last_card_and_presses_soon_is_heard_the_first_time"
  ],
  "annzarro/tests/browser/test_agents_panel_beside_a_zoom.py": [
   "test_a_colour_with_a_legend_taken_back_beside_the_panel",
