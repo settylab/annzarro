@@ -143,6 +143,17 @@ def test_what_changed_meanwhile_is_said_and_the_next_press_counts(world):
     assert world.grant()["datasets"] == [world.a, world.b]
 
 
+def _answer(route):
+    """The server's answer, and whether it is news. Playwright cannot give WebKit a 304: there the same state comes in full,
+    and its page may paint it once more."""
+    answer, known = route.fetch(), route.request.headers.get("if-none-match")
+    if answer.status == 304 and route.request.frame.page.context.browser.browser_type.name == "webkit":
+        answer = route.fetch(headers={k: v for k, v in route.request.headers.items() if k != "if-none-match"})
+        assert answer.status == 200, answer.status
+        return answer, answer.headers.get("etag") != known
+    return answer, answer.status == 200
+
+
 class Meanwhile:
     """One tick in the dialog, and the first press refused because the agent has changed since. The refusal, and each state that has changed, reaches
     the page when the test lets it."""
@@ -159,8 +170,8 @@ class Meanwhile:
         self.page.route("**/scope*", self._press)
 
     def _state(self, route):
-        answer = route.fetch()
-        if self.hold and answer.status == 200:
+        answer, new = _answer(route)
+        if self.hold and new:
             self.held.append((route, answer))
         else:
             route.fulfill(response=answer)
@@ -580,7 +591,7 @@ def test_the_question_waits_for_a_look_that_is_already_out_when_the_browser_clos
     def state(route):
         if holding:
             holding.clear()
-            held.append((route, route.fetch()))       # answered now, and on its way until the test lets it go
+            held.append((route, _answer(route)[0]))       # answered now, and on its way until the test lets it go
         else:
             route.continue_()
     page.route("**/api/v1/agent/state*", state)
