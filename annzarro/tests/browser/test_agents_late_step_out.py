@@ -67,12 +67,12 @@ def _own_address(page):
     return [pid for pid in (P1, P2, P3) if pid in shown] == [P1] and view["layout"]["panelConfigs"][P1]["pointSize"] == 3
 
 
-def _previewed(server, browser, autosaved=True, earlier=False):  # noqa: F811
+def _previewed(server, browser, autosaved=True, earlier=False, came_from=None):  # noqa: F811
     """A preview on screen, of a user whose own view was uploaded and, with `autosaved`, saved. `earlier`: they closed P2 first, one step."""
     _, a, b = server
     mock = _sharing(a)
     mock.grants = [grant(datasets=[a, b], see_view=True)]
-    ctx, page = _open(browser, server, mock, panels={**ONE, P2: plot(P2)} if earlier else ONE)
+    ctx, page = _open(browser, server, mock, panels={**ONE, P2: plot(P2)} if earlier else ONE, came_from=came_from)
     _wait(page, lambda: len(mock.views) > 0, "the user's own view is uploaded first")
     if earlier:
         page.click(f".tile[data-tile-id='{P2}'] .tile-close")
@@ -381,7 +381,8 @@ def test_a_proposal_that_ended_is_called_closed_only_once_it_is_off_the_screen(s
 @pytest.mark.parametrize("order", ["lands, Undo", "Undo, lands", "a change, lands, Undo"])
 def test_discards_step_lands_after_the_second_discard(server, browser, order, earlier):  # noqa: F811
     """The user's view is on screen without that step, and Undo is free. The late step counts from the entry on screen when it lands."""
-    ctx, page, mock = _previewed(server, browser, earlier=earlier)
+    before = f"{server[0]}/static/css/agents.css"       # a tab's own empty page is no entry in every browser
+    ctx, page, mock = _previewed(server, browser, earlier=earlier, came_from=before)
     since, first = len(mock.views), [P1, P2] if earlier else [P1]
     page.evaluate("() => { " + HELD_STEP + " }")
     _discard(page)
@@ -418,7 +419,7 @@ def test_discards_step_lands_after_the_second_discard(server, browser, order, ea
             page.wait_for_function(CAN, arg="view-redo", timeout=20000)
             page.click("#view-redo")
         else:
-            page.wait_for_url("about:blank", timeout=20000)
+            page.wait_for_url(before, timeout=20000)
             page.go_forward()
             page.wait_for_function("() => window.annzarro && window.annzarro.ready", timeout=60000)
         _wait(page, lambda: _tiles(page) == [P1], "the way back")

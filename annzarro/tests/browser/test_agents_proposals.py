@@ -120,12 +120,15 @@ ONE = {P1: plot(P1, pointSize=3, autoPointSize=False)}
 CHANGED = {P1: plot(P1, pointSize=9, autoPointSize=False), P3: plot(P3)}
 
 
-def _open(browser, server, mock, panels=ONE, dataset=None, **extra):
+def _open(browser, server, mock, panels=ONE, dataset=None, came_from=None, **extra):
+    """`came_from`: another page the tab showed before."""
     root, a, _ = server
     ctx = browser.new_context(viewport={"width": 1500, "height": 1000})
     mock.install(ctx)
     ctx.add_init_script(f"if (!localStorage.getItem({json.dumps(STORAGE_KEY)})) localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(OWNER_TOKEN)});")
     page = ctx.new_page()
+    if came_from:
+        page.goto(came_from)
     page.goto(link(root, dataset or a, panels, **extra))
     for pid in list(panels)[:1]:
         page.wait_for_selector(f".tile[data-tile-id='{pid}']", timeout=60000)

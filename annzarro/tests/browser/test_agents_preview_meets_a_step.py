@@ -267,8 +267,9 @@ def test_a_proposal_that_waits_comes_on_the_cells_the_user_chose_last(server, br
     held, holding = [], [cells == "are still read"]
     page.route("**/api/v1/data/subset*", lambda route: held.append(route) if holding[0] else route.fallback())
     page.press("#subset-part-next", "Enter")
+    theirs = _part_stands(page, 1, [P1], None, "their cells") if cells == "stand" else None
     if cells == "stand":
-        _part_stands(page, 1, [P1], None, "their cells")
+        assert theirs != first
     elif cells == "are still read":
         _wait(page, lambda: held, "their cells are read")
     page.evaluate("() => window.goOn()")
@@ -279,7 +280,7 @@ def test_a_proposal_that_waits_comes_on_the_cells_the_user_chose_last(server, br
             route.fallback()
     if how == "Preview":
         page.wait_for_selector(KEEP, timeout=60000)
-    second = _part_stands(page, 1, [P1, P3], None, "the proposal, on their cells")
+    second = _part_stands(page, 1, [P1, P3], theirs, "the proposal, on their cells")
     assert second != first and page.evaluate(IDX) == at + 2
     assert all(P3 in view["layout"]["panelConfigs"] for view in page.evaluate(MARKED_VIEWS)), "an entry with the proposal's mark holds the proposal"
     if how == "Accept":
