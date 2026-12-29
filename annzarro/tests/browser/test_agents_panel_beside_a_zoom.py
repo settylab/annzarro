@@ -83,8 +83,8 @@ def _panel(page, opens):
 
 
 def _drawn(page):
-    """The plot is drawn at its tile's width: the tile has that some frames sooner, and until then the plot shows its old picture. Not in `_panel`: who steps at once does not wait for it."""
-    page.wait_for_function("(id) => { const gd = document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`), f = gd && gd._fullLayout; return f && f.xaxis && Math.abs(f.width - gd.offsetWidth) < 2; }", arg=P1, timeout=20000)
+    """The plot is drawn at its tile's width: the tile has that some frames sooner, and until then the plot shows its old picture and takes nothing from the mouse. Not in `_panel`: who steps at once does not wait for it."""
+    page.wait_for_function("(id) => { const gd = document.querySelector(`.tile[data-tile-id='${id}'] .js-plotly-plot`), f = gd && gd._fullLayout; return f && f.xaxis && Math.abs(f.width - gd.offsetWidth) < 2 && !gd.classList.contains('az-refitting'); }", arg=P1, timeout=20000)
 
 
 def _undone(page, first):
