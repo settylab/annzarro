@@ -163,21 +163,26 @@ export function guardPresses(root, host, plain) {
     const afresh = () => { seen = new Map(); look(); };
     const stood = (key, time, by = 'since') => { const it = seen.get(key); return !!it && time - it[by] >= STILL_MS; };
 
-    /** Whether its middle can be seen: not scrolled away, nor under the panel's head or foot. */
-    const inSight = (el) => { const { left, top, width, height } = el.getBoundingClientRect(), at = document.elementFromPoint(left + width / 2, top + height / 2); return !!at && worked(at) === el; };
+    /** Whether what the page says lies on it. A press goes through that, for a stop there counts at once; what gives waits until it is in sight again. */
+    const lain = (el) => { const a = said.getBoundingClientRect(), b = el.getBoundingClientRect(); return !!said.textContent && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; };
+    /** Whether its middle can be seen: not scrolled away, nor under the panel's head or foot, nor under what the page says. */
+    const inSight = (el) => { const { left, top, width, height } = el.getBoundingClientRect(), at = document.elementFromPoint(left + width / 2, top + height / 2); return !!at && worked(at) === el && !lain(el); };
 
-    const clear = (ms) => { clearTimeout(hide); hide = setTimeout(() => { said.textContent = ''; }, ms); };
-    /** `stays`: the card is as the user read it, so the line may lie on it, and the page scrolls nothing for it: who brings the button to its place before each press would never meet it standing. */
+    const clear = (ms) => { clearTimeout(hide); hide = setTimeout(() => { said.textContent = ''; look(); }, ms); };
+    /** `stays`: the card is as the user read it, so the line may lie on it, and the page scrolls nothing for it: who brings the button to its place before each press would never meet it standing.
+     * Nor does it for the list of agents: the stops of the others would move. There the line stands above what was pressed, or above the question it answers. */
     function tell(el, words, stays = false) {
+        const lay = lain(el);
         said.textContent = words;
-        const about = cardOf(el) || questionOf(el) || el.closest('.form-check') || el;
+        const about = cardOf(el) || questionOf(el) || el.closest('.form-check') || el, still = stays || !cardOf(el);
         const { width, height } = said.getBoundingClientRect(), under = () => about.getBoundingClientRect().bottom + 2;
         const missing = under() + height + 4 - Math.min(innerHeight, root.querySelector('.agents-below').getBoundingClientRect().top);
         // under the card, never over what it asks, for that is to be read now; the panel's lower padding, above its foot, leaves room for it under the last one
-        if (missing > 0 && !stays) { root.scrollTop += missing; look(); }      // every card's time begins anew, and the next press finds the room there
+        if (missing > 0 && !still) { root.scrollTop += missing; look(); }      // every card's time begins anew, and the next press finds the room there
         said.style.left = `${Math.max(4, Math.min(about.getBoundingClientRect().left, innerWidth - width - 4))}px`;
-        said.style.top = `${missing > 0 && stays ? Math.max(4, el.getBoundingClientRect().top - height - 4) : under()}px`;
-        clear(SAID_MS);
+        said.style.top = `${missing > 0 && still ? Math.max(4, (stays ? el : about).getBoundingClientRect().top - height - 4) : under()}px`;
+        look();
+        if (!lay || !lain(el)) clear(SAID_MS);      // where there is no other place for it, its time runs on, or who presses again and again would keep it there
     }
 
     const target = (event) => {
@@ -209,7 +214,7 @@ export function guardPresses(root, host, plain) {
         // a screen reader presses without a pointer or a key: its press begins and ends here
         const start = event.detail ? begun : acting || [...keys.values()].at(-1);
         if (!event.detail) acting = null;
-        const ok = start ? !held && start.ok && start.key === key && start.time === seen.get(key)?.[start.by] : !held && stood(key, event.timeStamp);
+        const ok = !held && !lain(el) && (start ? start.ok && start.key === key && start.time === seen.get(key)?.[start.by] : stood(key, event.timeStamp));
         if (ok) return;
         event.preventDefault();
         event.stopPropagation();
@@ -221,7 +226,7 @@ export function guardPresses(root, host, plain) {
             count();             // its time begins now: who scrolls on with the space bar presses it several times
         }
         const at = start ? start.at : event.timeStamp, moved = stood(key, at, 'read');      // as it was when the press began
-        const unseen = start?.unseen || (seen.get(key)?.freed && !stood(key, at));
+        const unseen = start?.unseen || start?.lain || lain(el) || (seen.get(key)?.freed && !stood(key, at));
         tell(el, unseen ? OUT_OF_SIGHT : moved ? MOVED_TOO_SOON : cardOf(el) ? CARD_TOO_SOON : ROW_TOO_SOON, moved || unseen);
         if (start?.unseen) hidden = inSight(el) ? '' : key;
     }
@@ -239,7 +244,9 @@ export function guardPresses(root, host, plain) {
     const standing = (key) => [...root.querySelectorAll(CONTROL)].find((it) => it.getClientRects().length && placeOf(it) === key);
     function notCounted(key, at) {
         const near = standing(key), about = near || (at && root.contains(at) ? at : null);
-        if (about) tell(about, near && takesAway(near) ? NOT_STOPPED : CHANGED_UNDER);
+        if (!about) return;
+        tell(about, near && takesAway(near) ? NOT_STOPPED : CHANGED_UNDER);
+        clear(SAID_MS);      // its full time in any case: who misses it takes the agent for stopped
     }
     function stopEnds(id, at, { clientX: x, clientY: y } = {}) {
         const press = stops.get(id);
@@ -301,6 +308,7 @@ export function guardPresses(root, host, plain) {
         const { width, height } = said.getBoundingClientRect(), { left, top } = below.getBoundingClientRect();
         said.style.left = `${Math.max(4, Math.min(left + 16, innerWidth - width - 4))}px`;
         said.style.top = `${Math.max(4, top - height - 4)}px`;      // above what came, which is to be read too; it takes no press
+        look();
         clear(LOST_MS);
     }, true);
     for (const type of ['pointerup', 'pointercancel']) {
@@ -323,7 +331,7 @@ export function guardPresses(root, host, plain) {
         const press = acting = { ok: false, ...keys.get(key) };      // one whose beginning nobody saw does not count
         setTimeout(() => { if (acting === press) acting = null; }, MOMENT_MS);
     };
-    const noted = (el, time, by = 'since') => { const key = el && placeOf(el); return { key, by, at: time, time: seen.get(key)?.[by], ok: !!el && stood(key, time, by) }; };
+    const noted = (el, time, by = 'since') => { const key = el && placeOf(el); return { key, by, at: time, time: seen.get(key)?.[by], ok: !!el && !lain(el) && stood(key, time, by), lain: !!el && lain(el) }; };
     const focusedKey = () => { const el = document.activeElement, on = el && root.contains(el) && worked(el); return on ? placeOf(on) : ''; };
     addEventListener('focusin', (event) => { const key = focusedKey(); if (key !== focus.key) { focus = { key, since: event.timeStamp }; count(); } }, true);
     addEventListener('focusout', lookSoon, true);

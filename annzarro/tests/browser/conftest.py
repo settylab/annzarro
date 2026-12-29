@@ -88,9 +88,10 @@ STANDS = """() => { const seen = window.__stands = new Map();
         if (at - looked > 250) for (const it of seen.values()) it.since = Math.min(at, it.since + at - looked - 200);      // the page stood still, and nobody saw anything
         looked = at;
         if (document.querySelector('.modal.show')) { seen.clear(); return; }
-        const there = new Set();
+        const there = new Set(), said = document.querySelector('.agents-too-soon'), over = said && said.textContent && said.getBoundingClientRect();      // under what the page says nobody sees it
         for (const el of document.querySelectorAll('#agents-pane-you .agents-card button, #agents-pane-you .agents-card input, #agents-pane-agents button, #agents-pane-agents input')) {
             const box = el.getBoundingClientRect(), card = el.closest('.agents-card') || el.closest('.session-card-ask') || el, row = el.closest('[data-grant]') || card;
+            if (over && over.left < box.right && over.right > box.left && over.top < box.bottom && over.bottom > box.top) continue;
             if (!box.width || (el.closest('details:not([open])') && !el.closest('summary'))) continue;
             const key = JSON.stringify(card.dataset.render || card.dataset.proposal || card.dataset.offer || row.dataset.grant || card.dataset.drawn) + (el.dataset.focusKey || el.id || el.textContent);
             const now = [text(card), el.checked, Math.round(box.left), el.disabled].join('|'), was = seen.get(key);

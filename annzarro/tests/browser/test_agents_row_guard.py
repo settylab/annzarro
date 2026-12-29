@@ -262,6 +262,192 @@ def test_an_answer_moves_the_row_it_was_given_in_only_where_that_is_out_of_sight
     assert now[1] and (pushed or now[0] == top), "in sight, and where it was"
 
 
+#: where a button is, and whether all of it is free: nothing over it at its four corners
+PLACE = """(css) => { const b = document.querySelector(css), { left, top, right, bottom } = b.getBoundingClientRect();
+    return [top, [[left + 3, top + 3], [right - 3, top + 3], [left + 3, bottom - 3], [right - 3, bottom - 3]].every(([x, y]) => b.contains(document.elementFromPoint(x, y)))]; }"""
+#: what the guard says -> whether it stands in the window whole, and which words of the question it covers
+SAID_WHERE = """() => { const box = (el) => el.getBoundingClientRect(), said = box(document.querySelector('.agents-too-soon')), met = [], range = document.createRange(), ask = document.querySelector('.session-card-ask');
+    const over = (r) => r.width && r.left < said.right && r.right > said.left && r.top < said.bottom && r.bottom > said.top, words = document.createTreeWalker(ask, NodeFilter.SHOW_TEXT);
+    for (let node = words.nextNode(); node; node = words.nextNode()) { range.selectNodeContents(node); if ([...range.getClientRects()].some(over)) met.push(node.data); }
+    return [said.height > 0 && said.top >= 0 && said.bottom <= innerHeight, met]; }"""
+
+
+def _question_at_the_edge(page):
+    """The question before a level of the second agent, just opened, its end at the panel's lower end: the list did not move for it. Its yes, and that one's middle."""
+    wider, yes = page.locator("[data-focus-key='level-add-g1']"), page.locator(".session-card-ask .btn-primary")
+    wider.click()
+    yes.wait_for()
+    far = page.evaluate("() => document.querySelector('.session-card-ask').getBoundingClientRect().bottom + 4 - document.getElementById('agents-panel').getBoundingClientRect().bottom")
+    page.locator(".session-card-ask button:text-is('Cancel')").click()
+    page.evaluate("(far) => { document.getElementById('agents-panel').scrollTop += far; }", far)
+    card_stood(page)
+    x, y = wider.evaluate("(b) => { const { left, top, width, height } = b.getBoundingClientRect(); return [left + width / 2, top + height / 2]; }")
+    page.mouse.click(x, y)
+    yes.wait_for()
+    room, *at = yes.evaluate("""(b) => { const { left, top, width, height } = b.getBoundingClientRect(), end = (s) => document.querySelector(s).getBoundingClientRect().bottom;
+        return [end('#agents-panel') - end('.session-card-ask'), left + width / 2, top + height / 2]; }""")
+    assert 0 <= room < 20, "the case: no room below the question"
+    return at
+
+
+def _too_soon(page, at):
+    page.mouse.click(*at)
+    assert page.locator(".agents-too-soon").inner_text(timeout=3000) == SAID, "the case: a press that came too soon after the question"
+
+
+def test_another_agents_pause_stays_where_it_was_as_a_yes_is_pressed_too_soon_and_again_and_answered(panel):  # noqa: F811
+    page = panel(AgentMock(), [grant("g0", name="Above"), grant("g1")])
+    stop = "[data-focus-key='pause-g0']"
+    at = _question_at_the_edge(page)
+    before = page.evaluate(PLACE, stop)
+    assert before[1], "the case: the Pause of the agent above is wholly in sight"
+    _too_soon(page, at)
+    assert page.evaluate(SAID_WHERE) == [True, []], "whole, and over no word of the question"
+    assert page.evaluate(PLACE, stop) == before, "by the press that did not count"
+    card_stood(page)
+    _hold(page, "/level", lambda: page.mouse.click(*at))
+    assert page.evaluate(PLACE, stop) == before, "by the press that counted"
+    page.evaluate("() => { for (const go of window.__held.splice(0)) go(); }")
+    page.wait_for_function("() => document.activeElement === document.querySelector('.agents-row[data-grant=g1]')")
+    assert page.evaluate(PLACE, stop) == before, "by the answer"
+
+
+@pytest.mark.parametrize("press", ["mouse", "finger"])
+@pytest.mark.parametrize("stop", ["nothing", "Pause", "Revoke"])
+def test_a_stop_under_what_the_page_says_counts_at_once(panel, stop, press):  # noqa: F811
+    """The sentence lets a press through, wherever it stands. The test lays it over the stop."""
+    mock = AgentMock()
+    page = panel(mock, [grant("g0", name="Above"), grant("g1")])
+    _too_soon(page, _question_at_the_edge(page))
+    css = {"nothing": "[data-focus-key='level-ask-g1']", "Pause": "[data-focus-key='pause-g0']", "Revoke": "[data-focus-key='revoke-g0']"}[stop]
+    page.evaluate("(css) => { const said = document.querySelector('.agents-too-soon'), { left, top } = document.querySelector(css).getBoundingClientRect(); said.style.left = `${left - 4}px`; said.style.top = `${top}px`; }", css)
+    over = page.evaluate("""(css) => { const a = document.querySelector('.agents-too-soon').getBoundingClientRect(), b = document.querySelector(css).getBoundingClientRect();
+        const left = Math.max(a.left, b.left), right = Math.min(a.right, b.right), top = Math.max(a.top, b.top), bottom = Math.min(a.bottom, b.bottom); return right - left > 4 && bottom - top > 4 ? [(left + right) / 2, (top + bottom) / 2] : null; }""", css)
+    assert over, "the case: the sentence lies over that button"
+    if press == "mouse":
+        page.mouse.click(*over)
+    else:
+        from annzarro.tests.browser.test_agents_lost_stop import _finger      # that file takes from this one
+        _finger(page, "touchStart", *over)
+        _finger(page, "touchEnd")
+    if stop == "Revoke":          # it asks first
+        page.wait_for_function("() => document.querySelector('.agents-row[data-grant=g0] .session-card-ask')")
+    else:
+        _sent(page, mock, "/level" if stop == "nothing" else "g0/pause")
+    assert stop != "nothing" or mock.count("POST", "/level")[0]["body"]["level"] == "ask"
+    assert page.locator(".agents-too-soon").inner_text() in ("", SAID), "that press is not called an early one"
+
+
+OUT = "This was out of sight, so the press did not count. Look at it, then press again."
+LAY = """(css) => { const said = document.querySelector('.agents-too-soon'), { left, top, width, height } = document.querySelector(css).getBoundingClientRect();
+    said.style.left = `${left - 4}px`; said.style.top = `${top - 4}px`; return [left + width / 2, top + height / 2]; }"""
+
+
+@pytest.mark.parametrize("press", ["mouse", "Space"])
+@pytest.mark.parametrize("gives", ["tick", "level"])
+def test_what_gives_does_nothing_under_what_the_page_says_and_an_honest_press_counts(panel, gives, press):  # noqa: F811
+    """The user does not see what they would allow. The test lays the sentence over it."""
+    mock = AgentMock()
+    page = panel(mock, [grant("g0", name="Above"), grant("g1")])
+    page.set_viewport_size({"width": 1440, "height": 1200})
+    css = VIEW.format("g0") if gives == "tick" else "[data-focus-key='level-add-g0']"
+    asked = page.locator(".agents-row[data-grant=g0] .session-card-ask")
+    _too_soon(page, _question_at_the_edge(page))
+    if press == "Space":
+        page.locator(css).focus()
+    card_stood(page)      # the button too: it is refused for the sentence alone
+    assert page.locator(".agents-too-soon").inner_text() == SAID, "the case: it still stands"
+    at = page.evaluate(LAY, css)
+    others = page.evaluate(PLACE, "[data-focus-key='pause-g1']")
+
+    def once():
+        page.mouse.click(*at) if press == "mouse" else page.keyboard.press("Space")
+    once()
+    page.wait_for_function("([out, css]) => document.querySelector('.agents-too-soon').textContent === out || document.querySelector(css).checked || document.querySelector('.agents-row[data-grant=g0] .session-card-ask')", arg=[OUT, css])
+    assert mock.count("POST", "/scope") == [] and asked.count() == 0 and not page.evaluate("(css) => !!document.querySelector(css).checked", css), "given, or asked, unseen"
+    assert page.locator(".agents-too-soon").inner_text() == OUT
+    assert page.evaluate(PLACE, "[data-focus-key='pause-g1']") == others, "nor does the list move"
+    once()         # in the same breath
+    expect_stays(lambda: mock.count("POST", "/scope") == [] and asked.count() == 0, "nothing is given, nor asked", page=page)
+    card_stood(page)
+    once()
+    if gives == "tick":
+        _sent(page, mock, "/scope")
+    else:
+        asked.wait_for()
+
+
+def _presses(page, css, press):
+    """One press on it as it stands: nothing scrolls, and by "Space" and "screen reader" no pointer moves."""
+    found = page.locator(css)
+    x, y = found.evaluate("(b) => { const { left, top, width, height } = b.getBoundingClientRect(); return [left + width / 2, top + height / 2]; }")
+    if press == "mouse":
+        page.mouse.click(x, y)
+    elif press == "finger":
+        from annzarro.tests.browser.test_agents_lost_stop import _finger      # that file takes from this one
+        _finger(page, "touchStart", x, y)
+        _finger(page, "touchEnd")
+    elif press == "Space":
+        page.keyboard.press("Space")
+    else:
+        found.evaluate("(b) => b.click()")
+
+
+@pytest.mark.parametrize("press", ["mouse", "finger", "Space", "screen reader"])
+def test_who_presses_again_and_again_where_the_page_can_say_it_nowhere_else_gets_on(panel, press):  # noqa: F811
+    """In a very low window, with large letters. The test makes the sentence as high as the window: it lies on every button then."""
+    mock = AgentMock()
+    page = panel(mock, [grant("g0", name="Above"), grant("g1")])
+    at, tick = _question_at_the_edge(page), VIEW.format("g0")
+    page.add_style_tag(content=".agents-too-soon:not(:empty) { height: calc(100vh - 8px); max-width: none; width: calc(100vw - 8px); }")
+    page.mouse.click(*at)
+    page.wait_for_function("() => document.querySelector('.agents-too-soon').textContent")
+    began = page.evaluate("() => performance.now()")
+    if press == "Space":
+        page.locator(tick).focus()
+    while page.evaluate("() => !!document.querySelector('.agents-too-soon').textContent"):
+        assert page.evaluate("() => performance.now()") - began < 5000, "it goes, however often the user presses"
+        _presses(page, tick, press)
+        page.evaluate("() => new Promise((done) => setTimeout(done, 300))")
+    assert mock.count("POST", "/scope") == [], "nothing was given under it"
+    card_stood(page)
+    _presses(page, tick, press)
+    _sent(page, mock, "/scope")
+
+
+def test_a_press_that_ends_under_what_the_page_says_gives_nothing(panel):  # noqa: F811
+    """It began on a button in sight. The sentence comes by another press: a second finger's, a screen reader's."""
+    mock = AgentMock()
+    page = panel(mock, [grant("g0", name="Above"), grant("g1")])
+    tick, yes = VIEW.format("g0"), page.locator(".session-card-ask .btn-primary")
+    page.set_viewport_size({"width": 1440, "height": 2000})
+    card_stood(page)
+    page.mouse.move(*page.locator(tick).evaluate("(b) => { const { left, top, width, height } = b.getBoundingClientRect(); return [left + width / 2, top + height / 2]; }"))
+    page.mouse.down()
+    before = page.evaluate(PLACE, tick)
+    page.locator("[data-focus-key='level-add-g1']").evaluate("(b) => b.click()")
+    yes.evaluate("(b) => b.click()")       # too soon
+    assert page.locator(".agents-too-soon").inner_text() == SAID, "the case: the sentence has come"
+    assert page.evaluate(PLACE, tick) == before, "the case: the finger is still on it"
+    page.evaluate(LAY, tick)
+    page.mouse.up()
+    _refused(page, mock, "/scope", OUT)
+
+
+def test_a_question_that_fills_the_panel_moves_by_no_press_and_the_sentence_is_whole(panel):  # noqa: F811
+    """No room below it, and above it none but the button that opened it."""
+    page = panel(AgentMock(), [grant("g0", name="Above"), grant("g1")])
+    _question_at_the_edge(page)
+    high = page.evaluate("""() => { const box = (s) => document.querySelector(s).getBoundingClientRect(); return box('.session-card-ask').bottom - box("[data-focus-key='level-add-g1']").top + box('.agents-tabs').bottom; }""")
+    page.locator(".session-card-ask button:text-is('Cancel')").click()
+    page.set_viewport_size({"width": 1440, "height": int(high) + 16})
+    at = _question_at_the_edge(page)
+    top = page.evaluate("() => document.getElementById('agents-panel').scrollTop")
+    _too_soon(page, at)
+    whole, met = page.evaluate(SAID_WHERE)
+    assert whole and met == [] and page.evaluate("() => document.getElementById('agents-panel').scrollTop") == top
+
+
 IN_SIGHT = """(what) => { const root = document.getElementById('agents-panel'), all = root.getBoundingClientRect(), box = (what ? document.querySelector(what) : document.activeElement).getBoundingClientRect();
     const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(root);
     return box.height > 0 && box.top >= all.top + (parseFloat(scrollPaddingTop) || 0) - 1 && box.bottom <= all.bottom - (parseFloat(scrollPaddingBottom) || 0) + 1; }"""

@@ -9,7 +9,7 @@ from annzarro.tests.browser.agents_mock import grant
 from annzarro.tests.browser.test_agents_levels import browser, owner_server  # noqa: F401
 from annzarro.tests.browser.test_agents_page import _render, on_server  # noqa: F401
 from annzarro.tests.browser.test_agents_proposals import CHANGED, _doc
-from annzarro.tests.browser.test_agents_row_guard import _open, _sent
+from annzarro.tests.browser.test_agents_row_guard import PLACE, _open, _sent
 from annzarro.tests.browser.test_agents_slow_answers import open_page, panel  # noqa: F401
 from annzarro.tests.browser.waits import card_stood, expect_stays
 
@@ -227,6 +227,46 @@ def test_who_slides_off_a_stop_that_was_drawn_anew_stops_nothing_and_is_told(pan
     _up(page, "mouse")
     expect_stays(lambda: mock.count("POST", "/pause") == [], "nobody is paused", page=page)
     assert page.locator(".agents-too-soon[role=status]").inner_text(timeout=3000) == SAID
+
+
+def test_what_is_said_of_a_stop_that_did_not_count_moves_no_other_stop(panel):  # noqa: F811
+    """Its button stands at the panel's lower end, with no room below it for the sentence."""
+    mock, page, first, _tail = _stop(panel, "Pause")
+    page.set_viewport_size({"width": 1500, "height": 900})
+    found = page.locator("[data-focus-key='pause-g2']")
+    found.evaluate("(b) => { const p = document.getElementById('agents-panel'); p.scrollTop += b.getBoundingClientRect().bottom + 4 - p.getBoundingClientRect().bottom; }")
+    card_stood(page)
+    _down(page, found, "mouse")
+    _drawn_anew(mock, page, found)
+    before = page.evaluate(PLACE, "[data-focus-key='pause-g1']")
+    assert before[1], "the case: another agent's Pause is wholly in sight"
+    page.mouse.move(*_middle(first))
+    assert page.evaluate(PLACE, "[data-focus-key='pause-g1']") == before
+    _up(page, "mouse")
+    assert page.locator(".agents-too-soon[role=status]").inner_text(timeout=3000) == SAID
+    assert page.evaluate(PLACE, "[data-focus-key='pause-g1']") == before, "by what the page says"
+    expect_stays(lambda: mock.count("POST", "/pause") == [], "nobody is paused", page=page)
+
+
+def test_what_is_said_of_a_stop_that_did_not_count_has_its_full_time_where_another_sentence_stood(panel):  # noqa: F811
+    """In a very low window it lies where that lay, on the stop itself. The test makes it as high as the window."""
+    mock, page, first, _tail = _stop(panel, "Pause")
+    page.add_style_tag(content=".agents-too-soon:not(:empty) { height: calc(100vh - 8px); max-width: none; width: calc(100vw - 8px); }")
+    found = page.locator("[data-focus-key='pause-g2']")
+    _down(page, found, "mouse")
+    _drawn_anew(mock, page, found)
+    page.mouse.move(*_middle(first))
+    page.evaluate("() => { document.querySelector(\"[data-focus-key='level-add-g2']\").click(); }")
+    page.evaluate("() => { document.querySelector('.session-card-ask .btn-primary').click(); window.__told = performance.now(); }")      # too soon
+    found.evaluate("(b) => b.scrollIntoView({ block: 'center' })")      # its row is a long one, with a question open in it
+    said = page.locator(".agents-too-soon[role=status]")
+    page.wait_for_function("() => performance.now() - window.__told > 1700", polling="raf")
+    assert said.inner_text() == "This has just changed. Look at it, then press again.", "the case: another sentence stands"
+    assert found.evaluate("(b) => { const { top, bottom } = b.getBoundingClientRect(); return top > 4 && bottom < innerHeight - 8; }"), "the case: over that stop"
+    _up(page, "mouse")
+    assert said.inner_text(timeout=3000) == SAID
+    page.wait_for_function("() => performance.now() - window.__told > 3200", polling="raf")
+    assert said.inner_text() == SAID, "when the other's time is over"
 
 
 @pytest.mark.parametrize("in_place", [False, True], ids=["another button there", "Resume there"])

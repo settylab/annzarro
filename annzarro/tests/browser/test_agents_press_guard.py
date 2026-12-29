@@ -112,6 +112,27 @@ def world(browser, server):  # noqa: F811
         ctx.close()
 
 
+def test_under_what_the_page_says_a_card_gives_nothing_and_its_refusal_counts(world):
+    """The line stands below the card it is about, and can lie on the next one. The test lays it there."""
+    draw, decline, page = KINDS["draw"], KINDS["decline"], world.open()
+    world.show()
+    card = draw.make(world.mock, 1, world.a)
+    world.button(draw, card).wait_for(timeout=30000)
+    card_stood(page)
+    page.mouse.click(*world.middle(world.button(draw, draw.make(world.mock, 2, world.a))))      # as it comes
+    page.wait_for_function("(said) => document.querySelector('.agents-too-soon').textContent === said", arg=SAID)
+    card_stood(page)
+    for kind in (draw, decline):
+        at = world.button(kind, card).evaluate("""(b) => { const said = document.querySelector('.agents-too-soon'), { left, top, width, height } = b.getBoundingClientRect();
+            said.style.left = `${left - 4}px`; said.style.top = `${top - 4}px`; return said.textContent ? [left + width / 2, top + height / 2] : null; }""")
+        assert at, "the case: it still stands"
+        page.mouse.click(*at)
+        if kind is draw:
+            world.refused(draw, card, UNSEEN)
+    world.takes(decline, card)
+    assert draw.done(page, world.mock, card) == 0
+
+
 @pytest.mark.parametrize("name", AT_ONCE)
 def test_a_refusal_never_waits_and_a_held_key_refuses_once(world, name):
     kind, page = KINDS[name], world.open()
