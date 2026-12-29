@@ -191,6 +191,12 @@ def _landed_first_visit(page):
     assert page.locator(".tile-selector").first.is_visible()
 
 
+def _session_of_a_first_visit(page):
+    """What the tab's session storage holds once the page has opened the data directory's only store by itself and the address names it."""
+    page.wait_for_function("() => location.search", timeout=30000)
+    return page.evaluate("() => ({ ...sessionStorage })")
+
+
 def test_close_all_closes_every_panel_and_lists_them(server):
     with playwright.sync_playwright() as p:
         browser = p.chromium.launch()
@@ -251,12 +257,17 @@ def test_clear_checkbox_empties_storage_and_starts_as_a_first_visit(server):
             _landed_first_visit(page)
             _shot(page, "4-first-visit")
 
+            other = browser.new_context(viewport={"width": 1400, "height": 900}).new_page()
+            other.goto(server)
+            _landed_first_visit(other)
+            first = _session_of_a_first_visit(other)
+            assert _session_of_a_first_visit(page) == first, "what a browser holds that was never here before"
             after = page.evaluate(STORED)
             assert after["local"] == [], after
-            assert after["session"] == [] and after["idb"] == [] and after["caches"] == [], after
+            assert after["idb"] == [] and after["caches"] == [], after
             assert not [k for k in after["local"] if k.startswith("annzarro_autosave")]
             # memory-guard writes on pagehide too: the page leaves nothing behind
-            assert page.evaluate("() => [Object.keys(localStorage), Object.keys(sessionStorage)]") == [[], []]
+            assert page.evaluate("() => [Object.keys(localStorage), { ...sessionStorage }]") == [[], first]
             # a plain reload restores nothing either
             page.reload()
             _landed_first_visit(page)
