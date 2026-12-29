@@ -682,7 +682,7 @@
           "page"
         ],
         "additionalProperties": false,
-        "about": "the level this page lets the agent have, or the page keeping it (renew); images: the question the user answered said that images are then drawn without asking"
+        "about": "the level this page lets the agent have, or the page keeping it (renew), or giving back its own as it closes (renew, ask); images: the question the user answered said that images are then drawn without asking"
       }
     },
     "pause_all": {

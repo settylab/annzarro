@@ -271,6 +271,13 @@ def renew(config, user, gid, level, page) -> dict:
     return grant
 
 
+def give_back(config, user, gid, page) -> dict:
+    """The page closes: the level it holds itself ends, and no other. Returns the grant."""
+    grant = grants.owned(store.read(config), user, gid)
+    _remove(config, lambda data, one, row, now: "closed" if one == gid and row["page"] == page else None)
+    return grant
+
+
 def choose(config, user, gid, level, page, seen=None, address=None, images=False) -> dict:
     """The user's choice of a level for ``page``; returns the grant as it was decided. ``GrantError`` for another's grant (404), a raise on an older state, a grant that is not
     allowed or paused (409) and a level above the cap (403). A level that another page holds is a raise also where it is lower: it gives

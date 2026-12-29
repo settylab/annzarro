@@ -27,6 +27,11 @@ def level(site):
     return levels.of(site.app.config, {"id": site.gid})["level"]
 
 
+def gives_back(site, tab):
+    """What ``tab`` says of its level as it closes."""
+    return tab.post(f"grants/{site.gid}/level", {"level": "ask", "page": tab.load, "renew": True})
+
+
 def keep(site, tab, seconds):
     """``tab`` keeps the level it holds and asks for its state, as an open page does, for ``seconds``."""
     for _ in range(seconds // 30):
@@ -102,6 +107,32 @@ def test_a_level_given_in_the_new_load_is_the_new_loads(site):
     site.a.poll()
     rid = site.drawing()
     assert level(site) == "change" and refused(site.claim(rid)) and site.claim(rid, page).status_code == 200
+
+
+@pytest.mark.parametrize("word", ["its state", "its goodbye", "its goodbye and its state", "its level"])
+def test_a_late_word_of_the_load_before_takes_nothing_from_the_new_one(site, word):
+    assert site.let("change").status_code == 200
+    page = anew(site)
+    page.poll()
+    assert site.let("change", tab=page).status_code == 200
+    if "its goodbye" in word:
+        assert site.a.bye().status_code == 200
+    if "its state" in word:
+        site.a.poll()
+    if word == "its level":
+        assert gives_back(site, site.a).status_code == 200
+    rid = site.drawing()
+    assert level(site) == "change" and told(page, rid) is False
+    assert told(site.a, rid) is True and refused(site.claim(rid)) and site.claim(rid, page).status_code == 200
+
+
+def test_a_page_that_closes_gives_back_its_own_level_and_a_stop_ends_any(site):
+    assert site.let("change").status_code == 200
+    assert gives_back(site, site.b).status_code == 200 and level(site) == "change"
+    assert gives_back(site, site.a).status_code == 200 and level(site) == "ask"
+    assert site.let("change").status_code == 200
+    assert site.b.post(f"grants/{site.gid}/level", {"level": "ask", "page": site.b.load}).status_code == 200
+    assert level(site) == "ask", "a stop the user presses counts from every tab"
 
 
 def test_after_a_start_every_page_asks(site):

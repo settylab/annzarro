@@ -197,7 +197,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         revoke: (grant) => stop('revoke', () => decide(`grants/${id(grant)}/revoke`), grant),
         pause: (grant) => stop('pause', () => decide(`grants/${id(grant)}/pause`), grant),
         resume: (grant, version) => give(() => decide(`grants/${id(grant)}/resume`, { version }), grant),
-        /** A level for this page, or keeping the one it holds (`renew`); `keepalive` for the request a closing page sends. */
+        /** A level for this page, or keeping the one it holds or giving back that one alone (`renew`); `keepalive` for the request a closing page sends. */
         level: (grant, level, page, { version, images = false, renew = false, keepalive = false, less = false } = {}) => stopIf((level === enums.levels[0] || less) && !renew, 'alter', async () => json(await call('POST', asPage(`grants/${id(grant)}/level`),
             { level, page, version, ...(images ? { images: true } : {}), ...(renew ? { renew: true } : {}) }, {}, keepalive ? { keepalive: true } : {})), renew ? null : grant),
         /** "Add this dataset": the one way a grant gains a dataset. */

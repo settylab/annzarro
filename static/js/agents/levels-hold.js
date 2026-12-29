@@ -44,7 +44,7 @@ export function createLevelHolder({ api, page, ask, target = globalThis, setTime
     function clear() { held = new Map(); arm(); }
 
     target.addEventListener('pagehide', () => {
-        for (const grant of held.keys()) api.level(grant, LEVEL.ask, page, { keepalive: true }).catch(() => {});
+        for (const grant of held.keys()) api.level(grant, LEVEL.ask, page, { renew: true, keepalive: true }).catch(() => {});
         clear();
     });
 

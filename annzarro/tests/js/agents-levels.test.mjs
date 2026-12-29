@@ -103,7 +103,7 @@ test('a page that goes gives its levels back with keepalive; a level set to ask 
     h.shown([row('g1', 'add'), row('g2', 'change')]);
     h.shown([row('g1', 'add'), row('g2', 'ask')]);
     target.dispatchEvent(new Event('pagehide'));
-    assert.deepEqual(api.calls, [{ grant: 'g1', level: 'ask', page: PAGE, keepalive: true }]);
+    assert.deepEqual(api.calls, [{ grant: 'g1', level: 'ask', page: PAGE, renew: true, keepalive: true }]);
     assert.equal(h.holds('g1'), undefined);
 });
 

@@ -31,7 +31,7 @@ ALLOW_BODY = Shape({"datasets": {"type": "array", "maxItems": MAX_DATASETS, "ite
                                                                 "the view, and the page they are in")
 LEVEL_BODY = Shape({"level": {"type": "string", "enum": list(levels.LEVELS)}, "page": {"type": "string", "pattern": PAGE_ID},
                     "renew": {"type": "boolean", "default": False}, "images": {"type": "boolean", "default": False}, **SEEN},
-                   required=("level", "page"), about="the level this page lets the agent have, or the page keeping it (renew); images: the question the user "
+                   required=("level", "page"), about="the level this page lets the agent have, or the page keeping it (renew), or giving back its own as it closes (renew, ask); images: the question the user "
                                                      "answered said that images are then drawn without asking")
 SCOPE_ADD_BODY = Shape({"dataset": {"type": "string"}, "add": {"type": "boolean", "enum": [True]}, **SEEN}, required=("dataset", "add"),
                        about="add this dataset to an allowed grant")
@@ -380,7 +380,7 @@ def resume(gid):
 
 
 def level(gid):
-    """The user's choice of a level for this page, or the page keeping it (``renew``); contract section 8.1."""
+    """The user's choice of a level for this page, or the page keeping it or giving it back (``renew``); contract section 8.1."""
     body = guard.body()
     if LEVEL_BODY.refusal(body) is not None:
         return guard.refuse("bad_level", 400)
@@ -388,6 +388,9 @@ def level(gid):
     try:
         if renew and chosen != "ask":
             grant = levels.renew(_config(), _user(), gid, chosen, page)
+        elif renew:
+            grant = levels.give_back(_config(), _user(), gid, page)
+            _stop_drawings()
         else:
             grant = levels.choose(_config(), _user(), gid, chosen, page, body.get("version"), request.remote_addr, images)
             _stop_drawings()
