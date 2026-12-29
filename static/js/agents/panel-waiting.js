@@ -14,6 +14,7 @@ import { enums } from './contract.js';
 import { arrivalCards, elsewhereLines } from './panel-requests.js';
 import { THIS_PAGE } from './connect-words.js';
 import { waitingGuides } from './button-state.js';
+import { hasRow } from './draw-rows.js';
 import { waitsLine } from './show-setting.js';
 import { IMAGES_SHOW } from './images-select.js';
 import { NEWCOMERS } from './card-places.js';
@@ -51,9 +52,9 @@ function pendingCard(grant, ctx) {
         h('div', { class: 'd-flex gap-2 mt-1' }, button('Review…', () => ctx.askAllowFor(grant), { kind: 'primary', focusKey: `review-${grant.id}` }), button('Deny', () => ctx.act(grant.id, (api) => api.deny(grant.id)), { focusKey: `deny-w-${grant.id}`, attrs: { 'data-stops': '' } })));
 }
 
-/** The status of a drawing in progress, and of one that waits behind it, with Cancel, at the panel's foot. */
+/** The status of a drawing in progress, and of one that waits for its turn or for a page, with Cancel, at the panel's foot. */
 export function drawingSection(state, ctx) {
-    const drawing = (state.renders || []).filter((r) => r.behind === true || enums.drawPhases.includes(r.status));
+    const drawing = (state.renders || []).filter(hasRow);
     if (!drawing.length) return [];
     const mount = h('div', { class: 'agents-drawing', attrs: { role: 'status' } });
     // the desktop app draws in a window of its own, so what a tab would be told about itself does not apply (M3-CONTRACT 10.3)

@@ -639,6 +639,7 @@ def test_nothing_slides_at_the_lists_end_when_the_foot_comes_and_goes(world):
     expect_stays(lambda: world.middle(last) == top, "the foot is gone", page=page)
     page.mouse.click(*top)
     world.takes(kind, "r5")
+    world.forget("r5")      # while it waits to be drawn the foot says so
     page.evaluate("() => { document.getElementById('agents-panel').scrollTop = 0; }")
     page.wait_for_function("() => document.getElementById('agents-panel').style.getPropertyValue('--agents-below') === '0px'")
 

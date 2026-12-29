@@ -318,7 +318,7 @@ test('steady input holds a request for 30 seconds in all, a load for as long as 
 test('the status is one line in every tab, waiting or drawing, for a check too, and asks nothing of the user', () => {
     const current = { title: 'UMAP\nby type', index: 2 };
     const renders = [{ id: 'a', status: 'waiting_idle', agent: 'Claude Code', purpose: 'check' }, { id: 'b', status: 'waiting_idle', agent: 'Claude Code', total: 3 },
-        { id: 'c', status: 'drawing', agent: 'Claude  Code', total: 3, current }, { id: 'd', status: 'queued' }, { id: 'e', status: 'waiting_for_user' }];
+        { id: 'c', status: 'drawing', agent: 'Claude  Code', total: 3, current }, { id: 'e', status: 'waiting_for_user' }];
     assert.deepEqual(statusRows(renders).map((r) => [r.id, r.text]), [['a', 'Drawing 1 plot for the agent \u201cClaude Code\u201d\u2026'], ['b', 'Drawing 3 plots for the agent \u201cClaude Code\u201d\u2026'],
         ['c', 'Drawing 3 plots for the agent \u201cClaude Code\u201d\u2026 Panel \u201cUMAP by type\u201d (2 of 3)']], 'a current with no type and no panel list reads Panel');
     const typed = statusRows([{ id: 'e', status: 'drawing', agent: 'A', total: 2, current: { panel: 'p2', title: 'Cells', index: 2 }, panels: [{ id: 'p2', type: 'cell-count' }] },
@@ -327,8 +327,16 @@ test('the status is one line in every tab, waiting or drawing, for a check too, 
     assert.equal(typed[1].text, 'Drawing 1 plot for the agent \u201cA\u201d\u2026 Cell Plot \u201cUMAP\u201d (1 of 1)', 'current.type first (amendment 3)');
 });
 
+test('a drawing the user has let be drawn has a row before a page has it, in words that are true however long that takes', () => {
+    const words = (r) => statusRows([{ id: 'q', agent: 'A', total: 2, ...r }]).map((row) => row.text);
+    assert.deepEqual(words({ status: 'queued' }), ['Waiting to draw 2 plots for the agent \u201cA\u201d\u2026']);
+    assert.deepEqual(words({ status: 'waiting_for_browser' }), ['The drawing of 2 plots for the agent \u201cA\u201d waits for an AnnZarro page that can draw it.']);
+    assert.deepEqual(words({ status: 'queued', consent_needed: true }), [], 'its card asks');
+    assert.deepEqual(words({ status: 'waiting_for_user', consent_needed: true }), []);
+});
+
 test('a drawing that waits behind another has a row that says so, with the agent framed as in the others', () => {
-    const [row, ...more] = statusRows([{ id: 'q', status: 'queued', behind: true, agent: 'Claude  Code', total: 3 }, { id: 'n', status: 'queued', behind: false, agent: 'A' }]);
+    const [row, ...more] = statusRows([{ id: 'q', status: 'queued', behind: true, agent: 'Claude  Code', total: 3 }, { id: 'n', status: 'waiting_for_user', behind: false, agent: 'A' }]);
     assert.deepEqual([row.id, row.text, more.length], ['q', 'The drawing of 3 plots for the agent \u201cClaude Code\u201d waits for the drawing before it.', 0]);
     assert.equal(row.lead + theAgent(row.agent) + row.tail, row.text);
     assert.match(statusRows([{ id: 'q', status: 'queued', behind: true, agent: 'A', total: 1 }])[0].text, /^The drawing of 1 plot for /);

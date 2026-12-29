@@ -34,9 +34,9 @@ test('claimable takes exactly the statuses of enums.renderClaimable', () => {
     assert.deepEqual(sorted(taken), sorted(enums.renderClaimable));
 });
 
-test('the status rows show exactly the phases of enums.drawPhases', () => {
+test('the status rows show what a page may take and the phases of enums.drawPhases', () => {
     const shown = [...enums.renderActive, ...enums.renderFinal].filter((status) => statusRows([{ id: 'r', status, agent: 'A' }], () => false).length);
-    assert.deepEqual(sorted(shown), sorted(enums.drawPhases));
+    assert.deepEqual(sorted(shown), sorted([...enums.renderClaimable, ...enums.drawPhases]));
     for (const phase of enums.drawPhases) assert.ok(enums.renderActive.includes(phase), `${phase} is an active render status`);
 });
 

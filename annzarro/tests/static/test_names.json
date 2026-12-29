@@ -2697,6 +2697,10 @@
   "test_the_first_answer_wins_and_a_click_during_the_fade_does_nothing",
   "test_the_other_tests_wait_until_the_dialog_takes_an_answer"
  ],
+ "annzarro/tests/browser/test_agents_drawing_from_the_press.py": [
+  "test_a_stop_in_the_first_moment_ends_it_and_nothing_is_drawn",
+  "test_something_says_so_in_every_frame_and_more_presses_there_neither_start_nor_end_a_drawing"
+ ],
  "annzarro/tests/browser/test_agents_drawing_of_several_plots.py": [
   "test_a_key_opens_the_plot_that_has_the_focus_also_after_the_card_was_drawn_anew",
   "test_the_first_press_opens_the_plot_it_is_for_also_while_others_are_out_of_sight"
@@ -11163,7 +11167,7 @@
   "the link rule and the server limit are one number (MAX_PANELS = limits.unaskedPanels)",
   "the proposal card takes MANY from open-view.js, not from the server limit",
   "the scan walks every .js of static/js/agents (not a list) and the modules they import from outside it",
-  "the status rows show exactly the phases of enums.drawPhases"
+  "the status rows show what a page may take and the phases of enums.drawPhases"
  ],
  "annzarro/tests/js/agents-contract-levels.test.mjs": [
   "${file} reads the contract",
@@ -11219,6 +11223,7 @@
   "a claim the server refused is reported with its request, so the lane waits before it looks again",
   "a drawing records what the set asked of the cells and what the page applied",
   "a drawing that waits behind another has a row that says so, with the agent framed as in the others",
+  "a drawing the user has let be drawn has a row before a page has it, in words that are true however long that takes",
   "a panel kind is read from its type label, never the raw id, and an unknown type is \"Panel\"",
   "a panel of the layout that is not drawn has a frame with its kind there, never its id",
   "a picture taller than its tile, as one with a long legend is, stands at full size, is cut at the tile\\'s edge and marked there",
