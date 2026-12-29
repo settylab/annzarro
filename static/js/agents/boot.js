@@ -38,6 +38,8 @@ const defaultStorage = (root) => (root ? globalThis.sessionStorage : globalThis.
 
 /** A storage of the browser, or null where it refuses. */
 const area = (name) => { try { return globalThis[name]; } catch { return null; } };
+/** The other tabs of this browser, told of each stop (api.js); null where the browser has no such channel. */
+const otherTabs = () => { try { return new globalThis.BroadcastChannel('annzarro-agent-stops'); } catch { return null; } };
 
 async function startAgents({ doc = document, loc = globalThis.location, storage = defaultStorage(appRoot(doc)), fetchImpl } = {}) {
     if (inStage(doc)) return null;
@@ -58,7 +60,7 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
     const areas = { tab: area('sessionStorage'), browser: area('localStorage') };
     let identity = null;
     const openDataset = () => { const host = proposalHost(); return host && DatasetState.get().status === 'open' ? host.dataset() : null; };
-    const api = createAgentApi({ fetchImpl, getOwner: () => (store ? store.get() : null), getVisitor: () => (visitor ? visitor.get() : null), getPage: () => (identity ? identity.id() : null), getOpen: openDataset, url: appUrl });
+    const api = createAgentApi({ fetchImpl, getOwner: () => (store ? store.get() : null), getVisitor: () => (visitor ? visitor.get() : null), getPage: () => (identity ? identity.id() : null), getOpen: openDataset, url: appUrl, tabs: otherTabs() });
     let hello;
     try { hello = await api.hello(); } catch { return null; }
     if (!hello || !hello.annzarro || typeof hello.instance !== 'string') return null;

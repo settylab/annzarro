@@ -474,6 +474,7 @@ NOT_STORAGE = {"annzarro-window:", "annzarro-csrf", "annzarro-root", "annzarro-b
                "annzarro-view",   # the schema name of a copied view (utils/view-descriptor.js), kept on the clipboard only
                "annzarro.core.group_statistics:STATISTIC_IDS", "annzarro.core.group_statistics:SCALINGS", "annzarro.core.gene_score:METHODS",
                "annzarro.core.binning:METHODS",   # the server's lists of the page's methods (utils/definitions.js FAMILY_LINKS): Python names, never storage
+               "annzarro-agent-stops",   # the channel by which the tabs of a browser tell each other of a stop (static/js/agents/boot.js): nothing is kept
                "annzarro-stage", "annzarro-agents"}   # meta marks: the stage frame (M2-CONTRACT 3c) and agents on (admin page)
 #: the only source files that touch localStorage or sessionStorage; a new one needs a look at what it keeps
 STORAGE_USERS = {"static/js/utils/window-slots.js", "static/js/theme-init.js", "static/js/session-manager.js", "static/js/app/view-arrival.js", "static/js/main.js",

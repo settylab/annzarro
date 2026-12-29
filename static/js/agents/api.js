@@ -22,6 +22,8 @@ const LATE_MS = 1500;         // chosen: less than the panel takes to say that a
 
 /** Whom a stop is for, where it is for all. */
 const EVERY = 'all';
+/** Pause, Resume and Revoke, of one agent or all: their answer says how the agents stand. */
+const ABOUT_STOPPING = ['pause', 'revoke', 'pauseAll', 'revokeAll'];
 const ID_SHAPE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** Whether this AnnZarro has the route of New key (contract 0.10.0, 5.5). */
@@ -44,16 +46,48 @@ class AgentApiError extends Error {
  * @param {() => string|null} [env.getVisitor] - the visitor's secret, or null
  * @param {() => string|null} [env.getPage] - the page's id (page-identity.js): what an answer says of an agent's page is as seen from it
  * @param {() => string|null} [env.getOpen] - the dataset this page has open: the server says of every row of the state whether it is of that one
+ * @param {BroadcastChannel|null} [env.tabs] - the other tabs of this browser: a stop pressed in one of them holds in each
  * @param {(path: string) => string} [env.url] - turns `/api/v1/agent/...` into this page's address
  */
-export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), getOwner = () => null, getVisitor = () => null, getPage = () => null, getOpen = () => null, url = appUrl } = {}) {
+export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), getOwner = () => null, getVisitor = () => null, getPage = () => null, getOpen = () => null, url = appUrl, tabs = null } = {}) {
     let instance = null;
     const sent = new WeakMap();      // of an answer: the proof its request carried, which may not be the one this browser keeps by then
 
     let states = 0;                  // how often the state was asked for
     const pressed = new Set();       // {whom, since}: the stops that no state shows yet; `since`: `states` at the answer, none until then
-    /** The server has answered about `whom`: a stop before that never had an answer of its own is in the next state. */
-    const answered = (whom) => { for (const it of pressed) if (!it.out && it.whom === whom) it.since = Math.min(it.since, states); };
+    const late = (it) => Date.now() - it.asked >= LATE_MS;
+    let seen = null, account = null;          // the last state's sign-in, and the account's name where there is one
+    /**
+     * Whose agents this tab decides about, or null while that is not known: two tabs of one browser can be two visitors, or a visitor and whoever started
+     * AnnZarro. Of a visitor's secret only a sum is told.
+     */
+    const whose = () => {
+        if (getOwner()) return 'owner';
+        if (getVisitor()) return `visitor ${[...`${instance} ${getVisitor()}`].reduce((sum, letter) => (Math.imul(sum, 31) + letter.charCodeAt(0)) | 0, 0)}`;
+        if (seen && !seen.login && !seen.visitor) return 'owner';
+        return seen && seen.login && account ? `account ${account}` : null;
+    };
+    const tellTabs = (who, what) => { try { if (who) tabs?.postMessage({ ...what, instance, whose: who }); } catch (error) { console.warn('The other tabs are not told of a stop:', error); } };
+    /**
+     * The server has answered about `whom`: a stop before that never had an answer of its own is in the next state. One of another tab that is out for
+     * long, and whose tab may be closed, goes by an answer about stopping alone.
+     */
+    const answeredHere = (whom, kind) => {
+        const over = (it) => !it.out || (it.key && late(it) && ABOUT_STOPPING.includes(kind));
+        for (const it of pressed) if (it.whom === whom && over(it)) it.since = Math.min(it.since, states);
+    };
+    const answered = (who, whom, kind) => { answeredHere(whom, kind); if (whom && (whom !== EVERY || ABOUT_STOPPING.includes(kind))) tellTabs(who, { answered: whom, kind }); };
+    /** What another tab says: `asked`, a stop from its press on, `over` with whether the server refused or answered it, `answered` as above. No time that runs out ends a stop. */
+    const hear = ({ data }) => {
+        if (!data || data.instance !== instance) return;
+        const it = [...pressed].find((one) => one.key && one.key === data.key);
+        if (!it && (!data.whose || data.whose !== whose())) return;          // how a stop ended that holds here is heard whoever this tab is by now
+        if (data.asked) pressed.add({ whom: data.asked, key: data.key, since: Infinity, out: true, asked: Date.now() });
+        else if (data.answered) answeredHere(data.answered, data.kind);
+        else if (it && data.refused) pressed.delete(it);
+        else if (it) { it.out = false; if (data.said) it.since = states; }
+    };
+    if (tabs) tabs.onmessage = hear;
     /** A state has come, the `asked`-th that was asked for: the stops answered before that are in it. */
     const shows = (asked) => { for (const it of pressed) if (it.since < asked) pressed.delete(it); };
 
@@ -64,8 +98,8 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         if (body !== undefined) init.body = JSON.stringify(body);
         const target = url(`${contract.api}/${path}`);
         const response = method === 'GET' ? await fetchImpl(target, init) : await csrfFetch(target, init, { fetchImpl });
-        const seen = response.headers && response.headers.get ? response.headers.get(INSTANCE_HEADER) : null;
-        if (seen) instance = seen;
+        const told = response.headers && response.headers.get ? response.headers.get(INSTANCE_HEADER) : null;
+        if (told) instance = told;
         sent.set(response, proof);
         return response;
     }
@@ -93,26 +127,30 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
      * nobody knows, and it stays so until the server answers another decision of the user's about the same.
      */
     const stop = async (kind, ask, whom = null) => {
-        const it = { whom, since: Infinity, out: true, asked: Date.now() };
+        const it = { whom, since: Infinity, out: true, asked: Date.now() }, who = whose(), key = tabs && whom ? `${Date.now()}-${Math.random()}` : null;
         const answer = ask();       // first: a stop is sent whatever becomes of the line that tells of it; one that throws here has not left, and holds nothing
         if (whom) pressed.add(it);
+        if (key) tellTabs(who, { asked: whom, key });
         const told = (tell) => { try { return tell(); } catch (error) { console.warn('A stop is not told of:', error); return null; } };
         const over = told(() => begun(kind));
         try {
             const said = await answer;
             it.out = false;
-            answered(whom);
+            if (key) tellTabs(who, { said: true, key });
+            answered(who, whom, kind);
             return said;
         } catch (error) {
             it.out = false;
-            if (error.status >= 400 && error.status < 500) pressed.delete(it);
-            else if (!noAnswer(error) && !BUSY.includes(error.status)) answered(whom);
+            const refused = error.status >= 400 && error.status < 500, said = !refused && !noAnswer(error) && !BUSY.includes(error.status);
+            if (key) tellTabs(who, { refused, said, key });
+            if (refused) pressed.delete(it);
+            else if (said) answered(who, whom, kind);
             throw error;
         } finally { if (over) told(over); }
     };
     /** What gives something to `whom`. */
-    const give = async (ask, whom) => { const said = await ask(); answered(whom); return said; };
-    const stopIf = (stops, kind, ask, whom = null) => (stops ? stop(kind, ask, whom) : give(ask, whom));
+    const give = async (ask, whom, kind) => { const who = whose(), said = await ask(); answered(who, whom, kind); return said; };
+    const stopIf = (stops, kind, ask, whom = null) => (stops ? stop(kind, ask, whom) : give(ask, whom, kind));
     /** Images: only "Always" takes nothing away for certain. */
     const lessImages = (images) => images !== undefined && images !== 'on';
     const asPage = (path, more = {}) => {
@@ -126,6 +164,14 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         return encodeURIComponent(value);
     };
 
+    /** `auth/me` (an existing route, not an agent one): who the filter the user kept belongs to. null when it cannot answer. */
+    async function me() {
+        try {
+            const response = await fetchImpl(url('/api/v1/auth/me'), { method: 'GET', credentials: 'same-origin', headers: { Accept: 'application/json' } }); // contract-value-ok: the sign-in route, not the agent interface
+            return response.ok ? await readJson(response) : null;
+        } catch { return null; }
+    }
+
     return {
         instance: () => instance,
         /** @param {(kind: string) => () => void} begin - called as a stop is asked for; what it returns, at its answer */
@@ -133,14 +179,8 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         /** Whether the user pressed a stop for this agent, or for all, that no state shows yet. */
         stopping: (grant) => [...pressed].some(({ whom }) => whom === EVERY || whom === grant),
         /** The same of a stop that had no answer, or has none for long: its agent's cards say so. */
-        unanswered: (grant) => [...pressed].some((it) => (it.whom === EVERY || it.whom === grant) && it.since === Infinity && (!it.out || Date.now() - it.asked >= LATE_MS)),
-        /** `auth/me` (an existing route, not an agent one): who the filter the user kept belongs to. null when it cannot answer. */
-        async me() {
-            try {
-                const response = await fetchImpl(url('/api/v1/auth/me'), { method: 'GET', credentials: 'same-origin', headers: { Accept: 'application/json' } }); // contract-value-ok: the sign-in route, not the agent interface
-                return response.ok ? await readJson(response) : null;
-            } catch { return null; }
-        },
+        unanswered: (grant) => [...pressed].some((it) => (it.whom === EVERY || it.whom === grant) && it.since === Infinity && (!it.out || late(it))),
+        me,
         /** `hello`: no proof, nothing secret. null when the route is absent (agents off). */
         async hello() {
             const response = await call('GET', 'hello');
@@ -170,6 +210,8 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
             }
             const state = heldAgainst(await json(response), open);
             shows(asked);
+            seen = state;
+            if (tabs && state.login && !account) me().then((who) => { account = (who && who.username) || null; });
             return { status: 'changed', state, etag: response.headers.get('ETag') };
         },
         /** Trade an unlock key for an owner token (login off). */
@@ -196,7 +238,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         deny: (grant) => stop('deny', () => decide(`grants/${id(grant)}/deny`)),
         revoke: (grant) => stop('revoke', () => decide(`grants/${id(grant)}/revoke`), grant),
         pause: (grant) => stop('pause', () => decide(`grants/${id(grant)}/pause`), grant),
-        resume: (grant, version) => give(() => decide(`grants/${id(grant)}/resume`, { version }), grant),
+        resume: (grant, version) => give(() => decide(`grants/${id(grant)}/resume`, { version }), grant, 'pause'),
         /** A level for this page, or keeping the one it holds or giving back that one alone (`renew`); `keepalive` for the request a closing page sends. */
         level: (grant, level, page, { version, images = false, renew = false, keepalive = false, less = false } = {}) => stopIf((level === enums.levels[0] || less) && !renew, 'alter', async () => json(await call('POST', asPage(`grants/${id(grant)}/level`),
             { level, page, version, ...(images ? { images: true } : {}), ...(renew ? { renew: true } : {}) }, {}, keepalive ? { keepalive: true } : {})), renew ? null : grant),

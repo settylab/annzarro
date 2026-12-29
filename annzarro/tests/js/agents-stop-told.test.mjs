@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createAgentApi } from '../../../static/js/agents/api.js';
+import { createAgentApi, INSTANCE_HEADER } from '../../../static/js/agents/api.js';
 import { forSure } from '../../../static/js/agents/stop-line.js';
 
 const answers = (status = 200) => new Response('{}', { status, headers: { 'Content-Type': 'application/json' } });
@@ -16,6 +16,20 @@ function made() {
         return new Promise((done, fail) => { end = (status) => (status ? done(answers(status)) : fail(new TypeError('Failed to fetch'))); });
     } });
     return { api, heard, end: (status) => end(status) };
+}
+/** Two clients of one browser, each a tab: what one says the other hears. `cut` ends that, as a tab that is closed. */
+function twoTabs(instance = ['i1', 'i1'], proofs = [{ getOwner: () => 't' }, { getOwner: () => 't' }], login = null) {
+    const ports = [];
+    const [a, b] = [0, 1].map((i) => {
+        const port = { onmessage: null, postMessage: (data) => { if (!port.cut) ports[1 - i].onmessage?.({ data: structuredClone(data) }); } }, waiting = [];
+        ports.push(port);
+        const api = createAgentApi({ url: (path) => path, tabs: port, ...proofs[i], fetchImpl: (target, init) => new Promise((done, fail) => {
+            if (init.method === 'GET') { done(new Response(JSON.stringify(target.endsWith('/auth/me') ? { username: login && login[i] } : { login: !!login }), { status: 200, headers: { 'Content-Type': 'application/json', [INSTANCE_HEADER]: instance[i] } })); return; }
+            waiting.push((status) => (status ? done(answers(status)) : fail(new TypeError('Failed to fetch'))));
+        }) });
+        return { api, port, end: async (status) => { waiting.shift()(status); await turn(); } };
+    });
+    return { a, b, both: async () => { await a.api.state(null); await b.api.state(null); await turn(); } };
 }
 const turn = () => new Promise((done) => setTimeout(done, 0));
 
@@ -202,4 +216,196 @@ test('a stop that never left holds nothing; one the browser broke off may have l
     quiet(api.state(null));
     await answer(1);
     assert.deepEqual([api.stopping('g1'), api.unanswered('g1')], [true, true]);
+});
+
+for (const [name, press] of [['Pause', (api) => api.pause('g1')], ['Pause all', (api) => api.pauseAll()], ['Revoke', (api) => api.revoke('g1')]]) {
+    test(`${name} holds in the other tab from the press on, until a state after its answer`, async () => {
+        const { a, b, both } = twoTabs();
+        await both();
+        const asked = press(a.api);
+        assert.ok(b.api.stopping('g1'), 'at the press, not at the answer');
+        assert.equal(b.api.stopping('g2'), name === 'Pause all');
+        await b.api.state(null);
+        assert.ok(b.api.stopping('g1'), 'no state ends it while it is out');
+        await a.end(200);
+        await asked;
+        assert.ok(b.api.stopping('g1'), 'the state is still to come');
+        await b.api.state(null);
+        assert.equal(b.api.stopping('g1'), false);
+    });
+}
+
+test('a stop the server refuses is over in the other tab too, and no other stop with it', async () => {
+    const { a, b, both } = twoTabs();
+    await both();
+    const refused = a.api.pause('g1').catch(() => {}), kept = a.api.revoke('g1').catch(() => {});
+    await turn();
+    await a.end(409);
+    await refused;
+    assert.ok(b.api.stopping('g1'), 'the other one is still out');
+    await a.end(409);
+    await kept;
+    assert.equal(b.api.stopping('g1'), false);
+});
+
+for (const [again, press] of [['a', 'pause'], ['b', 'pause'], ['a', 'resume'], ['b', 'resume']]) {
+    test(`a stop with no answer holds in both tabs, and both say so, until the server answers a ${press} in ${again === 'a' ? 'that' : 'the other'} tab`, async () => {
+        const two = twoTabs();
+        await two.both();
+        const asked = two.a.api.pause('g1').catch(() => {});
+        await turn();
+        await two.a.end(0);
+        await asked;
+        await two.both();
+        for (const { api } of [two.a, two.b]) assert.deepEqual([api.stopping('g1'), api.unanswered('g1')], [true, true]);
+        const next = two[again].api[press]('g1');
+        await turn();
+        await two[again].end(200);
+        await next;
+        await two.both();
+        for (const { api } of [two.a, two.b]) assert.equal(api.stopping('g1'), false);
+    });
+}
+
+test('where the tab of the press is closed the other holds on, and its own next press about the agent ends it', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: 1000 });
+    const { a, b, both } = twoTabs();
+    await both();
+    a.api.pause('g1').catch(() => {});
+    a.port.cut = true;
+    t.mock.timers.tick(3600000);
+    await b.api.state(null);
+    assert.ok(b.api.stopping('g1') && b.api.unanswered('g1'), 'no time that runs out gives anything back');
+    const resumed = b.api.resume('g1');
+    await turn();
+    await b.end(200);
+    await resumed;
+    await b.api.state(null);
+    assert.equal(b.api.stopping('g1'), false);
+});
+
+test('the tabs of another AnnZarro hear nothing of it, and a channel that fails holds up no stop', async () => {
+    const { a, b, both } = twoTabs(['i1', 'i2']);
+    await both();
+    a.api.pause('g1').catch(() => {});
+    assert.deepEqual([a.api.stopping('g1'), b.api.stopping('g1')], [true, false]);
+    const { a: broken } = twoTabs();
+    broken.port.postMessage = () => { throw new Error('closed'); };
+    const asked = broken.api.pause('g1');
+    await turn();
+    await broken.end(200);
+    assert.deepEqual(await asked, {});
+});
+
+const visitor = (secret) => ({ getVisitor: () => secret }), unlocked = (token) => ({ getOwner: () => token });
+for (const [who, proofs] of [['two visitors', [visitor('secret-1'), visitor('secret-2')]], ['the owner and a visitor', [unlocked('t1'), visitor('secret-1')]]]) {
+    test(`a stop for all agents of ${who} in two tabs is each one's own`, async () => {
+        const { a, b, both } = twoTabs(['i1', 'i1'], proofs);
+        await both();
+        const lost = a.api.pauseAll().catch(() => {});
+        assert.equal(b.api.stopping('g2'), false, 'the agents of the other are not stopped');
+        await turn();
+        await a.end(0);
+        await lost;
+        for (const paused of [true, false]) {
+            const other = b.api.pauseAll(paused);
+            await turn();
+            await b.end(200);
+            await other;
+            await both();
+            assert.ok(a.api.stopping('g1') && a.api.unanswered('g1'), 'the answer to the other lets nothing go here');
+        }
+    });
+}
+
+test('one owner in two tabs is one, whatever key each was unlocked with, and an unlock or a Lock in one ends no older stop of the other', async () => {
+    const { a, b, both } = twoTabs(['i1', 'i1'], [unlocked('t1'), unlocked('t2')]);
+    await both();
+    const lost = a.api.pauseAll().catch(() => {});
+    assert.ok(b.api.stopping('g1'));
+    await turn();
+    await a.end(0);
+    await lost;
+    for (const press of [() => b.api.exchangeKey('k'), () => b.api.lockOwner()]) {
+        const done = press();
+        await turn();
+        await b.end(200);
+        await done;
+        await both();
+        assert.ok(a.api.stopping('g1'));
+    }
+    const again = b.api.pauseAll();
+    await turn();
+    await b.end(200);
+    await again;
+    await both();
+    assert.deepEqual([a.api.stopping('g1'), b.api.stopping('g1')], [false, false]);
+});
+
+test('with sign-in the tabs of one account hear each other, those of two do not, and one that names nobody is not heard', async () => {
+    for (const [accounts, heard] of [[['ann', 'ann'], true], [['ann', 'ben'], false], [[null, 'ann'], false], [[null, null], false]]) {
+        const { a, b, both } = twoTabs(['i1', 'i1'], [{}, {}], accounts);
+        await both();
+        a.api.pauseAll().catch(() => {});
+        assert.deepEqual([a.api.stopping('g1'), b.api.stopping('g1')], [true, heard], accounts.join());
+    }
+});
+
+test('what the tabs tell each other holds no secret', async () => {
+    const { a, both } = twoTabs(['i1', 'i1'], [visitor('secret-1'), visitor('secret-1')]);
+    await both();
+    const told = [], post = a.port.postMessage;
+    a.port.postMessage = (data) => { told.push(JSON.stringify(data)); post(data); };
+    const asked = a.api.pauseAll();
+    await turn();
+    await a.end(200);
+    await asked;
+    assert.ok(told.length && !told.join().includes('secret'));
+});
+
+for (const [name, press] of [['a new key', (api) => api.newKey()], ['a Lock', (api) => api.lockOwner()]]) {
+    test(`${name} that is answered holds nothing in the other tab afterwards`, async () => {
+        const { a, b, both } = twoTabs();
+        await both();
+        const asked = press(a.api);
+        assert.ok(b.api.stopping('g1'));
+        await turn();
+        await a.end(200);
+        await asked;
+        await both();
+        assert.deepEqual([a.api.stopping('g1'), b.api.stopping('g1')], [false, false]);
+    });
+}
+
+test('a Pause that is out for long in one tab is not over in the other by something given there, only by a press about stopping', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: 1000 });
+    const { a, b, both } = twoTabs();
+    await both();
+    a.api.pause('g1').catch(() => {});
+    await turn();
+    t.mock.timers.tick(2000);
+    for (const [press, held] of [[() => b.api.level('g1', 'change', 'p', { version: 1 }), true], [() => b.api.resume('g1'), false]]) {
+        const done = press();
+        await turn();
+        await b.end(200);
+        await done;
+        await both();
+        assert.equal(b.api.stopping('g1'), held);
+        assert.ok(a.api.stopping('g1'), 'its own tab waits for its own answer');
+    }
+});
+
+test('a Lock lets go of the other tab also where that is a visitor by the time of the answer', async () => {
+    let token = 't';
+    const proof = { getOwner: () => token, getVisitor: () => 'secret-1' };
+    const { a, b, both } = twoTabs(['i1', 'i1'], [proof, proof]);
+    await both();
+    const locked = a.api.lockOwner();
+    assert.ok(b.api.stopping('g1'));
+    token = null;
+    await turn();
+    await a.end(200);
+    await locked;
+    await both();
+    assert.equal(b.api.stopping('g1'), false);
 });

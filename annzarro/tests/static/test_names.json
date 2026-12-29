@@ -11508,20 +11508,32 @@
   "the check characters are the ones of the contract\\'s table"
  ],
  "annzarro/tests/js/agents-stop-told.test.mjs": [
+  "${name} holds in the other tab from the press on, until a state after its answer",
+  "${name} that is answered holds nothing in the other tab afterwards",
   "${name}: the agent is being stopped from the press until a state asked for after the answer",
   "${status} of ${whose} lets go of nothing: no stop is known to be kept",
+  "a Lock lets go of the other tab also where that is a visitor by the time of the answer",
+  "a Pause that is out for long in one tab is not over in the other by something given there, only by a press about stopping",
   "a level that is only kept, or chosen higher, stops nothing",
+  "a stop for all agents of ${who} in two tabs is each one's own",
   "a stop has its answer though its line cannot be taken away again",
   "a stop is told of until it has ${how}",
   "a stop that is still out is not over by the answer to another one",
   "a stop that never has an answer stays, until the server answers another decision about the same and a state follows",
   "a stop that never left holds nothing; one the browser broke off may have left",
   "a stop the server refuses is over at once",
+  "a stop the server refuses is over in the other tab too, and no other stop with it",
   "a stop under way is no reason on a card until it takes long",
   "a stop whose line cannot be shown is sent all the same",
+  "a stop with no answer holds in both tabs, and both say so, until the server answers a ${press} in ${again === 'a' ? 'that' : 'the other'} tab",
   "an error of AnnZarro itself is an answer: the next state shows what holds",
+  "one owner in two tabs is one, whatever key each was unlocked with, and an unlock or a Lock in one ends no older stop of the other",
+  "the tabs of another AnnZarro hear nothing of it, and a channel that fails holds up no stop",
   "what gives something is not told of as a stop",
-  "where the agents of visitors may not be stopped the owner is not told to end them"
+  "what the tabs tell each other holds no secret",
+  "where the agents of visitors may not be stopped the owner is not told to end them",
+  "where the tab of the press is closed the other holds on, and its own next press about the agent ends it",
+  "with sign-in the tabs of one account hear each other, those of two do not, and one that names nobody is not heard"
  ],
  "annzarro/tests/js/agents-table-filters.test.mjs": [
   "Review has every condition and every value of a filter, where the server\\'s words count some",
