@@ -11,6 +11,9 @@ A drawing for an agent is made in a hidden copy of the app inside the user's pag
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import os
+import socket
+import ssl
+import threading
 import urllib.error
 import urllib.request
 
@@ -22,6 +25,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.server.agent import owner  # noqa: E402
+from annzarro.tests.agent.bridge.stub import make_ca  # noqa: E402
 from annzarro.tests.browser.test_dark_theme import browser  # noqa: E402,F401  (fixture)
 from annzarro.tests.browser.test_headless_api import A, B, STORE, _doc  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import _serve  # noqa: E402
@@ -172,6 +176,93 @@ DRAW = """async ([doc, store]) => {
              frameStorage: Object.keys(w.localStorage).concat(Object.keys(w.sessionStorage)), blocked: w.__azStage.blocked, persistence: w.__azStage.persistence,
              frameUrl: w.location.href };
 }"""
+
+
+class Between:
+    """What stands between the browser and the server, on a port of its own: a tunnel, which carries bytes, or a proxy that ends TLS and says so in the headers."""
+
+    def __init__(self, port, cert=None, key=None):
+        self.to, self.tls = port, None
+        if cert:
+            self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            self.tls.load_cert_chain(cert, key)
+        self.listener = socket.create_server(("127.0.0.1", 0), backlog=128)
+        self.port = self.listener.getsockname()[1]
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self):
+        while True:
+            try:
+                sock, _ = self.listener.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._one, args=(sock,), daemon=True).start()
+
+    def _one(self, sock):
+        try:
+            sock.settimeout(120)
+            with (self.tls.wrap_socket(sock, server_side=True) if self.tls else sock) as inside, socket.create_connection(("127.0.0.1", self.to), timeout=120) as to:
+                if self.tls:      # one request a connection, so that each has the headers; a TLS socket is read and written by one thread
+                    asked = b""
+                    while b"\r\n\r\n" not in asked:
+                        more = inside.recv(65536)
+                        if not more:
+                            return
+                        asked += more
+                    first, _, rest = asked.partition(b"\r\n")
+                    kept = b"\r\n".join(line for line in rest.partition(b"\r\n\r\n")[0].split(b"\r\n") if not line.lower().startswith(b"connection:"))
+                    to.sendall(first + b"\r\nX-Forwarded-For: 127.0.0.1\r\nX-Forwarded-Proto: https\r\nConnection: close\r\n" + kept + b"\r\n\r\n" + (body := rest.partition(b"\r\n\r\n")[2]))
+                    length = next((int(line.split(b":")[1]) for line in kept.lower().split(b"\r\n") if line.startswith(b"content-length:")), 0)
+                    while len(body) < length and (more := inside.recv(65536)):
+                        to.sendall(more)
+                        body += more
+                else:
+                    threading.Thread(target=self._carry, args=(inside, to), daemon=True).start()
+                self._carry(to, inside)      # the answer, to its end
+        except OSError:
+            pass
+
+    @staticmethod
+    def _carry(one, other):
+        try:
+            while data := one.recv(65536):
+                other.sendall(data)
+        except (OSError, ValueError):
+            pass
+
+    def close(self):
+        self.listener.close()
+
+
+@pytest.fixture(scope="module")
+def proxied(tmp_path_factory):
+    """A server without sign-in that counts one proxy in front of it."""
+    root, proc = _serve(tmp_path_factory, CONFIG + "server:\n  proxy_count: 1\n")
+    yield root, {"state_dir": str(proc.home)}
+    proc.terminate()
+    proc.wait(10)
+
+
+@pytest.mark.parametrize("way", ["a tunnel", "a proxy with TLS"])
+def test_a_drawing_starts_under_the_address_the_browser_has_the_page_from(browser, request, tmp_path, way):
+    """The server's own port is another one: the policy of the frame names what the browser says, and no address that the server was asked under."""
+    tls = way != "a tunnel"
+    root, state = request.getfixturevalue("proxied" if tls else "agents")
+    _, cert, key = make_ca(tmp_path)
+    between = Between(int(root.rsplit(":", 1)[1]), *((cert, key) if tls else ()))
+    context = browser.new_context(viewport={"width": 1500, "height": 1000}, ignore_https_errors=tls)
+    try:
+        page = context.new_page()
+        page.owner, page.root = _owner(state), f"{'https' if tls else 'http'}://localhost:{between.port}"
+        _start(page)
+        page.evaluate("() => { window.__host.kept = []; new MutationObserver(() => { const f = document.querySelector('iframe[data-az-stage]'); if (f && f.srcdoc) window.__host.kept.push(f.srcdoc); }).observe(document.body, { childList: true }); }")
+        got = page.evaluate(DRAW, [_doc(), STORE])
+        assert got["result"]["status"] == "success" and all(p["ok"] for p in got["result"]["panels"]), got
+        policy = page.evaluate("() => /http-equiv=\"Content-Security-Policy\" content=\"([^\"]*)\"/.exec(window.__host.kept[0])[1]")
+        assert {word for word in policy.replace(";", " ").split() if "//" in word} == {page.root}, policy
+    finally:
+        context.close()
+        between.close()
 
 
 def test_a_drawing_in_the_stage_frame_leaves_the_view_untouched(page):

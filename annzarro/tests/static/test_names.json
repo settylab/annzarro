@@ -2594,6 +2594,7 @@
  "annzarro/tests/browser/test_agent_stage.py": [
   "test_a_drawing_and_a_pause_may_last_over_a_minute_and_closing_the_frame_ends_the_call",
   "test_a_drawing_in_the_stage_frame_leaves_the_view_untouched",
+  "test_a_drawing_starts_under_the_address_the_browser_has_the_page_from",
   "test_a_frame_of_the_app_without_a_claim_refuses_to_run",
   "test_a_frame_the_host_did_not_make_refuses_even_while_a_claim_is_held",
   "test_a_request_that_saves_never_leaves_the_frame",
@@ -17501,6 +17502,7 @@
   "outside the stage a request goes out; in the stage it never reaches fetch"
  ],
  "annzarro/tests/js/stage-host-policy.test.mjs": [
+  "a policy that holds no 'self' and a text without the tag stay as they were sent, to the letter",
   "an address a policy cannot name is left out, and the document stays as it was sent",
   "no part of the address but where the page is comes into the policy",
   "the page's own address stands beside every 'self' of the policy, whatever it is called",

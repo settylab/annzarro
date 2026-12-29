@@ -121,6 +121,7 @@ def test_the_frame_s_own_policy_refuses_what_no_script_wrapper_sees(stage):
     assert services.calls == [] and services.unmocked == []
 
 
+@pytest.mark.expects_script_refusal
 def test_the_frame_runs_the_app_s_own_files_and_no_script_of_another_address(stage):
     """The policy the page hands over with the document names this page's own address, for a browser that holds 'self' against none there: another port is
     another address, and the user's own page keeps the policy it was sent with."""
