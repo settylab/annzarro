@@ -11,7 +11,7 @@ import { fillDrawing } from './drawing-status.js';
 export function registerDrawLane() {
     let owner = null;
     let visitor = null;
-    setAgentHook('stage', (env) => { owner = env.owner || null; visitor = env.visitor || null; return startDrawLane({ state: env.state, owner, visitor }); });
+    setAgentHook('stage', (env) => { owner = env.owner || null; visitor = env.visitor || null; return startDrawLane({ state: env.state, owner, visitor, load: env.load }); });
     setAgentHook('drawing', (mount, env) => fillDrawing(mount, env));
     // the thumbnails are fetched with the same headers as every agent call (the owner header with login off)
     const api = createDrawApi({ getOwner: () => owner, getVisitor: () => visitor });

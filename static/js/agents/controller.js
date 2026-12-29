@@ -404,7 +404,7 @@ export function createController(env) {
 
     function startStage() {
         const stage = agentHook('stage');
-        if (stage && !stopStage) stopStage = stage({ state: () => latest, api, owner: ownerStore ? ownerStore.get() : null, visitor: visitorStore ? visitorStore.get() : null }) || null;
+        if (stage && !stopStage) stopStage = stage({ state: () => latest, api, load: pageId, owner: ownerStore ? ownerStore.get() : null, visitor: visitorStore ? visitorStore.get() : null }) || null;
     }
     function endStage() { if (stopStage) { stopStage(); stopStage = null; } }
 

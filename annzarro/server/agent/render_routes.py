@@ -15,14 +15,14 @@ from flask import current_app, g, jsonify, request, send_file
 
 from annzarro.server import atomic_store
 from . import activity, grants, guard, render_linkage, renders, state as state_module, store
-from .shape import Route, Shape
+from .shape import PAGE_ID, Route, Shape
 
 BASE = wire.API + "/renders"
 CLAIM_HEADER = "X-AnnZarro-Claim"
 MAX_BODY = 64 * 1024                   # a body that is not an upload
 DRAWN_SHOWN = 12
 
-CLAIM_BODY = Shape({"kind": {"type": "string", "enum": list(renders.CLAIM_AFTER_S)}}, required=("kind",), closed=False,
+CLAIM_BODY = Shape({"kind": {"type": "string", "enum": list(renders.CLAIM_AFTER_S)}, "load": {"type": "string", "pattern": PAGE_ID}}, required=("kind",), closed=False,
                    about="how this page ranks for the request: a visible tab on the same dataset, any visible tab, a hidden tab")
 # the heartbeat is read leniently: a phase that is none of PHASES, and a current plot that is not one of the request's, change nothing
 HEARTBEAT_BODY = Shape({"phase": {}, "current": {}}, closed=False, about="the phase the page is in and the plot it is drawing now")
@@ -133,7 +133,7 @@ def claim(rid):
         _stop_paused()
         if CLAIM_BODY.refusal(body) is not None:
             raise renders.RenderError("bad_kind")
-        return jsonify(renders.claim(_config(), _user(), rid, body["kind"]))
+        return jsonify(renders.claim(_config(), _user(), rid, body["kind"], body.get("load")))
     return _answer(run)
 
 
@@ -234,11 +234,11 @@ def get_image(rid, panel, fmt):
 
 # ---- GET state ------------------------------------------------------------------------------------------------------------------------
 
-def _renders_for(config, user):
+def _renders_for(config, user, load=None):
     renders.stop_paused(config, user)      # the state a page polls shows a paused agent's drawing as ended at once
     data = renders.read(config)
     mine = sorted((r for r in data["requests"].values() if r["user"] == user), key=lambda r: r["created_ts"])
-    return [{**renders.shown(config, r), "consent_needed": r["status"] == "queued" and not r["consent"],
+    return [{**renders.shown(config, r), "consent_needed": r["status"] == "queued" and renders.asks(config, r, load),
              "conditions": r.get("conditions", []), "behind": renders.behind(config, data, r)} for r in mine]
 
 

@@ -29,7 +29,7 @@ from annzarro.agent.schema import drop_user_keys
 from annzarro.server import atomic_store
 from . import datasets, forms, grants, outside, page_text, pages, render_images, set_conditions, told, tokens, view_form
 from .instance import state_dir
-from annzarro.utils import private_files
+from annzarro.utils import host_words, private_files
 
 STORE_FILE = "agent-renders.json"
 DIR = "agent-renders"
@@ -746,7 +746,18 @@ def _claimed_document(config, req, choice):
         _ends_at_claim(config, req, "path_left", page_text.SET_LEFT)
 
 
-def claim(config, user, rid, kind):
+def asks(config, req, load, verdict=None) -> bool:
+    """Whether the page's ``load`` draws ``req`` only when the user pressed for it. What a level lets through is for the one load that the
+    level was given in; every other page asks. The desktop app's own window, which draws for its page, names none."""
+    from . import levels
+    if not req["consent"]:
+        return True
+    if req.get("clicked") or (load is None and host_words.is_desktop()):
+        return False
+    return not levels.holds(config, req["grant"], load) and bool((verdict or _verdict(config, req)).mark)
+
+
+def claim(config, user, rid, kind, load=None):
     """A page takes the request: one claim, a lease. ``kind``: ``same`` (visible, same dataset), ``visible`` or ``hidden``."""
     if kind not in CLAIM_AFTER_S:
         raise RenderError("bad_kind")
@@ -763,6 +774,8 @@ def claim(config, user, rid, kind):
             raise RenderError(verdict.code, 403, refused=verdict.refused)
         if not (req.get("clicked") or (req["consent"] and verdict.answer == "on")):
             raise RenderError("needs_consent", 409)      # a claim is never consent
+        if asks(config, req, load, verdict):
+            raise RenderError("needs_consent", 409)
         if any(r["user"] == user and r["status"] == "claimed" for r in data["requests"].values()):
             raise RenderError("busy", 409)
         # one whose page is closed holds up no other page's; the one asked for has the page that asks

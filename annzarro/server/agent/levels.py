@@ -98,6 +98,12 @@ def images_mark(config, data, gid, now):
     return row.get("images") if row and _rank(row["level"]) > 0 else None
 
 
+def holds(config, gid, load) -> bool:
+    """Whether ``load`` is the one load of a page that the level of ``gid`` was given in."""
+    row = _rows(config).get(gid)
+    return load is not None and row is not None and row["page"] == load
+
+
 def of(config, grant) -> dict:
     """``{"level", "level_page", "max_level"}``: the level in force now; without a configuration (no server to hold one) Ask."""
     if config is None:
@@ -202,6 +208,12 @@ def _fell(config, data, gone):
 def sweep(config) -> None:
     """Every level that ended by itself goes, with its records."""
     _remove(config, lambda data, gid, row, now: _ended(config, data, gid, row, now))
+
+
+def loaded_anew(config, user, page, load) -> None:
+    """The page ``page`` was loaded anew, as ``load``: what was given in a load of it before ends."""
+    before = [one for one in pages.loads(config, user, page) if one != load]
+    _remove(config, lambda data, gid, row, now: "closed" if row["page"] in before and data["grants"].get(gid, {}).get("user") == user else None)
 
 
 def lock(config, user) -> None:

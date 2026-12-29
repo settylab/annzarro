@@ -30,12 +30,12 @@ import { DataManager } from '../data-manager.js';
 const LOOK_MS = 1000;
 
 /**
- * @param {object} env - what the Agents interface passes its `stage` hook: `state()` the last state answer, `owner` the owner token or null, `visitor` the visitor's secret or null
+ * @param {object} env - what the Agents interface passes its `stage` hook: `state()` the last state answer, `owner` the owner token or null, `visitor` the visitor's secret or null, `load` this load of the page
  * @param {object} [deps] - replaceable for a test
  * @returns {Function} stop
  */
-export function startDrawLane({ state, owner, visitor = null }, deps = {}) {
-    const api = deps.api || createDrawApi({ getOwner: () => owner, getVisitor: () => visitor });
+export function startDrawLane({ state, owner, visitor = null, load = null }, deps = {}) {
+    const api = deps.api || createDrawApi({ load, getOwner: () => owner, getVisitor: () => visitor });
     const host = deps.host || createStageHost({ appUrl, headers: () => proofHeaders(owner, visitor) });
     const guard = deps.guard || createPageGuard({ takeTurn: (p) => takeTurn(p.id, p), releaseTurn, drawCheck, largeAbove: () => largeThreshold(Config.DEFAULTS) });
     const gate = deps.gate || createIdleGate({ target: window, loads: loadsInFlight, longestMs: LONGEST_HELD_MS });

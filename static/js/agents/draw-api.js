@@ -21,8 +21,8 @@ export class DrawApiError extends Error {
     }
 }
 
-/** @param {{getOwner?: () => string|null, getVisitor?: () => string|null, fetchImpl?: Function, url?: Function}} env */
-export function createDrawApi({ getOwner = () => null, getVisitor = () => null, fetchImpl = (...a) => globalThis.fetch(...a), url = appUrl } = {}) {
+/** `load`: the load of the page that draws (page-identity.js). @param {{load?: string|null, getOwner?: () => string|null, getVisitor?: () => string|null, fetchImpl?: Function, url?: Function}} env */
+export function createDrawApi({ load = null, getOwner = () => null, getVisitor = () => null, fetchImpl = (...a) => globalThis.fetch(...a), url = appUrl } = {}) {
     const headers = (extra = {}) => ({ Accept: 'application/json', ...proofHeaders(getOwner(), getVisitor()), ...extra });
     const path = (render, tail = '') => {
         if (!ID.test(String(render))) throw new Error('render id has an unexpected form');
@@ -40,7 +40,7 @@ export function createDrawApi({ getOwner = () => null, getVisitor = () => null, 
     }
 
     return {
-        claim: (render, kind) => send('POST', path(render, '/claim'), { kind }),
+        claim: (render, kind) => send('POST', path(render, '/claim'), { kind, ...(load ? { load } : {}) }),
         heartbeat: (render, claim, { phase, current }) => send('POST', path(render, '/heartbeat'), { phase, current }, claim),
         upload: (render, claim, panel, body) => send('PUT', path(render, `/panels/${encodeURIComponent(panel)}`), body, claim),
         done: (render, claim) => send('POST', path(render, '/done'), {}, claim),

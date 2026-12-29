@@ -60,15 +60,16 @@ class Site:
         self.a.poll()
         return renders.read(self.app.config)["requests"][rid]
 
-    def asks(self, dataset="a.zarr"):
+    def asks(self, dataset="a.zarr", tab=None):
         """Whether a new drawing waits for the user's press; it is called off again, for an agent has one waiting at a time."""
         rid = self.drawing(dataset)
-        waits = next(r for r in self.a.poll()["renders"] if r["id"] == rid)["consent_needed"]
+        waits = next(r for r in (tab or self.a).poll()["renders"] if r["id"] == rid)["consent_needed"]
         assert ask(self.agent, "cancel_render", id=rid)["status"] == "cancelled"
         return waits
 
     def claim(self, rid, tab=None):
-        return (tab or self.a).post(f"renders/{rid}/claim", {"kind": "same"})
+        tab = tab or self.a
+        return tab.post(f"renders/{rid}/claim", {"kind": "same", "load": tab.load})
 
     def put(self, rid, token):
         panel = renders.read(self.app.config)["requests"][rid]["panels"][0]["id"]
@@ -505,7 +506,8 @@ def test_a_level_is_of_one_load_of_the_agents_page(site):
     unheard = site.let(tab=again, seen=site.a.row(site.gid)["version"])
     assert (unheard.status_code, unheard.get_json()["error"]) == (409, "other_page"), "a load the server never heard of is nobody's"
     again.poll()
-    assert site.let(tab=again).status_code == 200 and again.row(site.gid)["level_page"] == again.load and site.asks() is False
+    assert site.let(tab=again).status_code == 200 and again.row(site.gid)["level_page"] == again.load
+    assert site.asks(tab=again) is False and site.asks() is True, "the load that holds it draws, the one before asks"
 
 
 def test_another_page_may_lower_what_the_agents_page_holds(site):

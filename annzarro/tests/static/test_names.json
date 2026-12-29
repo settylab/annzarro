@@ -2862,6 +2862,12 @@
   "test_a_closed_plot_with_its_own_settings_back_is_no_entry",
   "test_a_key_as_a_proposal_is_left_makes_no_entry"
  ],
+ "annzarro/tests/browser/test_agents_level_page.py": [
+  "test_a_page_that_is_reloaded_is_asked_before_a_drawing",
+  "test_a_page_the_user_comes_back_to_is_asked_before_a_drawing",
+  "test_another_tab_takes_no_drawing_by_the_level_of_the_first",
+  "test_the_page_that_holds_the_level_draws_with_no_press_and_a_copy_of_its_tab_ends_nothing"
+ ],
  "annzarro/tests/browser/test_agents_levels.py": [
   "test_a_change_by_its_level_keeps_its_place_only_for_what_stands_below",
   "test_a_change_its_level_did_not_apply_after_all_ends_like_any_other_request",
@@ -19620,6 +19626,21 @@
   "test_what_the_user_chooses_for_one_dataset_is_their_word_for_it_also_as_above",
   "test_what_waits_when_the_level_ends_asks_and_what_is_drawn_stops",
   "test_with_no_word_for_all_a_level_reaches_a_named_one_when_the_rule_ends"
+ ],
+ "annzarro/tests/server/test_agent_level_page.py": [
+  "test_a_drawing_in_hand_as_the_page_is_loaded_anew_is_not_kept",
+  "test_a_level_given_in_the_new_load_is_the_new_loads",
+  "test_a_page_loaded_anew_asks",
+  "test_a_page_that_does_not_say_its_load_asks",
+  "test_a_page_that_slept_draws_while_its_level_lives_and_asks_after",
+  "test_a_press_goes_through_in_a_page_that_does_not_say_its_load",
+  "test_after_a_start_every_page_asks",
+  "test_always_needs_no_level_and_goes_on_in_a_page_loaded_anew",
+  "test_another_tab_ends_no_level_and_takes_no_drawing_by_it",
+  "test_the_older_load_does_not_get_its_level_back",
+  "test_the_page_that_holds_the_level_goes_on",
+  "test_what_could_not_be_ended_at_the_first_word_of_the_new_load_ends_at_the_next",
+  "test_what_waits_as_the_page_is_loaded_anew_asks_in_it"
  ],
  "annzarro/tests/server/test_agent_levels.py": [
   "test_a_body_that_is_not_a_level_is_refused",

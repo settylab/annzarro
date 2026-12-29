@@ -213,15 +213,17 @@ def _against_open(rows, ones) -> list:
 def get_state():
     token, page, load, opened = request.headers.get(owner.HEADER), _asked(), _asked("load"), request.args.get("open")
     if page and load:
+        if load not in pages.loads(_config(), _user(), page):         # this first, then the load is noted
+            levels.loaded_anew(_config(), _user(), page, load)
         pages.heard(_config(), _user(), page, load, opened if opened and len(opened) <= MAX_DATASET_PATH else None)
     grants.make_mark_keys(_config(), _user())
     ones = _open_ones(opened)
-    tag = state_module.etag(_config(), _user(), _instance(), token, page, [opened, ones, _folders()])
+    tag = state_module.etag(_config(), _user(), _instance(), token, page, [opened, ones, _folders(), load])
     headers = {"ETag": tag, "Cache-Control": "no-store"}
     if request.headers.get("If-None-Match") == tag:
         reply = current_app.response_class(status=304)
     else:
-        body = state_module.build(_config(), _user(), token, page)
+        body = state_module.build(_config(), _user(), token, page, load)
         body["dataset_names"] = {}
         body["grants"] = _agents(body["grants"], store.read(_config())["grants"])
         for key in ("grants", "renders", "drawn", "proposals", "guides"):

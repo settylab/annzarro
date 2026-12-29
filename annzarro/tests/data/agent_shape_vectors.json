@@ -5870,6 +5870,104 @@
     "kind": "nope"
    },
    "refusal": "kind"
+  },
+  {
+   "body": {
+    "kind": "same",
+    "load": "0123456789abcdef"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "kind": "same",
+    "load": null
+   },
+   "refusal": "load"
+  },
+  {
+   "body": {
+    "kind": "same",
+    "load": true
+   },
+   "refusal": "load"
+  },
+  {
+   "body": {
+    "kind": "same",
+    "load": 0
+   },
+   "refusal": "load"
+  },
+  {
+   "body": {
+    "kind": "same",
+    "load": 1.5
+   },
+   "refusal": "load"
+  },
+  {
+   "body": {
+    "kind": "same",
+    "load": ""
+   },
+   "refusal": "load"
+  },
+  {
+   "body": {
+    "kind": "same",
+    "load": "x"
+   },
+   "refusal": "load"
+  },
+  {
+   "body": {
+    "kind": "same",
+    "load": []
+   },
+   "refusal": "load"
+  },
+  {
+   "body": {
+    "kind": "same",
+    "load": {}
+   },
+   "refusal": "load"
+  },
+  {
+   "body": {
+    "kind": "same",
+    "load": "0123456789abcde"
+   },
+   "refusal": "load"
+  },
+  {
+   "body": {
+    "kind": "same",
+    "load": "0123456789abcdef0"
+   },
+   "refusal": "load"
+  },
+  {
+   "body": {
+    "kind": "same",
+    "load": "0123456789ABCDEF"
+   },
+   "refusal": "load"
+  },
+  {
+   "body": {
+    "kind": "same",
+    "load": "gggggggggggggggg"
+   },
+   "refusal": "load"
+  },
+  {
+   "body": {
+    "kind": "same",
+    "load": "0123456789abcdef\n"
+   },
+   "refusal": "load"
   }
  ],
  "render_heartbeat": [
