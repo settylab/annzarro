@@ -86,6 +86,28 @@ def _previewed(server, browser, autosaved=True, earlier=False):  # noqa: F811
     return ctx, page, mock
 
 
+PREVIEW = "(s) => [...document.querySelectorAll(s + ' button')].find((b) => b.textContent.includes('Preview')).click()"
+#: what the page begins to write before __pressed waits for __let at its compression, what it begins later does not; `off`: it does not begin, for the page's
+#: 0.4 s of quiet do not end
+WRITE_WAITS = """(off) => { const Own = window.CompressionStream, later = window.setTimeout, gate = new Promise((r) => { window.__let = () => { window.CompressionStream = Own; window.setTimeout = later; r(); }; });
+    window.setTimeout = (run, ms, ...more) => later.call(window, run, off && ms > 0 && ms <= 400 && /_syncUrl/.test(String(run)) ? 60000 : ms, ...more);
+    window.CompressionStream = function (f) { window.__begun = true; const c = new Own(f);
+        return window.__pressed ? c : { writable: c.writable, readable: c.readable.pipeThrough(new TransformStream({ async transform(chunk, to) { await gate; to.enqueue(chunk); } })) }; }; }"""
+
+
+def _close_then_preview(page, card, begun=True):
+    """The user closes P1 and presses Preview as soon as it can be pressed. Their change is not written yet: a slow machine is still at it (`begun`), or something
+    that changes all the time has put it off, for 3 s at the most. What is still at it ends 1.5 s after the press: by then the proposal is here, and its preview waits for that."""
+    at = page.evaluate(f"() => ({IDX})()")
+    page.evaluate(WRITE_WAITS, not begun)
+    page.evaluate("(s) => document.querySelector(s).click()", f".tile[data-tile-id='{P1}'] .tile-close")
+    if begun:
+        page.wait_for_function("() => window.__begun", timeout=20000)
+    card_stood(page)
+    was = page.evaluate("(card) => { const was = [(" + IDX + ")(), !!window.__begun]; window.__pressed = true; (" + PREVIEW + ")(card); setTimeout(window.__let, 1500); return was; }", card)
+    assert was == [at, begun], "the case: their change is not written yet"
+
+
 OFF = "() => ['view-undo', 'view-redo'].every((id) => document.getElementById(id).getAttribute('aria-disabled') === 'true')"
 RESIZED = {P1: plot(P1, pointSize=9.37, autoPointSize=False)}      # a proposal that brings no panel: only its size tells it from the user's
 SIZE = f"() => window.sessionManager.captureView().layout.panelConfigs['{P1}'].pointSize"
@@ -496,8 +518,7 @@ def test_the_users_change_just_before_preview_is_theirs(server, browser, way):  
     row = mock.propose(_doc(CHANGED), dataset=server[1])
     card = _card(page, row)
     card_stood(page)
-    page.evaluate("""([tile, card]) => { document.querySelector(tile).click();
-        [...document.querySelectorAll(card + ' button')].find((b) => b.textContent.includes('Preview')).click(); }""", [f".tile[data-tile-id='{P1}'] .tile-close", card])
+    _close_then_preview(page, card)
     page.wait_for_selector("#agents-preview-bar")
     page.wait_for_selector(f".tile[data-tile-id='{P3}']")
     if way == "Discard":
@@ -537,14 +558,13 @@ def test_a_plot_closed_before_preview_is_one_entry_and_stays_closed_as_the_user_
         assert page.evaluate(f"() => ({IDX})()") == first
     card = _card(page, row)
     card_stood(page)
-    press = "(s) => [...document.querySelectorAll(s + ' button')].find((b) => b.textContent.includes('Preview')).click()"
     if when == "later":
         page.evaluate("(s) => document.querySelector(s).click()", f".tile[data-tile-id='{P1}'] .tile-close")
         _wait(page, lambda: page.evaluate(f"() => ({IDX})()") == first + 1 and page.evaluate(SETTLED), "it has its entry")
         card_stood(page)
-        page.evaluate(press, card)
+        page.evaluate(PREVIEW, card)
     else:
-        page.evaluate("([tile, card]) => { document.querySelector(tile).click(); (" + press + ")(card); }", [f".tile[data-tile-id='{P1}'] .tile-close", card])
+        _close_then_preview(page, card, begun=when != "at once")
     page.wait_for_selector("#agents-preview-bar")
     page.wait_for_selector(f".tile[data-tile-id='{P3}']")
     if way == "Back":
