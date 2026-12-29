@@ -8,7 +8,7 @@ import { buttonState } from './button-state.js';
 import { createPoller } from './polling.js';
 import { createPanel } from './panel.js';
 import { askAllow } from './allow-dialog.js';
-import { createStopNotice } from './stop-line.js';
+import { createStopNotice, whatStops } from './stop-line.js';
 import { openUnlockDialog, EXPIRED_NOTE } from './unlock-dialog.js';
 import { agentHook, setAgentHook } from './hooks.js';
 import { createLevelHolder } from './levels-hold.js';
@@ -61,7 +61,7 @@ const NO_PROPOSALS = {
 /** What the panel says of a decision that does not stand as the user made it. */
 function notDone(error) {
     if (error.code === 'state_moved') return STATE_MOVED;
-    if (noAnswer(error)) return 'AnnZarro did not answer, so this choice may or may not have arrived. What is shown here once AnnZarro answers again is what counts.';
+    if (noAnswer(error)) return `AnnZarro did not answer, so this choice may or may not have arrived. What is shown here once AnnZarro answers again is what counts.${error.stop ? whatStops([error.stop.kind], error.stop.own) : ''}`;
     if (error.data && error.data.next) return error.data.next;
     if (error.status === 409 || error.status === 404) return 'This was no longer possible, so nothing was done.';
     return error.status === 503 ? 'This was not kept. Try again.' : 'That did not work. Try again.';

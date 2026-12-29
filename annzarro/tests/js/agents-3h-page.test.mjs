@@ -154,6 +154,59 @@ test("the pairing code is shown once: after a reload the panel has a sentence an
     assert.match(t, /A pairing code is live until \d\d:\d\d\. It was shown once\. Make a new one if you no longer have it\./);
 });
 
+test("a pairing code whose cancel had no answer stays in sight with its button, and goes once one has come", async () => {
+    const { createConnectSection } = await import("../../../static/js/agents/panel-connect.js");
+    const loc = { hostname: "lab.example.org", origin: "https://lab.example.org", protocol: "https:", port: "", pathname: "/", href: "https://lab.example.org/" };
+    const expires = new Date(Date.now() + 1000).toISOString();
+    const state = { pairing: null, policy: { reach: { server_port: 8765, prefix: "", https: true, hosted: true, machine: "n", local_connect: false, desktop: false } }, grants: [] };
+    let answer = null;
+    const section = createConnectSection({ api: { makePairing: async () => { state.pairing = { live: true, expires }; return { code: "K7QF-2MXD-9HRT-W4PC", expires }; }, voidPairing: () => new Promise((done, fail) => { answer = { done, fail }; }) },
+        getState: () => state, instance: () => "3f9c21ab6d0e4c57a1b2c3d4e5f60718", dataset: () => "a.zarr", location: loc, onChanged: () => section.refresh() });
+    const button = (label) => find(section.el, (n) => n.tagName === "BUTTON" && text(n) === label), turn = () => new Promise((resolve) => setTimeout(resolve, 0));
+    section.refresh();
+    button("Make a pairing code").click();
+    await turn();
+    button("Cancel code").click();
+    section.refresh();
+    assert.ok(button("Cancel code"), "while no answer has come");
+    answer.fail(new TypeError("Failed to fetch"));
+    await turn();
+    assert.ok(button("Cancel code") && /K7QF/.test(text(section.el)) && /Could not cancel the code\./.test(text(section.el)));
+    button("Cancel code").click();
+    state.pairing = null;
+    answer.done();
+    await turn();
+    assert.ok(!button("Cancel code") && !/K7QF|Could not cancel/.test(text(section.el)));
+    button("Make a pairing code").click();
+    await turn();
+    button("Cancel code").click();
+    const late = answer;
+    state.pairing = null;                            // the server has canceled it, and the answer is still out as the user makes another
+    section.refresh();
+    button("Make a pairing code").click();
+    await turn();
+    late.done();
+    await turn();
+    assert.ok(button("Cancel code"), "the answer takes away the code it is about alone");
+    state.pairing = null;
+    section.refresh();
+});
+
+test("what is said of a denied code without an answer names no button: the card has Deny, or Dismiss where the code came once more", async () => {
+    const { requestsSection } = await import("../../../static/js/agents/panel-requests.js");
+    const { whatStops } = await import("../../../static/js/agents/stop-line.js");
+    for (const [came, label] of [[false, "Deny"], [true, "Dismiss"]]) {
+        const denied = [], request = { id: "r1", request: "K7QF", ended: null, came, here: true, expires: "2026-12-12T15:10:00Z" };
+        const ctx = { told: { request: new Set(), agent: new Set() }, act: (about, call) => call({ deny: (id) => denied.push(id) }) };
+        const cards = () => requestsSection({ requests: [request], grants: [] }, ctx);
+        const button = () => cards().map((card) => find(card, (n) => n.tagName === "BUTTON" && text(n) === label)).find(Boolean);
+        button().click();
+        assert.deepEqual(denied, ["r1"]);
+        assert.ok(button(), "it stands as long as the server has the code");
+    }
+    assert.equal(whatStops(["deny"], true), " Press the same button again.");
+});
+
 // F2 (review of 3h-page): the records below have the shapes the server writes (`activity.record` call sites): the user's own records
 // have `agent: null`; an agent's records carry its name inside `text`, in double quotes.
 test("the Activity line: no agent frame on the user's own records, and a name in the server's sentence goes through the frame (F2)", async () => {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createAgentApi, INSTANCE_HEADER } from '../../../static/js/agents/api.js';
-import { forSure } from '../../../static/js/agents/stop-line.js';
+import { whatStops, WORDS } from '../../../static/js/agents/stop-line.js';
 
 const answers = (status = 200) => new Response('{}', { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -198,13 +198,54 @@ test('a level that is only kept, or chosen higher, stops nothing', () => {
     assert.equal(api.stopping('g1'), false);
 });
 
+const READS = 'still read and draw what you allowed.';
+const OWN = ` If AnnZarro does not answer: end the agent where it runs, and quit AnnZarro. After a new start, revoke it: until then it can ${READS}`;
+const OWN_ALL = ` If AnnZarro does not answer: end the agents where they run, and quit AnnZarro. After a new start, revoke them: until then they can ${READS}`;
+
+test('a stop without an answer names a way that is open to who reads it, by the kind of the stop', () => {
+    const one = ` Press Revoke.${OWN}`, all = ` Press Revoke all.${OWN_ALL}`;
+    const ways = { pause: one, pauseAll: all, revoke: ` Press Revoke again.${OWN}`, revokeAll: ` Press Revoke all again.${OWN_ALL}`,
+        revokeVisitors: ' To stop them, quit AnnZarro, and look here again after you start it.', lock: '', deny: ' Press the same button again.', cancelPairing: ' Press the same button again.',
+        decline: one, cancel: one, newKey: ` Press the same button again.${OWN_ALL}`, take: one, alter: one };
+    assert.deepEqual(Object.keys(ways).sort(), Object.keys(WORDS).sort(), 'a new kind says here what its way is');
+    for (const [kind, way] of Object.entries(ways)) assert.equal(whatStops([kind], true), way, kind);
+    for (const kind of ['newKey', 'revoke', 'pause']) assert.equal(whatStops([kind, 'lock'], true), ways[kind], `${kind} beside a Lock is one stop still`);
+    for (const kinds of [['pause', 'pause'], ['revoke', 'pauseAll'], ['pauseAll', 'lock'], ['deny', 'pause'], ['newKey', 'pause']]) assert.equal(whatStops(kinds, true), all);
+    for (const kind of ['pause', 'pauseAll', 'revoke', 'revokeAll', 'take']) {
+        assert.match(whatStops([kind], false), /, or ask whoever runs this AnnZarro\. Until you revoke (it, it|them, they) can still do what you allowed\.$/, 'whoever has not started it cannot quit it');
+        assert.ok(!whatStops([kind], false).includes('quit'));
+    }
+});
+
+test('where nothing was allowed yet nobody is told to revoke it: the same button again is the way', async () => {
+    for (const own of [true, false]) {
+        assert.equal(whatStops(['deny'], own), ' Press the same button again.');
+        assert.equal(whatStops(['cancelPairing', 'lock'], own), ' Press the same button again.');
+        assert.equal(whatStops(['deny', 'cancelPairing'], own), ' Press them again.');
+    }
+    const api = createAgentApi({ url: (path) => path, fetchImpl: async () => { throw new TypeError('Failed to fetch'); } });
+    await assert.rejects(api.voidPairing(), (error) => error.stop.kind === 'cancelPairing');
+    await assert.rejects(api.deny('g1'), (error) => error.stop.kind === 'deny');
+});
+
 test('where the agents of visitors may not be stopped the owner is not told to end them', () => {
     for (const kinds of [['revokeVisitors'], ['pause', 'revokeVisitors'], ['revokeVisitors', 'lock']]) {
-        assert.equal(forSure(kinds), ' To stop them for sure, quit AnnZarro, and look here again after you start it.');
+        assert.equal(whatStops(kinds, true), ' To stop them, quit AnnZarro, and look here again after you start it.');
     }
-    assert.match(forSure(['pause']), /^ To stop it for sure, .* end the agent before/);
-    assert.match(forSure(['pauseAll', 'lock']), /^ To stop an agent for sure, .* end the agent before/);
-    assert.equal(forSure(['lock']), '');
+});
+
+test('a stop whose connection breaks says of what kind it was, and to whom; what gives something says nothing of the kind', async () => {
+    for (const [state, own] of [[{ login: false }, true], [{ login: false, visitor: true }, false], [{ login: true }, false]]) {
+        const api = createAgentApi({ url: (path) => path, fetchImpl: async (target, init) => {
+            if (init.method === 'GET') return new Response(JSON.stringify(state), { status: 200, headers: { 'Content-Type': 'application/json' } });
+            throw new TypeError('Failed to fetch');
+        } });
+        await api.state(null);
+        const stop = async (press) => press.then(() => assert.fail('no answer came'), (error) => error.stop);
+        assert.deepEqual(await stop(api.level('g1', 'ask', 'p', { version: 1 })), { kind: 'alter', own });
+        assert.equal(await stop(api.level('g1', 'change', 'p', { version: 1 })), undefined);
+        assert.equal(await stop(api.resume('g1', 1)), undefined);
+    }
 });
 
 test('a stop that never left holds nothing; one the browser broke off may have left', async () => {

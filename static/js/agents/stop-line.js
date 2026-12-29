@@ -1,6 +1,6 @@
 /**
  * What the page is doing for a stop the user pressed, until the server has answered: the word at once in the panel's head, where it moves nothing, with
- * "no answer yet" after a while, and then at its lower end that it is not known whether it came about, and what stops an agent for sure. One line for all stops: api.js begins it for each as it asks the server.
+ * "no answer yet" after a while, and then at its lower end that it is not known whether it came about, and what stops an agent. One line for all stops: api.js begins it for each as it asks the server.
  */
 import { afterAwake } from './awake.js';
 import { h } from './dom.js';
@@ -8,7 +8,8 @@ import { stack } from './proposal-notice.js';
 
 const LATE_MS = 2000;       // chosen: an answer takes some hundredths of a second as a rule
 /** A stop's kind -> what the page does, and what is not known without an answer: the server may have done it all the same. */
-const WORDS = {
+// export-unused-ok: asked by its Node test (agents-stop-told.test.mjs)
+export const WORDS = {
     pause: ['Pausing\u2026', 'the agent is paused'],
     pauseAll: ['Pausing\u2026', 'all your agents are paused'],
     revoke: ['Revoking\u2026', 'the agent is revoked'],
@@ -18,15 +19,33 @@ const WORDS = {
     deny: ['Denying\u2026', 'the request is denied'],
     decline: ['Declining\u2026', 'the request is declined'],
     cancel: ['Canceling\u2026', 'it is canceled'],
+    cancelPairing: ['Canceling\u2026', 'it is canceled'],
     newKey: ['Making a new key\u2026', 'there is a new key and every agent is disconnected'],
     take: ['Taking away\u2026', 'it is taken away'],
     alter: ['Changing\u2026', 'your choice has arrived'],
 };
-/** Not said of Lock alone: that closes the pages, and an agent goes on reading. A visitor's agent is not the owner's to end where it runs. */
-// export-unused-ok: asked by its Node test (agents-stop-told.test.mjs)
-export const forSure = (kinds) => (kinds.every((kind) => kind === 'lock') ? '' : kinds.includes('revokeVisitors')
-    ? ' To stop them for sure, quit AnnZarro, and look here again after you start it.'
-    : ` To stop ${kinds.length === 1 && ['pause', 'revoke'].includes(kinds[0]) ? 'it' : 'an agent'} for sure, quit AnnZarro, and end the agent before you start it again.`);
+/** The stops of what was never allowed: there is nothing to revoke. */
+const NEVER_ALLOWED = ['deny', 'cancelPairing'];
+
+/**
+ * What to do where a stop has no answer. Not said of Lock alone: that closes the pages, and an agent goes on reading. A visitor's agent is not the owner's
+ * to end where it runs.
+ * @param {string[]} all - the kinds of the stops without an answer
+ * @param {boolean} own - whether who reads it has started this AnnZarro, and so can quit it
+ */
+export function whatStops(all, own) {
+    const stops = all.filter((kind) => kind !== 'lock'), kinds = stops.filter((kind) => !NEVER_ALLOWED.includes(kind));
+    if (!kinds.length) {
+        return stops.length ? ` Press ${stops.length === 1 ? 'the same button' : 'them'} again.` : '';
+    }
+    if (kinds.includes('revokeVisitors')) return ' To stop them, quit AnnZarro, and look here again after you start it.';
+    const one = stops.length === 1 && !['pauseAll', 'revokeAll', 'newKey'].includes(kinds[0]);
+    const [press, it, can] = one ? ['Revoke', 'it', 'it can'] : [stops.length === 1 && kinds[0] === 'newKey' ? 'the same button' : 'Revoke all', 'them', 'they can'];
+    const again = stops.length === 1 && ['revoke', 'revokeAll', 'newKey'].includes(kinds[0]) ? ' again' : '';
+    return ` Press ${press}${again}. If AnnZarro does not answer: end ${one ? 'the agent where it runs' : 'the agents where they run'}, ${own
+        ? `and quit AnnZarro. After a new start, revoke ${it}: until then`
+        : `or ask whoever runs this AnnZarro. Until you revoke ${it},`} ${can} still ${own ? 'read and draw' : 'do'} what you allowed.`;          // a start ends every level
+}
 
 /**
  * @param {(words: string) => void} [told] - what the line says now, for a page whose panel is shut
@@ -36,23 +55,23 @@ export const forSure = (kinds) => (kinds.every((kind) => kind === 'lock') ? '' :
 export function createStopLine(told = () => {}, turned = () => {}, shown = (paint) => paint()) {
     const doing = h('span', { class: 'agents-stopping', attrs: { role: 'status' } });
     const notYet = h('div', { class: 'agents-not-yet', attrs: { role: 'alert', hidden: true } });
-    const out = new Set();         // the stops without an answer: {kind, late}
+    const out = new Set();         // the stops without an answer: {kind, own, late}
     /** One is told by its own words, several by what the page is doing. */
     const say = () => {
         const all = [...out], last = all.at(-1);
         const late = all.filter((it) => it.late).map((it) => it.kind);
         doing.textContent = last ? `${WORDS[last.kind][0]}${late.includes(last.kind) ? ' no answer yet' : ''}` : '';
         const what = late.length === 1 ? WORDS[late[0]][1] : `this has been done: ${[...new Set(late.map((kind) => WORDS[kind][0].slice(0, -1).toLowerCase()))].join(', ')}`;
-        const words = late.length ? `AnnZarro has not answered, so it is not known whether ${what}.${forSure(late)}` : '';
+        const words = late.length ? `No answer yet: it is not known whether ${what}.${whatStops(late, all.every((it) => it.own))}` : '';
         if (notYet.textContent === words) return;      // the same words again are not read out again
         shown(() => { notYet.textContent = words; notYet.hidden = !words; });
         told(words);
     };
     return {
         doing, notYet,
-        /** A stop of `kind` is asked of the server; what it returns is called once an answer has come, or none can come any more. */
-        begin(kind) {
-            const it = { kind, late: false };
+        /** A stop of `kind` is asked of the server (`own`: as of whatStops); what it returns is called once an answer has come, or none can come any more. */
+        begin(kind, own = false) {
+            const it = { kind, own, late: false };
             out.add(it);
             const cancel = afterAwake(LATE_MS, () => { it.late = true; say(); turned(); });
             say();

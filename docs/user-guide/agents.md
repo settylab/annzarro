@@ -59,7 +59,7 @@ Open the dataset the agent may read, then the panel. (You can also choose datase
    **Allow an agent** and press **Continue…**.
 3. **Allow.** Select the datasets the agent may read, press **Allow**, and tell your agent to go on.
 4. **Compare.** When the agent comes, **For you** says where it connected from and whether the connection is encrypted, and asks whether
-   your agent says so too. Press **Yes**, or **Remove** if not.
+   your agent says so too. Press **Yes**, or **Remove** if not. Until then it may do what you allowed: images you set to **Always** for it are drawn.
 
 Paste only a code that your own agent printed: whoever holds the key behind it becomes the agent. After **Allow**, AnnZarro waits
 {limit}`key_grants.REQUEST_S|/60|words` minutes for it.

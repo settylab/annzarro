@@ -78,8 +78,8 @@ def test_the_visitors_stop_without_an_answer_says_what_the_owner_can_do(owner):
     page.wait_for_function("() => document.querySelector('.agents-stopping').textContent === 'Revoking… no answer yet'", timeout=6000)          # soon in the head
     page.locator("#agents-panel .agents-not-yet").wait_for(timeout=30000)          # ten seconds more where the pointer rests on a stop it would cover
     assert page.inner_text("#agents-panel .agents-not-yet") == (
-        "AnnZarro has not answered, so it is not known whether the agents of visitors are revoked. "
-        "To stop them for sure, quit AnnZarro, and look here again after you start it.")
+        "No answer yet: it is not known whether the agents of visitors are revoked. "
+        "To stop them, quit AnnZarro, and look here again after you start it.")
     assert held
     held[0].fallback()
     page.locator("#agents-panel .agents-not-yet").wait_for(state="hidden", timeout=20000)

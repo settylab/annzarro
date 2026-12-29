@@ -121,6 +121,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
 
     const post = async (path, body = {}) => json(await call('POST', path, body));
     let begun = () => () => {};
+    const own = () => !!seen && seen.login === false && !seen.visitor;
     /**
      * What stops an agent or takes something from it: told from the moment it is asked until its answer (stop-line.js). `whom`: an agent's id, or EVERY,
      * where it may do or have less from then on (a dataset taken away: a change on it could come before the answer; fewer images or values open nothing): `stopping()` says so until the server has refused, or a state asked for after its answer has come. With no answer
@@ -132,7 +133,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         if (whom) pressed.add(it);
         if (key) tellTabs(who, { asked: whom, key });
         const told = (tell) => { try { return tell(); } catch (error) { console.warn('A stop is not told of:', error); return null; } };
-        const over = told(() => begun(kind));
+        const over = told(() => begun(kind, own()));
         try {
             const said = await answer;
             it.out = false;
@@ -145,7 +146,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
             if (key) tellTabs(who, { refused, said, key });
             if (refused) pressed.delete(it);
             else if (said) answered(who, whom, kind);
-            throw error;
+            throw Object.assign(error, { stop: { kind, own: own() } });
         } finally { if (over) told(over); }
     };
     /** What gives something to `whom`. */
@@ -174,7 +175,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
 
     return {
         instance: () => instance,
-        /** @param {(kind: string) => () => void} begin - called as a stop is asked for; what it returns, at its answer */
+        /** @param {(kind: string, own: boolean) => () => void} begin - called as a stop is asked for (stop-line.js); what it returns, at its answer */
         watchStops(begin) { begun = begin; },
         /** Whether the user pressed a stop for this agent, or for all, that no state shows yet. */
         stopping: (grant) => [...pressed].some(({ whom }) => whom === EVERY || whom === grant),
@@ -221,7 +222,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         /** Lock (contract 3b): ends the token this request carries, on the server. */
         lockOwner: () => stop('lock', async () => { await json(await call('DELETE', 'owner')); }, EVERY),
         makePairing: () => post('pairing'),
-        voidPairing: () => stop('cancel', async () => { await json(await call('DELETE', 'pairing')); }),
+        voidPairing: () => stop('cancelPairing', async () => { await json(await call('DELETE', 'pairing')); }),
         // `version`, where a call takes it: the state the user saw when they chose. The server refuses to widen anything from an older one.
         // `page`: the page an agent with a key belongs to from then on
         allow: (grant, { datasets, every, seeView, version, page }) => decide(`grants/${id(grant)}/allow`, { datasets, ...(every ? { every: true } : {}), see_view: !!seeView, version, ...(page ? { page } : {}) }),

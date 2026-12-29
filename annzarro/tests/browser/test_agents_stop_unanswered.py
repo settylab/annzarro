@@ -1,10 +1,11 @@
 """A stop that has no answer is never silent (static/js/agents/stop-line.js): the panel's head says at once what the page is doing, and after 2 s that it is
-not known whether it came about, and what stops an agent for sure, until the answer comes. The agent routes are the mock's, and hold their answer.
+not known whether it came about, and what stops an agent, until the answer comes. The agent routes are the mock's, and hold their answer.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import pytest
 
+from annzarro.tests.browser.agents_mock import AgentMock, grant
 from annzarro.tests.browser.test_agents_levels import browser, owner_server  # noqa: F401
 from annzarro.tests.browser.test_agents_lost_stop import _finger, _middle, _stop
 from annzarro.tests.browser.test_agents_page import on_server  # noqa: F401
@@ -20,8 +21,10 @@ def _late(page, doing="Pausing…"):
     """The panel's head says soon that no answer has come, wherever the pointer is."""
     page.wait_for_function("([css, words]) => document.querySelector(css).textContent === words", arg=[DOING, f"{doing} no answer yet"], timeout=6000)
 
-NO_ANSWER = "AnnZarro has not answered, so it is not known whether "
-FOR_SURE = " To stop {} for sure, quit AnnZarro, and end the agent before you start it again."          # not of Lock: an agent goes on reading
+NO_ANSWER = "No answer yet: it is not known whether "
+#: what the user can do then, said to whoever can quit AnnZarro; not of Lock: an agent goes on reading
+ONE = " Press Revoke{}. If AnnZarro does not answer: end the agent where it runs, and quit AnnZarro. After a new start, revoke it: until then it can still read and draw what you allowed."
+ALL = " Press Revoke all{}. If AnnZarro does not answer: end the agents where they run, and quit AnnZarro. After a new start, revoke them: until then they can still read and draw what you allowed."
 #: the stop -> its request, what the page says at once, and what is not known without an answer
 SAYS = {
     "Pause": ("**/grants/g1/pause*", "Pausing…", "the agent is paused"),
@@ -64,7 +67,10 @@ def test_a_stop_says_at_once_what_it_does_and_then_that_it_is_not_known(panel, n
     assert page.inner_text(DOING) == doing and page.locator(NOT_YET).is_hidden()
     _late(page, doing)
     page.locator(NOT_YET).wait_for(timeout=UNDER_THE_HAND)
-    words = f"{NO_ANSWER}{unknown}.{'' if name == 'Lock' else FOR_SURE.format('it' if name in ('Pause', 'Revoke') else 'an agent')}"
+    way = {"Lock": "", "Deny": " Press the same button again."}.get(name) if name in ("Lock", "Deny") else (ALL if name in ("Pause all", "Revoke all", "New key") else ONE).format(" again" if name.startswith("Revoke") else "")
+    if name == "New key":
+        way = way.replace("Press Revoke all.", "Press the same button again.")
+    words = f"{NO_ANSWER}{unknown}.{way}"
     assert page.inner_text(NOT_YET) == words
     expect_stays(lambda: page.inner_text(NOT_YET) == words, "it stays until the answer comes", page=page)
     assert held
@@ -91,7 +97,7 @@ def test_two_agents_paused_without_an_answer_are_not_told_as_one(panel):  # noqa
     page.route("**/grants/g2/pause*", lambda route: held.append(route))
     card_stood(page)
     page.click("[data-focus-key='pause-g2']")
-    said = "AnnZarro has not answered, so it is not known whether this has been done: pausing. To stop an agent for sure, quit AnnZarro, and end the agent before you start it again."
+    said = f"{NO_ANSWER}this has been done: pausing.{ALL.format('')}"
     page.wait_for_function("([css, said]) => document.querySelector(css).textContent === said", arg=[NOT_YET, said], timeout=8000)
 
 
@@ -153,3 +159,22 @@ def test_a_press_on_another_stop_counts_while_the_line_turns(panel, when, how): 
     page.wait_for_function("(css) => document.querySelector(css).textContent.startsWith('Pausing…')", arg=DOING, timeout=5000)
     expect_stays(lambda: page.inner_text(DOING).startswith("Pausing…"), "the request of the other is on its way", page=page)
     assert len(other) == 1
+
+
+@pytest.mark.parametrize("level, stops", [("ask", True), ("change", False)])
+def test_a_choice_whose_connection_breaks_says_what_stops_the_agent_only_where_it_takes_something(panel, level, stops):  # noqa: F811
+    page = panel(AgentMock(), [grant("g1")])
+    allow = ".session-card-ask button:has-text('Allow until this tab closes')"
+    page.click("[data-focus-key='level-add-g1']")
+    page.click(allow)
+    page.wait_for_selector(".agents-level[data-level='add']")
+    page.route("**/grants/g1/level*", lambda route: route.abort())
+    card_stood(page)
+    page.click(f"[data-focus-key='level-{level}-g1']")
+    if not stops:
+        page.click(allow)
+    note = page.locator("#agents-panel .dialog-note")
+    note.wait_for(timeout=20000)
+    said = note.inner_text()
+    assert "may or may not have arrived" in said
+    assert (said.endswith(ONE.format("")), "Revoke" in said) == (stops, stops)

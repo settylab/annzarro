@@ -21,7 +21,7 @@ FREE = """(key) => { const b = document.querySelector(`#agents-panel [data-focus
 PLACES = """() => { const panel = document.getElementById('agents-panel'); return Object.fromEntries([...panel.querySelectorAll("[data-focus-key^='pause-'], [data-focus-key^='revoke-']")]
     .filter((b) => b.checkVisibility()).map((b) => [b.dataset.focusKey, Math.round(b.getBoundingClientRect().top)])); }"""
 UNSEEN = "This was out of sight, so the press did not count. Look at it, then press again."
-SAID = "() => document.querySelector('.agents-below .agents-not-yet')?.textContent.startsWith('AnnZarro has not answered')"
+SAID = "() => document.querySelector('.agents-below .agents-not-yet')?.textContent.startsWith('No answer yet')"
 
 
 def _two(page, mock):

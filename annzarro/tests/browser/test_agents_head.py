@@ -273,7 +273,7 @@ def test_a_pause_all_that_was_not_kept_is_told_in_sight_of_the_button(world, wid
     assert _wholly_free(page.locator(ALL)), "beside the button"
     if answer == "none":
         sure = page.locator(".agents-not-yet")
-        for part_of_it in ("for sure", "start it again."):
+        for part_of_it in ("Press Revoke all.", "you allowed."):
             sure.evaluate("""(el, words) => { const node = el.firstChild, end = document.querySelector('.agents-below'), range = document.createRange(), from = node.data.indexOf(words);
                 range.setStart(node, from); range.setEnd(node, from + words.length); end.scrollTop += range.getBoundingClientRect().bottom - end.getBoundingClientRect().bottom + 4; }""", part_of_it)
             assert sure.evaluate(WORDS, part_of_it), "what stops an agent for certain stands below it as long as no answer has come, and all of it can be scrolled to"

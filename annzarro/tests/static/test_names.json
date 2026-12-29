@@ -3435,6 +3435,7 @@
   "test_the_card_says_that_a_stop_had_no_answer_until_one_has"
  ],
  "annzarro/tests/browser/test_agents_stop_unanswered.py": [
+  "test_a_choice_whose_connection_breaks_says_what_stops_the_agent_only_where_it_takes_something",
   "test_a_press_on_another_stop_counts_while_the_line_turns",
   "test_a_stop_says_at_once_what_it_does_and_then_that_it_is_not_known",
   "test_a_stop_that_is_answered_says_no_more_than_its_word",
@@ -10972,6 +10973,7 @@
   "a --local grant says it came from AnnZarro's own computer without a code; that is what a loopback address reads",
   "a drawing says before the press which cells its set chooses, and that images show single cells",
   "a frame's caption quotes the name behind the word agent (F3)",
+  "a pairing code whose cancel had no answer stays in sight with its button, and goes once one has come",
   "a refused unlock never says wrong keys are counted, whatever status it carries",
   "an agent that bears the name of another is said to be another one (M13)",
   "an agent's text is framed in every one-line place: the button label, the activity line, the revoke question, the drawing line (C4)",
@@ -10982,7 +10984,8 @@
   "the pairing code is shown once: after a reload the panel has a sentence and no code (item 1)",
   "the unlock key: the first well-formed value counts and the address is cleaned of every owner parameter (L26)",
   "the waiting card carries the address, the way, the time and the sentence too",
-  "under a root path the token is named for the root, and dropOthers touches only that root's own earlier runs (L18)"
+  "under a root path the token is named for the root, and dropOthers touches only that root's own earlier runs (L18)",
+  "what is said of a denied code without an answer names no button: the card has Deny, or Dismiss where the code came once more"
  ],
  "annzarro/tests/js/agents-answers.test.mjs": [
   "Lock asks the server before the page does anything else, and says that it is locking until the answer",
@@ -11524,13 +11527,16 @@
   "a stop the server refuses is over at once",
   "a stop the server refuses is over in the other tab too, and no other stop with it",
   "a stop under way is no reason on a card until it takes long",
+  "a stop whose connection breaks says of what kind it was, and to whom; what gives something says nothing of the kind",
   "a stop whose line cannot be shown is sent all the same",
   "a stop with no answer holds in both tabs, and both say so, until the server answers a ${press} in ${again === 'a' ? 'that' : 'the other'} tab",
+  "a stop without an answer names a way that is open to who reads it, by the kind of the stop",
   "an error of AnnZarro itself is an answer: the next state shows what holds",
   "one owner in two tabs is one, whatever key each was unlocked with, and an unlock or a Lock in one ends no older stop of the other",
   "the tabs of another AnnZarro hear nothing of it, and a channel that fails holds up no stop",
   "what gives something is not told of as a stop",
   "what the tabs tell each other holds no secret",
+  "where nothing was allowed yet nobody is told to revoke it: the same button again is the way",
   "where the agents of visitors may not be stopped the owner is not told to end them",
   "where the tab of the press is closed the other holds on, and its own next press about the agent ends it",
   "with sign-in the tabs of one account hear each other, those of two do not, and one that names nobody is not heard"
