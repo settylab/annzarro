@@ -24,11 +24,11 @@ def pausing(request, world):  # noqa: F811
 
 
 #: presses once, and again so many ms after the word has changed, by the page's own clock
-BOX = "(at) => document.activeElement === document.querySelector(at).closest('.agents-row-actions, .agents-foot')"      # before the button, named: the agent, paused
+BOX = "(at) => document.activeElement === document.querySelector(at).closest('.agents-row-actions, .agents-all')"      # before the button, named: the agent, paused
 AGAIN = """([at, resume, ms, key]) => { const el = () => document.querySelector(at); window.__again = 0;
     const watch = new MutationObserver(() => { if (el().textContent !== resume) return;
         watch.disconnect();
-        setTimeout(() => { window.__again += 1; window.__focus = document.activeElement === el().closest('.agents-row-actions, .agents-foot'); (key ? document.activeElement : el()).click(); }, ms); });
+        setTimeout(() => { window.__again += 1; window.__focus = document.activeElement === el().closest('.agents-row-actions, .agents-all'); (key ? document.activeElement : el()).click(); }, ms); });
     watch.observe(document.getElementById('agents-panel'), { subtree: true, childList: true, characterData: true }); }"""
 
 
@@ -70,13 +70,14 @@ def test_a_held_enter_pauses_and_no_more_through_a_redraw_too(pausing, world):  
     page.wait_for_selector(f"{at}:not([aria-disabled])")
     page.keyboard.down("Enter")
     expect_stays(is_paused, "it stays paused", page=page)
-    # an agent at work, and one that is gone: the button is another one now, drawn after the time, and has the focus again
+    # an agent at work, and one that is gone: a row's button is another one now, drawn after the time, and has the focus again; the one for all is the same
     page.evaluate("(at) => { document.querySelector(at).__old = true; }", at)
     world.mock.grants[0]["last_address"] = "10.0.0.9"
     world.mock.grants[0]["last_used"] = "2026-12-11T15:00:00Z"
     del world.mock.grants[1:]
     world.mock.bump()
-    page.wait_for_function("(at) => !document.querySelector(at).__old", arg=at)
+    page.wait_for_selector("#agents-pane-agents [data-grant=g2]", state="detached")
+    page.wait_for_function("([at, same]) => !!document.querySelector(at).__old === same", arg=[at, "pause-all" in at])
     assert page.evaluate(BOX, at)
     page.keyboard.down("Enter")
     expect_stays(is_paused, "it stays paused on the new button", page=page)

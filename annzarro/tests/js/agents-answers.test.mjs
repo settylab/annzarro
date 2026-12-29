@@ -268,3 +268,21 @@ test('a Lock without an answer ends, and one that is refused is not said to have
         w.c.panel.close();
     }
 });
+
+test('a second Pause all is sent, whatever became of the first and of the sentence about it, before any state has come', async () => {
+    const asked = [];
+    const api = { state: () => new Promise(() => {}), me: async () => null, putView: async () => {}, activity: async () => ({ records: [] }), pauseAll: (paused) => new Promise((_, reject) => { asked.push({ paused, reject }); }) };
+    const button = { lock() {}, hide() {}, show() {}, isLocked: () => false, onOpen() {}, setExpanded() {} };
+    open = createController({ api, button, ownerStore: { get: () => null, clear() {}, watch() {} }, instance: '3f9c21ab6d0e4c57a1b2c3d4e5f60718', location: HERE, openDatasets: () => [], later: () => {} });
+    open.start();
+    open.panel.el.hidden = true;      // the page opens no panel yet; this small DOM does not read the attribute
+    const pause = () => open.panel.el.all().find((n) => n.tagName === 'BUTTON' && n.dataset.focusKey === 'pause-all');
+    pause().click();
+    await settle();
+    asked[0].reject(new TypeError('Failed to fetch'));
+    await settle();
+    assert.match(open.panel.el.textContent, /did not answer, so this choice may or may not have arrived/);
+    pause().click();
+    await settle();
+    assert.deepEqual(asked.map((it) => it.paused), [true, true]);
+});

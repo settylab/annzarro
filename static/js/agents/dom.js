@@ -64,7 +64,7 @@ export function button(label, onClick, { kind = 'secondary', focusKey = null, at
 }
 
 /** The box of a stop's button, before it in the order of the Tab key: where the focus goes when the button has turned into what gives, or is switched off. */
-function focusBox(el) { el.closest('.agents-row-actions, .agents-foot')?.focus({ preventScroll: true }); }
+function focusBox(el) { el.closest('.agents-row-actions, .agents-all, .agents-foot')?.focus({ preventScroll: true }); }
 
 /**
  * Replace the children of `host` with `build()`'s, keeping the keyboard focus on the control that held it: the panel is repainted

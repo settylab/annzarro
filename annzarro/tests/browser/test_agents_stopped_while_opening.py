@@ -33,7 +33,7 @@ def _press(page, *presses):
 
 STOPS = {
     "pause": lambda page, mock, row: _press(page, ".agents-row button:has-text('Pause')"),
-    "pause all": lambda page, mock, row: _press(page, ".agents-foot button:has-text('Pause all agents')"),
+    "pause all": lambda page, mock, row: _press(page, ".agents-all button:has-text('Pause all agents')"),
     "revoke": lambda page, mock, row: (_press(page, ".agents-row button:has-text('Revoke')", ".agents-row .session-card-ask button:has-text('Revoke')"), mock.end(row["id"], "withdrawn")),
     "withdrawal": lambda page, mock, row: mock.end(row["id"], "withdrawn", "The agent withdrew it."),
     "lock": lambda page, mock, row: _press(page, ".agents-panel-head button:has-text('Lock')"),
@@ -41,7 +41,7 @@ STOPS = {
 #: what the page shows once it has heard of the stop
 HEARD = {
     "pause": (".agents-row button:has-text('Resume')", "attached"),
-    "pause all": (".agents-foot button:has-text('Resume all agents')", "attached"),
+    "pause all": (".agents-all button:has-text('Resume all agents')", "attached"),
     "revoke": (".agents-row", "detached"),
     "withdrawal": (".agents-proposal button:has-text('Accept')", "detached"),
     "lock": ("#agents-panel", "hidden"),

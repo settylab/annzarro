@@ -4,6 +4,21 @@ export function bring(el) {
     el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
+const ROOM_PX = 8;       // chosen: the frame a browser draws round the focus is seen whole
+
+/** What the browser scrolls to, a key's focus too, stands wholly below what stays above the list: `header` and the names of the parts, as high as they are now. */
+export function keepRoomAbove(root, header, tablist) {
+    if (typeof ResizeObserver === 'undefined') return;       // Node tests have no layout
+    const fit = () => {
+        if (root.hidden) return;
+        const inset = parseFloat(getComputedStyle(root).paddingTop), top = header.offsetHeight - inset, end = top + tablist.offsetHeight;      // what sticks is placed from within the panel's own padding
+        for (const [name, px] of [['--agents-head', top], ['--agents-tabs-end', end], ['--agents-above', end + inset + ROOM_PX]]) root.style.setProperty(name, `${px}px`);
+    };
+    const sized = new ResizeObserver(fit);
+    sized.observe(header);
+    sized.observe(tablist);
+}
+
 const GRACE_PX = 8;      // chosen: a mouse that lies there trembles
 
 /** What the user does in the panel: once they have scrolled, moved or pressed there since a press, its answer scrolls nothing. They have gone on. */

@@ -499,18 +499,18 @@ def test_pause_all_and_revoke_all_in_the_foot(on_server, browser):
     mock.grants = [grant("g1"), grant("g2", name="B")]
     ctx, page = _open(browser, root, mock)
     _panel(page)
-    page.click(".agents-foot button:has-text('Pause all agents')")
+    page.click(".agents-all button:has-text('Pause all agents')")
     _wait_state(page, "paused")
     assert page.get_attribute("#btn-agents", "aria-label") == "Agents: paused"
     assert mock.count("POST", "pause-all")[-1]["body"] == {"paused": True}
     show_part(page, "Agents")
     assert page.is_disabled(".agents-row[data-grant=g1] button:has-text('Resume')"), "rows are held while all are paused"
-    page.click(".agents-foot button:has-text('Resume all agents')")
+    page.click(".agents-all button:has-text('Resume all agents')")
     _until_count(page, mock, "POST", "pause-all", 2)
     assert _chosen(mock.count("POST", "pause-all")[-1]) == {"paused": False}, "Resume all is pause-all with false (resuming each grant leaves the switch on)"
     assert mock.count("POST", "grants/g1/resume") == [] and mock.paused is False
     page.wait_for_function("() => document.querySelector('#btn-agents').dataset.state !== 'paused'")
-    page.click(".agents-foot button:has-text('Pause all agents')")
+    page.click(".agents-all button:has-text('Pause all agents')")
     _wait_state(page, "paused")
     page.click(".agents-foot button:has-text('Revoke all')")
     assert mock.count("POST", "revoke-all") == []

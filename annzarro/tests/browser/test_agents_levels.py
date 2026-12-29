@@ -340,7 +340,7 @@ def _change_that_waits(world, waits, **view):
 
 
 def _stop(page, stop):
-    where, after = {"Pause all agents": (".agents-foot", "Resume all agents"), "Lock": (".agents-panel-head", None)}.get(stop, (".agents-row", "Resume"))
+    where, after = {"Pause all agents": (".agents-all", "Resume all agents"), "Lock": (".agents-panel-head", None)}.get(stop, (".agents-row", "Resume"))
     page.click(f"{where} button:has-text('{stop}')")
     if stop == "Revoke":
         page.click(".agents-row .session-card-ask button:has-text('Revoke')")

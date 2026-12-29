@@ -4,8 +4,8 @@ class E {
     constructor(tag) { this.tagName = tag.toUpperCase(); this.nodeType = 1; this.childNodes = []; this.attrs = {}; this.dataset = {}; this.style = {}; this.listeners = {}; this.className = ''; this.hidden = false; this.parentNode = null; }
     setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'class') this.className = String(v); } getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; } removeAttribute(k) { delete this.attrs[k]; }
     addEventListener(t, f) { (this.listeners[t] ||= []).push(f); } removeEventListener() {}
-    append(...ns) { for (const n of ns) { const c = typeof n === 'string' ? new T(n) : n; c.parentNode = this; this.childNodes.push(c); } } appendChild(n) { this.append(n); return n; }
-    prepend(...ns) { const rest = this.childNodes; this.childNodes = []; this.append(...ns, ...rest); }
+    append(...ns) { for (const n of ns) { const c = typeof n === 'string' ? new T(n) : n; const was = c.parentNode; if (was) was.childNodes = was.childNodes.filter((one) => one !== c); c.parentNode = this; this.childNodes.push(c); } } appendChild(n) { this.append(n); return n; }
+    prepend(...ns) { const rest = this.childNodes.filter((one) => !ns.includes(one)); this.childNodes = []; this.append(...ns, ...rest); }
     replaceChildren(...ns) { this.childNodes = []; this.append(...ns); }
     removeChild(n) { this.childNodes = this.childNodes.filter((x) => x !== n); } remove() { if (this.parentNode) this.parentNode.removeChild(this); } after() {}
     get firstChild() { return this.childNodes[0] || null; }

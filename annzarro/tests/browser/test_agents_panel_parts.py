@@ -176,7 +176,7 @@ def test_a_drawing_that_a_pause_ended_is_told_in_for_you_until_the_user_dismisse
     line = page.locator("#agents-pane-you .agents-ended")
     expect(line).to_contain_text("’s drawing ended before you answered, because you paused all agents.", timeout=30000)
     assert "Claude Code" in line.locator(".agents-frame-text").inner_text(), "the name stands in the agent's frame"
-    on_the_box = "() => document.activeElement === document.querySelector('#agents-panel .agents-foot') && document.activeElement.getAttribute('aria-label')"
+    on_the_box = "() => document.activeElement === document.querySelector('#agents-panel .agents-all') && document.activeElement.getAttribute('aria-label')"
     assert page.evaluate(on_the_box) == "All agents, paused", "beside Resume, not on it"
     assert page.inner_text(FOR_YOU) == "For you" and page.locator(".agents-badge:visible").count() == 0
     assert "Nothing is waiting." in page.inner_text("#agents-pane-you")
@@ -279,7 +279,7 @@ def test_a_decision_that_fails_is_said_also_after_the_user_went_to_another_part(
         page.click("[data-focus-key=pause-g1]")
     show_part(page, "Activity")
     held[0].fulfill(status=500, json={"error": "x"})
-    expect(page.locator(".agents-foot .dialog-note")).to_be_visible(timeout=15000)
+    expect(page.locator(".agents-aside .dialog-note")).to_be_visible(timeout=15000)
     assert shown_part(page) == "Activity"
 
 

@@ -50,6 +50,14 @@ def _pause(mock, page, css, by):
     page.wait_for_function(SAYS_RESUME, arg=css, timeout=20000)
 
 
+def _wheel_past(page, css):
+    """Turns the wheel till `css` has left the panel by its upper edge. In Firefox one turn, however long, moves the list by less than the panel's height."""
+    while not page.evaluate(f"(css) => document.querySelector(css).getBoundingClientRect().bottom < {ROOT}.getBoundingClientRect().top", css):
+        was = page.evaluate(f"{ROOT}.scrollTop")
+        page.mouse.wheel(0, 3000)
+        page.wait_for_function(f"(was) => {ROOT}.scrollTop > was", arg=was, timeout=10000)
+
+
 def _is_paused(mock, css):
     return mock.paused if css == ALL else mock.grants[0]["paused"]
 
@@ -64,8 +72,8 @@ def test_a_key_after_a_pause_resumes_nobody(panel, css, by, where, key):  # noqa
     if where == "out of sight":
         box = page.locator("#agents-panel").bounding_box()
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        page.mouse.wheel(0, 3000)
-        page.wait_for_function(f"(css) => document.querySelector(css).getBoundingClientRect().bottom < {ROOT}.getBoundingClientRect().top", arg=css, timeout=10000)
+        _wheel_past(page, ONE)
+        assert page.evaluate(IN_SIGHT, css) == (css == ALL), "the one for all stays, in the panel's head"
     page.wait_for_selector(f"{css}:not([aria-disabled])")
     card_stood(page)
     page.keyboard.press(key)
@@ -173,8 +181,7 @@ def test_a_tick_that_was_taken_away_is_not_set_by_a_key_out_of_sight(panel, what
     box = page.locator(css).bounding_box()
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.wait_for_function("(css) => !document.querySelector(css).checked", arg=css, timeout=10000)
-    page.mouse.wheel(0, 3000)
-    page.wait_for_function(f"(css) => document.querySelector(css).getBoundingClientRect().bottom < {ROOT}.getBoundingClientRect().top", arg=css, timeout=10000)
+    _wheel_past(page, css)
     card_stood(page)
     asked = len(mock.count("POST", "g1/scope"))
     page.keyboard.press(key)

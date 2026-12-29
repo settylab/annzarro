@@ -72,7 +72,7 @@ def _revoked(world):
 
 #: the part of the panel it stands in, the button, and whether the server has it
 STOPS = {"Pause": ("Agents", ".agents-row button:text-is('Pause')", _paused),
-         "Pause all agents": ("Agents", ".agents-foot button:text-is('Pause all agents')", lambda world: world.state()["paused"]),
+         "Pause all agents": ("Agents", ".agents-all button:text-is('Pause all agents')", lambda world: world.state()["paused"]),
          "Revoke": ("Agents", ".agents-row button:text-is('Revoke')", _revoked),
          "Lock": ("Agents", ".agents-panel-head button:text-is('Lock')", _locked)}
 

@@ -2776,6 +2776,26 @@
   "test_a_guide_is_seen_beside_the_notice_of_a_proposal_and_never_over_it",
   "test_the_ring_is_never_beside_its_control_and_back_in_the_second_frame_after_a_move"
  ],
+ "annzarro/tests/browser/test_agents_head.py": [
+  "test_a_pause_all_that_was_not_kept_is_told_in_sight_of_the_button",
+  "test_a_pause_all_that_was_not_kept_leaves_the_open_question_and_both_are_in_sight",
+  "test_a_pause_pressed_just_as_the_sentence_of_pause_all_comes_pauses_that_agent",
+  "test_a_press_meant_for_a_pause_the_sentence_has_just_come_over_gives_nothing_and_is_told",
+  "test_a_press_on_the_stop_for_all_counts_while_news_comes",
+  "test_a_question_that_pause_all_takes_away_is_told_in_sight_of_the_button",
+  "test_every_pause_a_key_goes_to_stands_wholly_free",
+  "test_every_pause_can_be_scrolled_free_and_one_press_counts",
+  "test_resume_all_is_one_line_and_no_wider_than_the_panel",
+  "test_revoke_all_is_in_sight_as_the_panel_opens_at_a_card_that_waits",
+  "test_the_head_is_as_high_while_pause_all_has_no_answer",
+  "test_the_head_takes_a_third_of_the_window_at_the_most",
+  "test_the_place_of_the_stop_for_all_is_no_lower_without_its_button",
+  "test_the_stop_for_all_is_in_sight_in_every_part_however_far_the_user_has_scrolled",
+  "test_the_tab_key_meets_the_stop_for_all_once_between_the_title_and_the_parts",
+  "test_the_way_to_a_new_agent_is_in_sight_at_the_right_and_over_no_pause",
+  "test_the_words_of_a_stop_move_no_button_of_the_head_and_can_be_read",
+  "test_two_presses_in_a_hurry_pause_and_do_not_resume"
+ ],
  "annzarro/tests/browser/test_agents_in_force.py": [
   "test_a_size_that_was_automatic_is_told_so_after_any_number_of_changes"
  ],
@@ -2912,6 +2932,7 @@
  "annzarro/tests/browser/test_agents_lost_stop.py": [
   "test_a_card_that_went_under_the_press_stops_nothing_and_presses_no_other",
   "test_a_control_that_gives_is_not_pressed_where_it_was_drawn_anew_under_the_press",
+  "test_a_pause_of_all_that_has_become_resume_under_the_press_resumes_nobody",
   "test_a_pause_that_has_become_resume_under_the_press_resumes_nothing",
   "test_a_press_that_slid_off_and_came_back_counts_once_and_one_that_stayed_off_does_not",
   "test_a_question_that_gives_says_when_it_goes_that_nothing_more_was_allowed",
@@ -10968,6 +10989,7 @@
   "a reply is painted before the state is asked again, and the next choice carries its version",
   "a reply that comes after a later one was shown is not shown; the state is asked again",
   "a row that an answer brings has its name at once, and so has every older row, before the state is asked again",
+  "a second Pause all is sent, whatever became of the first and of the sentence about it, before any state has come",
   "a state asked for before a decision was answered is dropped, and asked again",
   "an answer that comes after Lock shows nothing and ends no later unlock",
   "every press is sent once, with the version that was painted, and the level shown is sent too",

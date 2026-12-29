@@ -54,7 +54,8 @@ def _stop(panel, name):  # noqa: F811
 
 
 def _drawn_anew(mock, page, found, n=1):
-    """The agent asked for something: its row and its cards say when, or from where, and are drawn anew. The button is another one then, or was out of the page."""
+    """The agent asked for something: its row and its cards say when, or from where, and are drawn anew. The button is another one then, or was out of the page.
+    "Pause all agents", in the panel's head, stays the same one whatever comes."""
     found.evaluate("(b) => { window.__old = b; window.__out = false; new MutationObserver((all) => { window.__out ||= all.some((c) => [...c.removedNodes].some((n) => n.contains(b))); })"
                    ".observe(document.getElementById('agents-panel'), { childList: true, subtree: true }); }")
     for row in mock.grants:
@@ -65,6 +66,10 @@ def _drawn_anew(mock, page, found, n=1):
     if found.evaluate("(b) => b.dataset.focusKey.endsWith('-all')"):
         mock.grants.append(grant(f"q{n}", name="Another", status="pending", datasets=[], scopes={}))      # the foot is drawn anew by how many there are
     mock.bump()
+    if found.evaluate("(b) => b.dataset.focusKey === 'pause-all'"):
+        page.locator(f"[data-grant='q{n}']").first.wait_for(state="attached", timeout=20000)      # the news is drawn
+        assert found.evaluate("(b) => b === window.__old && !window.__out"), "the same button, never out of the page"
+        return
     page.wait_for_function("() => window.__out", timeout=20000)
     found.wait_for(timeout=20000)
 
@@ -179,7 +184,10 @@ def test_a_stop_that_slid_from_under_a_press_that_stayed_counts_once(panel, name
 def test_another_agents_stop_that_slid_under_the_press_is_not_pressed(panel, press):  # noqa: F811
     mock, page, second, _tail = _stop(panel, "Pause")
     first, second = second, page.locator("[data-focus-key='pause-g2']")
+    page.set_viewport_size({"width": page.viewport_size["width"], "height": 2000})      # both in sight: in a list that is scrolled Firefox keeps its place, and nothing slides
+    card_stood(page)
     x, y = _middle(second)
+    assert page.evaluate("() => document.getElementById('agents-panel').scrollTop") == 0, "the case: nothing is scrolled"
     by = y - _middle(first)[1]
     _down(page, second, press)
     _slid(mock, page, first, by)
@@ -288,6 +296,19 @@ def test_a_pause_that_has_become_resume_under_the_press_resumes_nothing(panel, p
     expect_stays(lambda: all(mock.count("POST", tail) == [] for tail in ("/resume", "/pause", "/revoke")), "nothing is asked", page=page)
     assert _asks(page).count() == 0, "nor is the question before Revoke open"
     assert page.locator(".agents-too-soon[role=status]").inner_text(timeout=3000) == TURNED, "who presses again would resume the agent"
+
+
+@pytest.mark.parametrize("press", ["mouse", "Space", "finger"])
+def test_a_pause_of_all_that_has_become_resume_under_the_press_resumes_nobody(panel, press):  # noqa: F811
+    mock, page, found, _tail = _stop(panel, "Pause all")
+    _down(page, found, press)
+    mock.paused = True            # paused in another page
+    mock.bump()
+    page.locator("[data-focus-key='pause-all']", has_text="Resume").wait_for(timeout=20000)
+    card_stood(page)
+    _up(page, press)
+    expect_stays(lambda: all(mock.count("POST", tail) == [] for tail in ("/resume", "pause-all")) and mock.paused, "nobody is resumed", page=page)
+    assert page.locator(".agents-too-soon[role=status]").inner_text(timeout=3000) == TURNED, "who presses again would resume them"
 
 
 @pytest.mark.parametrize("press", ["mouse", "finger"])

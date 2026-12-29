@@ -31,12 +31,12 @@ export function createKeptEnd(root, box) {
 
 /**
  * @param {HTMLElement} host - the section that `keep` draws anew, a heading first
- * @param {HTMLElement} foot - the stops for all agents: a press there changes every row, and is the same hand
+ * @param {HTMLElement[]} beside - where the stops for all agents are: a press there changes every row, and is the same hand
  * @param {HTMLElement} root - what scrolls them
  */
-export function createRowPlaces(host, foot, root) {
+export function createRowPlaces(host, beside, root) {
     let timer = null;
-    const near = handAt(host, foot);
+    const near = handAt(host, beside);
     const idOf = (el) => el.dataset.grant || el.dataset.gone;       // a place that is empty is no row: neither the focus nor a sentence goes there
     const rows = () => [...host.children].filter(idOf);
     const textOf = (row) => row.querySelector('.agents-row-text');

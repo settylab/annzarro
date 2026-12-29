@@ -32,8 +32,13 @@
     body[data-agents-room] .tile-container { margin-right: 26rem; }
 }
 .agents-panel[data-low] { z-index: 1045; }      /* over the header beside the view too (panel.js setTop); below the dialogs (1055) and a preview's bar (1080) */
-.agents-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: -0.75rem -1rem 0.5rem; padding: 0.75rem 1rem 0.4rem; position: sticky; top: -0.75rem; z-index: 2; background: var(--az-surface); }
-.agents-stopping { flex: 100 1 0; min-width: 0; font-size: 0.75rem; line-height: 1; text-align: right; }      /* two lines at the most, no higher than the title: the head never gets a line of its own for it */
+.agents-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin: -0.75rem -1rem 0.5rem; padding: 0.75rem 1rem 0.4rem; position: sticky; top: -0.75rem; z-index: 2; background: var(--az-surface); container: agents-head / inline-size; }
+.agents-title { position: relative; display: flex; align-items: center; gap: 0.5rem; flex: 1 1 0; min-width: 5rem; }      /* it asks for the title's room alone: with that of the words, a button beside it would go to a line of its own as they come */
+.agents-stopping { flex: 1 1 0; min-width: 0; font-size: 0.75rem; line-height: 1; text-align: right; }      /* two lines at the most, no higher than the title: the head never gets a line of its own for it */
+@container agents-head (max-width: 20em) {      /* no room beside the title: in its place while a stop is out, so that the button below stays where it is */
+    .agents-stopping:not(:empty) { position: absolute; inset: 0 0 -0.25rem; display: flex; align-items: flex-start; align-items: safe center; overflow: hidden; text-align: left; background: var(--az-surface); }
+    .agents-all > .btn { padding-inline: 0.2rem; white-space: nowrap; }      /* its longest words are one line at the largest letters */
+}
 .agents-not-yet, .agents-not-drawn { padding: 0.4rem 0.6rem; font-size: 0.85rem; font-weight: 600; background: var(--az-warn-bg); color: var(--az-warn-text); border: 1px solid var(--az-warn-border); border-radius: 0.25rem; }
 .agents-not-yet[hidden], .agents-not-drawn[hidden] { display: none; }
 .agents-warning { margin-bottom: 0.75rem; padding: 0.5rem 0.6rem; font-size: 0.85rem; background: var(--az-warn-bg); color: var(--az-warn-text); border: 1px solid var(--az-warn-border); border-radius: 0.25rem; }
@@ -43,15 +48,25 @@
 .agents-row-text[data-cut] { box-shadow: inset 0 -0.6rem 0.5rem -0.5rem var(--az-border); }      /* there is more below */
 .agents-row-actions { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.25rem; }
 .agents-row-actions > .btn:first-child { min-width: 5rem; }      /* Pause, Pausing… and Resume are as wide, so Revoke stays too */
-.agents-foot > [data-focus-key="pause-all"] { min-width: 9.5rem; }      /* the same for Revoke all */
+.agents-all { flex: 0 0 100%; min-height: calc(1.8125rem + 2px); }      /* a line of its own, one small button high whatever it says, and also while that is drawn anew: WebKit would cut the place the user has scrolled to by it */
+.agents-all > .btn { min-width: min(9.5rem, 100%); }
 .agents-row-paused:empty::before { content: attr(data-words); visibility: hidden; }
 .agents-row-gone { margin-bottom: 0.5rem; }
-.agents-panel { scroll-padding-top: 6rem; }       /* what is scrolled to stands below the head and the parts' names with the count, which stay */
-.agents-tabs { margin: 0.75rem 0 0.5rem; position: sticky; top: 2.25rem; z-index: 1; background: var(--az-surface); }
-.agents-tabs .nav-link { color: var(--az-text); padding: 0.4rem 0.75rem; }
+.agents-panel { scroll-padding-top: var(--agents-above, 9rem); }       /* what is scrolled to stands below the head and the parts' names with the count, which stay: as high as they are (panel-sight.js) */
+.agents-tabs { margin: 0.75rem 0 0.5rem; position: sticky; top: var(--agents-head, 4.75rem); z-index: 1; background: var(--az-surface); }
+.agents-tabs .nav-link { color: var(--az-text); padding: 0.4rem min(0.75rem, 2.5vw); }      /* fewer lines of them where the letters are large in a narrow window */
 .agents-tabs .nav-link.active { font-weight: 600; }
-.agents-waits { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem; background: var(--az-info-bg); color: var(--az-info-text); border: 1px solid var(--az-info-border); border-radius: 0.25rem; }
+.agents-waits { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; padding: 0.25rem 0.5rem; font-size: 0.875rem; line-height: 1.3; background: var(--az-info-bg); color: var(--az-info-text); border: 1px solid var(--az-info-border); border-radius: 0.25rem; }
 .agents-waits[hidden] { display: none; }
+.agents-waits > span { flex: 1 1 11rem; min-width: 0; overflow-wrap: anywhere; }      /* where the letters are large the button goes below the words */
+.agents-waits > .btn { margin-left: auto; }      /* at the right in both: at the left are the stops of the list */
+.agents-waits .agents-frame-inline { display: inline; }
+.agents-waits .agents-frame-tag { margin-right: 0.25rem; }
+@container agents-below (max-width: 10em) {      /* very large letters: the button first, for the words may have to be scrolled, and one line of the name, for the list has the whole */
+    .agents-waits > .btn { order: -1; }
+    .agents-waits .agents-frame-inline { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .agents-waits .agents-frame-text { white-space: inherit; }
+}
 .agents-panel .tab-pane > :first-child > .agents-heading:first-child, .agents-panel .tab-pane > :first-child > .agents-waiting-head > .agents-heading { margin-top: 0.25rem; }
 .agents-another { margin-top: 0.75rem; }
 .agents-another > summary { cursor: pointer; }
@@ -79,7 +94,7 @@
 .agents-frame { margin: 0.25rem 0; padding: 0.15rem 0.4rem; border: 1px dashed var(--az-purple-accent); border-radius: 0.25rem; background: var(--az-purple-bg); color: var(--az-purple-text); font-size: 0.85rem; }
 @media (forced-colors: active) { .agents-frame:not(.agents-frame-inline) { border-width: 2px; } }      /* no tint there: the dashes alone tell it */
 .agents-frame-label { font-size: 0.75rem; }
-.agents-panel .agents-frame-block > .agents-frame-label { position: sticky; top: 4.5rem; background: var(--az-purple-bg); }      /* stays below the parts' names while its text is in sight */
+.agents-panel .agents-frame-block > .agents-frame-label { position: sticky; top: var(--agents-tabs-end, 7rem); background: var(--az-purple-bg); }      /* stays below the parts' names while its text is in sight */
 .agents-frame-tag { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0 0.3rem; border-radius: 0.5rem; background: var(--az-purple-bg); color: var(--az-purple-text); border: 1px solid var(--az-purple-accent); }
 .agents-frame-text { white-space: pre-wrap; word-break: break-word; }
 .agents-frame-inline { display: inline-flex; gap: 0.25rem; align-items: baseline; margin: 0; padding: 0; border: 0; background: none; color: inherit; font-size: inherit; }
@@ -118,7 +133,7 @@ body:has(#agents-preview-bar) #agents-notices > :not([data-stranger]) { display:
 .agents-panel .btn[aria-disabled="true"] { opacity: 0.65; }
 .agents-panel { scroll-padding-bottom: var(--agents-below, 0px); }
 .agents-panel > .tab-content { padding-bottom: calc(5rem + var(--agents-below, 0px)); }      /* not the panel's own: the head and the parts' names stick only within what is above that */
-.agents-below { position: fixed; right: 0; bottom: 0; width: calc(min(26rem, 100vw) - 1px); overflow-y: auto; z-index: 2; padding: 0 1rem; background: var(--az-surface); }      /* over the panel's lower end (panel-below.js) */
+.agents-below { container: agents-below / inline-size; position: fixed; right: 0; bottom: 0; width: calc(min(26rem, 100vw) - 1px); overflow-y: auto; z-index: 2; padding: 0 1rem; background: var(--az-surface); }      /* over the panel's lower end (panel-below.js) */
 .agents-below > * { display: flow-root; }      /* its height is with the room around what stands in it */
 .agents-below .agents-waits, .agents-below .agents-drawing, .agents-below .agents-not-yet, .agents-below .agents-not-drawn, .agents-aside .dialog-note { margin: 0.5rem 0; }
 .agents-waiting-head { position: relative; }

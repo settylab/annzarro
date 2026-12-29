@@ -24,11 +24,11 @@ export function underHand() {
     return !by || (by === 'touch' && !justPressed()) ? null : document.elementFromPoint(x, y);
 }
 
-/** Whether the hand is at `host`: a press, a movement or a key there, or a press on `beside`, whose presses change what stands in it. */
+/** Whether the hand is at `host`: a press, a movement or a key there, or a press on one of `beside`, whose presses change what stands in it. */
 export function handAt(host, beside) {
     const last = sinceAwake(RESTS_MS);      // a page that stands still for long takes in no press meanwhile, and the next one is on its way all the same
     const here = (event) => { if (event.type !== 'pointermove' || moved) last.begin(); };
     for (const type of ['pointerdown', 'pointermove', 'touchmove', 'wheel', 'keydown', 'click']) host.addEventListener(type, here, { capture: true, passive: true });
-    for (const type of ['pointerdown', 'click']) beside.addEventListener(type, here, true);
+    for (const el of beside) for (const type of ['pointerdown', 'click']) el.addEventListener(type, here, true);
     return () => last.ms() < (host.matches(':hover') ? RESTS_MS : HAND_MS);
 }

@@ -21,7 +21,7 @@ PARTS = {"what is being drawn": ".agents-drawing", "the cards": "#agents-pane-yo
          "what was drawn": "#agents-pane-you > div:nth-child(3)", "the agents": ".agents-row", "the agents, as they are put in": "#agents-pane-agents > div:nth-child(1)",
          "how much waits": ".agents-waits *",
          "how to connect": ".agents-give > div:first-child", "other ways to connect": ".agents-connect", "the activity": ".agents-activity",
-         "the head": "#agents-panel > .agents-warning", "the heading of another agent": "#agents-panel > .tab-content .agents-another h3", "whether the connecting changed": "agents-policy"}
+         "the head": "#agents-panel > .agents-warning", "the heading of another agent": "#agents-panel > .tab-content .agents-another h3", "whether the connecting changed": "agents-policy", "the stops that ask first": ".agents-foot"}
 #: some of them -> the tab, and what shows that it is drawn
 DRAWN = {"what is being drawn": ("For you", ".agents-drawing"), "the cards": ("For you", ".agents-card"), "the agents": ("Agents", ".agents-row"),
          "how much waits": ("Activity", ".agents-waits"), "how to connect": ("Agents", ".agents-give h4")}
@@ -85,7 +85,7 @@ def _press(page, mock, key, tail):
 
 #: what a new agent, a plot being drawn or another policy has drawn again
 AGAIN = ("what is being drawn", "the cards", "the agents", "the agents, as they are put in", "how much waits", "other ways to connect", "the activity",
-         "the head", "the heading of another agent", "whether the connecting changed")
+         "the head", "the heading of another agent", "whether the connecting changed", "the stops that ask first")
 
 
 @pytest.mark.parametrize("part, since", [(part, "the first drawing") for part in PARTS] + [(part, "a later one") for part in AGAIN])

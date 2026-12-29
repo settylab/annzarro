@@ -17,7 +17,7 @@ import { createPauseButtons, NO_ANSWER } from './pause-button.js';
 import { cardKey, createPlaces } from './card-places.js';
 import { h, button, repaint, clock } from './dom.js';
 import { createKeptEnd, createRowPlaces } from './panel-rows.js';
-import { bring, createSight } from './panel-sight.js';
+import { bring, createSight, keepRoomAbove } from './panel-sight.js';
 import { agentsSection } from './panel-agents.js';
 import { waitingSection, drawingSection, drawnSection } from './panel-waiting.js';
 import { showSetting } from './show-setting.js';
@@ -77,11 +77,12 @@ export function createPanel(ctx) {
     const notYet = h('div', {}, stops.notYet);
     const notAll = h('div', { class: 'agents-not-drawn', attrs: { role: 'alert', hidden: true } }), notDrawn = h('div', {}, notAll);
     ctx.api.watchStops?.(stops.begin);
-    const header = h('div', { class: 'agents-panel-head' }, h('h2', { class: 'fs-5 mb-0 flex-grow-1', text: 'Agents' }), stops.doing, lockButton, unlockButton,
-        h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }));
+    const all = h('div', { class: 'agents-all', attrs: { role: 'group', tabindex: '-1' } });      // the stop for all, in the head: in sight in every part, however far the user has scrolled
+    const header = h('div', { class: 'agents-panel-head' }, h('div', { class: 'agents-title' }, h('h2', { class: 'fs-5 mb-0', text: 'Agents' }), stops.doing), lockButton, unlockButton,
+        h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }), all);
     const foot = h('div', { class: 'agents-foot d-flex gap-2 flex-wrap', attrs: { role: 'group', tabindex: '-1' } });
     const hosts = { drawing: h('div'), waiting: h('div'), requests: h('div'), agents: h('div'), drawn: h('div'), foot, aside: h('div', { class: 'agents-aside' }) };
-    const rowPlaces = createRowPlaces(hosts.agents, foot, root), sight = createSight(root);
+    const rowPlaces = createRowPlaces(hosts.agents, [all, foot], root), sight = createSight(root);
     const connect = createConnectSection({ api: ctx.api, getState: () => state, instance: ctx.instance, dataset: ctx.dataset, onChanged: ctx.onChanged });
     const give = createGiveSection({ api: ctx.api, getState: () => state, instance: ctx.instance, isOpen: () => !root.hidden, paste: ctx.paste, hasDataset: () => !ctx.openPath || !!ctx.openPath() });
     const older = h('details', { class: 'agents-older' }, h('summary', { class: 'small', text: 'Other ways to connect' }),
@@ -110,6 +111,7 @@ export function createPanel(ctx) {
     const below = createBelow(root, notYet, notDrawn, waitsLine, hosts.drawing, hosts.aside);
     const content = h('div', { class: 'tab-content' }, ...Object.values(panes)), end = createKeptEnd(root, content);
     root.append(header, warning, visiting, locks, foot, tablist, below.el, content);
+    keepRoomAbove(root, header, tablist);
     guardPresses(root, panes.you, panes.agents);
     // a press on a card that the guard lets through is the user's answer to it, but for those that only look
     panes.you.addEventListener('click', (event) => {
@@ -199,12 +201,13 @@ export function createPanel(ctx) {
         said.host = own || hosts[name].appendChild(h('div', { class: 'w-100' }));
         dialogNote(said.host, said.text);
         // away from its row or card it says whom it is about: "the button" would be the one of the agent before the user's eyes
-        const about = !own && (state.renders || []).find((r) => r.id === id)?.grant, whom = !own && (state.grants || []).find((g) => g.id === (about || id));
+        const about = !own && (state?.renders || []).find((r) => r.id === id)?.grant, whom = !own && (state?.grants || []).find((g) => g.id === (about || id));
         if (whom) said.host.querySelector('.dialog-note').prepend('The agent ', agentName(whom.name), ': ');
         else if (id === 'all' && name === 'aside') said.host.querySelector('.dialog-note').prepend('All agents: ');
     }
     /** Its own box goes with it: an empty one would still move what stands below it. */
     function unsay() {
+        if (!said.host) return;      // it could not be drawn: the next stop is sent all the same
         dialogNote(said.host, '');
         if (!said.host.firstChild) said.host.remove();
     }
@@ -217,8 +220,8 @@ export function createPanel(ctx) {
         said.place = { ...said.place, name: 'aside', at: -1 };
         sayAside();
     }
-    /** A sentence in an agent's row would move the rows below it, just where the user is about to press the next stop. */
-    const besideRows = (place) => (place.name === 'agents' ? { ...place, name: 'aside', at: -1 } : place);
+    /** A sentence in an agent's row, or in the foot above the list, would move the rows below it, just where the user is about to press the next stop. */
+    const besideRows = (place) => (place.name === 'agents' || place.name === 'foot' ? { ...place, name: 'aside', at: -1 } : place);
     const sayAside = () => { hosts.aside.replaceChildren(); below.say(hosts.aside, saySo); };
     /** Say why the user's last decision is not what is shown, until the next one; no text takes the sentence back. */
     function say(place, text) {
@@ -226,26 +229,36 @@ export function createPanel(ctx) {
         if (text && place) place = besideRows(place);
         if (said) unsay();
         said = text ? { place, text } : null;
-        if (!said || !state) return;
-        for (const name of ['waiting', 'requests', 'agents', 'foot']) delete sigs[name];      // a control may still show the choice that did not count
-        refresh(state);
+        if (!said) return;
+        if (state) {
+            for (const name of ['waiting', 'requests', 'agents', 'foot', 'all']) delete sigs[name];      // a control may still show the choice that did not count
+            refresh(state);
+        }
         if (place.name === 'aside') sayAside(); else asideIfUnseen();
+    }
+
+    const mayUse = () => (state.grants || []).filter((g) => g.status === 'allowed' || g.status === 'pending');
+    const labelled = (box, whom) => { if (box.getAttribute('aria-label') !== whom) box.setAttribute('aria-label', whom); };
+    function paintAll() {
+        const { version, paused } = state || {};
+        const some = !state || mayUse().length + (state.requests || []).filter((r) => r.ended === null).length;       // Pause all takes back a pasted request too
+        labelled(all, paused ? 'All agents, paused' : 'All agents');
+        section('all', all, [!!paused, paused && version, !!some], () => {      // the version is Resume's alone: no news draws Pause anew under a press
+            const pause = pauseButton({ about: 'all', paused: !!paused, words: { pause: 'Pause all agents', resume: 'Resume all agents' }, focusKey: 'pause-all',
+                stop: () => ctx.act('all', (api) => api.pauseAll(true)), go: () => ctx.act('all', (api) => api.pauseAll(false, version)) });
+            pause.disabled = !some;
+            return [pause];
+        });
     }
 
     let theirStop = null;        // the button that ends visitors' agents, as it stands in the foot
     function paintFoot() {
-        const { version, paused } = state;
-        const grants = (state.grants || []).filter((g) => g.status === 'allowed' || g.status === 'pending');
-        const some = grants.length + (state.requests || []).filter((r) => r.ended === null).length;       // Pause all takes back a pasted request too
+        const grants = mayUse();
         const unlocked = state.owner && !(state.policy && state.policy.reach && state.policy.reach.desktop) ? state.owner.expires : null;
         const theirs = state.visitors_agents;          // a number for the owner, where visitors may have agents
-        const whom = paused ? 'All agents, paused' : 'All agents';
-        if (foot.getAttribute('aria-label') !== whom) foot.setAttribute('aria-label', whom);
-        section('foot', foot, [state.paused, state.version, grants.length, some, unlocked, state.visitor, theirs === undefined], () => {
-            const pause = pauseButton({ about: 'all', paused: !!paused, words: { pause: 'Pause all agents', resume: 'Resume all agents' }, focusKey: 'pause-all',
-                stop: () => ctx.act('all', (api) => api.pauseAll(true)), go: () => ctx.act('all', (api) => api.pauseAll(false, version)) });
+        labelled(foot, 'All agents: revoke and keys');
+        section('foot', foot, [state.paused, state.version, grants.length, unlocked, state.visitor, theirs === undefined], () => {
             const revoke = button('Revoke all', () => ctx.revokeAll(), { kind: 'danger', focusKey: 'revoke-all', attrs: { 'data-stops': '' } });
-            pause.disabled = !some;
             revoke.disabled = !grants.length;
             // the date is always said: a time alone would read as today's
             const until = unlocked && h('p', { class: 'small text-muted w-100 mb-0 agents-unlocked-until', text: `This page stays unlocked until ${clock(unlocked, new Date(0))}, or until AnnZarro is started again.` });
@@ -256,11 +269,13 @@ export function createPanel(ctx) {
             theirStop = theirs === undefined ? null : button('', async () => {
                 if (await askInCard(foot, REVOKE_VISITORS, 'Revoke visitors’ agents', 'danger', true)) await ctx.act('all', (api) => api.revokeVisitors());
             }, { kind: 'danger', focusKey: 'revoke-visitors', attrs: { 'data-stops': '' } });
-            return [until, pause, revoke, newKey, theirStop && h('p', { class: 'small text-muted w-100 mb-0', text: NOT_VISITORS }), theirStop];
+            return [until, revoke, newKey, theirStop && h('p', { class: 'small text-muted w-100 mb-0', text: NOT_VISITORS }), theirStop];
         });
         // in place, and never disabled: visitors move the number, and it may take no question and no press from the owner
         if (theirs !== undefined && theirStop.textContent !== revokeVisitors(theirs)) theirStop.textContent = revokeVisitors(theirs);
     }
+
+    attempt(paintAll);      // before any state, for a stop waits for nothing
 
     /** The row or card that holds the keyboard focus. */
     function focused() {
@@ -306,7 +321,7 @@ export function createPanel(ctx) {
             if (sigs.connect !== sig) { connect.refresh(); sigs.connect = sig; }
         });
         attempt(() => { anotherTitle.textContent = (state.grants || []).some((g) => g.status === 'allowed') ? 'Connect another agent' : 'Connect an agent'; });
-        for (const draw of [paintCount, () => { if (awaited) findRequest(); }, () => give.refresh(), () => activity.refresh(), paintFoot]) attempt(draw);      // the foot last: a sentence of it stands above the list for a moment
+        for (const draw of [paintCount, () => { if (awaited) findRequest(); }, () => give.refresh(), () => activity.refresh(), paintFoot, paintAll]) attempt(draw);      // the foot late: a sentence of it stands above the list for a moment
         attempt(() => focusAfter(held));       // the card may be gone: a request whose agent came is another card now
         if (notAll.hidden === !!fault) attempt(() => below.say(notDrawn, () => { notAll.textContent = fault ? NOT_ALL_DRAWN : ''; notAll.hidden = !fault; }));
         attempt(() => end.fit());
@@ -358,9 +373,9 @@ export function createPanel(ctx) {
     function showWaiting() {
         if (!state || !waitingCount(state, ctx.told ? messageCount(state, ctx.told) : 0)) return;
         showPart('you');
-        // what stands above the parts can push the first card out of sight; but where the two have no room together (a low window, notices that make the panel short) a stop
-        // for all (not Resume) is in sight before a yes is: the user goes down to the card
-        for (const el of [panes.you.querySelector('.agents-card'), root.querySelector("[data-focus-key='pause-all'][data-stops]:enabled")]) bring(el);
+        // what stands above the parts can push the first card out of sight; but where the two have no room together (a low window, notices that make the panel short)
+        // "Revoke all", which scrolls away as "Pause all agents" does not, is in sight before a yes is: the user goes down to the card
+        for (const el of [panes.you.querySelector('.agents-card'), root.querySelector("[data-focus-key='revoke-all']:enabled")]) bring(el);
     }
 
     /** The server has answered the question the opening asked: it may name an agent that asked a moment ago. Unless the user went on by a press or a key. */

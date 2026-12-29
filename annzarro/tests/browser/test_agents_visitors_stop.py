@@ -53,7 +53,7 @@ def test_a_question_stays_while_visitors_agents_come_and_go(owner, name):
 @pytest.mark.parametrize("name", ["Pause all", *ASKS])
 def test_a_press_counts_while_visitors_agents_come_and_go(owner, name):
     mock, page = owner
-    button = page.locator(f"{FOOT} [data-focus-key='{ASKS[name][0] if name in ASKS else 'pause-all'}']")
+    button = page.locator(f"#agents-panel [data-focus-key='{ASKS[name][0] if name in ASKS else 'pause-all'}']")
     card_stood(page)
     button.scroll_into_view_if_needed()
     box = button.bounding_box()

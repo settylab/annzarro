@@ -402,14 +402,25 @@ def test_who_presses_again_and_again_where_the_page_can_say_it_nowhere_else_gets
     page.add_style_tag(content=".agents-too-soon:not(:empty) { height: calc(100vh - 8px); max-width: none; width: calc(100vw - 8px); }")
     page.mouse.click(*at)
     page.wait_for_function("() => document.querySelector('.agents-too-soon').textContent")
+    for _ in range(20):      # the tick stood under the parts' names, which stay: the user turns the wheel until it is free
+        place, free = page.evaluate(PLACE, tick)
+        if free:
+            break
+        page.mouse.wheel(0, -60)
+        page.wait_for_function("([css, at]) => document.querySelector(css).getBoundingClientRect().top > at", arg=[tick, place])
+    assert page.evaluate(PLACE, tick)[1] and page.locator(".session-card-ask").count() == 1, "the case: the tick is free, and the question still open"
     began = page.evaluate("() => performance.now()")
     if press == "Space":
         page.locator(tick).focus()
-    while page.evaluate("() => !!document.querySelector('.agents-too-soon').textContent"):
+    stands, under = "() => !!document.querySelector('.agents-too-soon').textContent", 0
+    assert page.evaluate(stands), "the case: the sentence still stands as the first press goes"
+    while page.evaluate(stands):
         assert page.evaluate("() => performance.now()") - began < 5000, "it goes, however often the user presses"
         _presses(page, tick, press)
+        under += page.evaluate(stands)
         page.evaluate("() => new Promise((done) => setTimeout(done, 300))")
     assert mock.count("POST", "/scope") == [], "nothing was given under it"
+    assert under, "the case: a press while it stood"
     card_stood(page)
     _presses(page, tick, press)
     _sent(page, mock, "/scope")

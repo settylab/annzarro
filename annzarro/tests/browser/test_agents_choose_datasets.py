@@ -485,7 +485,7 @@ def test_a_request_answered_elsewhere_is_not_asked_about_again(world, tmp_path, 
     newer = StandIn.here(world.state_dir, tmp_path, "Waiting agent")
     page.click(GIVE)
     closed(page)
-    page.locator("#agents-pane-you", has_text=GONE).wait_for()
+    page.locator("#agents-panel .dialog-note", has_text=GONE).wait_for()      # at the end of its section, or, where that is out of sight, at the panel's lower end
     assert page.locator(".agents-dialog").count() == 0
     assert granted(world, newer.grant)["status"] == "pending" and granted(world, newer.grant)["datasets"] == []
     if answer == "allow":
