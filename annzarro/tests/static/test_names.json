@@ -3308,6 +3308,7 @@
  ],
  "annzarro/tests/browser/test_agents_row_guard.py": [
   "test_a_finger_that_went_down_to_take_a_tick_away_does_not_set_it_as_it_comes_up",
+  "test_a_page_that_begins_its_time_anew_without_a_cause_fails_a_press_of_these_tests",
   "test_a_question_that_is_open_while_a_row_above_goes_gives_nothing_to_another_agent",
   "test_a_question_under_the_edge_of_a_low_window_comes_into_sight",
   "test_a_row_that_goes_brings_no_tick_of_another_agent_under_the_finger",

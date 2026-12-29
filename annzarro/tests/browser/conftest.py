@@ -77,6 +77,7 @@ def _the_page_policy_refused_nothing(request, monkeypatch):
 #: what the tests see of a card by themselves, ten times a second and without the program's word: how long each button of a card, and each control of the
 #: part "Agents", has stood as it is.
 #: It is new too where it moved on the screen, whoever moved it, the user's own scrolling too. At a press it looks once more, so that its word is of that moment.
+#: It looks in a frame, as the program does: while the page paints none, nobody sees anything, though its timers may run on.
 #: A flicker between two looks is none a user could have pressed on. It begins anew where the card was out of sight: panel, part, dialog, tab.
 STANDS = """() => { const seen = window.__stands = new Map();
     const text = (n) => [...n.childNodes].map((c) => c.nodeType === 3 ? c.data : c.classList && !c.classList.contains('text-muted') ? text(c) : '').join('');
@@ -99,7 +100,8 @@ STANDS = """() => { const seen = window.__stands = new Map();
         }
         for (const key of [...seen.keys()]) if (!there.has(key)) seen.delete(key);
     };
-    setInterval(look, 100); }"""
+    const frame = () => { if (performance.now() - looked >= 100) look(); requestAnimationFrame(frame); };
+    requestAnimationFrame(frame); }"""
 #: more than the program asks for, and the look before
 STOOD_LONG_MS = 900
 

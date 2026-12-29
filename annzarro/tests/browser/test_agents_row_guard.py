@@ -5,6 +5,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import pytest
 
+from annzarro.tests.browser import test_agents_page as tp
 from annzarro.tests.browser.agents_mock import AgentMock, grant
 from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_levels import browser, owner_server  # noqa: F401
@@ -218,6 +219,28 @@ def test_a_question_that_is_open_while_a_row_above_goes_gives_nothing_to_another
     page.wait_for_function("() => !document.querySelector('.session-card-ask')")
     assert mock.count("POST", "/scope") == []
     assert page.locator(".agents-aside .dialog-note").inner_text(), "the page says that the question went"
+
+
+#: the page's own times, begun anew at each press: a fault that no user could get past
+ANEW = ("        look();\n        begun = el ?", "        afresh();\n        begun = el ?")
+
+
+def test_a_page_that_begins_its_time_anew_without_a_cause_fails_a_press_of_these_tests(panel):  # noqa: F811
+    """Of the tests' own clock (conftest.py): it lets no refusal pass of a button that has stood in sight."""
+    def anew(route):
+        text = route.fetch().text()
+        assert text.count(ANEW[0]) == 1, "the place in press-guard.js"
+        route.fulfill(body=text.replace(*ANEW), content_type="text/javascript")
+    page = panel(AgentMock(), [grant("g1")])
+    page.context.route("**/js/agents/press-guard.js*", anew)
+    page.reload()
+    page.wait_for_selector("#dataset-button[data-state='open']", timeout=60000)
+    tp._panel(page)
+    show_part(page, "Agents")
+    for _ in range(2):
+        card_stood(page)
+    with pytest.raises(AssertionError, match="an honest press was refused"):
+        page.click("[data-focus-key='level-add-g1']")
 
 
 @pytest.mark.parametrize("pushed", [False, True], ids=["in sight", "pushed out of sight"])
