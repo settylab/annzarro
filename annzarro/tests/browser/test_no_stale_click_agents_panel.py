@@ -9,6 +9,7 @@ import pytest
 from annzarro.tests.browser import test_agents_page as agents
 from annzarro.tests.browser.agents_mock import AgentMock, grant
 from annzarro.tests.browser.test_agents_page import _open, browser  # noqa: F401  (fixture)
+from annzarro.tests.browser.test_agents_panel_beside_a_zoom import _mouse_through_the_message
 from annzarro.tests.browser.test_no_stale_click import CELL, GENE, HOLD, READY, data, nothing_from_the_pointer, view_link  # noqa: F401  (fixture)
 
 
@@ -41,6 +42,7 @@ def test_a_plot_takes_nothing_from_the_pointer_while_the_agents_panel_makes_room
         page.set_viewport_size({"width": 1400, "height": 900})
         page.wait_for_selector("#btn-agents:not([hidden])", timeout=60000)
         page.wait_for_function(READY, arg=[CELL, GENE], timeout=60000)
+        _mouse_through_the_message(page)
         if start == "closes":
             width = page.evaluate("(id) => window.__plot(id).clientWidth", plot)
             _toggle(page, plot)
