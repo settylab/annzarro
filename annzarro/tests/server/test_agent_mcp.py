@@ -620,7 +620,8 @@ def drawing(monkeypatch):
     stub.wait_for_render = lambda config, user, grant, rid: {"id": rid, "status": "queued"}
     stub.read_resource = lambda config, user, grant, uri: ("image/png", b"\x89PNG-bytes") if uri.startswith("annzarro-render://") else (_ for _ in ()).throw(ToolRefusal("not_found", "No such drawing.", 404))
     stub.inline_image = lambda config, user, grant, item: {"mimeType": "image/png", "data": "QUJD"}
-    for tool in DRAWING:                        # the real lane's entries come back when the test ends
+    monkeypatch.setattr(tools, "TOOLS", dict(tools.TOOLS))    # a copy: the registry keeps its entries and their order
+    for tool in DRAWING:
         monkeypatch.setitem(tools.TOOLS, tool, tools.TOOLS.get(tool))
     monkeypatch.setitem(sys.modules, name, stub)
     monkeypatch.setattr(sys.modules["annzarro.server.agent"], "render_tools", stub, raising=False)
@@ -633,6 +634,7 @@ def test_without_the_drawing_lane_its_tools_are_not_offered_and_resources_are_no
     app, page, client = world
     real = importlib.util.find_spec
     monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a, **k: None if name.endswith(".render_tools") else real(name, *a, **k))
+    monkeypatch.setattr(tools, "TOOLS", dict(tools.TOOLS))    # a copy: the registry keeps its entries and their order
     for tool in DRAWING:
         monkeypatch.delitem(tools.TOOLS, tool, raising=False)
     assert tools.register_drawing() is False
