@@ -3833,13 +3833,14 @@ button.dtsb-button {
 }
 @media (min-width: 768px) {
     .dsb-dialog { --bs-modal-width: min(1280px, 96vw); max-width: var(--bs-modal-width); }
+    .dsb-dialog .modal-content { max-height: calc(100vh - 2 * var(--bs-modal-margin)); }      /* its buttons stay in sight: what is between gives way */
 }
 #dataset-browser .modal-body {
     display: flex;
     flex-direction: column;
     height: min(76vh, 760px);
     padding: 0;
-    overflow: hidden;
+    overflow: hidden auto;      /* in a low window all of it scrolls: the list keeps its room (.dsb-layout) */
 }
 #dataset-browser .modal-footer {
     justify-content: space-between;
@@ -3932,7 +3933,7 @@ button.dtsb-button {
     flex: 1 1 auto;
     display: grid;
     grid-template-columns: 210px minmax(0, 1fr) 300px;
-    min-height: 0;
+    min-height: 21rem;          /* what stands above the list, its header and two datasets at a finger's size */
 }
 .dsb-places {
     overflow: auto;
@@ -3992,7 +3993,7 @@ button.dtsb-button {
 .dsb-pathform { display: flex; flex: 1 1 auto; gap: 0.4rem; }
 .dsb-pathform[hidden], .dsb-crumbs[hidden] { display: none; }
 .dsb-path-error { padding: 0.25rem 1rem; }
-.dsb-table-wrap { flex: 1 1 auto; overflow: auto; }
+.dsb-table-wrap { flex: 1 1 auto; overflow: auto; position: relative; }      /* holds what is placed in its rows for a screen reader, or the window would scroll past its end */
 .dsb-table { width: 100%; margin: 0; font-size: 0.9rem; }
 .dsb-table thead th {
     position: sticky;

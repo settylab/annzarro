@@ -5114,6 +5114,12 @@
   "test_the_open_dataset_matches_by_its_fields_before_the_crawl_reaches_it",
   "test_the_placeholder_and_the_toggle_name_what_is_searched"
  ],
+ "annzarro/tests/browser/test_dataset_browser_low_window.py": [
+  "test_the_last_of_a_long_list_is_come_to_in_a_low_window",
+  "test_two_datasets_can_be_seen_in_a_low_window_and_one_chosen",
+  "test_what_a_search_found_can_be_come_to_and_the_search_is_in_sight_again",
+  "test_where_there_is_room_only_a_long_list_scrolls"
+ ],
  "annzarro/tests/browser/test_dataset_browser_path_key.py": [
   "test_ctrl_l_still_opens_an_empty_path_field",
   "test_the_hint_names_slash_on_every_platform",
