@@ -79,6 +79,9 @@ def current(data, grant, seen, raises=True):
         refused(grant)
 
 
+ENCRYPTED = "encrypted"         # the way that nobody but AnnZarro and the agent can read; the others are in key_check.py
+
+
 def decided(grant):
     """The user has decided something on ``grant``, whether or not it changed anything."""
     grant["decided"] = grant.get("decided", 0) + 1
@@ -507,7 +510,10 @@ def allow(data, user, gid, datasets, see_view, now, images_cap="on", called=None
     grant.update(given(datasets, see_view, images_cap, called, rule))
     if grant.get("key"):
         del grant["request_ends_ts"]
-        grant.update(page=page, expires_ts=now + TOKEN_DAYS * 86400, last_used_ts=now, told={"what": "connected", "at": now})
+        known = grant["way"] == ENCRYPTED        # the question names no other way: the card that asks says it
+        grant.update(page=page, expires_ts=now + TOKEN_DAYS * 86400, last_used_ts=now, told={"what": "allowed" if known else "connected", "at": now})
+        if known:
+            grant["shown"] = grant["last_address"]        # the question named it: held against the first use (key_check.py)
     decided(grant)
     return grant
 

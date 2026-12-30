@@ -7,7 +7,7 @@ import { agentName } from './frame.js';
 import { fromWords, sameNameAs, otherWords } from './allow-facts.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { agentCalls, datasetElement } from './dataset-name.js';
-import { WAITING, CAME_ALREADY, REQUEST_ENDED, connectedWords, changedWayWords, closedPageWords, otherPageWords, waitsElsewhereWords, moveQuestion } from './connect-words.js';
+import { WAITING, CAME_ALREADY, REQUEST_ENDED, connectedWords, allowedWords, changedWayWords, closedPageWords, otherPageWords, waitsElsewhereWords, moveQuestion } from './connect-words.js';
 
 const endedLine = (request) => `${request.id} ended`;
 export const cameLine = (grant) => `${grant.id} ${grant.connected.at}`;
@@ -19,7 +19,7 @@ function openRequests(state, told) {
 
 /** The agents of this page whose coming, or whose change to a way others can read, the user has not answered. */
 export function arrivals(state, told) {
-    return (state.grants || []).filter((g) => g.status === 'allowed' && g.page === 'here' && g.connected && g.way && !told.agent.has(cameLine(g)));
+    return (state.grants || []).filter((g) => g.status === 'allowed' && g.page === 'here' && g.connected && g.connected.what !== 'allowed' && g.way && !told.agent.has(cameLine(g)));
 }
 
 /** How many lines wait for the user's word: the button's badge counts them. */
@@ -47,6 +47,8 @@ export function requestsSection(state, ctx) {
     return [h('h3', { class: 'agents-heading', text: 'Codes you pasted', attrs: { tabindex: '-1' } }), ...shown.map((r) => requestCard(r, ctx))];
 }
 
+const removeButton = (grant, ctx) => button('Remove', () => ctx.act(grant.id, (api) => api.revoke(grant.id)), { kind: 'danger', focusKey: `remove-${grant.id}`, attrs: { 'data-stops': '' } });
+
 /** One card for each agent of this page that came, until the user says that it is theirs or removes it. */
 export function arrivalCards(state, ctx) {
     return arrivals(state, ctx.told).map((grant) => {
@@ -61,9 +63,14 @@ export function arrivalCards(state, ctx) {
             other ? h('div', { class: 'small fw-semibold' }, 'You already have an agent named ', agentName(other.name || grant.name), `${otherWords(other)}. This is another one.`) : null,
             ...calls.map((d) => h('div', { class: 'small agents-calls' }, 'The agent calls ', datasetElement(d, ctx.names), ` ${agentCalls(grant, d)}.`)),
             h('div', { class: 'd-flex gap-2 mt-1' }, button(came ? 'Yes' : 'OK', dismiss, { kind: 'primary', focusKey: `came-${grant.id}` }),
-                button('Remove', () => ctx.act(grant.id, (api) => api.revoke(grant.id)), { kind: 'danger', focusKey: `remove-${grant.id}`, attrs: { 'data-stops': '' } })));
+                removeButton(grant, ctx)));
     });
 }
+
+/** One line for each agent of this page that was just allowed by all it is known by: nothing to answer. It stands until a request of it is answered. */
+export const allowedLines = (state, ctx) => (state.grants || []).filter((g) => g.status === 'allowed' && g.page === 'here' && g.connected?.what === 'allowed')
+    .map((grant) => h('div', { class: 'agents-card', attrs: { tabindex: '-1' }, data: { grant: grant.id } },
+        h('div', { class: 'small', attrs: { role: 'status' } }, ...allowedWords(grant.name)), h('div', { class: 'd-flex gap-2 mt-1' }, removeButton(grant, ctx))));
 
 /** The agents that belong to another page than this one, or to none that is open. */
 export const elsewhere = (state) => (state.grants || []).filter((g) => g.status === 'allowed' && g.page !== undefined && g.page !== 'here');

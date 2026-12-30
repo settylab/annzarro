@@ -368,6 +368,52 @@ def test_allow_holds_for_the_agent_as_it_was_shown(made, monkeypatch, change):
     assert agent.collect()["grant"] == gid
 
 
+@pytest.mark.parametrize("way, address, said", [("encrypted", "127.0.0.1", "allowed"), ("encrypted", "10.0.0.9", "connected"), ("http", "127.0.0.1", "readable")])
+def test_the_page_asks_again_only_of_a_connection_the_question_did_not_show(made, way, address, said):
+    """The user has just allowed the agent by its name, way and address: only another one is news. It is judged once, at the first use."""
+    from annzarro.server.agent import key_check
+    app, clock, tab = made
+    agent = Agent(app)
+    gid = local(app, agent)[1]["grant"]
+    row = tab.row(gid)
+    assert (row["way"], row["last_address"]) == ("encrypted", "127.0.0.1"), "the case"
+    assert tab.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "page": tab.page, "version": row["version"]}).status_code == 200
+    assert tab.row(gid)["connected"]["what"] == "allowed"
+    key = key_grants.key_of(agent.spki)
+    assert key_check.of_key(app.config, key, address, way)[1] is None
+    assert tab.row(gid)["connected"]["what"] == said
+    clock.on(120)
+    key_check.of_key(app.config, key, "10.0.0.10", way)
+    assert tab.row(gid)["connected"]["what"] == said, "a later address is in the agent's row"
+    key_check.answered(app.config, gid)
+    assert (tab.row(gid)["connected"] or {}).get("what") == (None if said == "allowed" else said), "an answer to a request takes the line away, and no card that asks"
+
+
+@pytest.mark.parametrize("way", ["http", "https"])
+def test_an_agent_allowed_over_a_way_others_can_read_has_the_card_that_says_so(made, monkeypatch, way):
+    """The question does not name the way: so the card does, and asks, though nothing has changed since."""
+    from annzarro.server.agent import key_check
+    app, clock, tab = made
+    agent, ask = Agent(app), key_grants.ask_here
+    monkeypatch.setattr(key_grants, "ask_here", lambda data, user, key, name, was, address, now: ask(data, user, key, name, way, address, now))
+    gid = local(app, agent)[1]["grant"]
+    assert tab.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "page": tab.page, "version": tab.row(gid)["version"]}).status_code == 200
+    key_check.of_key(app.config, key_grants.key_of(agent.spki), "127.0.0.1", way)
+    row = tab.row(gid)
+    assert (row["way"], row["connected"]["what"]) == (way, "connected")
+
+
+def test_an_allowed_agent_that_asks_once_more_keeps_the_name_it_was_allowed_by(made):
+    app, clock, tab = made
+    agent = Agent(app)
+    gid = local(app, agent)[1]["grant"]
+    row = tab.row(gid)
+    assert tab.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "page": tab.page, "version": row["version"]}).status_code == 200
+    assert local(app, agent, name="Another")[1]["grant"] == gid
+    now = tab.row(gid)
+    assert (now["name"], now["connected"]["what"]) == (row["name"], "allowed")
+
+
 def test_a_local_request_that_is_denied_unanswered_or_met_by_a_restart(made):
     app, clock, tab = made
     agent = Agent(app)

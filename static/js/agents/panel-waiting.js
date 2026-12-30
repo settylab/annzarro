@@ -11,7 +11,7 @@ import { agentHook } from './hooks.js';
 import { cameWords, ALLOW_ONLY_AFTER } from './allow-facts.js';
 import { datasetElement } from './dataset-name.js';
 import { enums } from './contract.js';
-import { arrivalCards, elsewhereLines } from './panel-requests.js';
+import { allowedLines, arrivalCards, elsewhereLines } from './panel-requests.js';
 import { THIS_PAGE } from './connect-words.js';
 import { waitingGuides } from './button-state.js';
 import { hasRow } from './draw-rows.js';
@@ -86,7 +86,7 @@ function senderIn(state) {
 export function waitingSection(state, ctx) {
     const pending = (state.grants || []).filter((g) => g.status === 'pending');
     const consent = (state.renders || []).filter((r) => r.status === STATUS.waiting_for_user);
-    const cards = [...(ctx.told ? arrivalCards(state, ctx) : []), ...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ctx)), ...(state.proposals || []).map((p) => ctx.proposalCard(p)),
+    const cards = [...(ctx.told ? arrivalCards(state, ctx) : []), ...allowedLines(state, ctx), ...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ctx)), ...(state.proposals || []).map((p) => ctx.proposalCard(p)),
         ...waitingGuides(state).map((guide) => ctx.guideCard(guide))];
     const lines = elsewhereLines(state, ctx), ended = ctx.ended ? ctx.ended.shown() : [], { places } = ctx;
     const placed = places ? places.arrange(cards, { ...ctx.eyes, senderOf: senderIn(state), show: ctx.moveOn, why: (key) => (ended.find((line) => line.id === key) || {}).text }) : cards;

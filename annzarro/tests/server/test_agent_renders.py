@@ -9,11 +9,12 @@ import pathlib
 import stat
 import struct
 import zlib
+from types import SimpleNamespace
 
 import pytest
 
 from annzarro.server import atomic_store
-from annzarro.server.agent import PROBLEM, grants, levels, owner, pages, render_routes, renders, store
+from annzarro.server.agent import PROBLEM, grants, key_check, levels, owner, pages, render_routes, renders, store
 from annzarro.tests.server.agent_helpers import PAGE_ID, Page, kept, make_agent_app, make_world
 
 CLAIM = "X-AnnZarro-Claim"
@@ -122,6 +123,23 @@ def ctx(env):
 
 
 # ---- consent ---------------------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("answer", ["consent", "decline"])
+@pytest.mark.parametrize("stored", [True, False])
+def test_an_answer_takes_the_line_of_an_allowed_agent_away_and_counts_also_where_that_fails(env, monkeypatch, answer, stored):
+    gid = env.agent()
+    rid = env.make(gid)["id"]
+    store.update(env.app.config, lambda data: data["grants"][gid].update(told={"what": "allowed", "at": env.now}))
+    if not stored:
+        def full(config, change):
+            raise OSError("no space left")
+        monkeypatch.setattr(key_check, "store", SimpleNamespace(read=store.read, update=full))
+    assert env.page.post(f"renders/{rid}/{answer}").status_code == 200
+    assert (env.record(rid)["consent"], env.record(rid)["status"]) == ((True, "queued") if answer == "consent" else (False, "declined"))
+    assert ("told" in store.read(env.app.config)["grants"][gid]) is not stored
+    said = [r["text"] for r in env.page.get("activity").get_json()["records"]]
+    assert any(("let \"Agent 1\" draw" if answer == "consent" else "declined a drawing for \"Agent 1\"") in text for text in said), said
+
 
 def test_a_request_needs_the_users_consent_and_a_claim_is_never_consent(env):
     gid = env.agent()

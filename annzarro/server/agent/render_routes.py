@@ -14,7 +14,7 @@ from annzarro.agent.describe import label
 from flask import current_app, g, jsonify, request, send_file
 
 from annzarro.server import atomic_store
-from . import activity, grants, guard, render_linkage, renders, state as state_module, store
+from . import activity, grants, guard, key_check, render_linkage, renders, state as state_module, store
 from .shape import PAGE_ID, Route, Shape
 
 BASE = wire.API + "/renders"
@@ -100,6 +100,7 @@ def consent(rid):
         _body()                            # its size is held; nothing in it counts
         req = renders.consent(_config(), _user(), rid)
         _event(req, 'You let "{agent}" draw {n} of {dataset} and receive the images.', "agent.render_consent")
+        key_check.answered(_config(), req["grant"])
         return jsonify({"request": _shown(req)})
     return _answer(run)
 
@@ -108,6 +109,7 @@ def decline(rid):
     def run():
         req = renders.decline(_config(), _user(), rid)
         _event(req, 'You declined a drawing for "{agent}".', "agent.render_declined")
+        key_check.answered(_config(), req["grant"])
         return jsonify({"request": _shown(req)})
     return _answer(run)
 

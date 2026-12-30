@@ -9,7 +9,7 @@ from __future__ import annotations
 from annzarro.agent import wire
 from flask import current_app, g, jsonify, request, send_file
 
-from . import activity, datasets, grants, guard, levels, proposal_form as form, proposals, renders, state as state_module
+from . import activity, datasets, grants, guard, key_check, levels, proposal_form as form, proposals, renders, state as state_module
 from .shape import Route
 
 BASE = wire.API + "/proposals"
@@ -100,6 +100,7 @@ def accept(pid):
         if not upload["auto"]:              # recorded once it is on screen (``put_result``)
             _event(row, 'You added a proposal of "{agent}" for {dataset} to another dataset.' if upload["here"]
                    else 'You accepted a proposal of "{agent}" for {dataset}.', "agent.proposal_accept", applied=row["applied"], page=upload["page"])
+            key_check.answered(_config(), row["grant"])
         return jsonify({"status": row["status"], **({"filters": row["filters"]} if upload["auto"] else {})})
     return _answer(run)
 
@@ -108,6 +109,7 @@ def decline(pid):
     def run():
         row = proposals.decline(_config(), _user(), pid, _body(form.decline_body, MAX_DECISION)["dataset"])
         _event(row, 'You declined a proposal of "{agent}" for {dataset}.', "agent.proposal_decline")
+        key_check.answered(_config(), row["grant"])
         return jsonify({"status": row["status"]})
     return _answer(run)
 

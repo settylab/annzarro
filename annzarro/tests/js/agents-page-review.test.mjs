@@ -7,7 +7,7 @@ const { arrivalCards, elsewhereLines } = await import('../../../static/js/agents
 const { agentsSection } = await import('../../../static/js/agents/panel-agents.js');
 const { createPauseButtons } = await import('../../../static/js/agents/pause-button.js');
 const { createGiveSection } = await import('../../../static/js/agents/panel-give.js');
-const { requestsSection } = await import('../../../static/js/agents/panel-requests.js');
+const { requestsSection, allowedLines, messageCount } = await import('../../../static/js/agents/panel-requests.js');
 const { openDialog, closeQuestions } = await import('../../../static/js/agents/modal.js');
 const { readRequestCode, checkCharacters } = await import('../../../static/js/agents/request-code.js');
 
@@ -28,6 +28,20 @@ test('who came, and the agent\'s row, name the way of its last request', () => {
         assert.ok(text(arrivalCards({ ...state, grants: [grant({ way, connected: { what: 'readable', at: 'x', address: '192.0.2.7' } })] }, ctx)).includes(` now connects ${LONG[way]}`), way);
         assert.ok(text(agentsSection(state, ctx)).includes(`\u00b7 ${WAYS[way]}`), way);
     }
+});
+
+test('an agent that was allowed by all it is known by has one line with Remove, and nothing to answer or to count', () => {
+    const acts = [], allowed = grant({ way: 'encrypted', connected: { what: 'allowed', at: 'x', address: '127.0.0.1' } });
+    const state = { grants: [allowed], policy: {} };
+    assert.deepEqual([arrivalCards(state, ctx).length, messageCount(state, ctx.told)], [0, 0]);
+    const [line, ...more] = allowedLines(state, { ...ctx, act: (...a) => acts.push(a) });
+    assert.match(line.textContent, /Claude Code.* may use this page, as you allowed it\.Remove$/);
+    assert.equal(more.length, 0);
+    const [remove, ...others] = line.querySelectorAll('button');
+    assert.equal(others.length, 0);
+    remove.listeners.click[0]({ stopPropagation() {} });
+    assert.equal(acts[0][0], 'a1');
+    assert.equal(allowedLines({ grants: [{ ...allowed, page: 'open' }, { ...allowed, status: 'pending' }, grant({ way: 'http' })] }, ctx).length, 0);
 });
 
 test('an agent named like another one is said to be another one', () => {

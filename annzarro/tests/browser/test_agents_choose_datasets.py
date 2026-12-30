@@ -15,7 +15,8 @@ from annzarro.tests.browser.agent_standin import StandIn, takes_page
 from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_levels import World, _wait, browser, owner_server  # noqa: F401  (fixtures)
 from annzarro.tests.browser.test_agents_lost_stop import _finger
-from annzarro.tests.browser.test_agents_proposals import _store
+from annzarro.tests.browser.test_agents_proposals import P1, _store
+from annzarro.tests.browser.test_what_will_change import plot, view_of
 from annzarro.tests.browser.waits import card_stood, dialog_open, expect_stays
 from annzarro.tests.ui_helpers import BROWSER, browser_row
 
@@ -569,6 +570,32 @@ def test_a_request_denied_while_the_question_stands_gets_a_sentence_at_allow(wor
     page.wait_for_selector(".agents-dialog", state="detached")
     page.wait_for_function("() => /Something changed before|no longer possible/.test(document.getElementById('agents-panel').textContent)")
     assert all(g["status"] != "allowed" for g in world.state()["grants"] if g["id"] == agent.grant)
+
+
+@pytest.mark.parametrize("answer", ["Draw", "Decline"])
+def test_an_agent_allowed_by_all_it_is_known_by_is_not_asked_about_again(world, tmp_path, answer):
+    """It has one line with Remove, also after a reload, until the user has answered a request of it."""
+    page = world.page()
+    agent = waiting(world, page, tmp_path)
+    page.click(ALLOW)
+    closed(page)
+    line = page.locator(f".agents-card[data-grant='{agent.grant}']", has_text="may use this page, as you allowed it.")
+    line.wait_for()
+    assert agent.collect()["status"] == "allowed" and not agent.tool("describe_dataset", dataset=world.a)["isError"]
+    page.reload()
+    page.wait_for_selector("#btn-agents:not([hidden])", timeout=60000)
+    page.evaluate("() => { if (document.getElementById('agents-panel')?.hidden !== false) document.getElementById('btn-agents').click(); }")
+    show_part(page, "For you")
+    line.wait_for()
+    assert line.locator("button").all_inner_texts() == ["Remove"], "nothing to answer"
+    asked = agent.tool("render", dataset=world.a, set={"view": view_of({P1: plot(P1)})}, reason="to look")
+    assert not asked["isError"], asked
+    press = page.locator(".agents-card button", has_text=answer).first
+    press.wait_for()
+    card_stood(page)
+    press.click()
+    line.wait_for(state="detached")
+    assert granted(world, agent.grant)["connected"] is None
 
 
 #: when the question came, and when a press began, by the page's own clock

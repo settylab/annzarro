@@ -3,12 +3,15 @@
 hold from the next request on."""
 from __future__ import annotations
 
+import logging
 from typing import NamedTuple, Optional
 
 from . import grants, key_grants, store, tokens
 
+logger = logging.getLogger(__name__)
+
 #: the ways an agent can be connected, as its row and the page name them
-ENCRYPTED, HTTP, SITE_HTTPS = "encrypted", "http", "https"
+ENCRYPTED, HTTP, SITE_HTTPS = grants.ENCRYPTED, "http", "https"
 
 
 class Refused(NamedTuple):
@@ -36,7 +39,7 @@ def of_key(config, key, address, way):
             return None, Refused("ended", over["ended_by"])
         # its account is gone or has another password, and nothing could write that down
         return None, Refused("ended", "removed") if rows else Refused("unknown_agent")
-    if grant["way"] == way and not grants.needs_touch(grant, address, now):
+    if grant["way"] == way and "shown" not in grant and not grants.needs_touch(grant, address, now):
         return dict(grant), None
 
     def use(data):
@@ -44,9 +47,27 @@ def of_key(config, key, address, way):
         if mine is None:
             return None
         grants.touch(mine, address, now)
+        if mine.pop("shown", address) != address:
+            mine["told"] = {"what": "connected", "at": now}
         if mine["way"] == ENCRYPTED != way:
             mine["told"] = {"what": "readable", "at": now}           # the page says so again
         mine["way"] = way
         return dict(mine)
     used = store.update(config, use)
     return (used, None) if used else (None, Refused("ended", "removed"))
+
+
+def answered(config, gid) -> None:
+    """The user has answered a request of this agent. The line that says it was allowed goes; a card that asks something stays.
+    The answer has counted and is recorded by now, so what fails here is logged alone: the line stays a while longer."""
+    def read(row):
+        return ((row or {}).get("told") or {}).get("what") == "allowed"
+
+    def run(data):
+        if read(data["grants"].get(gid)):
+            del data["grants"][gid]["told"]
+    try:
+        if read(store.read(config)["grants"].get(gid)):
+            store.update(config, run)
+    except Exception as error:
+        logger.warning("Agents: the line of an allowed agent stays: %s", error)
