@@ -538,6 +538,29 @@ def test_the_command_announces_and_with_now_changes(here, capsys, monkeypatch, t
     assert _state_after(app) == NOTHING_LEFT
 
 
+@pytest.mark.parametrize("named", [True, False], ids=["a users file is named", "none is named"])
+def test_the_commands_record_stands_where_the_server_keeps_the_administrators_log(here, capsys, monkeypatch, tmp_path, named):
+    import argparse
+    from pathlib import Path
+    import annzarro
+    from annzarro.server.admin import audit, state_dir
+    from annzarro.utils.config_manager import ConfigManager
+    app, _ = here
+    monkeypatch.setenv("HOME", str(tmp_path))
+    users = tmp_path / "accounts" / "users.json"
+    settings = tmp_path / "settings.yaml"
+    settings.write_text(json.dumps({"auth": {"user_file": str(users)} if named else {}}), encoding="utf-8")
+    server = ConfigManager()
+    started = argparse.Namespace(state_dir=str(owner.run_dir(app.config).parent))
+    server.load_config(env="production", config_path=str(settings), cli_args=started)
+    kept = state_dir(server.to_flask_config())          # as a start with the same --state-dir hands it to the server, whose own button writes there
+    assert Path(annzarro.__file__).parent.parent not in Path(kept).parents and (not named or Path(kept).parent == users.parent)
+    written = []
+    monkeypatch.setattr(audit, "append", lambda directory, **record: written.append((str(directory), record["action"])))
+    rc, _said = _command(app, capsys, "--now", "--config", str(settings))
+    assert rc == 0 and written == [(str(kept), "agent.new_key")]
+
+
 def test_the_command_makes_nothing_where_annzarro_never_ran(capsys, tmp_path, monkeypatch):
     import types
     monkeypatch.setenv("HOME", str(tmp_path))

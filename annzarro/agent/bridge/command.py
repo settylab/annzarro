@@ -40,7 +40,7 @@ def _server_config(args) -> dict:
     from annzarro.utils.config_manager import ConfigManager
     manager = ConfigManager()
     manager.load_config(env="production", config_path=getattr(args, "config", None), cli_args=args)
-    config = dict(manager.config["server"])
+    config = {**manager.config["server"], "user_file": (manager.config.get("auth") or {}).get("user_file")}      # the administrator's log lies beside it
     if getattr(args, "state_dir", None):
         config["state_dir"] = os.path.expanduser(args.state_dir)
     return config
