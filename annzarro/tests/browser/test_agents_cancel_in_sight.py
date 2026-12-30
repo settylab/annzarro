@@ -293,3 +293,54 @@ def test_what_has_the_focus_there_is_not_behind_the_drawing(world):  # noqa: F81
     shows = """() => { const b = document.querySelector('.agents-waits button'), r = b.getBoundingClientRect(); return document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2) === b; }"""
     page.evaluate("() => document.querySelector('.agents-waits button').focus()")
     page.wait_for_function(shows, timeout=5000)
+
+
+@pytest.mark.parametrize("press", ["mouse", "Space"])
+def test_a_cancel_that_got_lost_counts_as_it_is_pressed_again_and_then_nothing_is_said_of_it(world, press):  # noqa: F811
+    """The sentence names the button that stands beside it; the first request never has an answer."""
+    page, mock = _draws(world, (1400, 900, 100))
+    lost = []
+    page.route("**/renders/*/cancel*", lambda route: lost.append(route) if not lost else route.fallback())
+    cancel, said = page.locator(".agents-drawing button"), page.locator(".agents-below .agents-not-yet")
+    cancel.click()
+    page.wait_for_function("() => document.querySelector('.agents-below .agents-not-yet').textContent.includes('Press Cancel again, or Revoke.')", timeout=20000)
+    card_stood(page)
+    assert not mock.count("POST", "d1/cancel"), "the server has not heard of it"
+    if press == "mouse":
+        cancel.click()
+    else:
+        cancel.focus()
+        page.keyboard.press("Space")
+    page.wait_for_selector(".agents-drawing", state="detached", timeout=10000)
+    assert len(mock.count("POST", "d1/cancel")) == 1, "the second press counted"
+    said.wait_for(state="hidden", timeout=5000)
+    lost[0].abort()
+    expect_stays(lambda: "Cancel again" not in page.inner_text("#agents-panel"), "the lost request says nothing more as it breaks", page=page)
+
+
+@pytest.mark.parametrize("first, second, known", [("slow", "lost", True), ("lost", "refused", False)], ids=["the first was only slow", "the second is refused"])
+def test_two_presses_on_one_cancel_are_told_of_by_what_is_known_of_the_drawing(world, first, second, known):  # noqa: F811
+    """An answer to either ends what is said of both; a refusal that says nothing of the drawing (signed out meanwhile) leaves the lost one unknown."""
+    page, mock = _draws(world, (1400, 900, 100))
+    out = []
+    page.route("**/renders/*/cancel*", lambda route: out.append(route))
+    cancel, said = page.locator(".agents-drawing button"), page.locator(".agents-below .agents-not-yet")
+    cancel.click()
+    page.wait_for_function("() => document.querySelector('.agents-below .agents-not-yet').textContent.includes('Press Cancel again, or Revoke.')", timeout=20000)
+    card_stood(page)
+    cancel.click()
+    _wait(page, lambda: len(out) == 2, "both are out")
+    if known:
+        out[0].fallback()
+        page.wait_for_selector(".agents-drawing", state="detached", timeout=10000)
+        said.wait_for(state="hidden", timeout=5000)
+        assert len(mock.count("POST", "d1/cancel")) == 1
+        out[1].abort()
+        expect_stays(lambda: "Cancel again" not in page.inner_text("#agents-panel"), "the lost second press says nothing more as it breaks", page=page)
+    else:
+        out[1].fulfill(status=403, json={"error": "forbidden"})
+        panel = page.locator("#agents-panel")
+        _wait(page, lambda: "That did not work. Try again." in panel.inner_text(), "the refusal is told")
+        out[0].abort()
+        _wait(page, lambda: "this choice may or may not have arrived" in panel.inner_text() and "Press Cancel again, or Revoke." in panel.inner_text(), "the lost one is told as not known")
+        assert cancel.is_enabled(), "and the press that is left stands beside it"

@@ -121,33 +121,41 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
 
     const post = async (path, body = {}) => json(await call('POST', path, body));
     let begun = () => () => {};
+    const again = new Set();          // the stops that are out and may be pressed again for the same thing (`about`)
+    /** The server has said how it stands with it: that another press for the same has no answer leaves nothing unknown, and nothing more is said of it. */
+    const isKnown = (about) => { for (const it of again) if (it.about === about) { it.known = true; it.over?.(); } };
     const own = () => !!seen && seen.login === false && !seen.visitor;
     /**
      * What stops an agent or takes something from it: told from the moment it is asked until its answer (stop-line.js). `whom`: an agent's id, or EVERY,
      * where it may do or have less from then on (a dataset taken away: a change on it could come before the answer; fewer images or values open nothing): `stopping()` says so until the server has refused, or a state asked for after its answer has come. With no answer
      * nobody knows, and it stays so until the server answers another decision of the user's about the same.
      */
-    const stop = async (kind, ask, whom = null) => {
-        const it = { whom, since: Infinity, out: true, asked: Date.now() }, who = whose(), key = tabs && whom ? `${Date.now()}-${Math.random()}` : null;
+    const stop = async (kind, ask, whom = null, about = null) => {
+        const it = { whom, about, since: Infinity, out: true, asked: Date.now() }, who = whose(), key = tabs && whom ? `${Date.now()}-${Math.random()}` : null;
         const answer = ask();       // first: a stop is sent whatever becomes of the line that tells of it; one that throws here has not left, and holds nothing
         if (whom) pressed.add(it);
+        if (about) again.add(it);
         if (key) tellTabs(who, { asked: whom, key });
         const told = (tell) => { try { return tell(); } catch (error) { console.warn('A stop is not told of:', error); return null; } };
-        const over = told(() => begun(kind, own()));
+        const over = told(() => begun(kind, own(), about));
+        it.over = () => { if (over) told(over); };
         try {
             const said = await answer;
             it.out = false;
             if (key) tellTabs(who, { said: true, key });
             answered(who, whom, kind);
+            isKnown(about);
             return said;
         } catch (error) {
             it.out = false;
+            if (it.known && noAnswer(error)) return null;
             const refused = error.status >= 400 && error.status < 500, said = !refused && !noAnswer(error) && !BUSY.includes(error.status);
             if (key) tellTabs(who, { refused, said, key });
             if (refused) pressed.delete(it);
             else if (said) answered(who, whom, kind);
+            if (error.status === 404 && error.code) isKnown(about);        // it is gone. Any other refusal says nothing of it (signed out meanwhile)
             throw Object.assign(error, { stop: { kind, own: own() } });
-        } finally { if (over) told(over); }
+        } finally { again.delete(it); if (!it.known || !about) it.over(); }
     };
     /** What gives something to `whom`. */
     const give = async (ask, whom, kind) => { const who = whose(), said = await ask(); answered(who, whom, kind); return said; };
@@ -265,7 +273,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         seeView: (grant, seeView, version) => stopIf(!seeView, 'take', () => decide(`grants/${id(grant)}/scope`, { see_view: !!seeView, version })),
         scope: (grant, { dataset, images, values, version }) => stopIf(values === false || lessImages(images), 'alter', () => decide(`grants/${id(grant)}/scope`, { dataset, images, values, version })),
         consent: (render) => post(`renders/${id(render)}/consent`),
-        cancelRender: (render) => stop('cancel', () => post(`renders/${id(render)}/cancel`)),
+        cancelRender: (render) => stop('cancel', () => post(`renders/${id(render)}/cancel`), null, `drawing ${render}`),
         decline: (render) => stop('decline', () => post(`renders/${id(render)}/decline`)),
         /** The page form of a proposal: the card form with `document` (text) and `findings`. */
         proposal: (pid) => call('GET', `proposals/${id(pid)}`).then(json),

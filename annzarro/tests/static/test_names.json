@@ -2658,6 +2658,7 @@
   "test_a_view_still_to_be_shown_is_not_the_proposals"
  ],
  "annzarro/tests/browser/test_agents_cancel_in_sight.py": [
+  "test_a_cancel_that_got_lost_counts_as_it_is_pressed_again_and_then_nothing_is_said_of_it",
   "test_a_cancel_without_an_answer_and_what_is_said_of_it_are_both_in_sight",
   "test_a_drawing_allowed_later_than_one_asked_for_after_it_moves_no_cancel",
   "test_a_drawing_that_comes_moves_the_cancel_of_no_other",
@@ -2669,6 +2670,7 @@
   "test_of_several_drawings_the_pressed_cancel_and_the_sentence_are_in_sight",
   "test_the_limit_goes_with_the_last_empty_place",
   "test_two_agents_whose_names_differ_at_their_end_are_told_apart_beside_a_sentence",
+  "test_two_presses_on_one_cancel_are_told_of_by_what_is_known_of_the_drawing",
   "test_what_has_the_focus_there_is_not_behind_the_drawing"
  ],
  "annzarro/tests/browser/test_agents_cannot_start.py": [
@@ -11598,6 +11600,9 @@
   "${name} that is answered holds nothing in the other tab afterwards",
   "${name}: the agent is being stopped from the press until a state asked for after the answer",
   "${status} of ${whose} lets go of nothing: no stop is known to be kept",
+  "a Cancel pressed again is one stop with the first: an answer to either leaves nothing unknown",
+  "a Cancel refused with ${status} and no word of the drawing leaves the lost one before it unknown",
+  "a Cancel that was only slow ends what is said of the one pressed after it",
   "a Lock lets go of the other tab also where that is a visitor by the time of the answer",
   "a Pause that is out for long in one tab is not over in the other by something given there, only by a press about stopping",
   "a level that is only kept, or chosen higher, stops nothing",

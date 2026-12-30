@@ -206,16 +206,57 @@ test('a stop without an answer names a way that is open to who reads it, by the 
     const one = ` Press Revoke.${OWN}`, all = ` Press Revoke all.${OWN_ALL}`;
     const ways = { pause: one, pauseAll: all, revoke: ` Press Revoke again.${OWN}`, revokeAll: ` Press Revoke all again.${OWN_ALL}`,
         revokeVisitors: ' To stop them, quit AnnZarro, and look here again after you start it.', lock: '', deny: ' Press the same button again.', cancelPairing: ' Press the same button again.',
-        decline: one, cancel: one, newKey: ` Press the same button again.${OWN_ALL}`, take: one, alter: one };
+        decline: one, cancel: ` Press Cancel again, or Revoke.${OWN}`, newKey: ` Press the same button again.${OWN_ALL}`, take: one, alter: one };
     assert.deepEqual(Object.keys(ways).sort(), Object.keys(WORDS).sort(), 'a new kind says here what its way is');
     for (const [kind, way] of Object.entries(ways)) assert.equal(whatStops([kind], true), way, kind);
     for (const kind of ['newKey', 'revoke', 'pause']) assert.equal(whatStops([kind, 'lock'], true), ways[kind], `${kind} beside a Lock is one stop still`);
-    for (const kinds of [['pause', 'pause'], ['revoke', 'pauseAll'], ['pauseAll', 'lock'], ['deny', 'pause'], ['newKey', 'pause']]) assert.equal(whatStops(kinds, true), all);
+    for (const kinds of [['pause', 'pause'], ['cancel', 'cancel'], ['cancel', 'pause'], ['revoke', 'pauseAll'], ['pauseAll', 'lock'], ['deny', 'pause'], ['newKey', 'pause']]) assert.equal(whatStops(kinds, true), all);
     for (const kind of ['pause', 'pauseAll', 'revoke', 'revokeAll', 'take']) {
         assert.match(whatStops([kind], false), /, or ask whoever runs this AnnZarro\. Until you revoke (it, it|them, they) can still do what you allowed\.$/, 'whoever has not started it cannot quit it');
         assert.ok(!whatStops([kind], false).includes('quit'));
     }
 });
+
+test('a Cancel pressed again is one stop with the first: an answer to either leaves nothing unknown', async () => {
+    for (const [status, body] of [[200, {}], [404, { error: 'not_found' }]]) {
+        const { api, answer } = waiting(), heard = [];
+        api.watchStops((kind, own, about) => { heard.push(about); return () => heard.push('over'); });
+        const first = quiet(api.cancelRender('r1')), other = quiet(api.cancelRender('r2')), second = quiet(api.cancelRender('r1'));
+        assert.deepEqual(heard, ['drawing r1', 'drawing r2', 'drawing r1']);
+        await answer(2, status, body);
+        await (status === 200 ? second : assert.rejects(second));
+        assert.equal(heard.filter((word) => word === 'over').length, 2, 'both are over at once, the other drawing is not');
+        await answer(0, 0);
+        assert.equal(await first, null, 'the lost one is no failure any more');
+        assert.equal(heard.filter((word) => word === 'over').length, 2, 'and once');
+        await answer(1, 0);
+        await assert.rejects(other, (error) => error.stop.kind === 'cancel', 'what is not known of another drawing is told');
+    }
+});
+
+test('a Cancel that was only slow ends what is said of the one pressed after it', async () => {
+    const { api, answer } = waiting(), heard = [];
+    api.watchStops(() => () => heard.push('over'));
+    const first = quiet(api.cancelRender('r1')), second = quiet(api.cancelRender('r1'));
+    await answer(0, 200, {});
+    await first;
+    assert.equal(heard.length, 2);
+    await answer(1, 0);
+    assert.equal(await second, null);
+});
+
+for (const status of [401, 403, 404, 409, 429]) {
+    test(`a Cancel refused with ${status} and no word of the drawing leaves the lost one before it unknown`, async () => {
+        const { api, answer } = waiting(), heard = [];
+        api.watchStops(() => () => heard.push('over'));
+        const first = quiet(api.cancelRender('r1')), second = quiet(api.cancelRender('r1'));
+        await answer(1, status);
+        await assert.rejects(second);
+        assert.equal(heard.length, 1, 'the first is still out');
+        await answer(0, 0);
+        await assert.rejects(first, (error) => error.stop.kind === 'cancel');
+    });
+}
 
 test('where nothing was allowed yet nobody is told to revoke it: the same button again is the way', async () => {
     for (const own of [true, false]) {

@@ -40,7 +40,7 @@ export function whatStops(all, own) {
     }
     if (kinds.includes('revokeVisitors')) return ' To stop them, quit AnnZarro, and look here again after you start it.';
     const one = stops.length === 1 && !['pauseAll', 'revokeAll', 'newKey'].includes(kinds[0]);
-    const [press, it, can] = one ? ['Revoke', 'it', 'it can'] : [stops.length === 1 && kinds[0] === 'newKey' ? 'the same button' : 'Revoke all', 'them', 'they can'];
+    const [press, it, can] = one ? [kinds[0] === 'cancel' ? 'Cancel again, or Revoke' : 'Revoke', 'it', 'it can'] : [stops.length === 1 && kinds[0] === 'newKey' ? 'the same button' : 'Revoke all', 'them', 'they can'];
     const again = stops.length === 1 && ['revoke', 'revokeAll', 'newKey'].includes(kinds[0]) ? ' again' : '';
     return ` Press ${press}${again}. If AnnZarro does not answer: end ${one ? 'the agent where it runs' : 'the agents where they run'}, ${own
         ? `and quit AnnZarro. After a new start, revoke ${it}: until then`
@@ -55,12 +55,13 @@ export function whatStops(all, own) {
 export function createStopLine(told = () => {}, turned = () => {}, shown = (paint) => paint()) {
     const doing = h('span', { class: 'agents-stopping', attrs: { role: 'status' } });
     const notYet = h('div', { class: 'agents-not-yet', attrs: { role: 'alert', hidden: true } });
-    const out = new Set();         // the stops without an answer: {kind, own, late}
+    const out = new Set();         // the stops without an answer: {kind, own, about, late}
     /** One is told by its own words, several by what the page is doing. */
     const say = () => {
-        const all = [...out], last = all.at(-1);
-        const late = all.filter((it) => it.late).map((it) => it.kind);
-        doing.textContent = last ? `${WORDS[last.kind][0]}${late.includes(last.kind) ? ' no answer yet' : ''}` : '';
+        const all = [...out].filter((it, i, every) => !it.about || i === every.findLastIndex((one) => one.about === it.about)), last = all.at(-1);
+        const isLate = (it) => it.late || (!!it.about && [...out].some((one) => one.about === it.about && one.late));
+        const late = all.filter(isLate).map((it) => it.kind);
+        doing.textContent = last ? `${WORDS[last.kind][0]}${all.some((it) => it.late && it.kind === last.kind) ? ' no answer yet' : ''}` : '';
         const what = late.length === 1 ? WORDS[late[0]][1] : `this has been done: ${[...new Set(late.map((kind) => WORDS[kind][0].slice(0, -1).toLowerCase()))].join(', ')}`;
         const words = late.length ? `No answer yet: it is not known whether ${what}.${whatStops(late, all.every((it) => it.own))}` : '';
         if (notYet.textContent === words) return;      // the same words again are not read out again
@@ -69,9 +70,12 @@ export function createStopLine(told = () => {}, turned = () => {}, shown = (pain
     };
     return {
         doing, notYet,
-        /** A stop of `kind` is asked of the server (`own`: as of whatStops); what it returns is called once an answer has come, or none can come any more. */
-        begin(kind, own = false) {
-            const it = { kind, own, late: false };
+        /**
+         * A stop of `kind` is asked of the server (`own`: as of whatStops); what it returns is called once an answer has come, or none can come any more.
+         * Pressed again for the same thing (`about`) the two are told of as one stop, and what is said of it stands meanwhile.
+         */
+        begin(kind, own = false, about = null) {
+            const it = { kind, own, about, late: false };
             out.add(it);
             const cancel = afterAwake(LATE_MS, () => { it.late = true; say(); turned(); });
             say();

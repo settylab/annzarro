@@ -70,6 +70,8 @@ def test_a_stop_says_at_once_what_it_does_and_then_that_it_is_not_known(panel, n
     way = {"Lock": "", "Deny": " Press the same button again."}.get(name) if name in ("Lock", "Deny") else (ALL if name in ("Pause all", "Revoke all", "New key") else ONE).format(" again" if name.startswith("Revoke") else "")
     if name == "New key":
         way = way.replace("Press Revoke all.", "Press the same button again.")
+    if name == "Cancel a drawing":
+        way = way.replace("Press Revoke.", "Press Cancel again, or Revoke.")
     words = f"{NO_ANSWER}{unknown}.{way}"
     assert page.inner_text(NOT_YET) == words
     expect_stays(lambda: page.inner_text(NOT_YET) == words, "it stays until the answer comes", page=page)
