@@ -397,7 +397,7 @@ def test_the_panel_shows_waiting_agents_framed_as_text_and_allow_asks_for_the_da
     assert page.evaluate("window.__pwned") is None
     assert page.query_selector(".agents-panel img, .agents-panel b, .agents-panel a[href*=evil]") is None, "an agent's name is text, never markup"
     assert "<img" in page.inner_text(".agents-panel")
-    page.click("button:has-text('Review…')")
+    page.click(".agents-card button:has-text('Review…')")
     dialog_open(page)
     dialog = page.inner_text(".agents-dialog")
     assert "It may see my current view" in dialog and "never the values" not in dialog
@@ -418,7 +418,7 @@ def test_allow_needs_a_dataset_the_user_has_open(on_server, browser):
     mock.grants = [grant("g2", status="pending", datasets=[], scopes={})]
     ctx, page = _open(browser, root, mock)
     _panel(page)
-    page.click("button:has-text('Review…')")
+    page.click(".agents-card button:has-text('Review…')")
     dialog_open(page)
     assert page.is_disabled(".agents-dialog .btn-primary:has-text('Allow')")
     assert "Open a dataset first" in page.inner_text(".agents-dialog")

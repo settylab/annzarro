@@ -86,7 +86,7 @@ def test_the_same_prompt_needs_no_code_under_the_users_own_account(world):
     process = Helper(world.folder).start([*words, "--state-dir", world.state["state_dir"]])
     try:
         show_part(page, "For you")
-        page.click("#agents-panel button:has-text('Review…')", timeout=60000)
+        page.click("#agents-panel .agents-card button:has-text('Review…')", timeout=60000)
         dialog = page.locator(".agents-dialog")
         expect(dialog).to_contain_text("Own agent")
         expect(dialog).to_contain_text("under your account, without a code")

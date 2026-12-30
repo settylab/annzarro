@@ -26,7 +26,7 @@ import { createGiveSection } from './panel-give.js';
 import { requestsSection, messageCount, elsewhere, arrivals } from './panel-requests.js';
 import { agentName } from './frame.js';
 import { waitingCount, waitingWords } from './button-state.js';
-import { CONNECTED_HERE, LOCK_LEAVES, NEW_KEY, NOT_VISITORS, QUESTION_GONE, REVOKE_VISITORS, STOP_QUESTION_GONE, VISITORS_AGENTS, VISITORS_MAY, revokeVisitors } from './connect-words.js';
+import { CONNECTED_HERE, LOCK_LEAVES, NEW_KEY, NOT_VISITORS, QUESTION_GONE, REQUEST_GONE, REVOKE_VISITORS, STOP_QUESTION_GONE, VISITORS_AGENTS, VISITORS_MAY, revokeVisitors } from './connect-words.js';
 import { canMakeKey } from './api.js';
 import { createActivitySection } from './panel-activity.js';
 import { GUIDE_URL, offersOtherWays } from './facts.js';
@@ -34,10 +34,12 @@ import { dialogNote, askInCard, leaveQuestions } from '../ui/card-dialog.js';
 import { UNLOCK_WORDS } from './unlock-dialog.js';
 import { createStopLine } from './stop-line.js';
 import { inOrder } from './proposal-check.js';
+import { underHand } from './hand.js';
 
 const OWNER_WARNING = 'This AnnZarro has no sign-in: other users of this machine can open it and see its data.';
 const NOT_ALL_DRAWN = 'A part of this panel could not be drawn. Reload the page.';
 const OWNER_WARNING_TAIL = 'Agents work only in a browser tab you unlocked.';
+const SHOW = 'Show', REVIEW = 'Review…';      // what the line of what waits offers
 const PARTS = { you: 'For you', agents: 'Agents', activity: 'Activity' };
 /** Of a row without what no question is about: when it was last used and from where (its `connected` says that again), and whether it is of the open dataset, where its agent is gone or it is not.
  * A question in a card of "For you" would be about that too: were one asked there, `is_open` would have to count again. */
@@ -104,8 +106,18 @@ export function createPanel(ctx) {
         ...Object.values(tabs).map((tab) => h('li', { class: 'nav-item', attrs: { role: 'presentation' } }, tab)));
     tablist.addEventListener('shown.bs.tab', (event) => { shown = event.target.dataset.part; end.forget(); if (state) moveOn(); paintCount(); });
     const waitsText = h('span', { class: 'flex-grow-1' });
-    const waits = h('div', { class: 'agents-waits', attrs: { hidden: true } }, waitsText,
-        button('Show', () => { showPart('you'); ((stranger && cardOf('grant', stranger.id)) || hosts.waiting.querySelector('.agents-heading')).focus(); }, { kind: 'primary', focusKey: 'show-waiting' }));
+    let asks = null;             // the id of the one agent that waits to connect, whose question the line's button opens; null: the button shows what waits
+    const answer = button(SHOW, () => {
+        const one = asks, about = one || stranger?.id;      // as the press found it: showing the part repaints the line
+        showPart('you');
+        ((about && cardOf('grant', about)) || hosts.waiting.querySelector('.agents-heading')).focus();
+        const row = one && (state?.grants || []).find((g) => g.id === one && g.status === 'pending');      // as it stands now
+        if (row) ctx.askAllowFor(row); else if (one) say(placeOf(one), REQUEST_GONE);
+    }, { kind: 'primary', focusKey: 'show-waiting' });
+    const waits = h('div', { class: 'agents-waits', attrs: { hidden: true } }, waitsText, answer);
+    answer.addEventListener('blur', () => paintCount());
+    // told before the move that led away; a finger's comes before its click, so there the word stays
+    answer.addEventListener('pointerleave', (event) => { if (event.pointerType === 'mouse') paintCount(true); });
     let stranger = null;         // the agent that connected last, until the user has said whether it is theirs: told in every part
     const waitsLine = h('div', {}, waits);
     const below = createBelow(root, notYet, notDrawn, waitsLine, hosts.drawing, hosts.aside);
@@ -142,8 +154,8 @@ export function createPanel(ctx) {
 
     const cardOf = (mark, id) => [...panes.you.querySelectorAll(`[data-${mark}]`)].find((el) => el.dataset[mark] === id);
 
-    /** How much waits for the user, at the part and in the other two. */
-    function paintCount() {
+    /** How much waits for the user, at the part and in the other two. `off`: the mouse has just left the line's button. */
+    function paintCount(off = false) {
         const messages = state && ctx.told ? messageCount(state, ctx.told) : 0;
         const n = state ? waitingCount(state, messages) : 0;
         const came = state && ctx.told ? arrivals(state, ctx.told).filter((g) => g.connected.what === 'connected') : [];
@@ -153,8 +165,15 @@ export function createPanel(ctx) {
         if (tabs.you.textContent !== label) tabs.you.textContent = label;
         const held = waits.contains(document.activeElement);
         below.change(waitsLine, () => {
+            const stood = !waits.hidden;
             waitsText.replaceChildren(...(stranger ? [agentName(stranger.name), CONNECTED_HERE] : [words]));
             waits.hidden = !n || (shown === 'you' && !stranger);
+            const pending = (n === 1 && !stranger && (state.grants || []).find((g) => g.status === 'pending')?.id) || null;
+            // what a press does changes only with the button's word, and neither while the user's hand or the focus is on it
+            if (stood && pending !== asks && (answer === document.activeElement || (!off && answer.contains(underHand())))) return;
+            asks = pending;
+            const word = asks ? REVIEW : SHOW;
+            if (answer.textContent !== word) answer.textContent = word;
         });
         if (held && waits.hidden && !root.hidden && shown !== 'you') tabs[shown].focus({ preventScroll: true });
     }

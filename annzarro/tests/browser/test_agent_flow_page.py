@@ -116,8 +116,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
             return agent.tool(name, **arguments)["structuredContent"]
 
         _open_panel(page)
-        page.click(".agents-waits:has-text('1 request is waiting for you.') button:text-is('Show')")       # the unlock opened the panel, at Agents; the agent asked later
-        page.click("button:has-text('Review…')")
+        page.click(".agents-waits:has-text('1 request is waiting for you.') button:text-is('Review…')")       # the unlock opened the panel, at Agents; the agent asked later
         dialog_open(page)
         assert page.is_disabled(".agents-dialog .btn-primary:has-text('Allow')")
         assert "Open a dataset first" in page.inner_text(".agents-dialog")
@@ -128,7 +127,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         page.wait_for_selector("#dataset-button[data-state='open']", timeout=60000)
         page.wait_for_selector("#btn-agents:not([hidden])")
         _open_panel(page)
-        page.click("button:has-text('Review…')")
+        page.click(".agents-card button:has-text('Review…')")
         dialog_open(page)
         dialog = page.inner_text(".agents-dialog")
         assert "It may see my current view" in dialog and "It asks you before every picture and every change." in dialog
