@@ -29,14 +29,17 @@ const panelWords = (p) => `${kindLabel(p.type)} ${quoted(p.title, 100)}`;
 
 function consentCard(render, ctx) {
     const count = (render.panels || []).length || render.total || 0;
+    const draw = button('Draw', () => ctx.draw(render), { kind: 'primary', focusKey: `draw-${render.id}` }), named = h('div');
+    agentHook('names')?.(named, { drawing: render, plots: render.panels || [], buttons: [draw] });
     const card = h('div', { class: 'agents-card', attrs: { tabindex: '-1' }, data: { render: render.id, status: render.status } },
         h('div', {}, agentName(render.agent), ` wants to draw ${count} plot${count === 1 ? '' : 's'} of `, datasetElement(render.dataset, ctx.names), ' and receive the images.'),
         h('div', { class: 'small text-muted', text: `A drawing is a picture of your data. It leaves this AnnZarro, to wherever the agent runs. ${IMAGES_SHOW}` }),
         ...conditionLines(render),
         agentRequest(render.agent, { why: render.why, lines: (render.panels || []).map((p) => panelWords(p)), label: [framed(render.agent), render.why ? '’s reason' : '’s plots'] }),
+        named,
         waitsLine(ctx.waits?.(render), { grant: render.grant, key: render.id, show: ctx.showAgent }),
         h('div', { class: 'd-flex gap-2' },
-            button('Draw', () => ctx.draw(render), { kind: 'primary', focusKey: `draw-${render.id}` }),
+            draw,
             button('Decline', () => ctx.decline(render), { focusKey: `decline-${render.id}`, attrs: { 'data-stops': '' } })));
     return card;
 }

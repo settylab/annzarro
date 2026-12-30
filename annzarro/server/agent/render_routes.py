@@ -210,13 +210,13 @@ def get_one(rid):
     def run():
         req = renders.find(renders.read(_config()), _user(), rid)
         _need_readable(req)
-        document = renders.document_of(_config(), rid) if req["status"] in ("done", "partial") else None
+        document = None if req["status"] in ("declined", "cancelled", "expired", "failed") else renders.document_of(_config(), rid)
         detail = []
         for p in req["panels"]:
             got = req["results"].get(p["id"]) or {}
             if got.get("ok"):
                 detail.append(render_linkage.of_panel(req, p["id"], got, document))
-        return jsonify({**_shown(req), "panels_detail": detail, "images": _images(req)})
+        return jsonify({**_shown(req), "panels_detail": detail, "images": _images(req), "document": document})
     return _answer(run)
 
 

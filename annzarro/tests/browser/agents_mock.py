@@ -408,8 +408,12 @@ class AgentMock:
             self.bump()
             return 200, r, {}
         m = re.fullmatch(r"renders/([^/]+)", path)
-        if m and method == "GET" and (m.group(1) in self.details or m.group(1) in self.images):
-            return 200, {"id": m.group(1), "panels_detail": self.details.get(m.group(1), []), "images": self.images.get(m.group(1), [])}, {}
+        rows = [r for r in [*self.renders, *self.drawn] if m and r["id"] == m.group(1)]
+        if m and method == "GET" and (rows or m.group(1) in self.details or m.group(1) in self.images):
+            details = self.details.get(m.group(1), [])
+            configs = {p["id"]: {"id": p["id"], "type": p.get("type")} for r in rows for p in r.get("panels") or []}      # what a drawing is of, as the server says it
+            configs |= {pid: config for it in details for pid, config in it["panel_set"]["document"]["view"]["layout"]["panelConfigs"].items()}
+            return 200, {"id": m.group(1), "document": {"view": {"layout": {"panelConfigs": configs}}}, "panels_detail": details, "images": self.images.get(m.group(1), [])}, {}
         m = re.fullmatch(r"renders/([^/]+)/panels/[^/]+/png", path)
         if m and method == "GET" and m.group(1) in self.images:
             return 200, PNG, {"Content-Type": "image/png"}

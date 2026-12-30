@@ -16,6 +16,7 @@ import { forAnother, anotherWords } from './other-dataset.js';
 import { twoWays } from './two-ways.js';
 import { proposalHost } from '../app/proposal-host.js';
 import { kindLabel } from './panel-kinds.js';
+import { agentHook } from './hooks.js';
 
 /** The picture at `url` in `img`, by the page's own request. */
 function show(api, url, img) {
@@ -77,8 +78,10 @@ function plotRow(api, drawn, panel, note, { names, fresh, openName }) {
         tell(['Added to your view.', ...anotherWords(another, { made: name, open: openName() })].join(' '));
     }, say);
     const buttons = ofThisDataset(drawn) ? [button('Add to view', add, { kind: 'primary', focusKey: `add-${drawn.id}-${panel.id}` })] : twoWays(name, { open, here, add: true, key: `${drawn.id}-${panel.id}` });
+    const named = h('div');
+    agentHook('names')?.(named, { drawing: drawn, plots: [panel], buttons });
     return h('div', { class: 'agents-drawn-plot d-flex gap-2 align-items-start mb-2' }, thumb(api, panel.urls[first], panel.title || panel.id),
-        h('div', { class: 'small flex-grow-1' }, h('div', {}, kindLabel(panel.type), panel.title ? ` ${quoted(panel.title)}` : ''),
+        h('div', { class: 'small flex-grow-1' }, h('div', {}, kindLabel(panel.type), panel.title ? ` ${quoted(panel.title)}` : ''), named,
             h('div', { class: 'd-flex gap-1 flex-wrap mt-1' }, ...buttons, button('Download', save, { focusKey: `download-${drawn.id}-${panel.id}` }))));
 }
 

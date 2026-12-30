@@ -2701,6 +2701,14 @@
   "test_a_stop_in_the_first_moment_ends_it_and_nothing_is_drawn",
   "test_something_says_so_in_every_frame_and_more_presses_there_neither_start_nor_end_a_drawing"
  ],
+ "annzarro/tests/browser/test_agents_drawing_names.py": [
+  "test_a_drawing_with_the_names_of_the_data_says_nothing_of_names",
+  "test_a_list_that_was_opened_stays_open_when_the_card_is_drawn_again",
+  "test_a_press_as_the_names_come_gives_nothing",
+  "test_nothing_is_drawn_or_added_by_a_press_before_the_names_are_there",
+  "test_the_first_press_counts_once_the_button_has_stood_open",
+  "test_the_names_a_drawing_gives_are_said_before_it_is_drawn_and_before_it_is_added"
+ ],
  "annzarro/tests/browser/test_agents_drawing_of_several_plots.py": [
   "test_a_key_opens_the_plot_that_has_the_focus_also_after_the_card_was_drawn_anew",
   "test_the_first_press_opens_the_plot_it_is_for_also_while_others_are_out_of_sight"
@@ -11258,6 +11266,19 @@
   "the status is one line in every tab, waiting or drawing, for a check too, and asks nothing of the user",
   "the upload carries the plot facts, and images only for a plot that was drawn",
   "tile sizes come from the layout tree, nothing is drawn to read them"
+ ],
+ "annzarro/tests/js/agents-drawn-names.test.mjs": [
+  "a drawing that names no plot, or has no settings, is told as not read",
+  "a group renamed in ${at} of a Cell Count is named",
+  "a page full of drawings, painted again and again, asks for each once",
+  "an answer that does not come is told after five seconds, a late one still shows the names, and a button off for another reason stays off",
+  "groups that change names come first, and one shown without a name is told",
+  "names that cannot be read are told, the button stays open at the next drawing of the card, and after half a minute it is asked again",
+  "settings the sentences cannot be made of are told at every drawing of the card, which stands",
+  "the button is shut until the names are known, and the drawing is asked for once however often its card is drawn",
+  "the names of a grouping the plot reads are said with its title",
+  "two groups that trade names stay in sight, however many names another plot gives",
+  "where ${what}, that is told"
  ],
  "annzarro/tests/js/agents-ended.test.mjs": [
   "a drawing that waited says which press ended it",

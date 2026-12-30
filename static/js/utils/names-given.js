@@ -11,7 +11,7 @@ import { generatedNames } from './names-of-columns.js';
 import { asHex } from './grouping-colours.js';
 import { getColumnKey } from './column-key.js';
 import { parseLevelId } from './level-id.js';
-import { quotedLine } from './one-line.js';
+import { oneLine, quotedLine } from './one-line.js';
 import { canon, valueText } from './value-diff.js';
 import { referencesWithin } from './panel-references.js';
 import { TOLD_TOGETHER } from './panel-summary.js';
@@ -207,25 +207,27 @@ function colourText(css) {
     return `${HUES.find(([end]) => sixth * 60 < end)[1]} ${hex}`;
 }
 
-/** What differs in the names of one panel, as sentences, and which things they are of. */
+/** What differs in the names of one panel, as sentences; the first `traded` of them are of groups that are called what another one is. */
 function nameLines(old, now, things) {
     const at = (e) => `${e.thing} ${e.made}`;
     const says = (e) => typeof e.name === 'string' && e.name !== '' && !(e.own && e.name === e.what);
     const was = new Map(old.filter(says).map((e) => [at(e), e]));
     const will = new Map(now.filter(says).map((e) => [at(e), e]));
     const gone = leftOf([...was].filter(([k]) => !will.has(k)).map(([, e]) => e), (e) => e.name, (e) => e.thing);
-    const out = [];
+    const out = [], first = [];
+    // a group called what another one is comes first: a list that is cut short must not leave it out
+    const own = new Set([...will.values()].map((e) => e.what)), traded = (e) => e.name !== e.what && own.has(e.name);
     for (const [k, e] of will) {
         const before = was.get(k);
         if (before && before.name === e.name) continue;
         const from = before ? null : gone.take(0, e.name);
         if (from) {
             out.push(`${quoted(e.name)} is made of other cells here${from.what === e.what ? '' : `: ${quoted(e.what)}, before ${quoted(from.what)}`}`);
-        } else out.push(`${quoted(e.what)} is called ${quoted(e.name)} here${before ? `, before ${quoted(before.name)}` : ''}`);
+        } else (traded(e) ? first : out).push(`${quoted(e.what)} ${oneLine(e.name) ? `is called ${quoted(e.name)}` : 'is shown without a name'} here${before ? `, before ${quoted(before.name)}` : ''}`);
         if (!before) gone.take(1, e.thing);
     }
     for (const e of gone.left) if (!canGo(e.thing) || things.has(e.thing)) out.push(`${quoted(e.what)} is no longer called ${quoted(e.name)}`);
-    return out;
+    return { lines: [...first, ...out], traded: first.length };
 }
 
 /**
@@ -378,9 +380,9 @@ export function givenChanges(before, after, { there = before, read = (p) => p.co
         const palettes = old.has(p.id) ? paletteLines(byId.get(p.id).config, p.config) : [];
         const genes = old.has(p.id) ? geneLines(byId.get(p.id), p, [byId, willBe], [aboveWas, aboveWill]) : twinLines(p, onScreen);
         if (!now.length && !then.length && !palettes.length && !genes.length) continue;
-        const names = [...nameLines(then, now, thingsOf(p.config)), ...genes], colours = colourLines(then, now, shown && old.has(p.id) ? shown(byId.get(p.id)) : null);
+        const { lines: called, traded } = nameLines(then, now, thingsOf(p.config)), names = [...called, ...genes], colours = colourLines(then, now, shown && old.has(p.id) ? shown(byId.get(p.id)) : null);
         const lines = [...colours.lines, ...palettes];
-        if (names.length || lines.length) out.set(p.id, { names, colours: lines, ...(genes.length ? { titled: true } : {}), asks: names.length + palettes.length > 0 || colours.asks });
+        if (names.length || lines.length) out.set(p.id, { names, colours: lines, ...(traded ? { traded } : {}), ...(genes.length ? { titled: true } : {}), asks: names.length + palettes.length > 0 || colours.asks });
     }
     return out;
 }
