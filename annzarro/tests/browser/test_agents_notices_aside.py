@@ -90,7 +90,7 @@ def test_no_notice_lies_over_a_control_of_the_panel(on_server, engine, size, n):
         cross.click(trial=True, timeout=5000)      # each notice can be read and closed
     page.locator("#notification-container .notification").first.hover()
     lock.click(timeout=5000)
-    page.wait_for_function("() => document.getElementById('btn-agents').dataset.state === 'locked'")
+    page.wait_for_function("() => document.getElementById('btn-agents')?.dataset.state === 'locked'")
     page.evaluate("() => document.getElementById('notification-container').replaceChildren()")
     page.wait_for_function("(h) => { const p = document.getElementById('agents-panel'); return p.hidden || p.getBoundingClientRect().height === h; }", arg=whole["height"])
     ctx.close()

@@ -59,7 +59,7 @@ def _state_status(root, token):
 
 
 def _wait_state(page, name):
-    page.wait_for_function("(n) => document.querySelector('#btn-agents').dataset.state === n", arg=name, timeout=15000)
+    page.wait_for_function("(n) => document.querySelector('#btn-agents')?.dataset.state === n", arg=name, timeout=15000)
 
 
 def _open_panel(page):
@@ -197,7 +197,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         assert _state_status(root, owner) == 403 and _state_status(root, other) == 403, "the server ended every page's token"
         assert page.evaluate(stored) is None
         # its panel is open: it asks again by itself, is answered `locked`, and closes the panel (no click here: a click would close it)
-        second.wait_for_function("() => document.querySelector('#btn-agents').dataset.state === 'locked'", timeout=40000)
+        second.wait_for_function("() => document.querySelector('#btn-agents')?.dataset.state === 'locked'", timeout=40000)
         second.wait_for_selector("#agents-panel", state="hidden")
         assert second.evaluate(stored) is None
     finally:

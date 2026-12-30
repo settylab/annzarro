@@ -15,10 +15,18 @@ ROOT = "document.getElementById('agents-panel')"
 ONE, ALL = "[data-focus-key='pause-g1']", "[data-focus-key='pause-all']"
 AGENT_1 = "The agent \u201cAgent 1\u201d, paused"
 ON_THE_BOX = "(name) => document.activeElement.getAttribute('role') === 'group' && document.activeElement.getAttribute('aria-label') === name"
+HAS_THE_FOCUS = "(css) => document.activeElement === document.querySelector(css) && document.activeElement.textContent"
 SAYS_RESUME = "(css) => document.querySelector(css).textContent.startsWith('Resume')"
 SAYS_PAUSE = "(css) => document.querySelector(css).textContent.startsWith('Pause')"
 IN_SIGHT = """(css) => { const el = document.querySelector(css), box = el.getBoundingClientRect();
     return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === el; }"""
+#: Where a button stands as a key goes down, and what the page says to it within 3 s (null: nothing).
+STOOD = f"""(css) => {{ const el = document.querySelector(css), box = el.getBoundingClientRect(), list = {ROOT}.getBoundingClientRect();
+    return {{ top: Math.round(box.top - list.top), below: Math.round(box.bottom - list.bottom), scrolled: {ROOT}.scrollTop, focused: document.activeElement === el,
+        shut: el.getAttribute('aria-disabled') }}; }}"""
+TOLD = """async () => { for (let n = 0; n < 60; n += 1) { const text = document.querySelector('.agents-too-soon')?.innerText; if (text) return text;
+    await new Promise((done) => setTimeout(done, 50)); }
+    return null; }"""
 UNSEEN = "This was out of sight, so the press did not count. Look at it, then press again."
 
 
@@ -122,12 +130,27 @@ def test_the_focus_on_an_agents_button_that_a_pause_of_all_switches_off_goes_to_
 
 
 def test_a_pause_that_was_not_kept_leaves_the_focus_on_pause(panel):  # noqa: F811
+    """And a second press counts while the button still says that it is pausing: here the page's next question for the state waits."""
     _, page = _four(panel)
-    page.route("**/g1/pause*", lambda route: route.fulfill(status=503, content_type="application/json", body='{"error": "The change could not be kept."}'))
+    held, sent = [], []
+
+    def refuse(route):
+        sent.append(route.request.url)
+        route.fulfill(status=503, content_type="application/json", body='{"error": "The change could not be kept."}')
+
+    page.route("**/g1/pause*", refuse)
+    page.route("**/agent/state*", lambda route: held.append(route))
     page.focus(ONE)
     page.keyboard.press("Enter")
     page.locator("#agents-panel .dialog-note").wait_for(timeout=10000)
-    assert page.evaluate("(css) => document.activeElement === document.querySelector(css) && document.activeElement.textContent", ONE) == "Pause"
+    assert page.evaluate(HAS_THE_FOCUS, ONE) == "Pausing\u2026", "the focus is on the button, before its word is back"
+    with page.expect_request("**/g1/pause*", timeout=5000):
+        page.keyboard.press("Enter")
+    page.unroute("**/agent/state*")
+    for route in held:
+        route.fallback()
+    page.wait_for_function(f"(css) => ({HAS_THE_FOCUS})(css) === 'Pause'", arg=ONE, timeout=6000)
+    assert len(sent) == 2, "each press was sent, once"
 
 
 @pytest.mark.parametrize("key", ["Space", "Enter"])
@@ -210,8 +233,12 @@ def test_in_a_low_window_a_key_out_of_sight_counts_in_the_end(panel, width, heig
     page.wait_for_selector(f"{css}:not([aria-disabled])")
     page.evaluate(f"() => {{ {ROOT}.scrollTop = 0; }}")
     card_stood(page)
+    stood = page.evaluate(STOOD, css)
     page.keyboard.press(key)
-    assert page.locator(".agents-too-soon").inner_text(timeout=3000) == UNSEEN
+    told = page.evaluate(TOLD)
+    if told != UNSEEN:
+        page.evaluate("() => new Promise((done) => setTimeout(done, 500))")          # a press that counted has been sent by then
+        pytest.fail(f"the page said {told!r}; sent {len(mock.count('POST', 'g4/resume'))}; before the key {stood}")
     for _ in range(2):
         card_stood(page)
         page.keyboard.press(key)

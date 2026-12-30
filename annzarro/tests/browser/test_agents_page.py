@@ -266,7 +266,7 @@ def test_locked_page_shows_only_a_lock_and_unlocks_with_a_pasted_key(on_server, 
     page.click(".agents-dialog .btn-primary")
     page.wait_for_function("() => document.querySelector('#btn-agents').dataset.state !== 'locked'")
     assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") == OWNER_TOKEN
-    page.wait_for_function("() => document.querySelector('#btn-agents').dataset.state === 'idle'")
+    page.wait_for_function("() => document.querySelector('#btn-agents')?.dataset.state === 'idle'")
     assert mock.count("GET", "state")[-1]["headers"]["x-annzarro-owner"] == OWNER_TOKEN
     assert page.evaluate("document.cookie") == "" and ctx.cookies() == [], "the owner token is never a cookie"
     ctx.close()
@@ -366,7 +366,7 @@ def _state(page):
 
 
 def _wait_state(page, name):
-    page.wait_for_function("(n) => document.querySelector('#btn-agents').dataset.state === n", arg=name, timeout=15000)
+    page.wait_for_function("(n) => document.querySelector('#btn-agents')?.dataset.state === n", arg=name, timeout=15000)
 
 
 def test_button_states_follow_the_state_answer_and_the_accessible_name_carries_them(on_server, browser):
@@ -617,7 +617,7 @@ def test_a_second_tab_locks_when_the_first_locks(on_server, browser):
     _panel(second)
     second.click(".agents-panel-head button:has-text('Lock')")
     _wait_state(second, "locked")
-    first.wait_for_function("() => document.querySelector('#btn-agents').dataset.state === 'locked'", timeout=10000)
+    first.wait_for_function("() => document.querySelector('#btn-agents')?.dataset.state === 'locked'", timeout=10000)
     ctx.close()
 
 
