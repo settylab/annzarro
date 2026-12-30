@@ -100,6 +100,12 @@
 .agents-frame-inline { display: inline-flex; gap: 0.25rem; align-items: baseline; margin: 0; padding: 0; border: 0; background: none; color: inherit; font-size: inherit; }
 .agents-dataset { font-weight: 600; overflow-wrap: anywhere; }
 .agents-calls, .agents-dialog .form-check-label { overflow-wrap: anywhere; }
+.agents-dialog { scroll-padding-bottom: 3rem; }      /* what the keyboard comes to stands above "More below" */
+.agents-more { position: sticky; bottom: 0; z-index: 1; height: 0; max-width: 500px; margin: 0 auto; padding: 0 0.5rem; }      /* takes no room: the question is as long as without it */
+.agents-end { position: absolute; bottom: 2rem; width: 1px; height: 1px; pointer-events: none; }      /* at the middle of the last row of buttons */
+.agents-more[hidden] { display: none; }
+.agents-more > span::before { content: "↓ "; }
+.agents-more > span { position: absolute; inset: auto 0.5rem 0; padding: 0.5rem 0 0.25rem; text-align: center; font-size: 0.875rem; font-weight: 600; background: linear-gradient(transparent, var(--az-surface) 0.5rem); }      /* what shows through is less than half a line: nobody aims at it */
 
 @media (prefers-reduced-motion: reduce) { .agents-ring-arc { transition: none; } }
 

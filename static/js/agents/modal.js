@@ -20,6 +20,11 @@ export function closeQuestions() {
  */
 export function openDialog({ title, body, footer, onHidden = () => {}, stays = false, atOnce = false }) {
     const id = `agents-dialog-${++seq}`;
+    // In a low window the question goes on below its edge: said there until its last row of buttons is in sight (`end`), for the eye alone (the keyboard and a screen reader get there by themselves).
+    // It takes a press itself, so that none falls through it onto what it hides
+    const more = h('div', { class: 'agents-more', attrs: { hidden: true, 'aria-hidden': 'true' } }, h('span', { text: 'More below' }));
+    const end = h('div', { class: 'agents-end' });
+    const inSight = globalThis.IntersectionObserver ? new IntersectionObserver((seen) => { more.hidden = seen.at(-1).isIntersecting; }) : null;
     const error = h('div', { class: 'small text-danger mt-2', attrs: { role: 'alert' } });
     const el = h('div', { class: 'modal fade agents-dialog', attrs: { tabindex: '-1', 'aria-labelledby': `${id}-title`, 'aria-hidden': 'true' }, data: { agentsDialog: '1' } },
         h('div', { class: 'modal-dialog' },
@@ -28,7 +33,7 @@ export function openDialog({ title, body, footer, onHidden = () => {}, stays = f
                     h('h2', { class: 'modal-title fs-5', text: title, attrs: { id: `${id}-title` } }),
                     h('button', { class: 'btn-close', attrs: { type: 'button', 'data-bs-dismiss': 'modal', 'aria-label': 'Close' } })),
                 h('div', { class: 'modal-body' }, ...body, error),
-                h('div', { class: 'modal-footer' }, ...footer))));
+                h('div', { class: 'modal-footer' }, ...footer), end)), more);
     const modal = new globalThis.bootstrap.Modal(el);
     document.body.appendChild(el);
     let opener = null;
@@ -38,7 +43,7 @@ export function openDialog({ title, body, footer, onHidden = () => {}, stays = f
     const ready = () => { answers = faded && stood; el.toggleAttribute?.('data-answers', answers); };
     let over = false;          // closed by a lock; Bootstrap refuses to hide a dialog that is still fading in, so that one goes once it is there
     const close = () => { over = true; modal.hide(); };
-    el.addEventListener('shown.bs.modal', () => { if (over) modal.hide(); else { faded = true; ready(); } });
+    el.addEventListener('shown.bs.modal', () => { if (over) modal.hide(); else { faded = true; ready(); inSight?.observe(end); } });
     el.addEventListener('hide.bs.modal', (event) => {
         faded = false;
         ready();
@@ -55,6 +60,7 @@ export function openDialog({ title, body, footer, onHidden = () => {}, stays = f
     }
     el.addEventListener('hidden.bs.modal', () => {
         open.delete(close);
+        inSight?.disconnect();
         modal.dispose();
         el.remove();
         // back to the control that opened the dialog, or to the one a repaint put in its place
