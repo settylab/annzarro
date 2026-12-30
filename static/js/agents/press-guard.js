@@ -19,6 +19,7 @@ const GAP_MS = 200;           // chosen: no more than this is counted from one f
 const AGAIN_MS = 50;          // chosen: how soon the page sees that nothing lies over a button any more, for nobody tells it
 const NEAR_PX = 4;            // a line that is laid out anew by a pixel is not a move
 const SAID_MS = 2500;
+const AT_PLOT_MS = 6000;      // at one plot of several, where the eye is on the pictures: only while that plot stands where it was, and over no stop
 const LOST_MS = 6000;         // chosen: the same for a stop that was pressed and did not count, which has to be read to its end
 const MOMENT_MS = 300;      // contract-value-ok: chosen, in the page alone: a click so soon after a key came up is taken for that key's, not for a screen reader's; and one so soon after a click made here for the same press
 const LATE_MS = 1000;         // chosen, in the page alone: how much later than a click made here a finger's own may still come, counted from the end of its press
@@ -130,6 +131,7 @@ export function guardPresses(root, host, plain) {
         awake(performance.now());
         cancelAnimationFrame(due);
         due = 0;
+        if (atPlot && (!stands(atPlot) || overStop())) { atPlot = null; said.textContent = ''; }
         if (focus.key !== focusedKey()) focus = { key: '', since: Infinity };       // a drawing puts the focus back before this
         const next = new Map(), panel = root.getBoundingClientRect(), cards = new Set([...host.querySelectorAll('.agents-card')].filter((card) => card.getClientRects().length).map(idOf));
         for (const [key, was] of seen) if (cards.has(was.card)) next.set(key, was);
@@ -168,12 +170,16 @@ export function guardPresses(root, host, plain) {
     /** Whether its middle can be seen: not scrolled away, nor under the panel's head or foot, nor under what the page says. */
     const inSight = (el) => { const { left, top, width, height } = el.getBoundingClientRect(), at = document.elementFromPoint(left + width / 2, top + height / 2); return !!at && worked(at) === el && !lain(el); };
 
+    let atPlot = null;           // {key, left, top}: the button at a plot that what is said stands at, and where that was
+    const overStop = () => [...root.querySelectorAll(CONTROL)].some((el) => takesAway(el) && el.getClientRects().length && lain(el));
+    const stands = ({ key, left, top }) => { const box = standing(key)?.getBoundingClientRect(); return !!box && Math.abs(box.left - left) < NEAR_PX && Math.abs(box.top - top) < NEAR_PX; };
     const clear = (ms) => { clearTimeout(hide); hide = setTimeout(() => { said.textContent = ''; look(); }, ms); };
     /** `stays`: the card is as the user read it, so the line may lie on it, and the page scrolls nothing for it: who brings the button to its place before each press would never meet it standing.
      * Nor does it for the list of agents: the stops of the others would move. There the line stands above what was pressed, or above the question it answers.
      * Nor for one plot of a drawing, whose card holds several: it stands at that plot's buttons, or a second press at the same place would be for another plot. */
     function tell(el, words, stays = false) {
         const lay = lain(el);
+        atPlot = null;
         said.textContent = words;
         const plot = el.closest('.agents-drawn-plot') && el.parentElement;
         const about = plot || cardOf(el) || questionOf(el) || el.closest('.form-check') || el, still = stays || !!plot || !cardOf(el);
@@ -184,7 +190,9 @@ export function guardPresses(root, host, plain) {
         said.style.left = `${Math.max(4, Math.min(about.getBoundingClientRect().left, innerWidth - width - 4))}px`;
         said.style.top = `${missing > 0 && still ? Math.max(4, (stays ? el : about).getBoundingClientRect().top - height - 4) : under()}px`;
         look();
-        if (!lay || !lain(el)) clear(SAID_MS);      // where there is no other place for it, its time runs on, or who presses again and again would keep it there
+        const { left, top } = el.getBoundingClientRect();
+        atPlot = plot && !overStop() ? { key: placeOf(el), left, top } : null;
+        if (!lay || !lain(el)) clear(atPlot ? AT_PLOT_MS : SAID_MS);      // where there is no other place for it, its time runs on, or who presses again and again would keep it there
     }
 
     const target = (event) => {
@@ -217,7 +225,7 @@ export function guardPresses(root, host, plain) {
         const start = event.detail ? begun : acting || [...keys.values()].at(-1);
         if (!event.detail) acting = null;
         const ok = !held && !lain(el) && (start ? start.ok && start.key === key && start.time === seen.get(key)?.[start.by] : stood(key, event.timeStamp));
-        if (ok) return;
+        if (ok) { if (atPlot) clear(0); return; }      // the user goes on
         event.preventDefault();
         event.stopPropagation();
         if (!event.detail && (held || start?.again)) return;      // the first press of a held key has said it
@@ -249,7 +257,8 @@ export function guardPresses(root, host, plain) {
         if (!about) return;
         const stop = !!near && takesAway(near);
         tell(about, stop ? NOT_STOPPED : CHANGED_UNDER, stop && !!cardOf(near));      // a stop keeps its place, for it is pressed again
-        clear(SAID_MS);      // its full time in any case: who misses it takes the agent for stopped
+        atPlot = null;
+        clear(SAID_MS);      // its full time in any case, whatever moves: who misses it takes the agent for stopped
     }
     function stopEnds(id, at, { clientX: x, clientY: y } = {}) {
         const press = stops.get(id);
@@ -307,6 +316,7 @@ export function guardPresses(root, host, plain) {
         if (!document.elementsFromPoint(x, y).some((el) => !below.contains(el) && stopOf(el))) return;
         lost = {};
         stops.delete(pointerId);      // else a click is made for it as it ends (stopEnds)
+        atPlot = null;
         said.textContent = CAME_OVER;
         const { width, height } = said.getBoundingClientRect(), { left, top } = below.getBoundingClientRect();
         said.style.left = `${Math.max(4, Math.min(left + 16, innerWidth - width - 4))}px`;

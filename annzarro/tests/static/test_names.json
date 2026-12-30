@@ -2951,6 +2951,12 @@
   "test_undo_of_an_add_takes_a_panel_that_cannot_be_built_out_of_the_view_and_the_saved_session",
   "test_what_the_user_changes_while_a_change_waits_stays_and_the_change_becomes_a_card"
  ],
+ "annzarro/tests/browser/test_agents_line_at_a_plot.py": [
+  "test_a_button_under_the_line_is_uncovered_by_a_press_and_opens_its_own_plot_with_the_next",
+  "test_it_goes_as_the_list_moves_and_a_stop_that_comes_to_its_place_counts_at_once",
+  "test_that_a_stop_did_not_count_is_said_its_full_time_also_where_a_plot_came_under_the_finger",
+  "test_what_is_said_at_a_plot_stays_six_seconds_over_no_stop_or_until_a_press_that_counts"
+ ],
  "annzarro/tests/browser/test_agents_lock_first.py": [
   "test_nothing_is_applied_without_a_press_once_lock_is_pressed",
   "test_the_server_is_asked_while_the_users_cells_still_load"

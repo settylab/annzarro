@@ -30,7 +30,8 @@ def drawing(browser, on_server):  # noqa: F811
     config = detail["panel_set"]["document"]["view"]["layout"]["panelConfigs"][old["id"]]
     names = [f"cell-plot-D{n}" for n in range(1, PLOTS + 1)]
     drawn["panels"] = [{**old, "id": name, "title": f"Drawn {n}"} for n, name in enumerate(names, 1)]
-    mock.details["d1"] = [{"panel": name, "panel_set": {"document": {"view": {"layout": {"panelConfigs": {name: {**config, "id": name, "title": f"Drawn {n}"}}}}}}}
+    drawn["id"] = "d2"      # another drawing: what a drawing is of never changes, and the page asks for it once
+    mock.details["d2"] = [{"panel": name, "panel_set": {"document": {"view": {"layout": {"panelConfigs": {name: {**config, "id": name, "title": f"Drawn {n}"}}}}}}}
                           for n, name in enumerate(names, 1)]
     mock.bump()
     page.locator(".agents-drawn-plot").nth(PLOTS - 1).wait_for(timeout=30000)
