@@ -30,22 +30,22 @@ function leave(line) {
 }
 
 /**
- * A line that stands keeps its Cancel, the same button at the same place, while its words change: a hand may be on its way to it.
+ * A line that stands keeps its Cancel, the same button at the same place, while its words change and others come: a hand may be on its way to it.
  * @param {HTMLElement} mount - what an earlier call filled may be given again
  * @param {{renders: object[], api: {cancelRender: Function}, cancel?: Function}} env - `cancel` is the page's own (it posts, then reads the
  *   state again, so the row goes at once); without it the request is cancelled through `api` and the row goes at the next answer
  */
 export function fillDrawing(mount, { renders, api, cancel }) {
-    const rows = statusRows(renders).reverse();      // the newest on top: it moves no Cancel, for the lines stand by their lower end
-    const ids = rows.map((row) => row.id), stand = () => [...mount.childNodes].filter((line) => line.dataset.line);
+    const rows = statusRows(renders).reverse(), byId = new Map(rows.map((row) => [row.id, row])), stand = () => [...mount.childNodes].filter((line) => line.dataset.line);
     const made = (row) => h('div', { class: 'd-flex align-items-center gap-2', data: { line: row.id, says: row.text } }, h('span', { class: 'flex-grow-1 small' }, ...wordsOf(row)),
         button('Cancel', () => { const render = renders.find((r) => r.id === row.id); return cancel ? cancel(render) : api.cancelRender(render); }, { focusKey: `cancel-${row.id}`, attrs: { 'data-stops': '' } }));
-    for (const line of stand()) if (!ids.includes(line.dataset.line)) leave(line);
-    for (const place of [...mount.childNodes]) if (ids.includes(place.dataset.left)) place.replaceWith(made(rows[ids.indexOf(place.dataset.left)]));      // it is back
-    const lines = stand(), fresh = rows.length - lines.length;
-    if (lines.some((line, i) => line.dataset.line !== ids[fresh + i])) mount.replaceChildren(...rows.map(made));      // another order
-    else mount.prepend(...rows.slice(0, fresh).map(made));
-    stand().forEach((line, i) => {
-        if (line.dataset.says !== rows[i].text) { line.firstChild.replaceChildren(...wordsOf(rows[i])); line.dataset.says = rows[i].text; }
-    });
+    for (const line of stand()) if (!byId.has(line.dataset.line)) leave(line);
+    for (const place of [...mount.childNodes]) if (byId.has(place.dataset.left)) place.replaceWith(made(byId.get(place.dataset.left)));      // it is back
+    // what comes goes on top, also what was asked for before the others: it moves no Cancel, for the lines stand by their lower end
+    const there = stand().map((line) => line.dataset.line);
+    mount.prepend(...rows.filter((row) => !there.includes(row.id)).map(made));
+    for (const line of stand()) {
+        const row = byId.get(line.dataset.line);
+        if (line.dataset.says !== row.text) { line.firstChild.replaceChildren(...wordsOf(row)); line.dataset.says = row.text; }
+    }
 }

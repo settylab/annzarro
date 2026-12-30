@@ -197,6 +197,29 @@ test('a drawing that has ended leaves its place empty for a moment, whatever com
     assert.deepEqual([places(), 'several' in part.dataset], [['b'], false], 'the limit goes with it');
 });
 
+test('a drawing that is allowed later than one asked for after it comes on top, and the lines that stand are not drawn anew', async (t) => {
+    install();
+    t.after(() => { delete globalThis.document; });
+    const { fillDrawing } = await import('../../../static/js/agents/drawing-status.js');
+    const row = (id, more) => ({ id, status: 'queued', agent: `Agent ${id}`, total: 1, ...more }), asks = { consent_needed: true };
+    const opened = (...renders) => { const mount = globalThis.document.createElement('div'); fillDrawing(mount, { api: {}, cancel: () => {}, renders }); return mount; };
+    const places = (mount) => mount.childNodes.map((n) => n.dataset.line || '-');
+    const mount = opened(row('a', asks), row('b'), row('c')), [c, b] = mount.childNodes, fill = (...renders) => fillDrawing(mount, { api: {}, cancel: () => {}, renders });
+    fill(row('a'), row('b', { behind: true }), row('c'));
+    assert.deepEqual(places(mount), ['a', 'c', 'b']);
+    assert.deepEqual(mount.childNodes.slice(1), [c, b], 'the same lines');
+    assert.match(b.textContent, /waits for the drawing before it/, 'each has its own words');
+    assert.match(c.textContent, /^Waiting to draw 1 plot for .*Agent c/);
+    fill(row('a'), row('b'), row('c'));
+    assert.deepEqual(places(mount), ['a', 'c', 'b'], 'from then on it stands');
+    assert.deepEqual(places(opened(row('a'), row('b'), row('c'))), ['c', 'b', 'a'], 'a page that opens has the order of the asking');
+    const ended = opened(row('a', asks), row('b'), row('c'));
+    fillDrawing(ended, { api: {}, cancel: () => {}, renders: [row('a'), row('c')] });
+    assert.deepEqual(places(ended), ['a', 'c', '-'], 'beside a place that is still empty');
+    fillDrawing(ended, { api: {}, cancel: () => {}, renders: [row('a'), row('b'), row('c')] });
+    assert.deepEqual(places(ended), ['a', 'c', 'b'], 'what is back has its own place');
+});
+
 test('no text of an agent module says "server" for itself: the app has the words of its host', () => {
     const dir = path.resolve(import.meta.dirname, '../../../static/js/agents');
     const bad = [];

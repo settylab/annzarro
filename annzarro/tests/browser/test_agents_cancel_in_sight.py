@@ -205,6 +205,38 @@ def test_a_drawing_that_comes_moves_the_cancel_of_no_other(world, size, agents, 
     _wait(page, lambda: len(asked) == before + 1 and f"d{agents - hand}/" in asked[-1], "the press was for the drawing under the hand")
 
 
+@pytest.mark.parametrize("press", ["on its way", "mouse", "Space"])
+@pytest.mark.parametrize("size", [(1400, 900, 100), SMALL[0], SMALL[1]], ids=lambda s: f"{s[0]}x{s[1]}")
+def test_a_drawing_allowed_later_than_one_asked_for_after_it_moves_no_cancel(world, size, press):  # noqa: F811
+    """The user says yes to it in another tab, or the answer to the yes comes late: the hand is on the Cancel of the one that stands."""
+    world.mock.renders.append(_render("d0", agent=NAMES[2], dataset=world.a))          # it asked first, and waits for the user
+    page, mock = _draws(world, size)
+    asked = []
+    page.route("**/renders/*/cancel*", lambda route: asked.append(route.request.url))
+    at = page.evaluate(REACH, 0)
+    assert at["met"], f"the case: the Cancel is in sight {at}"
+    page.evaluate("() => { window.__hand = document.querySelector('.agents-drawing button'); window.__was = window.__hand.getBoundingClientRect().top; }")
+    page.mouse.move(at["x"], at["y"])
+    if press == "mouse":
+        page.mouse.down()
+    elif press == "Space":
+        page.locator("[data-focus-key='cancel-d1']").focus()
+        page.keyboard.down("Space")
+    mock.renders[0]["status"] = "queued"
+    mock.bump()
+    page.locator("[data-focus-key='cancel-d0']").wait_for(timeout=20000)
+    if press == "Space":
+        page.keyboard.up("Space")
+    elif press == "mouse":
+        page.mouse.up()
+    else:
+        page.mouse.click(at["x"], at["y"])
+    _wait(page, lambda: asked, "the press counts")
+    expect_stays(lambda: len(asked) == 1 and "d1/" in asked[0], "it was for the drawing under the hand, once", page=page, seconds=1)
+    stands = page.evaluate("() => [window.__hand.isConnected, Math.abs(window.__hand.getBoundingClientRect().top - window.__was)]")
+    assert stands[0] and stands[1] <= 1, f"the same button at the same place: {stands}"
+
+
 def test_the_limit_goes_with_the_last_empty_place(world):  # noqa: F811
     page, mock = _draws(world, SMALL[0], agents=3)
     at = page.evaluate(REACH, 2)

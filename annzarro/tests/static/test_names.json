@@ -2659,6 +2659,7 @@
  ],
  "annzarro/tests/browser/test_agents_cancel_in_sight.py": [
   "test_a_cancel_without_an_answer_and_what_is_said_of_it_are_both_in_sight",
+  "test_a_drawing_allowed_later_than_one_asked_for_after_it_moves_no_cancel",
   "test_a_drawing_that_comes_moves_the_cancel_of_no_other",
   "test_a_drawing_that_ends_moves_the_cancel_of_no_other",
   "test_a_line_that_comes_and_goes_above_it_leaves_the_cancel_under_a_held_press",
@@ -11237,6 +11238,7 @@
   "a browser page still shows the lock",
   "a drawing keeps its Cancel while the words of its line change, and another drawing comes above it",
   "a drawing that has ended leaves its place empty for a moment, whatever comes meanwhile, and takes it again if it is back",
+  "a drawing that is allowed later than one asked for after it comes on top, and the lines that stand are not drawn anew",
   "in the app a locked answer shows no lock and asks again; the app renews the token",
   "in the app the main window never claims; the lane host does",
   "no text of an agent module says \"server\" for itself: the app has the words of its host",
