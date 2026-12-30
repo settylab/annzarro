@@ -56,7 +56,7 @@ Open the dataset the agent may read, then the panel. (You can also choose datase
 1. **Copy the prompt.** Press **Copy** and paste the text into your agent's chat. It is the same wherever
    the agent runs. Where AnnZarro has no address for other computers, the panel says what to do.
 2. **Paste the agent's code.** The agent prints a request code that starts with `AZA1-`. Paste it under
-   **Allow an agent** and press **Continue…**.
+   **Allow an agent**: the question opens. Where you typed the code, press **Continue…**.
 3. **Allow.** Select the datasets the agent may read, press **Allow**, and tell your agent to go on.
 4. **Compare.** When the agent comes, **For you** says where it connected from and whether the connection is encrypted, and asks whether
    your agent says so too. Press **Yes**, or **Remove** if not. Until then it may do what you allowed: images you set to **Always** for it are drawn.

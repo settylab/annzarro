@@ -189,6 +189,56 @@ def test_a_text_that_is_no_request_code_is_answered_beside_the_field(world):
     assert page.locator(".agents-dialog").count() == 0
 
 
+def _pasted(page, text):
+    """The user's own paste: the text is cut out of the field and put back with the keys."""
+    page.fill("#agents-paste", text)
+    page.focus("#agents-paste")
+    for key in ("a", "x", "v"):
+        page.keyboard.press(f"ControlOrMeta+{key}")
+    expect(page.locator("#agents-paste")).to_have_value(text)
+
+
+@pytest.mark.parametrize("then", ["no key", "Enter at once"])
+def test_a_pasted_code_opens_the_question_and_allows_nothing(world, then):
+    page = world.page()
+    agent = StandIn(world.prompt(page), world.folder)
+    posted = []
+    page.on("request", lambda r: posted.append(r.url) if r.method == "POST" and r.url.endswith("/requests") else None)
+    _pasted(page, agent.printed())
+    if then == "Enter at once":
+        page.keyboard.press("Enter")
+    page.wait_for_selector(".agents-dialog.show", timeout=5000)
+    dialog_open(page)
+    expect(page.locator(".agents-dialog")).to_contain_text(agent.code)
+    assert page.evaluate("() => document.activeElement.textContent") != "Allow"
+    page.keyboard.press("Enter")
+    page.keyboard.press("Space")
+    expect_stays(lambda: page.locator(".agents-dialog.show").count() == 1 and not posted, "neither key may answer the question", page=page, seconds=1)
+    page.keyboard.press("Escape")
+    page.wait_for_selector(".agents-dialog", state="detached")
+    expect_stays(lambda: page.locator(".agents-dialog").count() == 0, "a question the user closed stays closed", page=page, seconds=1)
+    expect(page.locator("#agents-paste")).to_have_value(agent.printed())
+    page.click(f"{GIVE} button:text-is('Continue\u2026')")
+    world.allow(page)
+    assert agent.collect()["status"] == "allowed" and len(posted) == 1
+
+
+def test_only_a_paste_of_one_whole_code_opens_the_question(world):
+    page = world.page()
+    prompt = world.prompt(page)
+    agent = StandIn(prompt, world.folder)
+    other = StandIn(prompt, world.folder, "Another")
+    swapped = agent.code[:-1] + ("A" if agent.code[-1] != "A" else "B")
+    closed = (lambda: page.locator(".agents-dialog").count() == 0)
+    for text in (f"{agent.code} {other.code}", swapped, prompt):
+        _pasted(page, text)
+        expect_stays(closed, "a text without one right code opens nothing", page=page, seconds=0.5)
+    page.fill("#agents-paste", "")
+    page.keyboard.insert_text(agent.code)
+    expect(page.locator("#agents-paste")).to_have_value(agent.code)
+    expect_stays(closed, "a code that was not pasted waits for the button", page=page, seconds=0.5)
+
+
 def test_a_code_of_another_prompt_waits_and_deny_ends_it(world):
     page = world.page()
     agent = StandIn(world.prompt(page), world.folder)

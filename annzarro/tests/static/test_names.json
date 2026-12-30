@@ -3382,6 +3382,7 @@
   "test_a_new_agent_replaces_the_one_the_user_names",
   "test_a_page_sends_no_view_for_an_agent_of_another_page",
   "test_a_page_whose_old_key_is_refused_after_a_new_one_was_stored_goes_on_with_that",
+  "test_a_pasted_code_opens_the_question_and_allows_nothing",
   "test_a_request_ends_when_its_page_is_closed_and_the_next_page_says_so_once",
   "test_a_restart_of_the_server_keeps_the_page_and_its_agent",
   "test_a_second_window_is_another_page_and_move_here_brings_the_agent",
@@ -3390,6 +3391,7 @@
   "test_an_agent_connects_with_the_prompt_and_the_code_it_prints",
   "test_copy_asks_for_the_prompt_anew",
   "test_for_you_says_that_an_agent_belongs_to_another_page_and_brings_it_with_what_waits",
+  "test_only_a_paste_of_one_whole_code_opens_the_question",
   "test_remove_ends_an_agent_that_is_not_the_users",
   "test_the_agent_stays_with_the_page_over_reload_back_and_a_second_dataset"
  ],

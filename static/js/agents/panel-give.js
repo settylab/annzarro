@@ -10,6 +10,7 @@ import { firstPrompt } from './connect-line.js';
 import { NO_CODE_HERE, OPEN_DATASET_FIRST, PASTE_HERE, UNENCRYPTED_PAGE, WSL } from './connect-words.js';
 import { offersOtherWays, reachFacts } from './facts.js';
 import { bring } from './panel-sight.js';
+import { readRequestCode } from './request-code.js';
 import { copyText } from '../utils/clipboard.js';
 import { appRoot } from '../utils/app-url.js';
 import { isDesktop } from '../utils/host-words.js';
@@ -56,7 +57,11 @@ export function createGiveSection(env) {
 
     field.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); submit(); } });
     const say = (text) => { wrong.textContent = text; if (text) field.setAttribute('aria-invalid', 'true'); else field.removeAttribute('aria-invalid'); };
-    field.addEventListener('input', () => say(''));
+    field.addEventListener('input', (event) => {
+        say('');
+        // the user's own paste of one whole code opens the question at once; what was dropped, filled in or typed waits for Enter or the button
+        if (event.isTrusted && event.inputType === 'insertFromPaste' && readRequestCode(field.value).code) submit();
+    });
 
     let sending = false;
     async function submit() {
