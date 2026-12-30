@@ -55,7 +55,7 @@ def _stop(panel, name):  # noqa: F811
 
 def _drawn_anew(mock, page, found, n=1):
     """The agent asked for something: its row and its cards say when, or from where, and are drawn anew. The button is another one then, or was out of the page.
-    "Pause all agents", in the panel's head, stays the same one whatever comes."""
+    "Pause all agents", in the panel's head, stays the same one whatever comes, and so does a drawing's Cancel while the words beside it change."""
     found.evaluate("(b) => { window.__old = b; window.__out = false; new MutationObserver((all) => { window.__out ||= all.some((c) => [...c.removedNodes].some((n) => n.contains(b))); })"
                    ".observe(document.getElementById('agents-panel'), { childList: true, subtree: true }); }")
     for row in mock.grants:
@@ -68,6 +68,10 @@ def _drawn_anew(mock, page, found, n=1):
     mock.bump()
     if found.evaluate("(b) => b.dataset.focusKey === 'pause-all'"):
         page.locator(f"[data-grant='q{n}']").first.wait_for(state="attached", timeout=20000)      # the news is drawn
+        assert found.evaluate("(b) => b === window.__old && !window.__out"), "the same button, never out of the page"
+        return
+    if found.evaluate("(b) => b.dataset.focusKey.startsWith('cancel-')"):
+        page.locator(".agents-drawing", has_text=f"Plot {n}").wait_for(timeout=20000)      # its next plot is told
         assert found.evaluate("(b) => b === window.__old && !window.__out"), "the same button, never out of the page"
         return
     page.wait_for_function("() => window.__out", timeout=20000)

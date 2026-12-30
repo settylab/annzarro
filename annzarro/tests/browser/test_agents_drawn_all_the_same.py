@@ -17,7 +17,7 @@ from annzarro.tests.browser.test_agents_press_guard import KINDS, browser, serve
 from annzarro.tests.browser.waits import card_stood, expect_stays
 
 #: a part of the panel -> where a fault strikes as it is drawn
-PARTS = {"what is being drawn": ".agents-drawing", "the cards": "#agents-pane-you > div:nth-child(1)", "the requests": "#agents-pane-you > div:nth-child(2)",
+PARTS = {"what is being drawn": "[data-line]", "the cards": "#agents-pane-you > div:nth-child(1)", "the requests": "#agents-pane-you > div:nth-child(2)",
          "what was drawn": "#agents-pane-you > div:nth-child(3)", "the agents": ".agents-row", "the agents, as they are put in": "#agents-pane-agents > div:nth-child(1)",
          "how much waits": ".agents-waits *",
          "how to connect": ".agents-give > div:first-child", "other ways to connect": ".agents-connect", "the activity": ".agents-activity",
