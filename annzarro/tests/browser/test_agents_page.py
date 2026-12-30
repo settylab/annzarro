@@ -956,6 +956,7 @@ def test_what_an_agent_drew_to_check_its_work_stands_in_activity_with_the_pictur
     page.click(".agents-activity-list button:has-text('Hide pictures')")
     page.wait_for_selector(".agents-activity-pictures", state="detached")
     # one that is no longer kept says so
+    page.route("**/agent/renders/d2", lambda route: route.fulfill(status=404, json={"error": "not_found"}))
     lines.nth(1).locator("button").click()
     page.wait_for_function("() => /no longer kept/.test((document.querySelector('.agents-activity-pictures') || {}).textContent)", timeout=30000)
     ctx.close()
