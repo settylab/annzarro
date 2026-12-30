@@ -2694,6 +2694,7 @@
   "test_leaving_the_browser_comes_back_to_the_question_unchanged",
   "test_no_second_press_goes_out_once_the_page_shows_another_users_agents_or_none",
   "test_rows_have_their_names_while_the_next_state_is_on_its_way",
+  "test_the_hand_that_opened_the_question_does_not_answer_it",
   "test_the_panel_says_why_there_is_a_lock_and_offers_values_here",
   "test_the_press_after_a_refusal_counts_whatever_state_was_shown_meanwhile",
   "test_the_question_says_first_that_every_picture_asks_and_the_tick_moves_nothing",
@@ -2712,6 +2713,7 @@
  ],
  "annzarro/tests/browser/test_agents_dialog_answers.py": [
   "test_a_dialog_that_never_opens_is_described",
+  "test_a_key_given_at_once_is_taken_by_the_first_enter",
   "test_the_first_answer_wins_and_a_click_during_the_fade_does_nothing",
   "test_the_other_tests_wait_until_the_dialog_takes_an_answer"
  ],

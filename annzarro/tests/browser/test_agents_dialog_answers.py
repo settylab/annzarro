@@ -14,7 +14,7 @@ RUN = """async ([what, clicks]) => {
   const at = (file) => new URL('static/js/agents/' + file, document.baseURI).href;
   const keys = [], wait = (ms) => new Promise(r => setTimeout(r, ms));
   let answer = 'pending', done;
-  const opened = new Promise(r => document.addEventListener('shown.bs.modal', () => setTimeout(r, 0), { once: true }));
+  const opened = new Promise(r => { const look = setInterval(() => { if (document.querySelector('.agents-dialog[data-answers]')) { clearInterval(look); r(); } }, 20); });
   if (what === 'allow') {
     const { askAllow } = await import(at('allow-dialog.js'));
     done = askAllow({ grant: { id: 'g', name: 'Agent' }, datasets: [{ path: '/d/a.zarr', label: 'a' }, { path: '/d/b.zarr', label: 'b' }], policy: {} }).then(a => { answer = a; });
@@ -61,6 +61,19 @@ def test_the_first_answer_wins_and_a_click_during_the_fade_does_nothing(page, wh
     assert run(["Cancel", "opening"], [yes, "open"]) == {"gone": True, "answer": given}, "a Cancel that did nothing does not linger"
     if what == "unlock":
         assert run(["Cancel", "open"], ["Enter", "closing"]) == {"gone": True, "answer": none}, "Enter in the key field, after Cancel"
+
+
+def test_a_key_given_at_once_is_taken_by_the_first_enter(page):
+    """As a password manager does it, or a quick hand: nobody's Enter falls into the field by chance, so it counts before a button does."""
+    page.emulate_media(reduced_motion="reduce")
+    page.evaluate("""async () => { const { openUnlockDialog } = await import(new URL('static/js/agents/unlock-dialog.js', document.baseURI).href);
+        window.__keys = []; openUnlockDialog(async (key, accepted) => { window.__keys.push([key, document.querySelector('.agents-dialog').hasAttribute('data-answers')]); accepted(); });
+        const field = document.getElementById('agents-unlock-key');
+        while (document.activeElement !== field) await new Promise((r) => setTimeout(r, 5));
+        field.value = 'k'.repeat(43);
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); }""")
+    page.wait_for_selector(".agents-dialog", state="detached")
+    assert page.evaluate("() => window.__keys") == [["k" * 43, False]], "once, and before the buttons answered"
 
 
 def test_the_other_tests_wait_until_the_dialog_takes_an_answer(page):

@@ -51,12 +51,12 @@ def _wait(page, condition, what, timeout=30.0):
 
 def dialog_open(page, timeout=30000):
     """Until the question of the Agents interface is fully open. ``.show`` stands from the first moment of the fade, and until its end no
-    answer counts (static/js/agents/modal.js): a click that comes sooner does nothing, as it should. Says what it saw where it gives up."""
+    answer counts, nor before it has stood its time (static/js/agents/modal.js, which marks it): a click that comes sooner does nothing, as it should. Says what it saw where it gives up."""
     try:
         page.wait_for_function("""() => {
             const el = document.querySelector('.agents-dialog.show'), modal = el && window.bootstrap.Modal.getInstance(el);
             if (el && !el.__shownSince) el.__shownSince = performance.now();
-            return !!modal && modal._isShown && !modal._isTransitioning; }""", timeout=timeout)
+            return !!modal && modal._isShown && !modal._isTransitioning && el.hasAttribute('data-answers'); }""", timeout=timeout)
     except Exception as error:
         raise AssertionError(f"the question is not fully open after {timeout} ms: {page.evaluate(DIALOG_STATE)}") from error
 

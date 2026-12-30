@@ -71,6 +71,7 @@ PRESS = """async ([gid, what, arg]) => {
     if (document.getElementById('btn-agents').dataset.state !== 'locked') return -1;
     document.getElementById('btn-agents').click();
     await gate.until(() => document.activeElement && document.activeElement.id === 'agents-unlock-key');
+    await gate.until(() => document.querySelector('.agents-dialog')?.hasAttribute('data-answers'));
     document.getElementById('agents-unlock-key').value = arg;
     document.querySelector('.agents-dialog .btn-primary').click();
     return sent(1000);
@@ -78,9 +79,7 @@ PRESS = """async ([gid, what, arg]) => {
   if (document.querySelector('.agents-dialog') || !document.querySelector('#agents-panel:not([hidden])')) return -1;
   if (what === 'allow') {
     if (!await onCard(`review-${gid}`)) return -1;
-    let shown = false;
-    document.querySelector('.agents-dialog').addEventListener('shown.bs.modal', () => { shown = true; });
-    await gate.until(() => shown || document.activeElement && document.activeElement.closest('.agents-dialog'));
+    await gate.until(() => document.querySelector('.agents-dialog')?.hasAttribute('data-answers'));
     await pause(50);
     document.getElementById('agents-allow-view').checked = arg;
     document.querySelector('.agents-dialog .btn-primary').click();

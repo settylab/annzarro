@@ -76,6 +76,7 @@ def asked(open_page):
 def _dialog(page):
     page.click("#btn-agents")
     page.wait_for_function("() => document.activeElement && document.activeElement.id === 'agents-unlock-key'")
+    dialog_open(page)
 
 
 @pytest.fixture

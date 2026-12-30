@@ -14,6 +14,7 @@ from annzarro.server.agent import owner
 from annzarro.tests.browser.agent_standin import StandIn, takes_page
 from annzarro.tests.browser.agents_parts import show_part
 from annzarro.tests.browser.test_agents_levels import World, _wait, browser, owner_server  # noqa: F401  (fixtures)
+from annzarro.tests.browser.test_agents_lost_stop import _finger
 from annzarro.tests.browser.test_agents_proposals import _store
 from annzarro.tests.browser.waits import card_stood, dialog_open, expect_stays
 from annzarro.tests.ui_helpers import BROWSER, browser_row
@@ -568,6 +569,77 @@ def test_a_request_denied_while_the_question_stands_gets_a_sentence_at_allow(wor
     page.wait_for_selector(".agents-dialog", state="detached")
     page.wait_for_function("() => /Something changed before|no longer possible/.test(document.getElementById('agents-panel').textContent)")
     assert all(g["status"] != "allowed" for g in world.state()["grants"] if g["id"] == agent.grant)
+
+
+#: when the question came, and when a press began, by the page's own clock
+PRESSES = """() => { window.__asked = null; window.__press = null; addEventListener('pointerdown', () => { window.__press = performance.now(); }, true);
+    new MutationObserver(() => { window.__asked = document.querySelector('.agents-dialog') ? window.__asked ?? performance.now() : null; }).observe(document.body, { childList: true }); }"""
+
+
+#: the question is there, whether it faded in or not
+THERE = """() => { const el = document.querySelector('.agents-dialog.show'), modal = el && window.bootstrap.Modal.getInstance(el);
+    return !!modal && modal._isShown && !modal._isTransitioning; }"""
+
+
+@pytest.mark.parametrize("motion, held, press", [("reduce", 0, "mouse"), ("no-preference", 0, "mouse"), ("reduce", 700, "mouse"), ("reduce", 0, "finger")],
+                         ids=["nothing fades", "after the fade", "held until it takes an answer", "finger"])
+def test_the_hand_that_opened_the_question_does_not_answer_it(world, tmp_path, motion, held, press):
+    """In a window of this width "Allow" comes to lie under "Review", at the height where enough other cards stand above it: a second press there gives nothing."""
+    page = world.page()
+    page.set_viewport_size({"width": 1100, "height": 800})
+    page.emulate_media(reduced_motion=motion)
+    page.evaluate(PRESSES)
+
+    def down():
+        if press == "finger":
+            _finger(page, "touchStart", x, y)
+        else:
+            page.mouse.move(x, y)
+            page.mouse.down()
+
+    def up():
+        if press == "finger":
+            _finger(page, "touchEnd")
+        else:
+            page.mouse.up()
+    middle = "(b) => { const r = b.getBoundingClientRect(); return [r.left, r.right, (r.top + r.bottom) / 2]; }"
+    for turn in range(5):
+        (tmp_path / str(turn)).mkdir()
+        agent = StandIn.here(world.state_dir, tmp_path / str(turn), "Waiting agent")
+        page.evaluate("() => { if (document.getElementById('agents-panel')?.hidden !== false) document.getElementById('btn-agents').click(); }")
+        show_part(page, "For you")
+        review = page.locator(f".agents-card[data-grant='{agent.grant}'] button", has_text="Review")
+        review.wait_for()
+        card_stood(page)
+        review.click()
+        dialog_open(page)
+        left, right, y = page.locator(ALLOW).evaluate(middle)
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".agents-dialog", state="detached")
+        at = review.evaluate(middle)
+        x = (max(left, at[0]) + min(right, at[1])) / 2
+        assert min(right, at[1]) - max(left, at[0]) > 8, f"one lies under the other: {at} {left} {right}"
+        page.add_style_tag(content=f".agents-card[data-grant='{agent.grant}'] {{ position: relative; top: {y - at[2]}px; }}")      # also of a card that is drawn anew
+        card_stood(page)
+        down()
+        up()
+        page.wait_for_function(THERE)
+        down()
+        if held:
+            page.wait_for_function("(ms) => performance.now() - window.__press > ms", arg=held)
+        up()
+        asked, pressed = page.evaluate("() => [window.__asked, window.__press]")
+        if asked is None or pressed - asked < 550:
+            break
+        world.user("POST", f"/api/v1/agent/grants/{agent.grant}/revoke", {})          # the machine was slow, and the press came late
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".agents-dialog", state="detached")
+    else:
+        pytest.fail("no second press came in time in five turns")
+    expect_stays(lambda: granted(world, agent.grant)["status"] == "pending", "the press that came too soon gives nothing", page=page, seconds=1)
+    dialog_open(page)
+    page.mouse.click(x, y)
+    _wait(page, lambda: granted(world, agent.grant)["status"] == "allowed", "the next press counts")
 
 
 def test_allow_counts_for_the_question_that_was_shown(world, tmp_path):
