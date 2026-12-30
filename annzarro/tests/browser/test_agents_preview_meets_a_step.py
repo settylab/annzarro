@@ -210,12 +210,14 @@ def test_a_change_made_while_the_cells_of_a_proposal_load_is_kept(server, browse
     ctx.close()
 
 
-#: the part of the cells by the box and by the address, and the cells that each plot has drawn, by their names
-PARTS = """async () => { const deep = await import('/static/js/utils/deeplink.js'), link = deep.parseDeepLinkLocation(new URL(location.href));
-    const { subset } = await deep.decodeViewPayload(link.payload), drawn = {};
+#: the part of the cells by the box and by the address, and the cells that each plot has drawn, by their names: all read in one moment, the address decoded after it.
+#: A proposal that names no cells has an entry without them until its load ends; an address read before the plots could be that of the entry before
+PARTS = """async () => { const deep = await import('/static/js/utils/deeplink.js'), drawn = {};
     for (const tile of document.querySelectorAll('.tile[data-tile-id]')) { const plot = tile.querySelector('.js-plotly-plot'); if (!plot || !plot.data) continue;
         drawn[tile.dataset.tileId] = [...new Set(plot.data.flatMap((t) => Array.from(t.customdata || [])).map((c) => String(Array.isArray(c) ? c[0] : c)))].sort().join(); }
-    return { box: document.getElementById('subset-part-input').value, address: subset ? subset.part || 0 : null, drawn }; }"""
+    const box = document.getElementById('subset-part-input').value, link = deep.parseDeepLinkLocation(new URL(location.href));
+    const { subset } = await deep.decodeViewPayload(link.payload);
+    return { box, address: subset ? subset.part || 0 : null, drawn }; }"""
 
 
 def _part_stands(page, part, plots, cells, why):
