@@ -38,6 +38,8 @@ export const PASTE_REFUSED = Object.freeze({
 
 /** The question about a request stepped aside for the dataset browser, and what it asked about is gone or answered. */
 export const REQUEST_GONE = 'This request no longer waits: it ended, or you answered it in another page. Nothing was allowed here.';
+/** Above the question that opens again, where the request is not as the user read it. */
+export const ASKS_OTHERWISE = 'This agent now asks under another name, way or address. Look at it before you allow it.';
 export const REPLACED_GONE = 'The agent this one was to replace is not connected any more.';
 
 // ---- a pasted request

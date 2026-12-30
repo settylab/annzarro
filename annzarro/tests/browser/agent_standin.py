@@ -34,12 +34,12 @@ class StandIn:
         self.spki = keys.spki(self.key.public_key())
 
     @classmethod
-    def here(cls, state_dir, folder, name):
-        """An agent of the user's own account, as with ``annzarro agent connect --local``: it asked, and waits for Allow."""
+    def here(cls, state_dir, folder, name, key=None):
+        """An agent of the user's own account, as with ``annzarro agent connect --local``: it asked, and waits for Allow. ``key``: that of one that asked before."""
         run = local.read_run_file(state_dir)
         self = cls.__new__(cls)
         self.address, self.name, self.server_key, self.invitation, self.port = run.entrance, name, run.server_key, "", urlsplit(run.entrance).port
-        self._own(folder)
+        self._own(folder, key)
         with local.LocalSession(run) as session:
             session.verify_server()
             self.grant = session.connect_key(name, base64.b64encode(self.spki).decode())["grant"]

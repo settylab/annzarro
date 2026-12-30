@@ -330,6 +330,28 @@ def test_a_local_request_is_allowed_in_the_page_and_collected(made):
     assert local(app, agent)[1]["status"] == "paused"
 
 
+@pytest.mark.parametrize("change", ["name", "way", "address"])
+def test_allow_holds_for_the_agent_as_it_was_shown(made, monkeypatch, change):
+    """An Allow counts for the question it was pressed at."""
+    app, clock, tab = made
+    agent = Agent(app)
+    gid = local(app, agent)[1]["grant"]
+    shown = tab.row(gid)
+    local(app, agent)
+    assert tab.row(gid)["version"] == shown["version"], "asked again as it was, it is the same question"
+    ask = key_grants.ask_here
+    other = {"name": {"name": "Another"}, "way": {"way": "http"}, "address": {"address": "10.0.0.9"}}[change]
+    monkeypatch.setattr(key_grants, "ask_here", lambda data, user, key, name, way, address, now: ask(
+        data, user, key, **{"name": name, "way": way, "address": address, "now": now, **other}))
+    assert local(app, agent)[1]["grant"] == gid
+    yes = {"datasets": ["a.zarr"], "page": tab.page}
+    refused(tab.post(f"grants/{gid}/allow", {**yes, "version": shown["version"]}), 409, "state_moved")
+    now = tab.row(gid)
+    assert now["status"] == "pending" and agent.collect() == {"status": "waiting"}
+    assert tab.post(f"grants/{gid}/allow", {**yes, "version": now["version"]}).status_code == 200
+    assert agent.collect()["grant"] == gid
+
+
 def test_a_local_request_that_is_denied_unanswered_or_met_by_a_restart(made):
     app, clock, tab = made
     agent = Agent(app)

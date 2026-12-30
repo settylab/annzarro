@@ -29,7 +29,7 @@ import { createPasting } from './pasting.js';
 import { createTold } from './told.js';
 import { createEnded } from './ended.js';
 import { messageCount } from './panel-requests.js';
-import { STATE_MOVED, REQUEST_GONE } from './connect-words.js';
+import { STATE_MOVED, REQUEST_GONE, ASKS_OTHERWISE } from './connect-words.js';
 import { chooseToKeepOut, allowWithDatasets, chooseForAgent } from './choose-datasets.js';
 import { imagesOfNew } from './panel-levels.js';
 import { endChoosing } from '../utils/dataset-choosing.js';
@@ -264,8 +264,9 @@ export function createController(env) {
                     if (!still() || !latest) return null;
                     const held = latest.grants.find((g) => g.id === grant.id && g.status === 'pending');
                     if (!held) { panel.say(place, REQUEST_GONE); panel.focusAfter(place); return null; }
+                    const other = ['name', 'way', 'last_address'].some((k) => held[k] !== grant[k]);
                     grant = held;
-                    return {};
+                    return other ? { note: ASKS_OTHERWISE } : {};
                 },
                 ask: (kept) => askAllow({ grant, policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [], look: () => api.everyFound(), ...kept }),
                 send: async (answer) => {

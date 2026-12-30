@@ -247,6 +247,8 @@ def ask_here(data, user, key, name, way, address, now):
         row = data["grants"][gid] = {**grants.new_row(gid, user, name, address, now, via="local", account=None),
                                      "status": machine.step("ended" if rows else "none", "local_connect", False).state, "key": key.digest,
                                      "spki": base64.b64encode(key.spki).decode("ascii"), "page": None, "decided": count}
+    elif (row["name"], row["way"], row["last_address"]) != (name, way, address):
+        grants.decided(row)          # an Allow holds for the agent as it was shown: one pressed at the older question is refused
     row.update(name=name, way=way, last_address=address, request_ends_ts=now + REQUEST_S, expires_ts=now + REQUEST_S)
     return row, "pending"
 

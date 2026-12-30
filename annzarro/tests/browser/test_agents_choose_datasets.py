@@ -513,6 +513,47 @@ def test_a_request_denied_while_the_question_stands_gets_a_sentence_at_allow(wor
     assert all(g["status"] != "allowed" for g in world.state()["grants"] if g["id"] == agent.grant)
 
 
+def test_allow_counts_for_the_question_that_was_shown(world, tmp_path):
+    """The card shows the request as it is now, and is answered by itself."""
+    page = world.page()
+    agent = waiting(world, page, tmp_path)
+    assert StandIn.here(world.state_dir, tmp_path, "Another agent", key=agent.key).grant == agent.grant
+    card = page.locator(f".agents-card[data-grant='{agent.grant}']")
+    page.wait_for_function("(id) => document.querySelector(`.agents-card[data-grant='${id}']`).textContent.includes('Another agent')", arg=agent.grant, timeout=30000)
+    assert "Waiting agent" in page.inner_text(".agents-dialog")
+    page.click(ALLOW)
+    page.wait_for_selector(".agents-dialog", state="detached")
+    page.wait_for_function("() => document.getElementById('agents-panel').textContent.includes('Something changed before this choice arrived')")
+    assert granted(world, agent.grant)["status"] == "pending"
+    card_stood(page)
+    card.locator("button", has_text="Review").click()
+    dialog_open(page)
+    assert "Another agent" in page.inner_text(".agents-dialog")
+    page.click(ALLOW)
+    page.wait_for_selector(".agents-dialog", state="detached")
+    page.wait_for_selector(f".agents-row[data-grant='{agent.grant}']", state="attached")
+    assert granted(world, agent.grant)["status"] == "allowed"
+
+
+OTHERWISE = "This agent now asks under another name, way or address. Look at it before you allow it."
+
+
+@pytest.mark.parametrize("name", ["Another agent", "Waiting agent"])
+def test_a_question_that_opens_again_says_what_is_new_in_it(world, tmp_path, name):
+    """Nothing is said where it is as it was."""
+    page = world.page()
+    agent = waiting(world, page, tmp_path)
+    choosing(page, IN_DIALOG)
+    StandIn.here(world.state_dir, tmp_path, name, key=agent.key)
+    tick(page, world.b)
+    page.click(GIVE)
+    closed(page)
+    page.wait_for_selector(".agents-dialog.show")
+    dialog_open(page)
+    assert name in page.inner_text(".agents-dialog")
+    assert (OTHERWISE in page.inner_text(".agents-dialog")) == (name != "Waiting agent")
+
+
 def test_while_the_user_chooses_the_request_still_counts_and_no_second_question_opens(world, tmp_path):
     page = world.page()
     first = waiting(world, page, tmp_path)
