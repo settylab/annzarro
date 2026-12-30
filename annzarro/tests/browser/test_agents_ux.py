@@ -41,6 +41,8 @@ def test_with_agents_on_the_header_fits_and_keeps_the_other_labels(view, width):
     page = view(mock, width)
     _ready(page)
     page.wait_for_function("() => document.querySelector('#btn-agents').dataset.state !== 'locked'")
+    # the header is fitted in the frame after something in it has changed
+    page.wait_for_function("() => { const row = document.querySelector('.app-header .global-controls > .row'); return row.scrollWidth - row.clientWidth <= 1; }", timeout=15000)
     got = page.evaluate("""() => {
         const header = document.querySelector('.app-header'), row = header.querySelector('.global-controls > .row');
         const unlabelled = [...header.querySelectorAll('.header-actions .btn:not(.agents-button) .btn-label')]
