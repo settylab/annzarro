@@ -11,7 +11,7 @@ import { install } from './agents-minidom.mjs';
 install();
 const { datasetWords, datasetElement } = await import('../../../static/js/agents/dataset-name.js');
 const { activityParts } = await import('../../../static/js/agents/panel-activity.js');
-const { howWords } = await import('../../../static/js/agents/allow-facts.js');
+const { cameWords, howWords } = await import('../../../static/js/agents/allow-facts.js');
 
 const PATH = '/fh/fast/lab/user/somebody/projects/aging/data/bm_aging_annzarro.zarr';
 const words = (nodes) => nodes.map((n) => (typeof n === 'string' ? n : n.textContent)).join('');
@@ -44,4 +44,12 @@ test('which page unlocked is left out of the sentence, and said under Show all',
 
 test("a local connection is described without repeating where it came from", () => {
     assert.equal(howWords({ via: 'local' }), 'under your account, without a code');
+});
+
+test('a card says nothing of an address nobody knows, the question does', () => {
+    const now = new Date('2026-12-30T10:00:00Z'), asks = { created: '2026-12-30T09:00:00Z', last_address: null };
+    const time = cameWords(asks, now), unknown = 'From an address that was not recorded';
+    assert.ok(time && !time.includes('From') && !time.includes('\u00b7'), time);
+    assert.equal(cameWords({ ...asks, last_address: '10.0.0.1' }, now), `From 10.0.0.1 \u00b7 ${time}`);
+    assert.equal(cameWords(asks, now, unknown), `${unknown} \u00b7 ${time}`);
 });

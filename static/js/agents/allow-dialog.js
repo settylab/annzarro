@@ -21,7 +21,7 @@ export function askAllow({ grant, datasets, policy, grants = [], seeView = false
         const body = [
             h('p', {}, agentName(grant.name), ' wants to connect.'),
             asksWords(policy),
-            h('p', { class: 'agents-came small text-muted mb-2', text: cameWords(grant, now) }),
+            h('p', { class: 'agents-came small text-muted mb-2', text: cameWords(grant, now, 'From an address that was not recorded') }),
             ...(other ? [h('p', { class: 'small fw-semibold' }, 'You already have an agent named ', agentName(other.name || grant.name), `${otherWords(other, now)}. This is another one.`)] : []),
             h('p', { class: 'small fw-semibold', text: ALLOW_ONLY_AFTER }),
             ...(grant.way === undefined ? [] : [h('p', { class: 'small', text: THIS_PAGE })]),

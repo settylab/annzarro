@@ -25,8 +25,9 @@ export function howWords(grant, now = new Date()) {
     return '';
 }
 
-/** Where an agent that waits came from, how and when, in one line: on its card and in the question. */
-export const cameWords = (grant, now = new Date()) => [`From ${fromWords(grant.last_address) || 'an address that was not recorded'}`, howWords(grant, now), clock(grant.created, now) || 'now'].filter(Boolean).join(' \u00b7 ');
+/** Where an agent that waits came from, how and when, in one line: on its card and in the question. Where no address is known the question says so; the card
+ *  says nothing of it: a long line that gives way to a short address would move what stands below. */
+export const cameWords = (grant, now = new Date(), unknown = '') => [fromWords(grant.last_address) ? `From ${fromWords(grant.last_address)}` : unknown, howWords(grant, now), clock(grant.created, now) || 'now'].filter(Boolean).join(' \u00b7 ');
 
 /** What to say of an agent that has this one's name: `{id, status, created}` of it, or null. The names are compared by the server. */
 export function sameNameAs(grant, grants) {

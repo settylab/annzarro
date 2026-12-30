@@ -11331,6 +11331,7 @@
   "with no dataset open there is nothing to allow, and the question says how to name one"
  ],
  "annzarro/tests/js/agents-evux-page.test.mjs": [
+  "a card says nothing of an address nobody knows, the question does",
   "a dataset is called what the server says the dataset button calls it, the whole path its tooltip",
   "a local connection is described without repeating where it came from",
   "a long name is cut in the middle: its end stays",
