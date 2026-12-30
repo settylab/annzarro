@@ -20,7 +20,7 @@ export const HEARTBEAT_MS = ms('drawHeartbeatS');
  * @param {object} d - {api, host, gate, guard, visible, openDataset, openCells, version, isStopped, isRefusal}
  * @returns {(render: object) => Promise<void>} draw
  */
-export function createDrawer({ api, host, gate, guard, visible, openDataset, openCells, version, isStopped, isRefusal, onRefused = () => {}, compose = composeLayout }) {
+export function createDrawer({ api, host, gate, guard, visible, openDataset, openCells, version, isStopped, isRefusal, onRefused = () => {}, onTurned = () => {}, compose = composeLayout }) {
     async function draw(render) {
         let claimed;
         try {
@@ -46,6 +46,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
         const quiet = every(heartbeat, HEARTBEAT_MS);
         if (claimed.pressed) gate.release(id);      // the user's Draw starts it, whichever page draws
         await heartbeat();
+        onTurned();
         const ids = claimed.panels.map((p) => p.id);
         const uploaded = new Set();
         const upload = async (panel, body) => {
@@ -126,6 +127,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
             quiet();
             gate.forget(id);
             host.close();
+            onTurned();
         }
     }
 

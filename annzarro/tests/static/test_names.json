@@ -2700,7 +2700,11 @@
   "test_the_other_tests_wait_until_the_dialog_takes_an_answer"
  ],
  "annzarro/tests/browser/test_agents_drawing_from_the_press.py": [
+  "test_a_cancel_that_failed_can_be_pressed_again_on_the_same_button",
+  "test_a_drawing_begins_and_its_picture_comes_without_waiting_for_the_next_look",
+  "test_a_page_locked_while_it_draws_asks_the_server_nothing_more",
   "test_a_stop_in_the_first_moment_ends_it_and_nothing_is_drawn",
+  "test_cancel_stays_under_a_held_press_while_the_words_beside_it_change",
   "test_something_says_so_in_every_frame_and_more_presses_there_neither_start_nor_end_a_drawing"
  ],
  "annzarro/tests/browser/test_agents_drawing_names.py": [
@@ -11218,6 +11222,7 @@
  "annzarro/tests/js/agents-desktop-page.test.mjs": [
   "File ▸ Agents… opens the panel, and only once the interface is ready",
   "a browser page still shows the lock",
+  "a drawing keeps its Cancel while the words of its line change, and another drawing comes below it",
   "in the app a locked answer shows no lock and asks again; the app renews the token",
   "in the app the main window never claims; the lane host does",
   "no text of an agent module says \"server\" for itself: the app has the words of its host",
@@ -11267,6 +11272,7 @@
   "the idle gate waits for two quiet seconds and for no load, and hears input in the capture phase",
   "the lane asks the page guard before each plot; a refused plot is uploaded as not drawn with the guard\\'s sentence and the rest go on",
   "the lane draws each plot of a set with no layout at 720 by 450 and uploads how many stand in the fallback",
+  "the lane looks as soon as the page has another state, and takes a drawing once however often it is told",
   "the page guard costs a plot as its own kind, and is large above the page\\'s own line (1,000,000)",
   "the page guard refuses a plot the page cannot hold, takes a turn first and gives it back",
   "the planned sizes follow the page\\'s own arithmetic for a row without a height",
@@ -11392,7 +11398,9 @@
  ],
  "annzarro/tests/js/agents-newer-key.test.mjs": [
   "Lock takes away whatever is stored",
+  "Lock while the page draws: the drawing that is broken off asks for no state",
   "a decision sent with the old key did not count and says so; the panel stays, with the new key",
+  "a drawing that ends while Lock has no answer yet asks for no state, and Lock says what it did",
   "a key that is refused itself is taken away and the page locks; a new one that is refused too locks it as well",
   "a pasted code that is refused after the page has gone on says so too",
   "a question of an old key that is refused after a new one was stored leaves the new one, and the page goes on with it",

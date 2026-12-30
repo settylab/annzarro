@@ -141,6 +141,29 @@ test('the drawing status in the app says where it draws', async (t) => {
     assert.doesNotMatch(words({ renders, policy: { reach: {} } }), /in the background/);
 });
 
+test('a drawing keeps its Cancel while the words of its line change, and another drawing comes below it', async (t) => {
+    install();
+    t.after(() => { delete globalThis.document; });
+    const { fillDrawing } = await import('../../../static/js/agents/drawing-status.js');
+    const mount = globalThis.document.createElement('div'), canceled = [], env = { api: {}, cancel: (r) => canceled.push(r.id) };
+    const first = { id: 'r', status: 'queued', agent: 'Claude', total: 2 }, second = { id: 's', status: 'queued', agent: 'Claude', total: 1 };
+    const buttons = () => mount.all().filter((n) => n.tagName === 'BUTTON');
+    fillDrawing(mount, { ...env, renders: [first] });
+    const [stays] = buttons(), words = mount.firstChild.firstChild.firstChild;
+    fillDrawing(mount, { ...env, renders: [first] });
+    assert.equal(mount.firstChild.firstChild.firstChild, words, 'the same words are not put in again: a screen reader would say them again');
+    assert.match(mount.textContent, /^Waiting to draw 2 plots/);
+    fillDrawing(mount, { ...env, renders: [{ ...first, status: 'drawing', current: { index: 1, type: 'cell-plot' } }, second] });
+    assert.match(mount.textContent, /^Drawing 2 plots.*1 of 2.*Waiting to draw 1 plot/);
+    assert.equal(buttons().length, 2);
+    assert.equal(buttons()[0], stays);
+    const [, below] = buttons();
+    fillDrawing(mount, { ...env, renders: [second] });
+    assert.deepEqual(buttons(), [below], 'what ended goes, the other stays');
+    below.click();
+    assert.deepEqual(canceled, ['s']);
+});
+
 test('no text of an agent module says "server" for itself: the app has the words of its host', () => {
     const dir = path.resolve(import.meta.dirname, '../../../static/js/agents');
     const bad = [];

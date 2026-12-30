@@ -82,6 +82,7 @@ export function createBelow(root, ...lines) {
         const comes = !line.offsetHeight, under = comes && underHand();
         const kept = keeps.get(line);
         const place = line.offsetHeight, before = kept ? kept.own : place;
+        const lower = comes || sentences.has(line) ? null : line.getBoundingClientRect().bottom;
         paint();
         line.style.minHeight = '';
         const own = line.offsetHeight;
@@ -96,6 +97,7 @@ export function createBelow(root, ...lines) {
         }
         if (comes && line.offsetHeight) keepClear(line, under);
         fit();
+        if (lower !== null) el.scrollTop += line.getBoundingClientRect().bottom - lower;      // at its greatest height it cannot grow upwards: a Cancel stays all the same
     }
 
     /** Whether the lower end, `high` as it would be, lies over the stop under the user's hand. */

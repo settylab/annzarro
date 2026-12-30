@@ -4,6 +4,8 @@ every frame, and a stop pressed in the first moment counts (static/js/agents/dra
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import os
+import re
+import time
 
 import pytest
 
@@ -30,6 +32,26 @@ WATCH = """(rid) => {
 #: how far this button's end is above the lower end of the list, less 4 px
 ROOM = "(b) => document.querySelector('#agents-panel .agents-below').getBoundingClientRect().top - 4 - b.getBoundingClientRect().bottom"
 CLAIM = "**/renders/*/claim*"
+STATE = re.compile(r"/agent/state(\?|$)")
+
+
+@pytest.fixture(autouse=True)
+def _answers_are_let_go(world):  # noqa: F811
+    """An answer still being made as its page shuts would fall upon the next test."""
+    yield
+    for context in world.contexts:
+        for page in context.pages:
+            page.unroute_all(behavior="ignoreErrors")
+
+
+def _names_the_plot(route):
+    """The state as it is once a page has said which plot it draws, which it does every ten seconds."""
+    reply = route.fetch(headers={k: v for k, v in route.request.headers.items() if k.lower() != "if-none-match"})
+    state = reply.json()
+    for r in state["renders"]:
+        if r["status"] in ("waiting_idle", "drawing"):
+            r["current"] = {"panel": "cell-plot-1", "index": 1, "type": "cell-plot", "title": "The cells of the first sample by their type"}
+    route.fulfill(status=200, json=state)
 
 
 def _asked(world, page):
@@ -98,3 +120,104 @@ def test_a_stop_in_the_first_moment_ends_it_and_nothing_is_drawn(world, stop):  
     page.unroute(CLAIM)      # what was held goes on now
     expect_stays(lambda: page.locator(".agents-drawing, .agents-card[data-drawn]").count() == 0, "a stop ends the drawing for good", page=page, seconds=5)
     assert _status(world, rid) in ("cancelled", "declined")
+
+
+def test_a_drawing_begins_and_its_picture_comes_without_waiting_for_the_next_look(world):  # noqa: F811
+    page = world.page()
+    rid, found = _asked(world, page)
+    found.scroll_into_view_if_needed()
+    card_stood(page)
+    held = []
+    page.route("**/renders/*/done*", lambda route: held.append(route))
+    with page.expect_request("**/renders/*/done*", timeout=60000):
+        found.click()
+        pressed = time.monotonic()
+        page.wait_for_function("() => (document.querySelector('#agents-panel .agents-drawing') || {}).textContent?.startsWith('Drawing ')", timeout=20000)
+        assert time.monotonic() - pressed < 1.5, "the page asks every two seconds: the panel says that it draws before that"
+    with page.expect_response(lambda r: r.url.split("?")[0].endswith("/agent/state"), timeout=20000):      # the next look is two seconds off
+        pass
+    held[0].continue_()
+    done = time.monotonic()
+    page.wait_for_selector(f".agents-card[data-drawn='{rid}']", state="attached", timeout=20000)
+    assert time.monotonic() - done < 1.2, "the picture is there as the drawing ends"
+
+
+def test_a_page_locked_while_it_draws_asks_the_server_nothing_more(world):  # noqa: F811
+    page = world.page()
+    rid, found = _asked(world, page)
+    card_stood(page)
+    found.click()
+    page.locator(".agents-drawing", has_text="Drawing 2 plots").wait_for(timeout=20000)
+    asked = []
+    with page.expect_request(lambda r: r.method == "DELETE" and r.url.split("?")[0].endswith("/agent/owner"), timeout=20000):
+        page.on("request", lambda r: asked.append(r.url) if r.url.split("?")[0].endswith("/agent/state") else None)
+        page.click(".agents-panel-head button:text-is('Lock')")
+    asked.clear()      # one that was on its way at the press
+    expect_stays(lambda: not asked, "a page told to be still asks for no state", page=page, seconds=6)
+    assert page.locator(f".agents-card[data-drawn='{rid}']").count() == 0
+
+
+@pytest.mark.parametrize("size", [(1500, 1000), (390, 844), (320, 640)], ids=lambda size: "x".join(map(str, size)))
+def test_cancel_stays_under_a_held_press_while_the_words_beside_it_change(world, size):  # noqa: F811
+    page = world.page()
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    rid, found = _asked(world, page)
+    held = []
+    page.route(CLAIM, lambda route: held.append(route))
+    card_stood(page)
+    found.scroll_into_view_if_needed()
+    card_stood(page)
+    with page.expect_request(CLAIM, timeout=20000):
+        found.click()
+    line = page.locator(".agents-drawing", has_text="Waiting to draw 2 plots")
+    line.wait_for(timeout=10000)
+    cancel = page.locator(".agents-drawing button").element_handle()
+    cancel.scroll_into_view_if_needed()      # in the smallest window the lines at the foot scroll
+    box = cancel.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] - 3)      # near its lower edge: longer words would lift a button that stands beside their middle
+    assert cancel.evaluate("(b, [x, y]) => document.elementFromPoint(x, y) === b", [box["x"] + box["width"] / 2, box["y"] + box["height"] - 3])
+    page.mouse.down()
+    page.route("**/renders/*/done*", lambda route: None)      # it lasts until it is canceled
+    page.route(STATE, _names_the_plot)
+    held[0].continue_()
+    page.wait_for_function("() => /^Drawing .*1 of 2/.test((document.querySelector('.agents-drawing') || {}).textContent)", timeout=20000)
+    now = page.locator(".agents-drawing button").bounding_box()
+    same = cancel.evaluate("(b) => b.isConnected")
+    page.mouse.up()
+    page.locator(".agents-drawing").wait_for(state="detached", timeout=10000)
+    assert _status(world, rid) == "cancelled", "the press counts"
+    assert now == box, f"the button has not moved: {box} {now}"
+    assert same, "it is the same button"
+
+
+@pytest.mark.parametrize("fails", ["the server refuses", "the connection breaks"])
+def test_a_cancel_that_failed_can_be_pressed_again_on_the_same_button(world, fails):  # noqa: F811
+    page = world.page()
+    rid, found = _asked(world, page)
+    page.route(CLAIM, lambda route: None)      # it goes on waiting
+    tried = []
+
+    def first_fails(route):
+        tried.append(route.request.url)
+        if len(tried) > 1:
+            route.continue_()
+        elif fails == "the connection breaks":
+            route.abort()
+        else:
+            route.fulfill(status=503, json={"error": "made_up"})
+
+    page.route("**/renders/*/cancel*", first_fails)
+    card_stood(page)
+    found.click()
+    line = page.locator(".agents-drawing", has_text="Waiting to draw 2 plots")
+    line.wait_for(timeout=10000)
+    cancel = page.locator(".agents-drawing button").element_handle()
+    with page.expect_response(STATE):      # painted again after it
+        cancel.click()
+    says = {"the server refuses": "This was not kept. Try again.", "the connection breaks": "AnnZarro did not answer"}[fails]
+    page.locator("#agents-panel").get_by_text(says).first.wait_for(timeout=10000)
+    assert cancel.evaluate("(b) => b.isConnected && !b.disabled && b.textContent === 'Cancel'")
+    assert _status(world, rid) not in ("cancelled", "declined")
+    cancel.click()
+    line.wait_for(state="detached", timeout=10000)
+    assert len(tried) == 2 and _status(world, rid) == "cancelled"

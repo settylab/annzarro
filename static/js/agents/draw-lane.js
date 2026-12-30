@@ -30,11 +30,11 @@ import { DataManager } from '../data-manager.js';
 const LOOK_MS = 1000;
 
 /**
- * @param {object} env - what the Agents interface passes its `stage` hook: `state()` the last state answer, `owner` the owner token or null, `visitor` the visitor's secret or null, `load` this load of the page
+ * @param {object} env - what the Agents interface passes its `stage` hook: `state()` the last state answer, `owner` the owner token or null, `visitor` the visitor's secret or null, `load` this load of the page, `turned` told as a drawing of this page begins and ends
  * @param {object} [deps] - replaceable for a test
- * @returns {Function} stop
+ * @returns {Function & {wake: () => void}} stop; `wake`: the state is another one, so the lane looks now
  */
-export function startDrawLane({ state, owner, visitor = null, load = null }, deps = {}) {
+export function startDrawLane({ state, owner, visitor = null, load = null, turned = () => {} }, deps = {}) {
     const api = deps.api || createDrawApi({ load, getOwner: () => owner, getVisitor: () => visitor });
     const host = deps.host || createStageHost({ appUrl, headers: () => proofHeaders(owner, visitor) });
     const guard = deps.guard || createPageGuard({ takeTurn: (p) => takeTurn(p.id, p), releaseTurn, drawCheck, largeAbove: () => largeThreshold(Config.DEFAULTS) });
@@ -48,7 +48,7 @@ export function startDrawLane({ state, owner, visitor = null, load = null }, dep
     const held = new Map();      // request id -> when to try again: a refused claim is not repeated every second (the server's Retry-After, else 3 s)
     let timer = null;
 
-    const draw = createDrawer({ api, host, gate, guard, visible, openDataset, openCells, version, isStopped: () => stopped, isRefusal: (e) => e instanceof DrawApiError,
+    const draw = createDrawer({ api, host, gate, guard, visible, openDataset, openCells, version, isStopped: () => stopped, isRefusal: (e) => e instanceof DrawApiError, onTurned: turned,
         onRefused: (render, error) => { held.set(render.id, Date.now() + 1000 * (error.retryAfter || 3)); } }); // contract-value-ok: seconds to wait when a refusal gives no retry time, not limits.undosMax
 
     async function look() {
@@ -64,10 +64,11 @@ export function startDrawLane({ state, owner, visitor = null, load = null }, dep
         if (!stopped) timer = globalThis.setTimeout(look, LOOK_MS);
     }
     timer = globalThis.setTimeout(look, LOOK_MS);
-    return () => {
+    const stop = () => {
         stopped = true;
         if (timer !== null) globalThis.clearTimeout(timer);
         gate.close();
         host.close();
     };
+    return Object.assign(stop, { wake() { if (timer !== null && !stopped) { globalThis.clearTimeout(timer); look(); } } });      // no timer: it looks or draws already
 }

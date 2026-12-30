@@ -12,6 +12,7 @@ import { theAgent } from '../../../static/js/agents/dom.js';
 import { kindLabel } from '../../../static/js/agents/panel-kinds.js';
 import { createDrawer, HEARTBEAT_MS } from '../../../static/js/agents/draw-run.js';
 import { subsetRecord } from '../../../static/js/utils/subset-record.js';
+import { startDrawLane } from '../../../static/js/agents/draw-lane.js';
 
 test('a request that waits for consent is never claimed, the oldest other one is', () => {
     const state = { renders: [{ id: 'a', status: 'waiting_for_user', consent_needed: true }, { id: 'b', status: 'waiting_for_browser' },
@@ -511,4 +512,34 @@ test('a stop from the server ends a plot that never answers; one answered after 
     answers.shift()({ stop: true });
     await turns();
     assert.equal(closed, 0, 'the frame is the next request\'s by now');
+});
+
+/** A lane over `state`, whose claims are let go by hand; `asked` holds what it claimed. */
+function laneOver(state) {
+    const asked = [], told = [], waits = [];
+    const api = { claim: (id) => { asked.push(id); return new Promise((resolve) => waits.push(() => resolve({ claim: 'c', limits: { plot_s: 1 }, panels: [], dataset: 'a.zarr' }))); },
+        heartbeat: async () => { told.push('phase'); return { stop: true }; } };
+    const gate = { immediate: false, whenIdle: async () => false, release() {}, forget() {}, close() {} };
+    const stop = startDrawLane({ state: () => state, owner: null, turned: () => told.push('turned') },
+        { api, gate, host: { open: async () => ({}), close() {} }, guard: {}, visible: () => true, dataset: () => 'a.zarr', cells: () => 0 });
+    return { stop, asked, told, answer: () => waits.shift()() };
+}
+const settled = () => new Promise((resolve) => { setImmediate(resolve); });
+
+test('the lane looks as soon as the page has another state, and takes a drawing once however often it is told', async () => {
+    const state = { renders: [] };
+    const lane = laneOver(state);
+    lane.stop.wake();
+    assert.deepEqual(lane.asked, []);
+    state.renders = [{ id: 'r1', status: 'queued' }];
+    lane.stop.wake();
+    lane.stop.wake();
+    assert.deepEqual(lane.asked, ['r1'], 'at once, and only once while it is under way');
+    lane.answer();
+    await settled();
+    assert.deepEqual(lane.told, ['phase', 'turned', 'turned'], 'the page is told when the server has the first phase, and as the drawing ends');
+    lane.stop();
+    state.renders = [{ id: 'r2', status: 'queued' }];
+    lane.stop.wake();
+    assert.deepEqual(lane.asked, ['r1'], 'a lane that has ended takes nothing');
 });

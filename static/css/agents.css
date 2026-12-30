@@ -135,6 +135,8 @@ body:has(#agents-preview-bar) #agents-notices > :not([data-stranger]) { display:
 .agents-panel > .tab-content { padding-bottom: calc(5rem + var(--agents-below, 0px)); }      /* not the panel's own: the head and the parts' names stick only within what is above that */
 .agents-below { container: agents-below / inline-size; position: fixed; right: 0; bottom: 0; width: calc(min(26rem, 100vw) - 1px); overflow-y: auto; z-index: 2; padding: 0 1rem; background: var(--az-surface); }      /* over the panel's lower end (panel-below.js) */
 .agents-below > * { display: flow-root; }      /* its height is with the room around what stands in it */
+.agents-below > :has(> .agents-drawing) { display: flex; flex-direction: column; justify-content: flex-end; }      /* longer or shorter words move no Cancel: they grow upwards */
+.agents-drawing .btn { align-self: flex-end; }
 .agents-below .agents-waits, .agents-below .agents-drawing, .agents-below .agents-not-yet, .agents-below .agents-not-drawn, .agents-aside .dialog-note { margin: 0.5rem 0; }
 .agents-waiting-head { position: relative; }
 .agents-waiting-head > .btn { position: absolute; right: 0; top: -0.25rem; }      /* it comes and goes without moving a card */

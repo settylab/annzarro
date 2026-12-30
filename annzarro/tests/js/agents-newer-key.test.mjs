@@ -8,6 +8,7 @@ const { createController } = await import('../../../static/js/agents/controller.
 const { createAgentApi } = await import('../../../static/js/agents/api.js');
 const { createOwnerStore } = await import('../../../static/js/agents/owner.js');
 const { createVisitorStore } = await import('../../../static/js/agents/visitor.js');
+const { setAgentHook } = await import('../../../static/js/agents/hooks.js');
 
 const INSTANCE = '3f9c21ab6d0e4c57a1b2c3d4e5f60718';
 const LOOPBACK = { hostname: '127.0.0.1', protocol: 'http:', origin: 'http://127.0.0.1:8000', port: '8000' };
@@ -57,11 +58,12 @@ async function tab(browser, known, { visitors = false, datasets = [] } = {}) {
             policy: { images: 'on', reach: {}, ...(visitors ? { visitors: true } : {}) } }, '"one"');
     };
     const fetchImpl = async (url, init) => {
+        if (t.slow) { const done = answer(url, init); await new Promise((resolve) => { t.out.push(resolve); }); return done; }      // the server has acted, and its answer is on its way
         if (t.hold) await new Promise((resolve) => { t.out.push(resolve); });
         return answer(url, init);
     };
     const api = Object.assign(createAgentApi({ fetchImpl, getOwner: () => owner.get(), getVisitor: () => (visitor ? visitor.get() : null), url: (path) => path }), { me: async () => null, putView: async () => {}, makePrompt: async () => { throw new Error('no prompt here'); }, activity: async () => ({ records: [] }) });
-    const button = { lock() { t.shown.push('lock'); }, hide() { t.shown.push('hidden'); }, show() {}, isLocked: () => false, onOpen() {}, setExpanded() {} };
+    const button = { lock() { t.shown.push('lock'); }, hide() { t.shown.push('hidden'); }, show() {}, isLocked: () => false, onOpen(fn) { t.open = fn; }, setExpanded() {} };
     const real = console.error;
     console.error = () => {};
     t.c = createController({ api, button, ownerStore: owner, visitorStore: visitor, instance: INSTANCE, location: LOOPBACK, openDatasets: () => datasets, later: (fn) => fn() });
@@ -259,4 +261,46 @@ test('after Lock nothing is asked any more, also where an old question was out a
     lock();
     await settle();
     assert.deepEqual([t.owner.get(), t.c.mode(), t.c.poller.armed()], [null, 'locked', false]);
+});
+
+/** A page that draws for an agent, on which Lock is pressed; `lane.env.turned()` is what a drawing says as it ends, and one that is broken off says it too. */
+async function drawing() {
+    const browser = new Browser(), lane = {};
+    kept(browser, createOwnerStore, 'azown_old');
+    setAgentHook('stage', (env) => { lane.env = env; return () => queueMicrotask(() => env.turned()); });
+    const t = await tab(browser, { azown_old: 'owner' }).finally(() => setAgentHook('stage', null));
+    t.c.openPanel();
+    await settle();
+    t.asked.length = 0;
+    return { t, lane };
+}
+const questions = (t) => t.asked.filter(([method]) => method === 'GET').length;
+
+test('Lock while the page draws: the drawing that is broken off asks for no state', async () => {
+    const { t } = await drawing();
+    t.press('Lock');
+    await settle();
+    await settle();
+    assert.equal(t.c.mode(), 'locked');
+    assert.equal(questions(t), 0);
+});
+
+test('a drawing that ends while Lock has no answer yet asks for no state, and Lock says what it did', async () => {
+    const { t, lane } = await drawing();
+    t.slow = true;
+    t.press('Lock');
+    await settle();
+    assert.deepEqual(t.asked.map(([method]) => method), ['DELETE'], 'the server has locked');
+    lane.env.turned();
+    await settle();
+    const [locked, ...others] = t.out.splice(0);
+    t.slow = false;
+    for (const go of others) go();      // what came after it is answered first
+    await settle();
+    locked();
+    await settle();
+    t.open();
+    await settle();
+    assert.equal(questions(t), 0);
+    assert.match(globalThis.document.body.all().filter((n) => String(n.className).includes('agents-dialog')).map((n) => n.textContent).join(), /Every page of yours is locked/);
 });

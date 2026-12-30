@@ -381,7 +381,7 @@ export function createController(env) {
         shown += 1;
         holder.shown(state.grants || []);
         mode = 'ready';
-        if (!stopStage) startStage();
+        if (!stopStage) startStage(); else if (stopStage.wake) stopStage.wake();
         showButton();
         if (opening) { opening = false; later(() => { if (mode === 'ready' && !panel.isOpen()) panel.open(); }, 0); }
         if (env.reportLane) env.reportLane(state);
@@ -405,7 +405,7 @@ export function createController(env) {
 
     function startStage() {
         const stage = agentHook('stage');
-        if (stage && !stopStage) stopStage = stage({ state: () => latest, api, load: pageId, owner: ownerStore ? ownerStore.get() : null, visitor: visitorStore ? visitorStore.get() : null }) || null;
+        if (stage && !stopStage) stopStage = stage({ state: () => latest, api, load: pageId, turned: () => { if (mode === 'ready' && !lock.waits()) poller.kick(); }, owner: ownerStore ? ownerStore.get() : null, visitor: visitorStore ? visitorStore.get() : null }) || null;
     }
     function endStage() { if (stopStage) { stopStage(); stopStage = null; } }
 

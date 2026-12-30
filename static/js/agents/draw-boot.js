@@ -12,7 +12,7 @@ import { fillNames } from './drawn-names.js';
 export function registerDrawLane() {
     let owner = null;
     let visitor = null;
-    setAgentHook('stage', (env) => { owner = env.owner || null; visitor = env.visitor || null; return startDrawLane({ state: env.state, owner, visitor, load: env.load }); });
+    setAgentHook('stage', (env) => { owner = env.owner || null; visitor = env.visitor || null; return startDrawLane({ state: env.state, owner, visitor, load: env.load, turned: env.turned }); });
     setAgentHook('drawing', (mount, env) => fillDrawing(mount, env));
     // the thumbnails are fetched with the same headers as every agent call (the owner header with login off)
     const api = createDrawApi({ getOwner: () => owner, getVisitor: () => visitor });

@@ -103,6 +103,7 @@ def test_the_page_scrolls_the_panel_in_one_place():
     assert {name: len(lines) for name, lines in found.items() if lines} == {
         "panel-sight.js": 1,
         "press-guard.js": 1,           # its own sentence: it looks anew itself
+        "panel-below.js": 1,           # within the lines at the foot, so that a Cancel there stays at its place: the list stays
         "panel-rows.js": 1,            # within the text of one row, to what has the focus there: the list stays
         "panel.js": 2,                 # Show, and the focus back to what opened the panel: the user's own presses
         "guide-run.js": 1, "unlock-dialog.js": 1,          # outside the panel

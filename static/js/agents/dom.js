@@ -68,13 +68,15 @@ function focusBox(el) { el.closest('.agents-row-actions, .agents-all, .agents-fo
 
 /**
  * Replace the children of `host` with `build()`'s, keeping the keyboard focus on the control that held it: the panel is repainted
- * when the state changes, and a focused button must not be lost with the node it was.
+ * when the state changes, and a focused button must not be lost with the node it was. A `build` that mended what stands gives back `host`.
  */
 export function repaint(host, build) {
     const active = document.activeElement;
     const key = active && host.contains(active) && active.dataset ? active.dataset.focusKey : null;
     const stopped = !!active && !!active.dataset && 'stops' in active.dataset;
-    host.replaceChildren(...[].concat(build()).filter(Boolean));      // all or nothing: where one cannot be put in, what stood there stays
+    const made = build();
+    if (made === host) return;
+    host.replaceChildren(...[].concat(made).filter(Boolean));      // all or nothing: where one cannot be put in, what stood there stays
     if (key) {
         const again = [...host.querySelectorAll('[data-focus-key]')].find((n) => n.dataset.focusKey === key);
         if (again && stopped && (again.disabled || !('stops' in again.dataset))) focusBox(again); else if (again) again.focus({ preventScroll: true });
