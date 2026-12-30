@@ -186,7 +186,7 @@ def test_cancel_stays_under_a_held_press_while_the_words_beside_it_change(world,
     page.mouse.up()
     page.locator(".agents-drawing").wait_for(state="detached", timeout=10000)
     assert _status(world, rid) == "cancelled", "the press counts"
-    assert now == box, f"the button has not moved: {box} {now}"
+    assert all(abs(now[side] - box[side]) <= 1 for side in box), f"the button has not moved: {box} {now}"
     assert same, "it is the same button"
 
 

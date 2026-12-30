@@ -141,7 +141,7 @@ test('the drawing status in the app says where it draws', async (t) => {
     assert.doesNotMatch(words({ renders, policy: { reach: {} } }), /in the background/);
 });
 
-test('a drawing keeps its Cancel while the words of its line change, and another drawing comes below it', async (t) => {
+test('a drawing keeps its Cancel while the words of its line change, and another drawing comes above it', async (t) => {
     install();
     t.after(() => { delete globalThis.document; });
     const { fillDrawing } = await import('../../../static/js/agents/drawing-status.js');
@@ -154,14 +154,47 @@ test('a drawing keeps its Cancel while the words of its line change, and another
     assert.equal(mount.firstChild.firstChild.firstChild, words, 'the same words are not put in again: a screen reader would say them again');
     assert.match(mount.textContent, /^Waiting to draw 2 plots/);
     fillDrawing(mount, { ...env, renders: [{ ...first, status: 'drawing', current: { index: 1, type: 'cell-plot' } }, second] });
-    assert.match(mount.textContent, /^Drawing 2 plots.*1 of 2.*Waiting to draw 1 plot/);
+    assert.match(mount.textContent, /^Waiting to draw 1 plot.*Drawing 2 plots.*1 of 2/);
     assert.equal(buttons().length, 2);
-    assert.equal(buttons()[0], stays);
-    const [, below] = buttons();
+    assert.equal(buttons()[1], stays);
+    const [above] = buttons();
     fillDrawing(mount, { ...env, renders: [second] });
-    assert.deepEqual(buttons(), [below], 'what ended goes, the other stays');
-    below.click();
+    assert.deepEqual(buttons(), [above], 'what ended goes, the other stays');
+    above.click();
     assert.deepEqual(canceled, ['s']);
+});
+
+test('a drawing that has ended leaves its place empty for a moment, whatever comes meanwhile, and takes it again if it is back', async (t) => {
+    install();
+    t.after(() => { delete globalThis.document; });
+    let now = 0;
+    t.mock.method(performance, 'now', () => now);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { fillDrawing, holds } = await import('../../../static/js/agents/drawing-status.js');
+    const mount = globalThis.document.createElement('div'), row = (id) => ({ id, status: 'queued', agent: `Agent ${id}`, total: 1 });
+    const fill = (...ids) => fillDrawing(mount, { api: {}, cancel: () => {}, renders: ids.map(row) });
+    const places = () => mount.childNodes.map((n) => n.dataset.line || '-');
+    fill('a', 'b', 'c');
+    const [c, , a] = mount.childNodes;
+    fill('a', 'c', 'd');
+    assert.deepEqual(places(), ['d', 'c', '-', 'a'], 'one ends and one comes at once');
+    assert.equal(mount.childNodes[2].textContent, '');
+    assert.equal(mount.childNodes[2].attrs['aria-hidden'], 'true');
+    fill('a', 'b', 'c', 'd');
+    assert.deepEqual(places(), ['d', 'c', 'b', 'a'], 'it is back');
+    assert.deepEqual([mount.childNodes[3], mount.childNodes[1]], [a, c], 'the others were not drawn anew');
+    fill('b', 'c', 'd');
+    fill('b', 'c');
+    assert.deepEqual(places(), ['-', 'c', 'b', '-']);
+    for (let i = 0; i < 8; i += 1) { now += 250; t.mock.timers.tick(250); }
+    assert.deepEqual(places(), ['c', 'b']);
+    const part = globalThis.document.createElement('div');
+    part.append(mount);
+    holds(part, mount.childNodes.length);
+    fill('b');
+    assert.ok('several' in part.dataset, 'the empty place counts');
+    for (let i = 0; i < 8; i += 1) { now += 250; t.mock.timers.tick(250); }
+    assert.deepEqual([places(), 'several' in part.dataset], [['b'], false], 'the limit goes with it');
 });
 
 test('no text of an agent module says "server" for itself: the app has the words of its host', () => {

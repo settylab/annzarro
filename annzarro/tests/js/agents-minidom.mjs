@@ -8,6 +8,7 @@ class E {
     prepend(...ns) { const rest = this.childNodes.filter((one) => !ns.includes(one)); this.childNodes = []; this.append(...ns, ...rest); }
     replaceChildren(...ns) { this.childNodes = []; this.append(...ns); }
     removeChild(n) { this.childNodes = this.childNodes.filter((x) => x !== n); } remove() { if (this.parentNode) this.parentNode.removeChild(this); } after() {}
+    replaceWith(n) { const host = this.parentNode; host.childNodes = host.childNodes.map((x) => (x === this ? n : x)); n.parentNode = host; this.parentNode = null; }
     get firstChild() { return this.childNodes[0] || null; }
     get textContent() { return this.childNodes.map((n) => n.textContent).join(''); } set textContent(t) { this.childNodes = [new T(t)]; }
     contains(n) { return n === this || this.childNodes.some((c) => c.nodeType === 1 && c.contains(n)); }

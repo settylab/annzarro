@@ -570,7 +570,7 @@ def test_a_drawing_that_waits_behind_another_is_seen_whole_in_the_foot_and_its_p
     page.wait_for_function("() => document.querySelectorAll('.agents-drawing button').length === 2 && document.querySelector('.agents-waits').offsetHeight")
     assert "waits for the drawing before it." in page.inner_text(".agents-below")
     assert page.evaluate("() => { const f = document.querySelector('.agents-below'); return f.scrollHeight - f.clientHeight; }") <= 0, "all three lines are seen whole"
-    page.evaluate("""() => { const { left, right, top, bottom } = document.querySelectorAll('.agents-drawing button')[1].getBoundingClientRect(); window.__there = null;
+    page.evaluate("""() => { const { left, right, top, bottom } = document.querySelector("[data-focus-key='cancel-d2']").getBoundingClientRect(); window.__there = null;
         const watch = new MutationObserver(() => { if (document.querySelectorAll('.agents-drawing button').length !== 1) return;
             watch.disconnect();
             setTimeout(() => { window.__there = [[left + 1, top + 1], [right - 1, bottom - 1], [(left + right) / 2, (top + bottom) / 2]].map(([x, y]) => {

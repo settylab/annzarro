@@ -1013,9 +1013,9 @@ def test_a_drawing_behind_another_has_its_row_and_its_own_cancel(on_server, brow
     ctx, page = _open(browser, root, mock)
     _panel(page)
     rows = page.locator(".agents-drawing > div")
-    assert rows.count() == 2 and "Drawing 2 plots for" in rows.nth(0).inner_text()
-    assert "waits for the drawing before it." in rows.nth(1).inner_text()
-    rows.nth(1).locator("button:text-is('Cancel')").click()
+    assert rows.count() == 2 and "Drawing 2 plots for" in rows.nth(1).inner_text()          # the newest on top
+    assert "waits for the drawing before it." in rows.nth(0).inner_text()
+    rows.nth(0).locator("button:text-is('Cancel')").click()
     _until_count(page, mock, "POST", "renders/r2/cancel", 1)
     assert mock.count("POST", "renders/r1/cancel") == []
     ctx.close()

@@ -18,12 +18,20 @@ export function createBelow(root, ...lines) {
     const sentences = new Set();  // lines that `say` has shown
     const waiting = new Set();    // lines that wait for the user's hand
     let room = 0;
+    let pressed = null;           // the drawing whose Cancel was pressed last
+    el.addEventListener('click', (event) => { pressed = event.target.closest?.('[data-line]') || pressed; }, true);
     let edge = 0;                 // where its upper edge stands in the window; 0 while the panel is shut
 
     /** Its greatest height. */
     function bound() {
         const most = [...sentences].some((line) => line.offsetHeight) ? root.clientHeight * WITH_A_SENTENCE : (root.clientHeight - parseFloat(getComputedStyle(root).scrollPaddingTop)) * MOST;
-        if (el.style.maxHeight !== `${Math.round(most)}px`) el.style.maxHeight = `${Math.round(most)}px`;      // at every scroll: a style that is set again may be told as a change
+        if (el.style.maxHeight === `${Math.round(most)}px`) return;      // at every scroll: a style that is set again may be told as a change
+        el.style.maxHeight = `${Math.round(most)}px`;
+        el.style.setProperty('--agents-foot', el.style.maxHeight);
+        const lines = el.contains(pressed) && pressed.closest('.agents-drawings');
+        if (!lines) return;
+        const its = pressed.getBoundingClientRect(), all = lines.getBoundingClientRect();      // of several drawings the one whose Cancel was pressed stays in sight
+        lines.scrollTop += Math.max(0, Math.ceil(its.bottom - all.bottom)) + Math.min(0, Math.floor(its.top - all.top));      // WebKit scrolls by whole pixels
     }
     function fit() {
         if (typeof ResizeObserver === 'undefined') return;       // Node tests have no layout
@@ -82,7 +90,6 @@ export function createBelow(root, ...lines) {
         const comes = !line.offsetHeight, under = comes && underHand();
         const kept = keeps.get(line);
         const place = line.offsetHeight, before = kept ? kept.own : place;
-        const lower = comes || sentences.has(line) ? null : line.getBoundingClientRect().bottom;
         paint();
         line.style.minHeight = '';
         const own = line.offsetHeight;
@@ -97,7 +104,6 @@ export function createBelow(root, ...lines) {
         }
         if (comes && line.offsetHeight) keepClear(line, under);
         fit();
-        if (lower !== null) el.scrollTop += line.getBoundingClientRect().bottom - lower;      // at its greatest height it cannot grow upwards: a Cancel stays all the same
     }
 
     /** Whether the lower end, `high` as it would be, lies over the stop under the user's hand. */
@@ -123,10 +129,13 @@ export function createBelow(root, ...lines) {
         wait(HAND_MS, 0);
     }
 
-    /** A sentence comes on top of the others. */
+    /** A sentence comes on top of the others, and begins in sight however the lines were scrolled. */
     function say(line, paint) {
         sentences.add(line);
-        if (!line.offsetHeight) el.prepend(line);
+        if (!line.offsetHeight) {
+            el.prepend(line);
+            el.scrollTop = 0;      // a drawing's Cancel sticks to the lower edge
+        }
         change(line, paint);
     }
     return { el, change, say };

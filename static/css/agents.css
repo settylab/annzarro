@@ -133,11 +133,31 @@ body:has(#agents-preview-bar) #agents-notices > :not([data-stranger]) { display:
 .agents-panel .btn[aria-disabled="true"] { opacity: 0.65; }
 .agents-panel { scroll-padding-bottom: var(--agents-below, 0px); }
 .agents-panel > .tab-content { padding-bottom: calc(5rem + var(--agents-below, 0px)); }      /* not the panel's own: the head and the parts' names stick only within what is above that */
-.agents-below { container: agents-below / inline-size; position: fixed; right: 0; bottom: 0; width: calc(min(26rem, 100vw) - 1px); overflow-y: auto; z-index: 2; padding: 0 1rem; background: var(--az-surface); }      /* over the panel's lower end (panel-below.js) */
+.agents-below { container: agents-below / inline-size; position: fixed; right: 0; bottom: 0; width: calc(min(26rem, 100vw) - 1px); overflow-y: scroll; z-index: 2; padding: 0 1rem; background: var(--az-surface); }      /* over the panel's lower end (panel-below.js) */
 .agents-below > * { display: flow-root; }      /* its height is with the room around what stands in it */
-.agents-below > :has(> .agents-drawing) { display: flex; flex-direction: column; justify-content: flex-end; }      /* longer or shorter words move no Cancel: they grow upwards */
+/* A drawing's Cancel is in sight, whatever else stands at the foot and however that is scrolled: longer or shorter words move it nowhere, they grow upwards. So does the whole as a drawing comes or ends, and it is scrolled from its lower end (column-reverse). */
+.agents-below > .agents-drawings { overflow-y: scroll; display: flex; flex-direction: column-reverse; position: sticky; bottom: 0; z-index: 1; background: var(--az-surface); }
+/* The room for both scroll bars is there from the start: a bar that comes would make the lines narrower, and what wraps by it higher. */
+.agents-below::-webkit-scrollbar-track, .agents-drawings::-webkit-scrollbar-track { background: transparent; }
+.agents-drawings > .agents-drawing { order: 1; }      /* above what is said of the app */
+.agents-drawings[data-several] { max-height: calc(var(--agents-foot, 100vh) - 3rem); overflow-anchor: none; }      /* several scroll within themselves: what stands above them can be reached. The empty place of one that has ended counts, or the others would move as it ends */
+.agents-below:has(.agents-drawing) { scroll-padding-bottom: 7.5rem; }      /* what has the focus there is not behind it */
 .agents-drawing .btn { align-self: flex-end; }
 .agents-below .agents-waits, .agents-below .agents-drawing, .agents-below .agents-not-yet, .agents-below .agents-not-drawn, .agents-aside .dialog-note { margin: 0.5rem 0; }
+/* Beside a sentence there is little room: the drawing says whose it is and no more. Its lower edge is the same, for the Cancel has just been pressed there. */
+.agents-below:has(.agents-not-yet:not([hidden]), .agents-not-drawn:not([hidden]), .agents-aside:not(:empty)) .agents-drawing { margin-top: 0; padding-top: 0.1rem; }
+.agents-below:has(.agents-not-yet:not([hidden]), .agents-not-drawn:not([hidden]), .agents-aside:not(:empty)) .agents-drawing .agents-frame-inline ~ span, .agents-below:has(.agents-not-yet:not([hidden]), .agents-not-drawn:not([hidden]), .agents-aside:not(:empty)) .agents-drawing span:has(+ .agents-frame-inline) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }      /* a screen reader has them all */
+.agents-below:has(.agents-not-yet:not([hidden]), .agents-not-drawn:not([hidden]), .agents-aside:not(:empty)) { scroll-padding-bottom: 4rem; }
+.agents-below:has(.agents-not-yet:not([hidden]), .agents-not-drawn:not([hidden]), .agents-aside:not(:empty)) .agents-drawings[data-several] { max-height: calc(var(--agents-foot, 100vh) / 2); }
+@container agents-below (max-width: 14em) {      /* very large letters: a line for the words, one for the name (the list has the whole) and the Cancel below them */
+    .agents-below .agents-drawing { margin-bottom: 0.2rem; }
+    .agents-drawing > div { flex-direction: column; gap: 0 !important; }
+    .agents-drawing > div > span { width: 100%; }
+    .agents-drawing > div > span, .agents-drawing span:has(+ .agents-frame-inline), .agents-drawing .agents-frame-inline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .agents-drawing span:has(+ .agents-frame-inline), .agents-drawing .agents-frame-inline { display: block; }
+    .agents-drawing .agents-frame-text { white-space: inherit; }
+    .agents-drawing .agents-frame-inline ~ span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+}
 .agents-waiting-head { position: relative; }
 .agents-waiting-head > .btn { position: absolute; right: 0; top: -0.25rem; }      /* it comes and goes without moving a card */
 .agents-over { overflow: hidden; border-style: dashed; }
