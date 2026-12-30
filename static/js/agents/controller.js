@@ -268,7 +268,7 @@ export function createController(env) {
                     grant = held;
                     return other ? { note: ASKS_OTHERWISE } : {};
                 },
-                ask: (kept) => askAllow({ grant, policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [], look: () => api.everyFound(), ...kept }),
+                ask: (kept) => askAllow({ grant, policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [], ...kept }),
                 send: async (answer) => {
                     let refused = null;
                     panel.answered(grant.id);       // in the dialog, not on its card
@@ -338,7 +338,7 @@ export function createController(env) {
             panel.focusAfter(place);
         },
         usePage: (grant) => act(grant.id, (a) => a.usePage(grant.id, ownPage(), grant.version)),
-        paste: createPasting({ found: () => api.everyFound(), state: () => latest, datasets: () => env.openDatasets(), page: () => ownPage(), ask, look, notDone, shown: (id) => panel.showRequest(id), watch }),
+        paste: createPasting({ state: () => latest, datasets: () => env.openDatasets(), page: () => ownPage(), ask, look, notDone, shown: (id) => panel.showRequest(id), watch }),
         draw: (render) => act(render.id, (a) => a.consent(render.id)),
         decline: (render) => act(render.id, (a) => a.decline(render.id)),
         pageId,

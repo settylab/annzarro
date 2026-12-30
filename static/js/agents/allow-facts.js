@@ -18,11 +18,15 @@ export function fromWords(address) {
 }
 
 /** "with the pairing code you made at 14:02" or "under your account, without a code" (said after where it came from); '' for a grant that says nothing. */
+// export-unused-ok: held to its words by annzarro/tests/js/agents-evux-page.test.mjs
 export function howWords(grant, now = new Date()) {
     if (grant.via === 'code') return grant.code_made ? `with the pairing code you made at ${clock(grant.code_made, now)}` : 'with a pairing code';
     if (grant.via === 'local') return 'under your account, without a code';
     return '';
 }
+
+/** Where an agent that waits came from, how and when, in one line: on its card and in the question. */
+export const cameWords = (grant, now = new Date()) => [`From ${fromWords(grant.last_address) || 'an address that was not recorded'}`, howWords(grant, now), clock(grant.created, now) || 'now'].filter(Boolean).join(' \u00b7 ');
 
 /** What to say of an agent that has this one's name: `{id, status, created}` of it, or null. The names are compared by the server. */
 export function sameNameAs(grant, grants) {

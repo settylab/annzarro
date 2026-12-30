@@ -163,3 +163,7 @@ body:has(#agents-preview-bar) #agents-notices > :not([data-stranger]) { display:
 .agents-over { overflow: hidden; border-style: dashed; }
 .agents-asks-again { display: flex; align-items: center; gap: 0.5rem; height: 2.75rem; padding: 0 0.6rem; margin-bottom: 0.5rem; border: 1px solid var(--az-border); border-radius: 0.25rem; }
 .agents-asks-again-words { flex: 1 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* two sentences with one place: which of them is read changes, and nothing below moves */
+.agents-one-of-two { display: grid; }
+.agents-one-of-two > * { grid-area: 1 / 1; }
+.agents-one-of-two[data-on='true'] > :first-child, .agents-one-of-two[data-on='false'] > :last-child { visibility: hidden; }

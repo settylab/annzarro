@@ -1,5 +1,5 @@
 /**
- * "Every dataset I can open here, now and later": the tick where an agent is allowed, and its lines in the agent's row. It is a rule with an
+ * "Every dataset I can open", in the row of an allowed agent. It is a rule with an
  * end, not a list: the server asks at each call whether the user may open the dataset. Images have one choice for all of them, which begins at
  * asking each time; Values are never given.
  */
@@ -13,44 +13,12 @@ import { givesImages, imagesBy } from './panel-levels.js';
 import { standing } from './images-reach.js';
 
 const DAYS = limits.everyDatasetS / 86400;
-const LABEL = 'Every dataset I can open here, now and later';
 const READS = 'The agent can read the names of all of them. What it reads leaves this AnnZarro for wherever the agent runs and for the service behind it.';
 const ENDS = `It ends by itself after ${DAYS} days. Values are not included.`;
 const ASKS_IMAGES = ' Images ask each time until you choose otherwise in its row.';
-const KEEP_ONE = 'To keep a dataset out, allow the agent first without this, then choose in its row.';
 const LEVEL = named(enums.levels);
 const COUNTS_THERE = 'What it may do without asking counts for these datasets too';
 const ALL_USERS = 'You are an administrator: these are the datasets of all users.';
-
-/** What the server says it would reach. */
-function foundWords({ count, complete, left_out: leftOut }) {
-    return `AnnZarro found ${count} dataset${count === 1 ? '' : 's'}${complete ? '.' : '; the search stopped at its limit, others are not included.'}${
-        leftOut ? ' Datasets in folders whose names it cannot tell apart are not included. You can choose them by name.' : ''}`;
-}
-
-/**
- * The tick of the two dialogs that allow an agent; it is never set beforehand.
- * @param {{policy: object, checked?: boolean, look?: () => Promise<{count: number, complete: boolean, left_out: boolean}>}} p - `checked`: the user set it before
- *     they went to choose datasets; `look`: asks the server what the rule would reach
- * @returns {{nodes: Node[], on: () => boolean, onChange: (then: () => void) => void}}
- */
-export function everyTick({ policy, checked = false, look }) {
-    if (!policy || !policy.every_dataset) return { nodes: [], on: () => false, onChange: () => {} };
-    const input = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: 'agents-allow-every', checked, 'aria-describedby': 'agents-allow-every-about' } });
-    const found = h('div', { attrs: { 'aria-live': 'polite' } });
-    const about = h('div', { class: 'form-text', attrs: { id: 'agents-allow-every-about' } }, `${READS} ${ENDS}${ASKS_IMAGES} ${KEEP_ONE}`,
-        ...(policy.every_of_all_users ? [h('div', { class: 'fw-semibold', text: ALL_USERS })] : []), found);
-    let asked = false;
-    const show = async () => {
-        if (!input.checked || asked || !look) return;
-        asked = true;
-        found.textContent = 'Looking for your datasets\u2026';
-        try { found.textContent = foundWords(await look()); } catch { asked = false; found.textContent = 'AnnZarro could not say how many there are.'; }
-    };
-    input.addEventListener('change', show);
-    show();
-    return { nodes: [h('div', { class: 'form-check mt-2' }, input, h('label', { class: 'form-check-label', text: LABEL, attrs: { for: 'agents-allow-every' } })), about], on: () => !!input.checked, onChange: (then) => input.addEventListener('change', then) };
-}
 
 const TAKE = 'Take away this dataset';
 

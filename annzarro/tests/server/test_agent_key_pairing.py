@@ -250,6 +250,22 @@ def test_five_agents_and_a_request_that_replaces_one(made):
     assert waiting.collect(invite)["status"] == "allowed"
 
 
+def test_an_agent_that_replaces_one_with_wider_rights_asks_before_every_picture_and_every_change(made):
+    app, clock, tab = made
+    _, old, _ = connected(app, tab, "Wide")
+    assert tab.post(f"grants/{old}/scope", {"dataset": "a.zarr", "images": "on", "version": tab.row(old)["version"]}).status_code == 200
+    assert tab.post(f"grants/{old}/level", {"level": "change", "page": tab.load, "version": tab.row(old)["version"]}).status_code == 200
+
+    def stands(gid):
+        data = store.read(app.config)
+        return levels.of(app.config, data["grants"][gid])["level"], set(grants.images_told(app.config, data, data["grants"][gid])["now"]["datasets"].values())
+    assert stands(old) == ("change", {"always"})
+    new, invite = Agent(app, "New"), tab.prompt()
+    tab.paste(new.code(invite), replaces=old)
+    gid = new.collect(invite)["grant"]
+    assert stands(gid) == ("ask", {"ask"}) and tab.row(old)["status"] != "allowed"
+
+
 @pytest.mark.parametrize("how", ["deny", "lock", "pause_all", "revoke_all"])
 def test_a_request_that_was_taken_back_is_not_collected(made, how):
     app, clock, tab = made

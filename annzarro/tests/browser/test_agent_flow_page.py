@@ -131,7 +131,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         page.click("button:has-text('Review…')")
         dialog_open(page)
         dialog = page.inner_text(".agents-dialog")
-        assert "Let this agent see my current view" in dialog and "the names of the groups of a column" in dialog
+        assert "It may see my current view" in dialog and "It asks you before every picture and every change." in dialog
         assert page.is_checked("#agents-allow-view") is False
         page.check("#agents-allow-view")
         with page.expect_response(lambda r: r.url.endswith("/api/v1/agent/view") and r.request.method == "PUT", timeout=60000):

@@ -8,7 +8,7 @@ import { h, button, clock, framed, quoted, conditionLines } from './dom.js';
 import { agentRequest, agentName } from './frame.js';
 import { kindLabel } from './panel-kinds.js';
 import { agentHook } from './hooks.js';
-import { fromWords, howWords, ALLOW_ONLY_AFTER } from './allow-facts.js';
+import { cameWords, ALLOW_ONLY_AFTER } from './allow-facts.js';
 import { datasetElement } from './dataset-name.js';
 import { enums } from './contract.js';
 import { arrivalCards, elsewhereLines } from './panel-requests.js';
@@ -46,11 +46,9 @@ function consentCard(render, ctx) {
 }
 
 function pendingCard(grant, ctx) {
-    const from = fromWords(grant.last_address);
-    const how = howWords(grant);
     return h('div', { class: 'agents-card', attrs: { tabindex: '-1' }, data: { grant: grant.id } },
         h('div', {}, agentName(grant.name), ' wants to connect.'),
-        h('div', { class: 'small text-muted' }, [from ? `From ${from}` : '', how, clock(grant.created)].filter(Boolean).join(' · ')),
+        h('div', { class: 'small text-muted' }, cameWords(grant)),
         h('div', { class: 'small' }, ALLOW_ONLY_AFTER),
         grant.way === undefined ? null : h('div', { class: 'small', text: THIS_PAGE }),
         h('div', { class: 'd-flex gap-2 mt-1' }, button('Review…', () => ctx.askAllowFor(grant), { kind: 'primary', focusKey: `review-${grant.id}` }), button('Deny', () => ctx.act(grant.id, (api) => api.deny(grant.id)), { focusKey: `deny-w-${grant.id}`, attrs: { 'data-stops': '' } })));

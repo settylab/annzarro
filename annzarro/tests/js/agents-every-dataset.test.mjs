@@ -1,10 +1,10 @@
-// "Every dataset I can open here" in the question that allows an agent and in the agent's row (static/js/agents/every-dataset.js).
+// "Every dataset I can open" in the agent's row (static/js/agents/every-dataset.js).
 //
 // Run: `node --test annzarro/tests/js/agents-every-dataset.test.mjs` (node >= 18).
 import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { install } from './agents-minidom.mjs';
-const { everyTick, everyLines } = await import('../../../static/js/agents/every-dataset.js');
+const { everyLines } = await import('../../../static/js/agents/every-dataset.js');
 
 const text = (nodes) => nodes.map((n) => n.textContent).join('|');
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -13,26 +13,6 @@ const lines = (over, policy = { every_dataset: true }) => text(everyLines(grant(
 
 beforeEach(() => { install(); });
 afterEach(() => { delete globalThis.document; });
-
-test('the tick is there only where it is offered, never set beforehand, and says what it reaches once it is set', async () => {
-    assert.deepEqual(everyTick({ policy: {} }).nodes, []);
-    const tick = everyTick({ policy: { every_dataset: true } });
-    assert.equal(tick.on(), false);
-    assert.match(text(tick.nodes), /names of all of them\..*for the service behind it\..*after 7 days/);
-    assert.doesNotMatch(text(tick.nodes), /administrator/);
-    const looked = [];
-    const look = async () => { looked.push(1); return { count: 3, complete: false, left_out: true }; };
-    const set = everyTick({ policy: { every_dataset: true, every_of_all_users: true }, look });
-    const box = set.nodes[0].querySelector('input');
-    await settle();
-    assert.equal(looked.length, 0, 'the search is not made before the user ticks it');
-    box.checked = true;
-    box.listeners.change[0]();
-    await settle();
-    assert.match(text(set.nodes), /You are an administrator: these are the datasets of all users\./);
-    assert.match(text(set.nodes), /AnnZarro found 3 datasets; the search stopped at its limit, others are not included\. .*by name/);
-    assert.equal(looked.length, 1);
-});
 
 test('the row says until when, what stays out and what was used, and offers it to no agent that came by a one-time code', () => {
     assert.equal(lines({ way: undefined }), '');
@@ -107,15 +87,21 @@ test('the way back says what it does while the rule holds', async () => {
     }
 });
 
-test('with no dataset open, Allow works only once the tick is set', async () => {
+test('the first question says that every picture and every change asks, and offers nothing wider', async () => {
+    const { allowChoices, asksWords } = await import('../../../static/js/agents/allow-choices.js');
+    for (const images of ['on', 'ask', 'off']) {
+        const policy = { images, every_dataset: true };
+        const { nodes, none } = allowChoices({ datasets: [{ path: 'a.zarr', label: 'a.zarr' }], policy, more() {} });
+        assert.equal(asksWords(policy).textContent, images === 'off' ? 'It gets no pictures: images are switched off here. It asks you before every change.' : 'It asks you before every picture and every change.');
+        assert.equal(text(nodes).includes('every picture leave'), images !== 'off');
+        assert.deepEqual(nodes.flatMap((n) => [...n.querySelectorAll('input'), ...n.querySelectorAll('select')]).map((n) => n.attrs.id), ['agents-allow-ds-0', 'agents-allow-view']);
+        assert.equal(none, false);
+    }
+});
+
+test('with no dataset open there is nothing to allow, and the question says how to name one', async () => {
     const { allowChoices } = await import('../../../static/js/agents/allow-choices.js');
-    const choices = allowChoices({ datasets: [], policy: { every_dataset: true }, more() {} });
-    const allow = {};
-    choices.enable(allow);
-    assert.equal(allow.disabled, true);
-    const box = choices.nodes.flatMap((n) => [...n.querySelectorAll('input')]).find((n) => n.attrs.id === 'agents-allow-every');
-    box.checked = true;
-    box.listeners.change.forEach((f) => f());
-    assert.equal(allow.disabled, false);
-    assert.equal(choices.read().every, true);
+    const { nodes, none } = allowChoices({ datasets: [], policy: { every_dataset: true }, more() {} });
+    assert.equal(none, true);
+    assert.match(text(nodes), /Open a dataset first, or choose some: an agent can only read the datasets you name here\..*Choose datasets/);
 });

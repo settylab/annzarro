@@ -31,16 +31,13 @@ const dialogText = async (grant, extra = {}) => {
 test("the Allow dialog names the address, how the agent came, when, and the sentence that stops a leaked code (M13)", async () => {
     const t = await dialogText(pending());
     assert.match(t, /wants to connect\./);
-    assert.match(t, /From.*10\.9\.8\.7/);
-    assert.ok(t.includes(`with the pairing code you made at ${hm("2026-12-12T14:02:00Z")}`));
-    assert.ok(t.includes(`When${hm("2026-12-12T14:30:00Z")}`));
+    assert.ok(t.includes(`From 10.9.8.7 · with the pairing code you made at ${hm("2026-12-12T14:02:00Z")} · ${hm("2026-12-12T14:30:00Z")}`), t);
     assert.match(t, /Allow only after your agent says it is waiting for you\./);
 });
 
 test("a --local grant says it came from AnnZarro's own computer without a code; that is what a loopback address reads", async () => {
     const t = await dialogText(pending({ via: "local", code_made: null, last_address: "127.0.0.1" }));
-    assert.match(t, /From.*AnnZarro’s own computer/);
-    assert.match(t, /How.*under your account, without a code/);
+    assert.match(t, /From AnnZarro’s own computer · under your account, without a code · /);
 });
 
 test("an agent that bears the name of another is said to be another one (M13)", async () => {

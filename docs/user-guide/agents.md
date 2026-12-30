@@ -88,7 +88,7 @@ shows there once the agent belongs to the page you are in.
 
 ## Allow
 
-The question lists what the agent will be able to do. You select the datasets it may read. **Let this agent see my current view** is off unless you
+You select the datasets the agent may read. It asks you before every picture and every change; what it may do without asking you choose later, in its row. **It may see my current view** is off unless you
 select it; it also shows the agent the text you typed into a table's search.
 
 **Choose datasets…** adds datasets you do not have open. It shows the dataset browser with a tick at each dataset: a
@@ -99,8 +99,8 @@ it more, **Take away this dataset** ends its access to one: drawings and proposa
 
 ### Every dataset you can open
 
-Where your site offers it, **Every dataset I can open here, now and later** lets the agent read all of them without naming any, also those that
-are added while it holds. It is off unless you tick it, here or in the agent's row.
+Where your site offers it, **Every dataset I can open…** in the agent's row lets the agent read all of them without naming any, also those that
+are added while it holds. The question that allows an agent does not offer it.
 
 - It ends by itself after {limit}`every.DAYS` days. The row shows the day and has **Renew**. **Only the ones I name** ends it at once.
 - The agent can read the names of all your datasets, and a name can say something about a sample. For an administrator these are the datasets of all
@@ -109,7 +109,7 @@ are added while it holds. It is off unless you tick it, here or in the agent's r
 - **Images of all of them** in the row is one choice for all, also for datasets that are added later. It starts at **As above**. Values are not included. A dataset you gave by name
   keeps its own choice, also after the {limit}`every.DAYS` days; where you made none, it asks after **Ask each time** or **Off** for all, also once the rule has ended, and after **Always** or **As above** it follows the agent's row.
   **As above** in that dataset's own line lets it follow the agent's row again.
-- To keep datasets out from the start, allow the agent without this, press **Keep datasets out…** in its row and tick them, then press **Every dataset I can
+- To keep datasets out from the start, press **Keep datasets out…** in its row and tick them, then press **Every dataset I can
   open…**. Later, **Take away this dataset** keeps one out. It stays out, also when you renew, until you let it back in where the row lists it, or
   choose it by name. A copy of it is another dataset, which the agent can read.
 - An agent that connected with a pairing code cannot have it.

@@ -315,6 +315,63 @@ def waiting(world, page, folder):
     return agent
 
 
+#: a button's place, and how far the question is scrolled
+PLACE = "() => { const b = [...document.querySelectorAll('.agents-dialog .modal-footer button')].at(-1).getBoundingClientRect(); return [b.x, b.y, b.width, b.height, document.querySelector('.agents-dialog').scrollTop]; }"
+
+
+@pytest.mark.parametrize("way", ["here", "pasted"])
+@pytest.mark.parametrize("size", [(1440, 900), (390, 844), (320, 640)], ids=str)
+def test_the_question_says_first_that_every_picture_asks_and_the_tick_moves_nothing(world, size, way, tmp_path):
+    page = world.page()
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    if way == "here":
+        waiting(world, page, tmp_path)
+    else:
+        agents(page)
+        connect = world.user("POST", "/api/v1/agent/prompt", {})["connect"]
+        agent = StandIn(f"`annzarro agent connect {world.root} {connect} --name <a short name for yourself>`", tmp_path, "Pasted agent")
+        page.fill("#agents-paste", agent.printed())
+        page.press("#agents-paste", "Enter")
+        dialog_open(page)
+    said = page.inner_text(".agents-dialog")
+    asks = page.locator(".agents-dialog", has_text="It asks you before every picture and every change.").locator("p", has_text="It asks you before")
+    box = asks.bounding_box()
+    assert box["y"] >= 0 and box["y"] + box["height"] <= size[1], "in sight as the question opens"
+    assert said.index("It asks you before") < said.index("Datasets it may read") and "Every dataset I can open" not in said
+    off, on = "Off: this agent does not see your view.", "On: this page sends your view"
+    assert off in said and on not in said
+    page.locator("#agents-allow-view").scroll_into_view_if_needed()
+    before = page.evaluate(PLACE)
+    page.click("#agents-allow-view")
+    now = page.inner_text(".agents-dialog")
+    assert on in now and off not in now and page.evaluate(PLACE) == before, "the button stays where it was"
+    page.click("#agents-allow-view")
+    assert off in page.inner_text(".agents-dialog") and page.evaluate(PLACE) == before
+
+
+def test_the_whole_question_is_answered_with_the_keys_in_a_small_window(world, tmp_path):
+    page = world.page()
+    page.set_viewport_size({"width": 320, "height": 640})
+    agent = waiting(world, page, tmp_path)
+
+    def on_to(what):
+        for _ in range(12):
+            page.keyboard.press("Tab")
+            if page.evaluate(f"() => document.activeElement.matches({json.dumps(what)})"):
+                return
+        raise AssertionError(f"the keys do not reach {what}")
+    on_to("#agents-allow-ds-0")
+    on_to("#agents-allow-view")
+    page.keyboard.press("Space")
+    on_to(".modal-footer .btn-primary")
+    assert page.evaluate("() => { const b = document.activeElement.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }"), "the button is in sight"
+    page.keyboard.press("Enter")
+    page.wait_for_selector(".agents-dialog", state="detached")
+    page.wait_for_selector(f".agents-row[data-grant='{agent.grant}']", state="attached")
+    grant = granted(world, agent.grant)
+    assert grant["status"] == "allowed" and grant["see_view"] is True and grant["datasets"] == [world.a]
+
+
 def granted(world, gid):
     return next(g for g in world.state()["grants"] if g["id"] == gid)
 
