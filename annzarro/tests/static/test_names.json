@@ -2744,8 +2744,10 @@
  ],
  "annzarro/tests/browser/test_agents_every_dataset.py": [
   "test_a_dataset_is_kept_out_before_the_rule_begins_and_let_back_in",
+  "test_a_press_as_the_number_comes_asks_to_look_first",
   "test_its_rows_have_their_names_while_the_next_state_is_on_its_way",
   "test_one_choice_for_images_counts_for_a_dataset_that_was_never_named",
+  "test_the_question_says_how_many_and_its_buttons_stay",
   "test_the_row_sets_it_shows_what_was_used_takes_away_and_ends_it",
   "test_the_rule_reaches_a_dataset_that_comes_later",
   "test_the_two_buttons_of_the_rule_do_not_touch"
@@ -11319,6 +11321,7 @@
  ],
  "annzarro/tests/js/agents-every-dataset.test.mjs": [
   "the first question says that every picture and every change asks, and offers nothing wider",
+  "the question in the row says how many datasets it reaches before it is answered, and all users where that is so",
   "the question says that what the agent may do without asking counts there too, for an agent that has such a level",
   "the row says until when, what stays out and what was used, and offers it to no agent that came by a one-time code",
   "the way back says what it does while the rule holds",

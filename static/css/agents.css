@@ -167,3 +167,6 @@ body:has(#agents-preview-bar) #agents-notices > :not([data-stranger]) { display:
 .agents-one-of-two { display: grid; }
 .agents-one-of-two > * { grid-area: 1 / 1; }
 .agents-one-of-two[data-on='true'] > :first-child, .agents-one-of-two[data-on='false'] > :last-child { visibility: hidden; }
+.agents-room { display: grid; }
+.agents-room > *, .agents-room::after { grid-area: 1 / 1; }
+.agents-room::after { content: attr(data-longest); visibility: hidden; }

@@ -35,14 +35,14 @@ test('the row says until when, what stays out and what was used, and offers it t
 test('the question says that what the agent may do without asking counts there too, for an agent that has such a level', async () => {
     for (const [level, said] of [['ask', false], ['add', true], ['change', true]]) {
         const card = globalThis.document.createElement('div');
-        const nodes = everyLines(grant({ level }), { act() {}, policy: { every_dataset: true }, names: {} }, card);
+        const nodes = everyLines(grant({ level }), { act() {}, policy: { every_dataset: true }, names: {}, everyFound: async () => ({ count: 2, complete: true, left_out: false }) }, card);
         [...nodes[0].querySelectorAll('button')].find((b) => b.textContent.startsWith('Every dataset I can open')).listeners.click[0]({ stopPropagation() {} });
         await settle();
         assert.match(card.textContent, /read every dataset you can open here, now and later\?/);
         assert.equal(card.textContent.includes('What it may do without asking counts for these datasets too, while one is open.'), said, level);
     }
     const card = globalThis.document.createElement('div');
-    const nodes = everyLines(grant({ level: 'add', images: { now: { datasets: {}, others: null, ruled: 'level' }, lifted: true } }), { act() {}, policy: { every_dataset: true }, names: {} }, card);
+    const nodes = everyLines(grant({ level: 'add', images: { now: { datasets: {}, others: null, ruled: 'level' }, lifted: true } }), { act() {}, policy: { every_dataset: true }, names: {}, everyFound: async () => ({ count: 2, complete: true, left_out: false }) }, card);
     [...nodes[0].querySelectorAll('button')].find((b) => b.textContent.startsWith('Every dataset I can open')).listeners.click[0]({ stopPropagation() {} });
     await settle();
     assert.match(card.textContent, /counts for these datasets too: their images are drawn without asking\./);
@@ -104,4 +104,22 @@ test('with no dataset open there is nothing to allow, and the question says how 
     const { nodes, none } = allowChoices({ datasets: [], policy: { every_dataset: true }, more() {} });
     assert.equal(none, true);
     assert.match(text(nodes), /Open a dataset first, or choose some: an agent can only read the datasets you name here\..*Choose datasets/);
+});
+
+test('the question in the row says how many datasets it reaches before it is answered, and all users where that is so', async () => {
+    const answers = [[async () => ({ count: 1, complete: true, left_out: false }), /AnnZarro found 1 dataset\.$/],
+        [async () => ({ count: 3, complete: false, left_out: true }), /AnnZarro found 3 datasets; the search stopped at its limit, others are not included\. .*by name\.$/],
+        [async () => { throw new Error('no answer'); }, /AnnZarro could not say how many there are\.$/]];
+    for (const [everyFound, words] of answers) {
+        const card = globalThis.document.createElement('div'), sent = [];
+        const policy = { every_dataset: true, every_of_all_users: true };
+        const rows = everyLines(grant(), { act: (...a) => sent.push(a), policy, names: {}, everyFound }, card);
+        const press = rows.flatMap((n) => [...n.querySelectorAll('button')]).find((b) => b.textContent.startsWith('Every dataset I can open'));
+        press.listeners.click[0]();
+        const said = () => card.querySelector('span').textContent;
+        assert.match(said(), /You are an administrator: these are the datasets of all users\. AnnZarro is counting your datasets…$/);
+        await settle();
+        assert.match(said(), words);
+        assert.equal(sent.length, 0);
+    }
 });

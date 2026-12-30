@@ -5,9 +5,12 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import time
 
+import pytest
+
 from annzarro.tests.browser.agents_parts import unfold_datasets
 from annzarro.tests.browser.test_agents_choose_datasets import GIVE, agents, browser_row, choosing, closed, made, tick, world  # noqa: F401
 from annzarro.tests.browser.test_agents_levels import browser, owner_server  # noqa: F401  (fixtures)
+from annzarro.tests.browser.waits import card_stood
 
 RULE = ".agents-row .agents-every"
 
@@ -17,6 +20,7 @@ def press(page, where, text):
 
 
 def confirm(page, text):
+    page.wait_for_function("() => ![...document.querySelectorAll('.session-card-ask')].some((ask) => ask.textContent.includes('is counting your datasets'))")
     page.locator(".session-card-ask button", has_text=text).click()
 
 
@@ -29,6 +33,8 @@ def test_the_rule_reaches_a_dataset_that_comes_later(world, made):  # noqa: F811
     agents(page)
     assert not reads(world.agent, "b.zarr")
     press(page, RULE, "Every dataset I can open")
+    page.locator(".session-card-ask", has_text="AnnZarro found 2 datasets.").wait_for()
+    assert world.grant()["every"] is None, "it is said before the answer"
     confirm(page, "Let it")
     page.locator(RULE, has_text="Can read every dataset you can open, until").wait_for()
     assert reads(world.agent, "b.zarr")
@@ -38,6 +44,71 @@ def test_the_rule_reaches_a_dataset_that_comes_later(world, made):  # noqa: F811
         assert time.monotonic() < end, "a dataset that came later is not reached"
         with page.expect_response(lambda r: "/agent/state" in r.url, timeout=30000):          # the page asks every few seconds
             pass
+
+
+FOUND = "AnnZarro found 4321 datasets; the search stopped at its limit, others are not included. Datasets in folders whose names"
+PLACES = "() => [...document.querySelectorAll('.session-card-ask button')].map((b) => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })"
+
+
+def _counting(page):
+    """The question, open and at rest, while the server still counts; returns what lets the number come."""
+    held = []
+    page.route("**/api/v1/agent/every", lambda route: held.append(route))
+    press(page, RULE, "Every dataset I can open")
+    page.locator(".session-card-ask", has_text="AnnZarro is counting your datasets").wait_for()
+    card_stood(page)
+
+    def come():
+        held.pop().fulfill(json={"count": 4321, "complete": False, "left_out": True})
+        page.locator(".session-card-ask", has_text=FOUND).wait_for()
+    return come
+
+
+@pytest.mark.parametrize("size", [(1440, 900), (320, 640)], ids=str)
+def test_the_question_says_how_many_and_its_buttons_stay(world, size):  # noqa: F811
+    page = world.page()
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    agents(page)
+    come = _counting(page)
+    before = page.evaluate(PLACES)
+    come()
+    assert page.evaluate(PLACES) == before and len(before) == 2, "neither button moves"
+    page.unroute_all(behavior="ignoreErrors")
+
+
+def _pressed_as_it_comes(page, come):
+    """Press "Let it" as the number comes; returns where that is, and how many ms after the words changed the page had the press."""
+    box = page.locator(".session-card-ask button", has_text="Let it").bounding_box()
+    at = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(*at)
+    page.evaluate("""() => { const ask = document.querySelector('.session-card-ask'); window.__ms = null; let came = null;
+        new MutationObserver(() => { came ??= performance.now(); }).observe(ask, { childList: true, characterData: true, subtree: true });
+        document.addEventListener('pointerdown', () => { window.__ms = performance.now() - came; }, { capture: true, once: true }); }""")
+    come()
+    page.mouse.click(*at)
+    return at, page.evaluate("() => window.__ms")
+
+
+def test_a_press_as_the_number_comes_asks_to_look_first(world):  # noqa: F811
+    page = world.page()
+    agents(page)
+    for _ in range(6):
+        at, ms = _pressed_as_it_comes(page, _counting(page))
+        if ms < 500:
+            break
+        # the machine was slow, so the press came late and may count: the question is asked once more
+        page.wait_for_function("(rule) => document.querySelector('.agents-too-soon') || document.querySelector(rule).textContent.includes('Can read every dataset')", arg=RULE)
+        counted = world.grant()["every"] is not None
+        (press(page, RULE, "Only the ones I name") if counted else page.locator(".session-card-ask button", has_text="Cancel").click())
+        page.locator(".session-card-ask").wait_for(state="detached")
+        page.locator(f"{RULE} button", has_text="Every dataset I can open").wait_for()
+    assert ms < 500, "the case: a press as the number comes"
+    assert page.locator(".agents-too-soon").inner_text(timeout=3000) == "This has just changed. Look at it, then press again."
+    assert world.grant()["every"] is None and page.locator(".session-card-ask", has_text=FOUND).count() == 1, "the question stands, and nothing is given"
+    card_stood(page)
+    page.mouse.click(*at)
+    page.locator(RULE, has_text="Can read every dataset you can open, until").wait_for()
+    page.unroute_all(behavior="ignoreErrors")
 
 
 def test_the_row_sets_it_shows_what_was_used_takes_away_and_ends_it(world):  # noqa: F811

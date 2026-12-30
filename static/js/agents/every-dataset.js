@@ -20,6 +20,19 @@ const LEVEL = named(enums.levels);
 const COUNTS_THERE = 'What it may do without asking counts for these datasets too';
 const ALL_USERS = 'You are an administrator: these are the datasets of all users.';
 
+/** What the server says it would reach. */
+function foundWords({ count, complete, left_out: leftOut }) {
+    return `AnnZarro found ${count} dataset${count === 1 ? '' : 's'}${complete ? '.' : '; the search stopped at its limit, others are not included.'}${
+        leftOut ? ' Datasets in folders whose names it cannot tell apart are not included. You can choose them by name.' : ''}`;
+}
+
+/** How many datasets it would reach now, for the question before it: said as soon as the server has counted. The room of the longest answer is kept from the start, so no button moves. */
+function reach(everyFound) {
+    const said = h('span', { text: 'AnnZarro is counting your datasets\u2026' });
+    everyFound().then((found) => { said.textContent = foundWords(found); }, () => { said.textContent = 'AnnZarro could not say how many there are.'; });
+    return h('span', { class: 'agents-room', attrs: { 'aria-live': 'polite' }, data: { longest: foundWords({ count: 99999, complete: false, left_out: true }) } }, said);
+}
+
 const TAKE = 'Take away this dataset';
 
 /** "Take away" of one dataset, asked once. The mark says which one: a name can be another dataset's by the time it is pressed. */
@@ -86,7 +99,7 @@ export function everyLines(grant, ctx, card) {
     const set = (on) => act(grant.id, (api) => api.everyDataset(grant.id, on, grant.version));
     const ask = async () => {
         const word = standing(grant).ruled, drawn = word === 'level' || word === 'always';
-        if (await askInCard(card, ['Let ', framed(grant.name), ` read every dataset you can open here, now and later? ${THEN_READS} ${READS} ${ENDS}${drawn || policy.images === 'off' ? '' : ASKS_IMAGES}${grant.level && grant.level !== LEVEL.ask ? ` ${COUNTS_THERE}${drawn ? ': their images are drawn without asking' : ', while one is open'}.` : ''}${policy.every_of_all_users ? ` ${ALL_USERS}` : ''}`], 'Let it')) set(true);
+        if (await askInCard(card, ['Let ', framed(grant.name), ` read every dataset you can open here, now and later? ${THEN_READS} ${READS} ${ENDS}${drawn || policy.images === 'off' ? '' : ASKS_IMAGES}${grant.level && grant.level !== LEVEL.ask ? ` ${COUNTS_THERE}${drawn ? ': their images are drawn without asking' : ', while one is open'}.` : ''}${policy.every_of_all_users ? ` ${ALL_USERS}` : ''} `, reach(ctx.everyFound)], 'Let it')) set(true);
     };
     const live = !!(rule && rule.until);
     const over = !!(rule && rule.begun && !live);
