@@ -3541,6 +3541,7 @@
   "test_a_view_that_does_not_open_during_a_preview_leaves_the_users_own",
   "test_a_view_that_does_not_open_over_a_stuck_proposal_leaves_it_its_bar",
   "test_a_view_the_user_opens_during_a_preview_is_theirs",
+  "test_an_error_of_the_page_itself_is_counted",
   "test_forward_onto_the_discarded_entry_leaves_a_stuck_proposal_its_bar",
   "test_from_a_layout_without_data_the_step_back_brings_the_users_view",
   "test_the_other_ways_to_open_something_over_a_stuck_proposal",

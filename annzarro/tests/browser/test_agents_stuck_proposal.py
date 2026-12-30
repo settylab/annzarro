@@ -22,6 +22,29 @@ from annzarro.tests.ui_helpers import choose_in_browser, dataset_path, start_ope
 ZS = {"n": None, "seed": 0, "where": [{"col": "A", "op": "in", "values": ["z"]}]}
 
 
+@pytest.fixture(autouse=True)
+def none_left_open(browser):  # noqa: F811
+    """A row that falls leaves no page behind: in WebKit each holds some 1 GB."""
+    yield
+    for ctx in browser.contexts:
+        ctx.close()
+
+
+def _errors(page):
+    """What the page reported as an error. WebKit reports two things that are none: sizes that changed once more while they were told, and a request
+    to the page's own server that ended with the page. Those are left out, by their whole words, and printed with their number."""
+    if page.context.browser.browser_type.name != "webkit":
+        return page.seen_errors
+    here = re.escape(re.match(r"https?:/(/[^/]+)/", page.url)[1])
+    notice = re.compile(rf"ResizeObserver loop completed with undelivered notifications\.|(?:ttp:/)?{here}/\S* due to access control checks\.")      # the start of an address is cut off
+    left = [error for error in page.seen_errors if not notice.fullmatch(error)]
+    out = len(page.seen_errors) - len(left)
+    if out != getattr(page, "left_out", 0):      # once for each number
+        page.left_out = out
+        print(f"left out: {out} of WebKit's notices")
+    return left
+
+
 def _without_the_users_cells(server, browser, *, later=False, left="Discard"):
     """A preview whose view before cannot be loaded, left by ``left`` (None: not yet). ``later``: the user's view is not the tab's first entry."""
     _, a, b = server
@@ -95,7 +118,7 @@ def test_a_switch_of_dataset_leaves_the_proposal_behind_though_the_view_before_c
     _is_mine(page, mine, "with the user's own view", at=0)
     page.go_forward()
     _nothing_of_it(page, "Forward shows nothing of the proposal")
-    assert not page.seen_errors
+    assert not _errors(page)
     ctx.close()
 
 
@@ -203,7 +226,7 @@ def test_what_the_user_does_with_a_stuck_proposal_stays_the_proposals(server, br
     _is_mine(page, mine, "Back", at=at)
     page.go_forward()
     _wait(page, lambda: _tiles(page) == [] and page.evaluate(IDX) == at + 1, "Forward reaches what the user did afterwards")
-    assert not page.seen_errors
+    assert not _errors(page)
     ctx.close()
 
 
@@ -236,7 +259,7 @@ def test_the_retry_of_a_back_that_failed_works_after_a_discard_that_failed(serve
     page.wait_for_selector(STUCK, timeout=20000)
     page.unroute("**/api/v1/data/subset*")
     page.click("#notification-container button:has-text('Retry')")
-    expect_stays(lambda: not page.seen_errors, "the button opens the view that failed", page=page, seconds=3.0)
+    expect_stays(lambda: not _errors(page), "the button opens the view that failed", page=page, seconds=3.0)
     ctx.close()
 
 
@@ -294,7 +317,7 @@ def test_a_view_the_user_opens_during_a_preview_is_theirs(server, browser, how, 
     _is_mine(page, mine, "the user's own entry is as it was", at=0)
     page.go_forward()
     _stands(page, store, [P4], "Forward reaches it again")
-    assert not page.seen_errors
+    assert not _errors(page)
     ctx.close()
 
 
@@ -361,7 +384,7 @@ def test_the_retry_of_a_view_that_did_not_open_over_a_stuck_proposal_opens_it_as
     page.wait_for_function(f"() => ({IDX})() === 0", timeout=20000)
     page.go_forward()
     _stands(page, store, [P4], "Forward reaches it again")
-    assert not page.seen_errors
+    assert not _errors(page)
     ctx.close()
 
 
@@ -421,7 +444,7 @@ def test_while_a_view_opens_slowly_the_users_own_is_on_screen_and_they_can_go_on
             pass
     expect_stays(lambda: _tiles(page) == ([P1] if then == "Back" else [P5]), "the first link does not come late", page=page, seconds=3.0)
     check()
-    assert not page.seen_errors
+    assert not _errors(page)
     ctx.close()
 
 
@@ -460,4 +483,12 @@ def test_forward_onto_the_discarded_entry_leaves_a_stuck_proposal_its_bar(server
     page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.clearCache()")
     _discard(page)
     _is_mine(page, mine, "Discard brings the user's view", at=0)
+    ctx.close()
+
+
+def test_an_error_of_the_page_itself_is_counted(server, browser):  # noqa: F811
+    ctx, page, _, _ = _without_the_users_cells(server, browser, left=None)
+    page.evaluate("() => { setTimeout(() => { throw new Error('thrown by the test'); }); }")
+    _wait(page, lambda: any("thrown by the test" in error for error in page.seen_errors), "the page reports it")
+    assert len(_errors(page)) == 1 and "thrown by the test" in _errors(page)[0]
     ctx.close()
