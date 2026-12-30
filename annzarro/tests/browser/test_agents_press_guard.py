@@ -690,10 +690,13 @@ def test_the_time_begins_when_the_card_can_be_seen(world):
 
 
 def _redrawn(world, n):
-    """A stranger's request changes its address, so the part is drawn anew, and nothing of the other cards changed."""
-    next(row for row in world.mock.grants if row["id"] == "p9").update(last_address=f"10.0.0.{n}", last_used=f"2026-12-11T14:00:0{n}Z")
+    """Every agent asks from another address: all cards are drawn anew, and of their words no more than that address changed."""
+    world.page.evaluate("() => { window.__cards = [...document.querySelectorAll('#agents-pane-you .agents-card')]; }")
+    for row in world.mock.grants:
+        row.update(last_address=f"10.0.0.{n}", last_used=f"2026-12-11T14:00:0{n}Z")
     world.mock.bump()
     world.page.wait_for_function("(a) => document.querySelector('[data-grant=p9]').textContent.includes(a)", arg=f"10.0.0.{n}", timeout=20000)
+    assert not world.page.evaluate("() => window.__cards.some((card) => card.isConnected)"), "the case: each is another one now"
 
 
 @pytest.mark.parametrize("name", KINDS)

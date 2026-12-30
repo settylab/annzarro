@@ -240,23 +240,25 @@ export function guardPresses(root, host, plain) {
         tell(el, unseen ? OUT_OF_SIGHT : moved ? MOVED_TOO_SOON : cardOf(el) ? CARD_TOO_SOON : ROW_TOO_SOON, moved || unseen);
         if (start?.unseen) hidden = inSight(el) ? '' : key;
     }
+    // What gives gets no click made here: where its button went under the press, the user is told.
     // What takes something from an agent never waits, and no drawing takes its press: where the browser gives no click, for the button was built
     // anew, taken out and put back, or slid away meanwhile, the one at the same place gets it: the same agent's or card's, with the same key, wherever it
     // stands now, if it still takes away. The user slid off, and means no, where the press ends outside the box the button had as it went down.
-    const stops = new Map();     // pointer id, or ' ' for the space bar -> {el, key, box}: the stop its press went down on, and where that stood
+    const stops = new Map();     // pointer id, or ' ' for the space bar -> {el, key, box, gives}: the stop its press went down on, or what gives, with what it said then, and where that stood
     let ended = null;            // {key, at, ok, done}: the last such press that ended, whether it counts, and whether a click was made for it here
     const stopOf = (at) => { const el = at && at.closest && root.contains(at) ? worked(at) : null; return el && !el.disabled && takesAway(el) ? el : null; };
+    const givesOf = (at) => { const el = at && at.closest && (host.contains(at) || plain.contains(at)) ? worked(at) : null; return el && !el.disabled && !takesAway(el) ? el : null; };
     function stopBegins(id, at) {
-        const el = stopOf(at);
-        if (el) stops.set(id, { el, key: placeOf(el), box: (at.closest('label') || el).getBoundingClientRect() }); else stops.delete(id);
+        const stop = stopOf(at), el = stop || givesOf(at);
+        if (el) stops.set(id, { el, key: placeOf(el), box: (at.closest('label') || el).getBoundingClientRect(), gives: stop ? null : wordsOf(el) }); else stops.delete(id);
     }
     /** The control that stands at the place `key` now. */
     const standing = (key) => [...root.querySelectorAll(CONTROL)].find((it) => it.getClientRects().length && placeOf(it) === key);
-    function notCounted(key, at) {
+    function notCounted(key, at, gives = null) {
         const near = standing(key), about = near || (at && root.contains(at) ? at : null);
         if (!about) return;
-        const stop = !!near && takesAway(near);
-        tell(about, stop ? NOT_STOPPED : CHANGED_UNDER, stop && !!cardOf(near));      // a stop keeps its place, for it is pressed again
+        const stop = !!near && takesAway(near), same = gives === null ? stop : !!near && !stop && wordsOf(near) === gives;
+        tell(about, same ? NOT_STOPPED : CHANGED_UNDER, same && !!cardOf(near));      // a stop keeps its place, for it is pressed again
         atPlot = null;
         clear(SAID_MS);      // its full time in any case, whatever moves: who misses it takes the agent for stopped
     }
@@ -266,6 +268,12 @@ export function guardPresses(root, host, plain) {
         if (!press) return;
         const under = stopOf(at), { left, right, top, bottom } = press.box;
         const stayed = id === ' ' ? !root.contains(press.el) : x >= left && x <= right && y >= top && y <= bottom;      // a key's focus goes with its button
+        if (press.gives !== null) {
+            if (!stayed || root.contains(press.el)) return;
+            ended = { key: press.key, at: performance.now(), ok: false, done: false };      // a finger's click would still come to what lies there now: what is said holds
+            notCounted(press.key, at, press.gives);
+            return;
+        }
         const el = under && placeOf(under) === press.key ? under : stayed ? stopOf(standing(press.key)) : null;
         const end = ended = { key: press.key, at: performance.now(), ok: !!el, done: false };
         if (!el) {

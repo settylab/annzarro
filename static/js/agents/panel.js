@@ -308,7 +308,7 @@ export function createPanel(ctx) {
         });
         const cardOf = (key) => [...hosts.waiting.querySelectorAll('.agents-card')].find((card) => cardKey(card) === key);
         let context = ctx;
-        attempt(() => { context = { ...ctx, pauseButton, names: state.dataset_names, places, moveOn, eyes: { seen: !root.hidden && shown === 'you', heightOf: (key) => (cardOf(key) ? cardOf(key).offsetHeight : 0) } }; });
+        attempt(() => { context = { ...ctx, pauseButton, names: state.dataset_names, places, moveOn, eyes: { standing: cardOf, seen: !root.hidden && shown === 'you', heightOf: (key) => (cardOf(key) ? cardOf(key).offsetHeight : 0) } }; });
         attempt(() => below.change(hosts.drawing, () => section('drawing', hosts.drawing, [state.renders, state.dataset_names], () => drawingSection(state, context, hosts.drawing))));
         attempt(() => section('waiting', hosts.waiting, [ctx.toldKey ? ctx.toldKey() : 0, state.grants && state.grants.filter((g) => g.status === 'pending' || (state.renders || []).some((r) => r.grant === g.id)),
             (state.grants || []).filter((g) => g.connected).map((g) => [g.id, g.name, g.status, g.page, g.way, g.connected, g.same_name_as, g.agent_calls]), elsewhere(state).map((g) => [g.id, g.name, g.page, g.version]), state.renders, state.proposals, ctx.proposalsKey(), state.guides, ctx.guidesKey ? ctx.guidesKey() : null, state.dataset_names], () => waitingSection(state, context)));

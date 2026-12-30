@@ -104,14 +104,18 @@ def test_a_press_as_the_names_come_gives_nothing(world, labels):  # noqa: F811
     expect_stays(lambda: draw.count() == 1, "a press that counted takes the card away", page=page, seconds=2)
 
 
-def test_a_list_that_was_opened_stays_open_when_the_card_is_drawn_again(world):  # noqa: F811
+@pytest.mark.parametrize("card", ["the card stays", "the card is drawn again"])
+def test_a_list_that_was_opened_stays_open_when_the_card_is_drawn_again(world, card):  # noqa: F811
     page = world.page()
     rid = _asked(world, page, {COUNT: {"id": COUNT, "title": "Counts", "x": _factor({f"c:{i}": f"n{i}" for i in range(9)})}})
     more = page.locator(f".agents-card[data-render='{rid}'] .agents-proposal-names details")
     more.locator("summary").click()
     page.evaluate("(rid) => { window.first = document.querySelector(`.agents-card[data-render='${rid}']`); }", rid)
+    if card == "the card is drawn again":      # the day is a part of what a card is made from
+        page.evaluate("() => { const Own = Date; window.Date = class extends Own { constructor(...a) { super(...(a.length ? a : [Own.now() + 86400000])); } }; }")
     world.tool("propose_view", dataset=world.a, set={"view": view_of({COUNT: {"id": COUNT}})}, mode="add", description="another", reason="to look")
-    page.wait_for_function("(rid) => { const card = document.querySelector(`.agents-card[data-render='${rid}']`); return card && card !== window.first; }", arg=rid, timeout=30000)
+    page.locator(".agents-proposal[data-proposal]").wait_for(timeout=30000)
+    assert page.evaluate("(rid) => document.querySelector(`.agents-card[data-render='${rid}']`) === window.first", rid) == (card == "the card stays"), "the case"
     assert more.evaluate("(d) => d.open")
 
 

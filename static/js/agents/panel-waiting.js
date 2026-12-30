@@ -18,6 +18,7 @@ import { hasRow } from './draw-rows.js';
 import { holds } from './drawing-status.js';
 import { waitsLine } from './show-setting.js';
 import { IMAGES_SHOW } from './images-select.js';
+import { inOrder } from './proposal-check.js';
 import { NEWCOMERS } from './card-places.js';
 
 import { named } from './enum-names.js';
@@ -83,11 +84,29 @@ function senderIn(state) {
     };
 }
 
+/** What nobody sees in a card and no press on it sends. All else that it is made from makes it another card, a field that is new here too. */
+const UNSEEN = ['last_used'];
+const madeFrom = new WeakMap();      // card -> what it was made from
+
+/** The card of `row` that stands, where it was made from the same as `make` would make it from now: its buttons do what the user read, and a press that is on goes on. `more`: what else its kind is made from. */
+const keeper = (state, ctx) => (row, make, more = null) => {
+    const grant = (state.grants || []).find((g) => g.id === (row.grant || row.id));
+    // the day too: a time is told without its date only on the day it is of
+    const from = JSON.stringify(inOrder([row, grant, more, state.policy, state.paused, state.login, state.dataset_names, new Date().toDateString()]), (key, value) => (UNSEEN.includes(key) ? undefined : value));
+    const stands = ctx.eyes?.standing?.(row.id);
+    // one that says what went wrong is made anew, which tries again; and a question in it is about the state it was written from
+    if (stands && madeFrom.get(stands) === from && !stands.querySelector('.text-danger[role=status]:not([hidden]), .session-card-ask')) return stands;
+    const card = make();
+    madeFrom.set(card, from);
+    return card;
+};
+
 export function waitingSection(state, ctx) {
     const pending = (state.grants || []).filter((g) => g.status === 'pending');
     const consent = (state.renders || []).filter((r) => r.status === STATUS.waiting_for_user);
-    const cards = [...(ctx.told ? arrivalCards(state, ctx) : []), ...allowedLines(state, ctx), ...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ctx)), ...(state.proposals || []).map((p) => ctx.proposalCard(p)),
-        ...waitingGuides(state).map((guide) => ctx.guideCard(guide))];
+    const keep = keeper(state, ctx);
+    const cards = [...(ctx.told ? arrivalCards(state, ctx, keep) : []), ...allowedLines(state, ctx), ...pending.map((g) => keep(g, () => pendingCard(g, ctx))), ...consent.map((r) => keep(r, () => consentCard(r, ctx), ctx.waits?.(r))),
+        ...(state.proposals || []).map((p) => keep(p, () => ctx.proposalCard(p), ctx.proposalsKey?.())), ...waitingGuides(state).map((guide) => keep(guide, () => ctx.guideCard(guide), ctx.guidesKey?.()))];
     const lines = elsewhereLines(state, ctx), ended = ctx.ended ? ctx.ended.shown() : [], { places } = ctx;
     const placed = places ? places.arrange(cards, { ...ctx.eyes, senderOf: senderIn(state), show: ctx.moveOn, why: (key) => (ended.find((line) => line.id === key) || {}).text }) : cards;
     return [
