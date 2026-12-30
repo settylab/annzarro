@@ -61,7 +61,8 @@ def test_the_button_says_saving_takes_no_second_press_and_then_that_it_is_not_kn
     opened.keyboard.press("Enter")
     opened.locator(BUTTON).dispatch_event("click")
     _says(opened, NOTE, UNKNOWN.format("this panel set is saved"))
-    assert len(held) == 1, "one press, one save"
+    _wait(opened, lambda: held, "the save is sent")
+    expect_stays(lambda: len(held) == 1, "one press, one save", page=opened, seconds=0.5)
     assert opened.inner_text(BUTTON) == "Saving…"
     held[0].continue_()
     opened.wait_for_function(GONE)
@@ -73,6 +74,7 @@ def test_a_refusal_after_the_wait_stands_in_the_sentences_place_and_save_can_be_
     _named(opened, "refused late")
     opened.click(BUTTON)
     _says(opened, NOTE, UNKNOWN.format("this panel set is saved"))
+    _wait(opened, lambda: held, "the save is sent")
     _refuse(held[0])
     _says(opened, NOTE, "There is no space left.")
     assert "not known" not in opened.inner_text(NOTE) and opened.inner_text(BUTTON) == "Save on this server"
@@ -89,7 +91,8 @@ def test_the_dialog_opens_without_the_list_and_says_that_nothing_is_saved_yet(op
     for route in listed:
         route.continue_()
     _says(opened, NOTE, UNKNOWN.format("this panel set is saved"))
-    assert len(sent) == 1
+    _wait(opened, lambda: sent, "the save is sent")          # they come together, and the test hears of the request a moment later
+    expect_stays(lambda: len(sent) == 1, "one press, one save", page=opened, seconds=0.5)
 
 
 HOLD_THE_SET = """() => { const manager = window.sessionManager, make = manager.buildPanelSet;
@@ -191,6 +194,7 @@ def test_closed_after_it_was_sent_a_notice_says_so_until_the_answer(opened, late
         assert "not known" not in opened.inner_text(NOTE)
     _closed(opened)
     _says(opened, NOTICE, UNKNOWN.format(f'"{name}" is saved'))
+    _wait(opened, lambda: held, "the save is sent")
     held[0].continue_() if ends == "saved" else _refuse(held[0])
     _says(opened, NOTICE, "Panel set saved" if ends == "saved" else "There is no space left.")
     opened.wait_for_function("() => !document.getElementById('notification-container').textContent.includes('not known')")
@@ -213,7 +217,9 @@ def test_into_the_dataset_the_same_and_the_question_does_not_come_twice(opened):
     _says(opened, ASK, "Saving…")
     opened.click(BUTTON)
     _says(opened, ASK, UNKNOWN.format("this panel set is saved"))
-    assert opened.locator(f"{ASK} .dataset-save-go").count() == 0 and len(held) == 1
+    _wait(opened, lambda: held, "the save is sent")
+    assert opened.locator(f"{ASK} .dataset-save-go").count() == 0
+    expect_stays(lambda: len(held) == 1, "one press, one save", page=opened, seconds=0.5)
     held[0].continue_()
     _says(opened, NOTICE, "Panel set saved")
 
@@ -224,6 +230,7 @@ def test_into_the_dataset_closed_meanwhile_its_end_is_told(opened, ends):
     _asked_in_dataset(opened, f"Closed {ends}")
     _says(opened, ASK, "not known")
     _closed(opened) if ends != "refused as it closes" else opened.click("#session-cancel-btn")
+    _wait(opened, lambda: held, "the save is sent")
     held[0].continue_() if ends == "saved" else _refuse(held[0])
     _says(opened, NOTICE, "Panel set saved" if ends == "saved" else "Panel set not saved")
 
@@ -257,6 +264,7 @@ def test_a_copy_of_a_datasets_set_says_so_on_its_card(opened):
     card.locator(".load-actions[data-status='ready']").wait_for(timeout=30000)
     card.locator(".session-load-copy").click()
     _says(opened, "#dataset-sets-section .dialog-note", UNKNOWN.format('"QC" is copied'))
+    _wait(opened, lambda: held, "the save is sent")
     held[0].continue_()
     _says(opened, NOTICE, "Panel set copied")
     opened.wait_for_function("() => !document.querySelector('.dialog-note')")
@@ -273,5 +281,6 @@ def test_a_files_card_says_so_too(opened, server, tmp_path):  # noqa: F811
     card.locator(".load-actions[data-status='ready']").wait_for(timeout=30000)
     card.locator(".session-save-upload").click()
     _says(opened, "#upload-card", UNKNOWN.format("this file is saved"))
+    _wait(opened, lambda: held, "the save is sent")
     held[0].continue_()
     _says(opened, NOTICE, "Panel set saved")

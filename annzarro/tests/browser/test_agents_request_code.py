@@ -27,7 +27,7 @@ from annzarro.tests.browser.test_agents_proposals import P1  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_agents_real_routes import _http  # noqa: E402
 from annzarro.tests.browser.test_what_will_change import plot, view_of  # noqa: E402
-from annzarro.tests.browser.waits import dialog_open, expect_stays  # noqa: E402
+from annzarro.tests.browser.waits import _wait, dialog_open, expect_stays  # noqa: E402
 
 expect = playwright.expect
 ENGINES = os.environ.get("ANNZARRO_BROWSERS", "chromium").split(",")
@@ -220,7 +220,9 @@ def test_a_pasted_code_opens_the_question_and_allows_nothing(world, then):
     expect(page.locator("#agents-paste")).to_have_value(agent.printed())
     page.click(f"{GIVE} button:text-is('Continue\u2026')")
     world.allow(page)
-    assert agent.collect()["status"] == "allowed" and len(posted) == 1
+    assert agent.collect()["status"] == "allowed"
+    _wait(page, lambda: posted, "the answer that was sent is not seen", timeout=5)
+    expect_stays(lambda: len(posted) == 1, "one press sends one answer", page=page, seconds=0.5)
 
 
 def test_only_a_paste_of_one_whole_code_opens_the_question(world):
