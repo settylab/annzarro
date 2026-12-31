@@ -111,6 +111,84 @@ REACH = """(n) => { const foot = document.querySelector('.agents-below'), all = 
     const r = b.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2; return { x, y, met: document.elementFromPoint(x, y) === b }; }"""
 
 
+LYING = [(568, 320, 200), (844, 390, 200)]          # a phone held sideways
+
+
+#: whether each Cancel is whole in sight within the foot and within the drawings' own part, and Pause all agents
+WHOLE = """() => { const foot = document.querySelector('.agents-below'), part = foot.querySelector('.agents-drawing').parentNode, f = foot.getBoundingClientRect(), p = part.getBoundingClientRect();
+    const seen = (b) => { const r = b.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2; return { x, y, met: document.elementFromPoint(x, y) === b, r }; };
+    return { part: part.clientHeight, cancels: [...part.querySelectorAll('button')].map((b) => { const s = seen(b); return { x: s.x, y: s.y, whole: s.met && s.r.top >= Math.max(f.top, p.top) - 1 && s.r.bottom <= Math.min(f.bottom, p.bottom) + 1 }; }),
+        pause: seen([...document.querySelectorAll('#agents-panel button')].find((b) => b.textContent.trim() === 'Pause all agents')).met }; }"""
+
+
+#: a button of the panel above its lower end, by its word, and whether a press at its middle meets it
+ABOVE = """(word) => { const b = [...document.querySelectorAll('#agents-panel button')].find((n) => n.getClientRects().length && !n.closest('.agents-below') && n.textContent.trim().startsWith(word) && (word !== 'Pause' || n.closest('.agents-row')));
+    if (!b) return null; const r = b.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2; return { x, y, met: document.elementFromPoint(x, y) === b, focus: document.activeElement === b }; }"""
+
+
+@pytest.mark.parametrize("hand", ["wheel", "Tab"])
+@pytest.mark.parametrize("word,part", [("Review", "For you"), ("Pause", "Agents"), ("Pause all", "Agents"), ("Agents", "For you")], ids=["a question", "an agent's own Pause", "Pause all agents", "a part's name"])
+@pytest.mark.parametrize("size", LYING, ids=lambda s: f"{s[0]}x{s[1]}")
+def test_beside_a_drawing_in_a_very_low_window_with_very_large_letters_what_stands_above_is_come_to_and_pressed(world, size, word, part, hand):  # noqa: F811
+    page, mock = _draws(world, size, agents=2)
+    KINDS["review a request"].make(mock, 1, world.a)
+    mock.bump()
+    page.wait_for_function("() => document.querySelector('.agents-waits').offsetHeight > 0", timeout=20000)
+    show_part(page, part)
+    page.wait_for_function(f"(word) => !!({ABOVE})(word)", arg=word, timeout=20000)
+    if hand == "wheel":
+        page.mouse.move(60, 60)
+        for step in [30] * 120 + [-30] * 240:          # a turn goes no farther than the little of the list that is seen
+            if page.evaluate(ABOVE, word)["met"]:
+                break
+            page.mouse.wheel(0, step)
+            page.evaluate("() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    else:
+        page.evaluate("() => document.querySelector('#agents-panel button').focus()")
+        for _ in range(80):
+            if page.evaluate(ABOVE, part if word == "Agents" else word)["focus"]:          # Tab comes to the name of the part that is open, an arrow to the others
+                break
+            page.keyboard.press("Tab")
+        if word == "Agents":
+            page.keyboard.press("ArrowRight")
+        assert page.evaluate(ABOVE, word)["focus"], "the case"
+    at = page.evaluate(ABOVE, word)
+    assert at["met"], f"come to: {at}"
+    assert page.evaluate(WHOLE)["pause"], "and the stop for all stays in sight"
+    card_stood(page)
+    page.mouse.click(at["x"], at["y"]) if hand == "wheel" else page.keyboard.press("Enter")
+    if word == "Review":
+        page.wait_for_selector(".modal.show", timeout=20000)
+    elif word == "Pause":
+        _wait(page, lambda: len(mock.count("POST", "/pause")) == 1, "that agent is paused")
+    elif word == "Pause all":
+        _wait(page, lambda: len(mock.count("POST", "pause-all")) == 1, "all are paused")
+    else:
+        page.wait_for_selector("#agents-pane-agents.active", timeout=20000)
+
+
+# Two drawings in a window held sideways are not asked: neither the wheel nor the Tab key brings a Cancel into sight there. Pause all agents ends both, asked above.
+@pytest.mark.parametrize("size,agents", [(LYING[0], 1), (LYING[1], 1), ((320, 640, 200), 1), ((320, 640, 200), 2)], ids=lambda v: f"{v[0]}x{v[1]}" if isinstance(v, tuple) else str(v))
+def test_where_a_cancel_has_no_room_the_stop_for_all_is_in_sight_and_the_tab_key_comes_to_each_cancel(world, size, agents):  # noqa: F811
+    page, mock = _draws(world, size, agents=agents)
+    _asks(world, page)
+    assert page.evaluate(WHOLE)["pause"], "the stop for all"
+    page.evaluate("() => document.querySelector('#agents-panel button').focus()")
+    met = """() => { const b = document.activeElement, r = b.getBoundingClientRect(); return document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2) === b; }"""
+    for n in range(agents):          # each of them, the newest first
+        for _ in range(60):
+            if page.evaluate("(n) => document.activeElement === document.querySelectorAll('.agents-drawing button')[n]", n):
+                break
+            page.keyboard.press("Tab")
+        else:
+            raise AssertionError(f"Tab comes to it: {n}")
+        assert page.evaluate(met), f"in sight with the focus: {n} {page.evaluate(WHOLE)}"
+    card_stood(page)
+    page.keyboard.press("Enter")
+    _wait(page, lambda: len(mock.count("POST", "d1/cancel")) == 1, "the press was for that drawing")
+    assert not mock.count("POST", "d2/cancel"), "and for no other"
+
+
 A_BAR = """() => { const box = document.body.appendChild(document.createElement('div')); box.style.cssText = 'position: absolute; width: 60px; height: 60px; overflow-y: scroll';
     const wide = box.offsetWidth - box.clientWidth; box.remove(); return wide; }"""
 #: what the drawings need, and what they may have (agents.css)

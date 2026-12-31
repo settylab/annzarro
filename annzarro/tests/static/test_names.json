@@ -2666,12 +2666,14 @@
   "test_a_line_that_comes_and_goes_above_it_leaves_the_cancel_under_a_held_press",
   "test_a_press_just_as_the_last_drawing_ends_meets_nothing",
   "test_a_second_press_on_a_cancel_that_counted_is_for_no_other_drawing",
+  "test_beside_a_drawing_in_a_very_low_window_with_very_large_letters_what_stands_above_is_come_to_and_pressed",
   "test_lines_scrolled_by_hand_stay_so_when_the_panel_is_painted_again",
   "test_of_several_drawings_the_pressed_cancel_and_the_sentence_are_in_sight",
   "test_the_limit_goes_with_the_last_empty_place",
   "test_two_agents_whose_names_differ_at_their_end_are_told_apart_beside_a_sentence",
   "test_two_presses_on_one_cancel_are_told_of_by_what_is_known_of_the_drawing",
-  "test_what_has_the_focus_there_is_not_behind_the_drawing"
+  "test_what_has_the_focus_there_is_not_behind_the_drawing",
+  "test_where_a_cancel_has_no_room_the_stop_for_all_is_in_sight_and_the_tab_key_comes_to_each_cancel"
  ],
  "annzarro/tests/browser/test_agents_cannot_start.py": [
   "test_the_button_says_agents_could_not_start_and_its_dialog_gives_the_command",
