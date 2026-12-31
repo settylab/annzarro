@@ -108,17 +108,12 @@ def hold(page, keys=("/data/obs", "/data/obsm", "/data/X")):
 OPEN_TILES = "() => [...document.querySelectorAll('.tile-container .tile[data-tile-id]')].map(t => t.dataset.tileId)"
 
 
-def note_panels(page):
-    """Just before a step of the history to another dataset, which builds every panel anew (a step on the same one keeps panels): the panels that
-    stand now, for ``view_shown``."""
-    page.evaluate("() => document.querySelectorAll('.tile-container .tile[data-tile-id]').forEach(t => { t.__beforeStep = true; })")
-
-
 def view_shown(page, ids=None, timeout=60_000):
-    """After that step: its view is there, with just the panels ``ids``. The panels before the step stand for a moment, then the page is empty,
-    then the view is there: a count of panels is right at once where both views have as many, and a read after it finds none."""
-    page.wait_for_function("""(ids) => { const tiles = [...document.querySelectorAll('.tile-container .tile[data-tile-id]')];
-        return tiles.length > 0 && !tiles.some(t => t.__beforeStep) && (!ids || JSON.stringify(tiles.map(t => t.dataset.tileId).sort()) === JSON.stringify(ids)); }""",
+    """After a step of the history: its view is applied (and holds just the panels ``ids``). The view before the step stands for a moment, then
+    the page is empty, then the view is there: a count of panels is right at once where both views have as many, and a read after it finds none."""
+    page.evaluate("async () => { window.__viewSettled = (await import('/static/js/app/preview-entry.js')).viewSettled; }")
+    page.wait_for_function("""(ids) => window.__viewSettled()
+        && (!ids || JSON.stringify([...document.querySelectorAll('.tile-container .tile[data-tile-id]')].map(t => t.dataset.tileId).sort()) === JSON.stringify(ids))""",
                            arg=sorted(ids) if ids else None, timeout=timeout)
 
 

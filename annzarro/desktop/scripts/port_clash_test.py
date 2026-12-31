@@ -126,7 +126,7 @@ def run_app(app_args, name):
                ANNZARRO_DESKTOP_USER_DATA=profile)
     started = time.time()
     proc = subprocess.Popen(app_args, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, errors="replace")
+                            text=True, encoding="utf-8", errors="replace")
     try:
         proc.stdout_text, _ = proc.communicate(timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
@@ -136,7 +136,7 @@ def run_app(app_args, name):
         print(f"[{name}] app still starting after {TIMEOUT}s (endless spinner); killed it")
     proc.stdout = proc.stdout_text
     log_path = os.path.join(profile, "logs", "main.log")
-    log = open(log_path, errors="replace").read() if os.path.exists(log_path) else ""
+    log = open(log_path, errors="replace", encoding="utf-8").read() if os.path.exists(log_path) else ""
     m = re.search(r"ANNZARRO_DESKTOP_SMOKE ok (http://127\.0\.0\.1:(\d+))", proc.stdout)
     port = int(m.group(2)) if m else None
     print(f"[{name}] app exited {proc.returncode} after {time.time() - started:.1f}s, "

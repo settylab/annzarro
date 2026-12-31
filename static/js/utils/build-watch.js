@@ -117,6 +117,8 @@ export function checkBuild() {
 export function installBuildWatch({ win = globalThis, root = '', reload } = {}) {
     if (installed) return () => {};
     const doc = win.document;
+    // the agents' stage frame (server/agent/stage.py) is hidden: the page that framed it watches and says so
+    if (doc.querySelector('meta[name="annzarro-stage"]')) return () => {};
     const meta = doc.querySelector('meta[name="annzarro-build"]');
     const ownBuild = meta ? meta.getAttribute('content') : '';
     const originalFetch = win.fetch.bind(win);

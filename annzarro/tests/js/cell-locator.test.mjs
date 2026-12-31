@@ -219,3 +219,19 @@ test('rows learned for a dataset are not used for another', async () => {
     DataManager.setCellRowHints('/data/other.zarr', { c3: 0 });
     assert.deepEqual(DataManager.cellRowHints(['c3']), {});
 });
+
+test('the rows are only read for a view: one taken while another dataset opens, and does not open, loses none', async () => {
+    await open(0);
+    await DataManager.recordCellRows(['c3', 'c1']);
+    const served = globalThis.fetch;
+    const meanwhile = [];
+    globalThis.fetch = async (url) => {
+        if (!String(url).includes('other.zarr')) return served(url);
+        meanwhile.push(DataManager.cellRowHints(['c3', 'c1']));      // a view is taken now
+        return json({ error: 'not readable' }, 500);
+    };
+    await DataManager.setCurrentDataset('/data/other.zarr').catch(() => {});
+    assert.ok(meanwhile.some((rows) => Object.keys(rows).length === 0), 'the case: the other dataset is the open one for a moment, and has no rows');
+    await DataManager.setCurrentDataset(DS);
+    assert.deepEqual(DataManager.cellRowHints(['c3', 'c1']), { c3: 3, c1: 1 });
+});

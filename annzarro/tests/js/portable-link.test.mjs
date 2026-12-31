@@ -40,6 +40,8 @@ test("a full share URL gives the same dataset and payload whatever its scheme, h
 test("bare tails, a bare payload, the legacy ?view= and a mail-wrapped copy", () => {
   const dp = "x.zarr";
   assert.deepEqual(parseLinkText(`?dataset_path=${dp}#view=${PAYLOAD}`), { kind: "link", datasetPath: dp, payload: PAYLOAD, host: null });
+  const shared = "https://lab.example.org/annzarro/share#abc-DEF_1.1";
+  assert.deepEqual(parseLinkText(`<${shared}>`), { kind: "invalid", reason: "browser", message: LINK_MESSAGES.browser, address: shared });
   assert.deepEqual(parseLinkText(`dataset_path=${dp}`), { kind: "link", datasetPath: dp, payload: null, host: null });
   assert.deepEqual(parseLinkText(`#view=${PAYLOAD}`), { kind: "link", datasetPath: null, payload: PAYLOAD, host: null });
   assert.deepEqual(parseLinkText(PAYLOAD), { kind: "link", datasetPath: null, payload: PAYLOAD, host: null });
@@ -73,7 +75,7 @@ test("a panel set's JSON is a panel set; free text, nothing and too much are inv
 test("the copied link carries no local path: no abs, a store outside the data directory by its file name, a remote URL kept", async () => {
   const inside = { ...VIEW, store: { path: "proj/x.zarr", abs: "/Users/alice/annzarro-data/proj/x.zarr", name: "x.zarr", fp: { v: 1, n_obs: 3 } } };
   const a = portableLink(inside, "proj/x.zarr");
-  assert.deepEqual(a.view.store, { path: "proj/x.zarr", name: "x.zarr", fp: { v: 1, n_obs: 3 }, outside: false }, "known to be inside");
+  assert.deepEqual(a.view.store, { path: "proj/x.zarr", name: "x.zarr", fp: { v: 1, n_obs: 3 }, outside: false });
   assert.equal(a.datasetPath, "proj/x.zarr");
   assert.equal(inside.store.abs, "/Users/alice/annzarro-data/proj/x.zarr", "the captured view is not changed");
   const outside = { ...VIEW, store: { path: "/home/bob/scratch/y.zarr", name: "y.zarr" } };

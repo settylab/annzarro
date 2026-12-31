@@ -18,6 +18,24 @@
 
 const registry = new Map();
 
+/**
+ * The settings one line tells as one value, by what holds them. The lines (view-diff.js, names-given.js, summaries/plot.js) and the comparison of the changes of
+ * several agents (agents/view-without.js) both read this list: taken one by one, the lower limit of the user's range and the upper one of an agent's would
+ * read like a range somebody had.
+ */
+export const TOLD_TOGETHER = {
+    view: { cells: ['subset'] },
+    config: { range: ['colorMin', 'colorMax', 'colorRangeUnits'], search: ['searchText', 'searchRegex', 'searchSmart', 'searchCaseInsensitive'],
+        // a setting and the switch that puts it out of force (`followsSwitch`, `offSwitch` of the schema)
+        size: ['autoPointSize', 'pointSize'], opacity: ['autoPointOpacity', 'pointOpacity'], reference: ['valueRefOff', 'valueRef'] },
+    colors: { palette: ['palette', 'start'] },
+    color: { palette: ['palette', 'start'] },
+    criteria: { condition: ['data', 'origData', 'type', 'condition', 'value', 'value1', 'value2'] },
+};
+
+/** What a value is called that the page works out itself: the word of the boxes and of the user guide. */
+export const AUTO = 'auto';
+
 /** Not readable: what a section says when its fields are not what this version writes. */
 // export-unused-ok: pure; held by the Node tests
 export const NOT_READABLE = 'Not readable in this version.';
@@ -54,7 +72,7 @@ export function summarizeConfig(type, config, ctx = {}) {
 }
 
 function normalize(s) {
-    const rows = (list) => (Array.isArray(list) ? list.filter(r => r && r.label) : []);
+    const rows = (list) => (Array.isArray(list) ? list.filter(r => r && r.label) : []);      // a row's optional `keys` stays (design 0100-view-diff 11.3)
     return {
         short: String(s.short || ''), inputs: rows(s.inputs), settings: rows(s.settings), size: rows(s.size),
         note: s.note || '',

@@ -11,6 +11,9 @@
  */
 import { isStretched } from './resize-stretch.js';
 import { moving } from '../../utils/layout-motion.js';
+import { pythonFile } from '../../utils/python-script.js';
+import { focusRing, heldWords, namesHeld, saidBeside } from '../../utils/plain-python.js';
+import { isGuest } from '../../utils/guest.js';
 
 /** Copy at size on screen draws the WebGL layers at Scale x the screen's pixel ratio (utils/gl-export.js); the other copies at Scale. */
 const ON_SCREEN = Object.freeze({ onScreen: true });
@@ -50,7 +53,8 @@ export function atSize(style, size) {
 }
 
 /**
- * Export's three actions that are about the size: "Use the size on screen", Copy (at the size on screen) and Copy at export size.
+ * Export's actions that start from the plot: "Use the size on screen", Copy (at the size on screen), Copy at export size, and the rows of
+ * Copy Python and Save Python (utils/python-script.js; `pythonRows`, none without a plot).
  * @param {Object} o
  * @param {Function} o.el
  * @param {Object} o.ctx - the pop-over's context (copyImage, plot, commit, ids)
@@ -61,7 +65,7 @@ export function atSize(style, size) {
  * @param {(field: string) => ?{min?: number, max?: number}} o.limits
  * @param {Function} o.register - registerPlotCopy
  * @param {{title: string, keys: string}} o.hint - the Copy key's words
- * @returns {{copyBtn: ?HTMLElement, copyAtExportBtn: ?HTMLElement, screenRow: HTMLElement}}
+ * @returns {{copyBtn: ?HTMLElement, copyAtExportBtn: ?HTMLElement, screenRow: HTMLElement, pythonBtns: HTMLElement[], pythonRows: HTMLElement[], paintPython: Function}}
  */
 export function exportSizeActions({ el, ctx, panelId, config, style, write, limits, register, hint }) {
     const graph = () => (ctx.plot ? ctx.plot() : null);
@@ -89,5 +93,26 @@ export function exportSizeActions({ el, ctx, panelId, config, style, write, limi
             next = write(next, 'exportHeight', clamp('exportHeight', s.height));
             if (JSON.stringify(next) !== JSON.stringify(now)) ctx.commit(next, 'export size to the size on screen');
         } } }, 'Use the size on screen');
-    return { copyBtn, copyAtExportBtn, screenRow: el('div', { class: 'az-pop-buttons az-pop-export-screen' }, use) };
+    const pythonNote = el('div', { class: 'az-pop-help az-pop-python-note', role: 'status' });
+    const pythonPair = (plain, labels) => [['copy', ...labels.copy], ['save', ...labels.save]]
+        .map(([how, text, title]) => el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-python-btn', title,
+            data: plain ? { plainPython: how } : { python: how },
+            on: { click: async () => { if (plain) paintPython(); pythonNote.textContent = ''; pythonNote.textContent = await pythonFile(ctx.plot(), how, plain); } } }, text));
+    const same = ctx.plot ? pythonPair(false, { copy: ['Copy Python', 'Copy Python code that draws this plot again'], save: ['Save Python', 'Save that code as a .py file'] }) : [];
+    // the short file is written for Cell, Gene, Cell-Gene and Cell Count Plots so far, and not for who came by a share link (the server refuses them too)
+    const short = ctx.plot && /^(cell|gene)-(plot|gene|count)/.test(panelId) && !isGuest()
+        ? pythonPair(true, { copy: ['Copy plain Python', 'Copy a short matplotlib script of this plot'], save: ['Save plain Python', 'Save that script as a .py file'] }) : [];
+    const pythonBtns = [...same, ...short];
+    const shortWhat = 'Short script with matplotlib, without AnnZarro. It holds the path of your dataset (its name alone where the path is not shown)';
+    const shortWords = el('span', {}, `${shortWhat}${heldWords(panelId, ['shown'])}:`);
+    // the names the file holds that the picture need not show: asked at each paint, the plot being drawn by then, and before each file
+    const paintPython = () => {
+        const gd = graph(), held = namesHeld(panelId, config(), !!(gd && focusRing(gd)));
+        if (gd) saidBeside.set(gd, held);
+        shortWords.textContent = `${shortWhat}${heldWords(panelId, held)}:`;
+    };
+    const row = (words, buttons) => [el('div', { class: 'az-pop-help az-pop-python-what' }, words), el('div', { class: 'az-pop-buttons az-pop-python' }, buttons)];
+    const pythonRows = !same.length ? [] : !short.length ? [el('div', { class: 'az-pop-buttons az-pop-python' }, same), pythonNote]
+        : [...row('Same figure, needs AnnZarro:', same), ...row(shortWords, short), pythonNote];
+    return { copyBtn, copyAtExportBtn, screenRow: el('div', { class: 'az-pop-buttons az-pop-export-screen' }, use), pythonBtns, pythonRows, paintPython };
 }

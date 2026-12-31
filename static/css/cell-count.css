@@ -25,6 +25,8 @@
     overflow: auto;
     flex: 0 0 auto;
 }
+/* a row keeps its height: where all of them need more than the box, the box scrolls (rows that shrink lie over each other) */
+.ccnt-controls > * { flex: none; }
 .ccnt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; }
 .ccnt-row[hidden], .ccnt-input[hidden] { display: none; }
 .ccnt-row > .ctl-label, .ccnt-row > .axis-selector-label { flex: 0 0 4.75rem; }

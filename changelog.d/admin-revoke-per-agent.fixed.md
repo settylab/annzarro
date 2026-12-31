@@ -1,0 +1,1 @@
+- On the administrator's page, a Revoke whose answer is slow or never comes no longer holds back the Revoke of another agent. Its row says "Revoking…" and, after two seconds without an answer, a line below says that it is not known whether the agent is revoked, and what an administrator can do. Nothing moves under a press meanwhile.

@@ -2,6 +2,7 @@
  * Gene Table Panel
  * Displays genes in a DataTable with columns from var, varm, varp, and layers
  */
+import { openedForm } from './schema/opened-form.js';
 import { readsCellSubset } from '../utils/subset-reads.js';
 import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
@@ -53,27 +54,8 @@ const GeneTablePanel = (function() {
         let _scoreOptions = null;         // Score methods ▾ and the layers' kinds (panels/score-options/score-options.js), shared with the gene signature
         
         // Initialize settings with default options
-        const _settings = {
-            columns: [],
-            searchBuilderEnabled: true, // Always enabled
-            responsive: false, // Disable responsive (use container size)
-            fixedHeader: true, // Always use fixed header
-            searchBuilderConfig: { criteria: [] },
-            filterFolded: false,
-            searchText: '',
-            // the search box's toggles (regex, smart, case): saved with the panel
-            searchRegex: false,
-            searchSmart: true,
-            searchCaseInsensitive: true,
-            currentEntries: [],
-            filteredGenes: null,
-            // How this table's gene score is computed: the option fields of a signature's recipe (utils/signature-options.js),
-            // stored only when they are not the defaults. The genes are never stored: they are the rows that pass the filter.
-            scoreOptions: null
-        };
-        
-        // Override with provided options
-        Object.assign(_settings, options);
+        // the defaults are the descriptor's (panels/schema/gene-table.js): one place for the code and the schema
+        const _settings = openedForm('gene-table', options);
         // A "focused cell/gene" placeholder from an older view names the
         // entity focused now (the view's own focus is restored first), and
         // never follows the focus after that (issue #9)
@@ -185,6 +167,7 @@ const GeneTablePanel = (function() {
             // table, closing it and the Cancel button abort it. `signal` is
             // the one of the update that asks for it.
             signal = beginLoad(_tableContainer, 'table', signal);
+            const line = {};      // this load's own waiting line: a load it replaced ends later and takes away only its own
             // A table that is built from nothing (opened, or its first load) takes over the filter of
             // any background build of it (utils/table-resolver.js): the build ends before it loads a
             // second copy of the rows, and the plots wait for this table
@@ -208,7 +191,7 @@ const GeneTablePanel = (function() {
                 // Other cells of the same table: the rows are swapped into
                 // the table shown, so it does not blank and keeps its state
                 // the rows (or the old table) stay as they are, with the badge in the info line, until the new ones are there
-                wait(_tableContainer, { text: WAIT.rows(compactCount(DataManager.getGenes().length)), cancel: () => cancelLoads(_tableContainer, true) }, 'table-data');
+                wait(_tableContainer, { text: WAIT.rows(compactCount(DataManager.getGenes().length)), cancel: () => cancelLoads(_tableContainer, true) }, line);
                 let preloaded = null;
                 if (inPlace && _dataTable) {
                     await TableColumns.swap(_id, _settings.columns, _plotType, signal);
@@ -309,7 +292,7 @@ const GeneTablePanel = (function() {
                     throw error;
                 }
             } finally {
-                wait(_tableContainer, null, 'table-data');
+                wait(_tableContainer, null, line);
                 endLoad(_tableContainer, signal);
                 if (_view) _view.built();
             }

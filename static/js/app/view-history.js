@@ -10,14 +10,17 @@ import { SessionManager } from '../session-manager.js';
 import { DatasetState } from '../utils/dataset-state.js';
 import { onSessionStyleChange } from '../utils/session-style.js';
 import { ownNavigation } from '../utils/own-navigation.js';
-import { createHistoryPolicy, unrecordedChange, openingEntry, viewJson, sameButStore } from '../utils/url-history.js';
+import { createHistoryPolicy, unrecordedChange, openingEntry, viewJson, sameButFilledIn, heldAfter } from '../utils/url-history.js';
 import { encodeViewPayload, syncedLocation } from '../utils/deeplink.js';
 import { describeFrom } from '../utils/step-label.js';
 import * as LayoutMotion from '../utils/layout-motion.js';
+import { createActionKeys } from './action-key.js';
 import { createHistoryApplier } from './history-apply.js';
+import { createAskedView, hasPanels as withPanels } from './asked-view.js';
 import { createStepLedger, createStepReturn } from './step-ledger.js';
 import { watchLinkNavigation } from './link-navigation.js';
 import { createUndoControls } from './undo-controls.js';
+import { stateFor, noted, needsOwnEntry, previewEnding, proposalGone, notToBeWritten, viewIsOf, stepMissed, stepOutAwaited, steppingOut } from './preview-entry.js';
 
 /**
  * @param {Object} host - what the main.js closure holds
@@ -52,27 +55,27 @@ export function createViewHistory(host) {
     const _historyPolicy = createHistoryPolicy();
     let _historyBusy = false;       // a history entry is being applied
     let _historyAgain = false;      // another step came meanwhile
+    const position = () => (history.state && history.state.azIdx) || 0, _asked = createAskedView(position), askedOver = (own) => (_begun ? _asked.over(own, _currentPath(), viewIsOf()) : null);      // for `begin`: its view, and `asked`
     let _begun = false;             // a long change's entry was pushed at its start and the write after it has not landed: a load in flight, no unrecorded change
     // The action a change belongs to (utils/url-history.js): one key per control taking repeated input,
     // a new one for every discrete action
     let _actionKey = null;
     let _actionAt = 0;              // when the user last acted
-    let _actionSeq = 0;
     let _landedAt = 0;              // when a history entry was last applied
     let _historyIndex = 0;          // the position of the entry on screen among the entries this page wrote
     const stepReturn = createStepReturn();     // a step whose dataset does not open goes back to the entry on screen
     let _historyEpoch = 0;          // counts Back and Forward steps; a write started before one is dropped
     let _revertGate = null;         // open while a revert's forward step is on its way: a write in flight waits
     let _revertOpen = null;
-    let _revertEpoch = -1;          // the epoch the revert's Back made: a write begun before it is still wanted
+    let _revertEpoch = -1, _revertAt = 0, _revertTo = 0;      // the epoch the revert's Back made, and when: a write begun before it is still wanted; the entry Back left, the waiting write's own: a landing elsewhere is the user's
+    let _revertLate = false;        // the revert's forward step did not come in time: the page stands on another entry than the view it shows
     let _revertedBack = false;      // the Back just taken was turned into a revert of an unrecorded change
-    let _wheelKey = null;
-    let _pointerKey = null;         // the action a press started, until its click
-    const _controlKeys = new WeakMap();
+    const _keys = createActionKeys();
     let _cancelledLink = null;      // the link a cancelled question left in the address: it stays there until something is opened
     const applier = createHistoryApplier({ ...host, again: () => _historyAgain });
     const ledger = createStepLedger();
     let _entryBase;                 // the key (dataset and view) of the entry before the one on screen, when this page pushed the one on screen; undefined after a step
+    let _shown = false;             // the view of that entry is on screen, and only its panels draw
     let _stepPending = false;       // a step of the user's (a button, a key) is on its way: more presses queue behind it
     let _queued = 0;                // the presses made meanwhile, signed (Undo -1, Redo +1): the landing takes them in one history.go
     let _stepTimer = null;
@@ -85,6 +88,7 @@ export function createViewHistory(host) {
         const current = DatasetState.get().status === 'none' ? null : host.openPath();
         return current ? host.labelOf(current) : '';
     }
+    const _replace = (state, url) => ownNavigation(() => history.replaceState(state, '', url));
     /**
      * Every history write of this module goes through here. A push is one entry further (azIdx + 1), a replace rewrites the one on screen.
      * The entry carries the name of the step that made it (`azDid`, A3 of the design): a label, null for none (the tab's first entry),
@@ -93,45 +97,22 @@ export function createViewHistory(host) {
      * @param {string} url
      * @param {{label?: ?string}} [options]
      */
-    function _writeEntry(mode, url, { label } = {}) {
+    function _writeEntry(mode, url, { label, of = null } = {}) {
         const old = history.state || {};
+        if (needsOwnEntry(old, of)) mode = 'push';
         const named = label !== undefined ? label : (mode === 'replace' ? old.azDid : undefined);
         const did = typeof named === 'string' && named.length > 60 ? named.slice(0, 59) + '\u2026' : named;
         if (mode === 'push') {
             _historyIndex = (old.azIdx || 0) + 1;
-            ownNavigation(() => history.pushState({ ...old, azIdx: _historyIndex, azDid: did }, '', url));
+            ownNavigation(() => history.pushState(noted({ ...stateFor(old, url, of), azIdx: _historyIndex, azDid: did }, url), '', url));
             ledger.pushed(_historyIndex, did);
         } else {
-            ownNavigation(() => history.replaceState({ ...old, azDid: did }, '', url));
+            _replace(noted({ ...stateFor(old, url, of), azDid: did }, url), url);
             ledger.replaced(old.azIdx || 0, did);
         }
         ledger.stamp(did);
         stepReturn.shown();
         _emit();
-    }
-    /** Controls whose repeated input is one gesture: a slider, a number box, a field. */
-    function _actionKeyOf(event) {
-        const target = event && event.target instanceof Element ? event.target : null;
-        const control = target && target.closest('input, textarea');
-        if (control && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'color'].includes(control.type)) {
-            if (!_controlKeys.has(control)) _controlKeys.set(control, `control-${++_actionSeq}`);
-            return _controlKeys.get(control);
-        }
-        // wheel turns that follow each other are one zoom
-        if (event && event.type === 'wheel') {
-            const now = Date.now();
-            if (!(_actionKey && String(_actionKey).startsWith('wheel-') && now - _actionAt < 700)) _wheelKey = `wheel-${++_actionSeq}`;
-            return _wheelKey;
-        }
-        // a press, its release and its click are one action
-        if (event && (event.type === 'pointerup' || event.type === 'click') && _pointerKey) {
-            const key = _pointerKey;
-            if (event.type === 'click') _pointerKey = null;
-            return key;
-        }
-        const key = `action-${++_actionSeq}`;
-        _pointerKey = event && event.type === 'pointerdown' ? key : null;
-        return key;
     }
     /**
      * The user acted. A pending change belongs to the action before: it is written now, as its own entry,
@@ -151,11 +132,11 @@ export function createViewHistory(host) {
             try { _openingSnap = _captureOpening() || _openingSnap; } catch { /* the link's own view stays */ }
         }
         if (!_urlSyncOn) {
-            _actionKey = _actionKeyOf(event);
+            _actionKey = _keys.of(event, _actionKey, _actionAt);
             _actionAt = Date.now();
             return;
         }
-        const key = _actionKeyOf(event);
+        const key = _keys.of(event, _actionKey, _actionAt);
         if (flush && key !== _actionKey && _urlSyncTimer) {
             clearTimeout(_urlSyncTimer);
             _urlSyncTimer = null;
@@ -181,7 +162,7 @@ export function createViewHistory(host) {
     }
     /**
      * The view the page opened with, as the first history entry holds it: what is on screen when a dataset is open (or
-     * opening) with panels and no restore running, else the link the page was asked to open; null when neither can be named.
+     * opening) with panels and no restore running, and is the user's, else the link the page was asked to open; null when neither can be named.
      * @returns {{path: string, json: string}|null}
      * @private
      */
@@ -191,7 +172,7 @@ export function createViewHistory(host) {
         // are live the view is the one the link asked for, though the first loads may still be reading: that is when a
         // user can act, and what they did is the change after it.
         const building = !!document.querySelector('[data-axis-controls="loading"]');
-        if (current && !host.noDataView() && !building) {
+        if (current && !host.noDataView() && !building && !viewIsOf()) {
             const view = SessionManager.captureView();
             if (Object.keys((view.layout && view.layout.panelConfigs) || {}).length > 0) {
                 return { path: current, json: viewJson(view) };
@@ -216,23 +197,26 @@ export function createViewHistory(host) {
             const index = event.state.azIdx || 0;
             const from = _historyIndex;
             _historyIndex = index;
+            _revertLate = false;
             // back from a step whose dataset did not open: the screen already shows this entry's view
             if (stepReturn.arrived(index)) {
                 _historyBusy = _begun = _labelFixed = false;
-                _entryBase = undefined;
-                try { _urlSyncView = _liveViewKey(); _historyPolicy.landed({ now: Date.now(), path: _urlSyncView.split('\n')[0] }); } catch { /* the next sync takes what is on screen */ }
+                try { _urlSyncView = _entryBase ?? null; if (!_changedSinceWrite()) _urlSyncView = _liveViewKey(); _entryBase = undefined; _syncUrlSoon();      // what the user changed while it opened is still to be written
+                      _historyPolicy.landed({ now: Date.now(), path: _urlSyncView.split('\n')[0] }); } catch { /* the next sync takes what is on screen */ }
                 ledger.wentBack(index, from);
                 ledger.landed(index);
                 _releaseStep();
-                _emit();
+                _emit({ said: null, failed: true });
                 return;
             }
-            // the second step of a revert (below) is no new step of the user's: it lands on the entry just left
-            const landing = _revertedBack;
+            // the second step of a revert (below) is no new step of the user's: it lands on the entry just left. One that lands elsewhere meanwhile is
+            // theirs, and the write that waits is dropped with the epoch
+            const turned = _revertedBack, landing = turned && index === _revertTo;
+            if (turned) { _revertedBack = false; _revertGate = null; _revertOpen(); }
             // Every write waiting or on its way belongs to the view before this step: none may land after it
             if (!landing) {
                 _historyEpoch++;
-                _pointerKey = null;
+                _keys.noPress();
             }
             clearTimeout(_urlSyncTimer);
             _urlSyncTimer = null;
@@ -246,34 +230,29 @@ export function createViewHistory(host) {
                 _begun = false;
                 _entryBase = undefined;
                 ledger.landed(index);
-                if (go !== 0) { history.go(go); return; }
+                if (go !== 0) { history.go(ledger.over(index, go)); return; }
             }
             // A change not written yet is no entry to go back to: Back shows the last recorded view,
             // which is the entry just ahead of this one
-            if (back && !_historyBusy && !landing && _unrecorded()) {
-                _revertedBack = true;
+            if (back && !_historyBusy && !turned && !previewEnding() && _unrecorded()) {
+                _revertedBack = true; _revertTo = from;
                 // A write already on its way holds the view before the change Back undoes (it was taken at its
                 // start): it waits for the revert to land and is then written on that entry, so Back shows it.
                 // Dropping it showed the entry before, under load.
-                _revertEpoch = _historyEpoch;
-                _revertGate = new Promise(resolve => { _revertOpen = resolve; });
-                // never left shut: if the forward step does not come, the write goes on
-                setTimeout(() => { if (_revertOpen) _revertOpen(); }, 2000);
-                history.forward();
+                _revertEpoch = _historyEpoch; _revertAt = Date.now();
+                const gate = _revertGate = new Promise(resolve => { _revertOpen = resolve; });
+                // never left shut: if the forward step does not come, the write goes on, into an entry of its own
+                setTimeout(() => { if (_revertGate === gate) { _revertLate = true; _revertedBack = false; _revertGate = null; _revertOpen(); } }, 2000);
+                const past = ledger.over(index, 1); if (past > 1) history.go(past); else history.forward();      // the entry just left can stand behind a discarded preview
                 return;
             }
             _begun = false;     // a step ends the load's standing as the entry still to be written
             _labelFixed = false;
             _entryBase = undefined;
             ledger.landed(index);
-            _revertedBack = false;
             _releaseStep();
             _emit();
             if (landing) {
-                const open = _revertOpen;
-                _revertGate = null;
-                _revertOpen = null;
-                if (open) open();
                 // the write that waited is written (on this entry) before the entry is shown
                 _syncTail.then(() => {
                     _historyIndex = (history.state && history.state.azIdx) || 0;
@@ -299,6 +278,7 @@ export function createViewHistory(host) {
         // a new or reset session default is in the address at once: a reload before the delay must not read the old one
         onSessionStyleChange(() => _syncUrlNow());
         _syncUrlSoon();
+        if (stepMissed()) _onHistoryStep();      // a step that landed while the page opened: its view is not on screen
         createUndoControls({ history: api }).start();
     }
     // from the page's start: a link put in the address while the first view still opens reloads too, or that view would write over it
@@ -319,8 +299,7 @@ export function createViewHistory(host) {
         _emit();
     }
     /** The key of the view on screen, as _urlSyncView holds it. @private */
-    function _liveViewKey() {
-        const view = SessionManager.captureView();
+    function _liveViewKey(view = SessionManager.captureView()) {
         const hasPanels = Object.keys((view.layout && view.layout.panelConfigs) || {}).length > 0;
         const path = _currentPath();
         return `${path}\n${hasPanels ? viewJson(view) : ''}`;
@@ -336,14 +315,14 @@ export function createViewHistory(host) {
         try { return _liveViewKey() !== held; } catch { return false; }
     }
     /** Whether the view on screen differs from the last one written by more than a settling panel would: a change no entry holds yet. @private */
-    function _changedSinceWrite() {
+    function _changedSinceWrite(held = _urlSyncView, view = SessionManager.captureView()) {
         try {
-            const [path, ...rest] = _urlSyncView.split('\n');
+            const [path, ...rest] = held.split('\n');
             const json = rest.join('\n');
-            const live = _liveViewKey().split('\n');
+            const live = _liveViewKey(view).split('\n');
             if (live[0] !== path) return true;
             if (!json) return live.slice(1).join('\n') !== '';
-            return unrecordedChange(SessionManager.captureView(), JSON.parse(json));
+            return unrecordedChange(view, JSON.parse(json));
         } catch { return false; }
     }
     /** Whether the view on screen has a change no history entry holds yet. One on its way to being written counts, as the view written last lacks it; a write of what a control only notes for itself does not. @private */
@@ -364,11 +343,10 @@ export function createViewHistory(host) {
     }
     async function _syncUrlWrite({ force = false, capped = false, key: action = null, valueEvent = false } = {}, before = Promise.resolve()) {
         if (!_urlSyncOn) return;
-        const epoch = _historyEpoch;
+        const epoch = _historyEpoch, from = viewIsOf(), undone = !!_revertGate && _actionAt <= _revertAt;      // `undone`: begun after a Back that is being turned, by no act of the user's since: it holds what that Back takes away
         // An entry of the history being applied (Back, Forward) is not a change to record
         if (_historyBusy) return;
-        // A load in flight, a restore drawing its panels, or a layout shown
-        // without data is not a view to keep (`force`: Close all, whose empty view is settled)
+        // A load in flight, a restore drawing its panels, or a layout shown without data is not a view to keep (`force`: Close all, whose empty view is settled)
         if (host.noDataView()) return;
         const marker = SessionManager.restoreMarker();
         if (!force && (host.isLoadingDataset() || (marker && marker.hold > 0))) return _syncUrlSoon();
@@ -386,46 +364,46 @@ export function createViewHistory(host) {
             // a change the user made before the first write: the view the page opened with is the entry before it
             const opening = openingEntry({ written: _historyPolicy.seen(), snap: _openingSnap, path, view });
             const openingPayload = opening && opening.json ? await encodeViewPayload(JSON.parse(opening.json)) : null;
-            await before;
+            await before; if (_revertGate) await _revertGate;
             // a Back or Forward came meanwhile: this view is not the one to write
-            if (_revertGate) await _revertGate;
+            if (undone && !(_revertLate && epoch === _revertEpoch)) return;      // asked of the write, not of the gate: one that waited behind another finds it gone. Where that step stayed out, the change stands
             if (_historyBusy || !_urlSyncOn) return;
             if (epoch !== _historyEpoch && !(epoch + 1 === _historyEpoch && _revertEpoch === _historyEpoch)) return;
+            // taken from a proposal that has gone since, or of the user's under the entry of one that opens: the next tick takes what is on screen then (and a revert that waited for its step is over)
+            if (notToBeWritten(from)) { if (_revertLate) { _revertLate = false; _emit({ said: null, failed: true }); } return _syncUrlSoon(); }
             if (key === _urlSyncView) return;
             const next = syncedLocation(window.location.href, path, payload);
-            // Changed while encoding: the next tick takes it
-            if (host.isLoadingDataset()) return _syncUrlSoon();
+            if (host.isLoadingDataset()) return _syncUrlSoon();      // changed while encoding: the next tick takes it
             if (next && new URL(next, window.location.href).href === window.location.href) {
                 // the address holds this view already: an entry for it would be a Back that does nothing
                 _historyPolicy.baseline({ path });
-            } else if (next && _urlSyncView !== null && sameButStore(key, _urlSyncView)) {
-                _writeEntry('replace', next);      // the store's fingerprint came: the address takes it, no entry of its own
+            } else if (next && !_revertLate && _urlSyncView !== null && sameButFilledIn(key, _urlSyncView)) {
+                _writeEntry('replace', next, { of: from });      // the store's fingerprint came, or an automatic size: the address takes it, no entry of its own
             } else if (next) {
                 // A settled change starts a history entry, or rewrites the one it continues (utils/url-history.js)
                 const now = Date.now();
                 const openingUrl = opening ? syncedLocation(window.location.href, opening.path, openingPayload) : null;
                 if (openingUrl) {
                     // both history calls are one synchronous stretch: no popstate falls between them
-                    _writeEntry('replace', openingUrl);
+                    _writeEntry('replace', openingUrl);      // the user's, whatever is on screen by now
                     _historyPolicy.written({ now, path: opening.path, key: null });
                 }
                 // what the user changes while a long change's load runs is part of its entry: the write after the load rewrites it
-                if (!_begun && _historyPolicy.decide({ now, path, key: action, acted: _actionAt > _landedAt }) === 'push') {
+                if (_revertLate || !_begun && _historyPolicy.decide({ now, path, key: action, acted: _actionAt > _landedAt }) === 'push') {
                     // named from the view the address held until now; the changes of the same action rewrite the name from there
                     _entryBase = _urlSyncView !== null ? _urlSyncView : _openedViewKey;
-                    _writeEntry('push', next, { label: describeFrom(_entryBase, view, path) });
+                    _writeEntry('push', next, { of: from, label: describeFrom(_entryBase, view, path) });
                 } else {
                     // a step's panels settling must not rename it: after a step the base is unknown and the name stays
-                    _writeEntry('replace', next, _entryBase !== undefined && !_labelFixed ? { label: describeFrom(_entryBase, view, path) } : {});
+                    _writeEntry('replace', next, { of: from, ...(_entryBase !== undefined && !_labelFixed ? { label: describeFrom(_entryBase, view, path) } : {}) });
                 }
                 _historyPolicy.written({ now, path, key: valueEvent ? _actionKey : action, capped });   // a select's value is already set when its input event flushes the key before: the view written holds the change of the action now current
             } else {
                 _historyPolicy.baseline({ path });
             }
-            _urlSyncView = key;
-            _begun = false;
-            _labelFixed = false;
+            _urlSyncView = key; _begun = _labelFixed = false;
             if (_historyPolicy.seen()) _openingSnap = null;
+            if (_revertLate) { _revertLate = false; _emit({ said: null, failed: true }); }      // the entry that step was to reach is gone: it is over, its view not on screen
         } catch (e) {
             // replaceState can throw in sandboxed iframes; never fatal
             console.debug('URL sync skipped:', e);
@@ -433,13 +411,14 @@ export function createViewHistory(host) {
     }
 
     /**
-     * Back or Forward landed on an entry this page wrote: show that view. A second step while one is applied is taken after it, from the address
-     * then. Nothing is recorded while it runs (_syncUrlNow); afterwards the view on screen is the one the address holds, or one to record.
+     * Back or Forward landed on an entry this page wrote: show that view. A second step while one is applied does not wait for its cells: it is taken
+     * at once, from the address then. Nothing is recorded while it runs (_syncUrlNow); afterwards the view on screen is the one the address holds, or one to record.
      * @private
      */
     async function _onHistoryStep() {
-        if (_historyBusy) { _historyAgain = true; return; }
+        if (_historyBusy) { _historyAgain = true; applier.overtake(); return; }
         _historyBusy = true;
+        let failed = false;
         let left = null;        // the entry, when the user opened something else before its view stood
         try {
             // a load in flight is the user's to leave: it is aborted, and the entry is opened as a link opens it
@@ -447,20 +426,24 @@ export function createViewHistory(host) {
             if (host.isLoadingDataset() || (marker && marker.hold > 0)) host.supersedeLoads('History step');
             do {
                 _historyAgain = false;
+                if (steppingOut()) break;      // asked in the turn in which the address is read
                 left = await applier.apply();
             } while (_historyAgain);
         } catch (error) {
+            failed = true;
             console.error('Applying the history entry failed:', error);
             host.notify('View not restored', error.message || 'Could not show that view.', 'error');
         } finally {
-            const failed = !!(left && left.failed);      // the dataset of the entry did not open: the screen is the view before the step
-            if (failed) { left = null; _said = null; _begun = false; }
-            if (!failed || !stepReturn.back(() => { _historyBusy = false; })) _endStep(left);
+            // the dataset of the entry did not open: the screen is the view before the step. The browser goes back to that view's entry, but not
+            // onto a proposal that Discard or Back is leaving: a step onto it is stepped out of (app/preview-entry.js)
+            if (left && left.failed) { failed = true; left = null; _said = null; _begun = false; }
+            if (!failed || previewEnding() || steppingOut() || !stepReturn.back(() => { _historyBusy = false; })) _endStep(left, failed);
         }
     }
     /** The step's view stands: what is on screen is what the address holds, or one to record. @private */
-    function _endStep(left) {
-        stepReturn.shown();
+    function _endStep(left, failed = false) {
+        const out = steppingOut();      // the browser is on an entry nobody is shown
+        if (!out) stepReturn.shown();
         try {
             // what is on screen is the entry's view now: later settling is no change to push
             _urlSyncView = left ? `${left.datasetPath}\n${left.view ? viewJson(left.view) : ''}` : _liveViewKey();
@@ -469,9 +452,10 @@ export function createViewHistory(host) {
         } catch { /* bookkeeping only: the next sync takes what is on screen */ }
         _historyBusy = false;
         if (left) _syncUrlSoon();      // what was opened instead is an entry of its own
+        if (out) { _emit(); return; }
         const said = _said;
         _said = null;
-        _emit({ said });
+        _emit({ said, failed, overtaken: !!left });
     }
 
     /**
@@ -479,37 +463,55 @@ export function createViewHistory(host) {
      * pressed meanwhile returns to the view before it. The change pending on the view on screen is written first, as its own
      * entry; the target is then pushed, and the write after the load replaces it (policy `capped`). Call it BEFORE the caller
      * touches the screen. Best effort: false means the ordinary write after the load makes the entry.
-     * @param {{path: string, view: Object, label?: string}} target - path: the dataset's label ('' writes nothing); label: the name of the step, when the caller knows it better than the difference of the views does
-     * @returns {Promise<boolean|null>} whether an entry was pushed; null when the user stepped meanwhile (the caller stops: the step won)
+     * @param {{path: string, view: Object, label?: string}} target - path: the dataset's label ('' writes nothing); label: the name of the step, when the caller knows it better than the difference of the views does;
+     *   `since`: `steps()` when the user asked for this: a step taken since, or still being applied, has won; own: the user's view, opened from a proposal that could not be left: what is on screen is not theirs and is not written first
+     *   `into`: the position of an entry this same act of the user's made already (a switch of dataset): while it is on screen, the view takes its place, and both are one step; `from`: the proposal `view` was taken from, if any (`proposalOnScreen`): once it has gone the caller stops
+     * @returns {Promise<boolean|string|null>} whether an entry was pushed ('joined': `into` took it); null when the user stepped meanwhile (the caller stops: the step won)
      */
-    async function begin({ path, view, label = null }) {
-        if (!_urlSyncOn || _historyBusy || host.noDataView()) return false;
+    async function begin({ path, view, label = null, preview = null, own = false, into = null, from = null, since = null, still = null, asked = null }) {
+        if (!_urlSyncOn || (_historyBusy && since === null) || host.noDataView()) return false;
+        const epoch = since === null ? _historyEpoch : since;
+        clearTimeout(_urlSyncTimer);
+        _urlSyncTimer = null;
+        let hasPanels = withPanels(view), payload = (await Promise.all([own ? _syncTail : _syncUrlNow({ key: _actionKey }), hasPanels ? encodeViewPayload(view) : null]))[1];
+        const joined = into !== null && into === ((history.state && history.state.azIdx) || 0) && _entryBase !== undefined;
+        // the user stepped (Back, Undo) while the pending change was written: the change they asked for is over, the caller stops
+        if (epoch !== _historyEpoch || _historyBusy || proposalGone(from) || (still && !still())) return null;
+        if (asked && asked.at !== position()) hasPanels = payload = null;      // `asked` was of the entry that was on screen at the press
+        _actionKey = _keys.next('begin');       // a new action: the view this makes is a history entry of its own, not a change of the one before
+        _actionAt = Date.now();
+        if (!path || (!preview && !own && notToBeWritten(viewIsOf()))) return false;      // the first view of a tab stays one entry (Back from it leaves the app); and none of the user's behind the entry of a proposal that opens
+        if (!joined && _historyPolicy.decide({ now: _actionAt, path, key: _actionKey, acted: true }) !== 'push') return false;
+        const next = syncedLocation(window.location.href, path, payload);
+        if (!next) return false;
+        if (!joined) _entryBase = _urlSyncView !== null ? _urlSyncView : _openedViewKey;
+        _labelFixed = !!label;
+        _writeEntry(joined ? 'replace' : 'push', next, { label: label || describeFrom(_entryBase, view, path), of: preview || from });
+        _historyPolicy.written({ now: Date.now(), path, key: _actionKey, capped: true });
+        _urlSyncView = `${path}\n${hasPanels ? viewJson(view) : ''}`;
+        _asked.note(path, hasPanels ? view : null, preview || from);
+        _begun = true; _shown = false;
+        return joined ? 'joined' : true;
+    }
+
+    /**
+     * What the caller changes next, in the same turn, belongs to the entry at `position`, which this same act of the user's made: the next write
+     * rewrites it, and one Undo takes both. Resolves false where that entry is not on screen any more: the change is then a step of its own.
+     */
+    async function join(position) {
         const epoch = _historyEpoch;
         clearTimeout(_urlSyncTimer);
         _urlSyncTimer = null;
-        const hasPanels = !!(view && view.layout && Object.keys(view.layout.panelConfigs || {}).length);
-        const payload = (await Promise.all([_syncUrlNow({ key: _actionKey }), hasPanels ? encodeViewPayload(view) : null]))[1];
-        // a new action: the view this makes is a history entry of its own, not a change of the one before
-        _actionKey = `begin-${++_actionSeq}`;
-        _actionAt = Date.now();
-        // the user stepped (Back, Undo) while the pending change was written: the change they asked for is over, the caller stops
-        if (epoch !== _historyEpoch || _historyBusy) return null;
-        // the first view of a tab stays one entry (Back from it leaves the app)
-        if (!path) return false;
-        if (_historyPolicy.decide({ now: _actionAt, path, key: _actionKey, acted: true }) !== 'push') return false;
-        const next = syncedLocation(window.location.href, path, payload);
-        if (!next) return false;
-        _entryBase = _urlSyncView !== null ? _urlSyncView : _openedViewKey;
-        _labelFixed = !!label;
-        _writeEntry('push', next, { label: label || describeFrom(_entryBase, view, path) });
-        _historyPolicy.written({ now: Date.now(), path, key: _actionKey, capped: true });
-        _urlSyncView = `${path}\n${hasPanels ? viewJson(view) : ''}`;
-        _begun = true;
+        await _syncUrlNow({ key: _actionKey });
+        if (epoch !== _historyEpoch || _historyBusy || _entryBase === undefined || position !== ((history.state && history.state.azIdx) || 0)) return false;
+        _begun = true; _shown = false; _asked.note();      // what follows is on screen: nothing older is asked for
+        _syncUrlSoon();
         return true;
     }
 
     /** The dataset of the view begin() made an entry for did not open: back to the entry on screen, whose view still stands. */
-    function takeBack(pushed) {
+    function takeBack(pushed, at = null) {
+        if (pushed === 'joined' || (at !== null && position() > at)) { _syncUrlSoon(); return; }      // the entry stays the switch's: it takes the view on screen again; or the user's own stands above it (`at`: its place)
         if (pushed) _historyBusy = stepReturn.back(() => { _historyBusy = false; }, -1);
     }
 
@@ -520,10 +522,10 @@ export function createViewHistory(host) {
     /**
      * `begin` for a switch of dataset: the panels on screen, retargeted (not the store or the cells of the dataset it leaves). The caller does
      * not wait for it: the pending change and the view on screen are taken in the synchronous part, before the load touches anything, and the
-     * dataset is opening from the click as it always was; the entry follows within a few milliseconds.
+     * dataset is opening from the click as it always was; the entry follows within a few milliseconds. `own`: the user's view, where another is shown.
      */
-    function beginSwitch(datasetPath) {
-        const view = { ...SessionManager.captureView() };
+    function beginSwitch(datasetPath, own = SessionManager.captureView()) {
+        const view = { ...own };
         delete view.store;
         delete view.subset;
         return begin({ path: host.labelOf(datasetPath), view });
@@ -537,6 +539,7 @@ export function createViewHistory(host) {
     }
     /** The steps each way and their names; a change not written yet counts as one more Undo (it is written as its own entry before the step). */
     function status() {
+        if (previewEnding() && stepOutAwaited()) return { undo: { n: 0, label: null }, redo: { n: 0, label: null } };      // `step` takes none
         // not while a step is being applied: the panels are half way to the entry's view, which looks like a change nobody wrote
         const pending = !_begun && !_historyBusy && _urlSyncView !== null && !host.noDataView() && !host.isLoadingDataset() && _changedSinceWrite();
         return ledger.status((history.state && history.state.azIdx) || 0, pending);
@@ -549,6 +552,7 @@ export function createViewHistory(host) {
      */
     async function step(direction) {
         if (_stepPending) { _queued += direction; return true; }
+        if (previewEnding() && stepOutAwaited()) return false;      // Discard's step has not landed: with this one it would go too far
         _stepPending = true;
         clearTimeout(_stepTimer);
         _stepTimer = null;      // no clock while the pending change is written: that can take as long as a busy page takes
@@ -561,7 +565,7 @@ export function createViewHistory(host) {
         const way = direction < 0 ? now.undo : now.redo;
         if (!way.n) { _releaseStep(); return false; }
         _said = `${direction < 0 ? 'Undone' : 'Redone'}${way.label ? `: ${way.label}` : ''}`;
-        if (direction < 0) history.back(); else history.forward();
+        if (direction < 0) history.back(); else history.go(ledger.over((history.state && history.state.azIdx) || 0, 1));
         // The landing frees the next press (popstate). A step that never lands frees it after this long: the clock runs from the browser's own
         // step, never from the press, so a slow step (a busy computer) is not mistaken for one that was lost and a second press queues behind it.
         _stepTimer = setTimeout(_releaseStep, 5000);
@@ -569,27 +573,28 @@ export function createViewHistory(host) {
     }
 
     const api = {
-        watchActions: _watchActions,
-        noteBootTarget: _noteBootTarget,
+        watchActions: _watchActions, noteBootTarget: _noteBootTarget,
         holdAddress(url) { _cancelledLink = { url }; },
         start: _startUrlSync,
-        soon: _syncUrlSoon,
-        /** The address follows the view now, a pending write dropped. */
-        writeNow({ force = false } = {}) {
+        soon: _syncUrlSoon, push: (url, label) => _writeEntry('push', url, { label }),
+        /** The address follows the view now, a pending write dropped; `key: {}`, which no action has, makes what changed an entry of its own. */
+        writeNow(options = {}) {
             clearTimeout(_urlSyncTimer);
             _urlSyncTimer = null;
-            return _syncUrlNow(force ? { force } : {});
+            return _syncUrlNow(options);
         },
-        begin,
-        takeBack,
-        status,
-        step,
-        /** Call `fn({said})` when the steps, their names or the entry on screen change; returns what stops it. */
+        putState: (state, url = window.location.href) => _replace(state, url),      // of a preview a reload leaves (app/preview-entry.js)
+        begin, join, takeBack, status, step, isSwitch, beginSwitch, askedOver,
+        setRight(act) { if (_historyBusy) act(); else _urlSyncView = heldAfter(act, _urlSyncView, () => _liveViewKey()); },      // see heldAfter(); a step under way notes its view as it ends
+        /** Call `fn({said, failed})` when the steps, their names or the entry on screen change (both only of a step that ended; failed: its view is not on screen); returns what stops it. */
         subscribe(fn) { _listeners.add(fn); return () => _listeners.delete(fn); },
-        isSwitch,
-        beginSwitch,
+        changedSinceBegun: (view) => typeof _entryBase !== 'string' || _changedSinceWrite(_entryBase, view),      // whether `view` has a change that the entry under the one begun last does not hold
+        /** Whether an entry begun or a step has not landed yet: the view on screen is not the one the history names. `stepAsked`: a button's or a key's step alone, until it lands; not the loading after. */
+        stepAsked: () => _stepPending, underWay: () => (_begun && !_shown) || _stepPending || !!_historyBusy, turning: () => _revertedBack || _revertLate,      // `turning`: a Back took back a change not yet written, no more: the page steps forward again. Where that step stays out, too: the view on screen is not that entry's
+        /** The view of the entry begun last is on screen. */
+        shown: () => { _shown = true; },
         /** How many steps of the user's (Back, Forward) this page took: a caller that began compares it to know it was left. */
-        steps: () => _historyEpoch
+        steps: () => _historyEpoch, recorded: () => _historyPolicy.seen()      // `recorded`: the view this page opened with has its entry, or its address held it
     };
     return api;
 }

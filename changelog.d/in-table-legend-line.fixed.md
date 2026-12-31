@@ -1,0 +1,1 @@
+**The legend line In table stays.** A Cell Plot or Gene Plot without a color that follows a table lost its legend line **In table** when the table's filter changed, and pictures from `annzarro export` and **Copy Python** came without it. The line now stays, as in a view that is opened anew.

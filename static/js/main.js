@@ -5,12 +5,13 @@ import { fontsReady } from './utils/fonts.js';
 import { namesFor, namesMoved, isStoreOf } from './utils/names-of-dataset.js';
 import { namesArrival, namesReady } from './utils/names-notice.js';
 import { notifySettle, beginWork } from './utils/settle-bus.js';
-import { createHeadless, figureBrowser } from './app/headless.js';
+import { createHeadless, figureBrowser, sentView } from './app/headless.js';
 import { recipeView, figureCarries } from './utils/recipe-view.js';
 import { copyText } from './utils/clipboard.js';
 import { askPolicy } from './utils/ask-policy.js';
 import { PanelManager } from './panel-manager.js';
-import { abortAllLoads, isAbort } from './utils/load-scope.js';
+import { abortAllLoads, abortError, isAbort } from './utils/load-scope.js';
+import { undrawnWhereLoading } from './app/drawn-for.js';
 import { Config } from './config.js';
 import { Policy } from './policy.js';
 import { followDisplayPolicy } from './utils/display-policy.js';
@@ -33,12 +34,12 @@ import { planView, viewMessage, describeTarget, applyPlan } from './utils/view-d
 import { installPanelTarget } from './utils/panel-target.js';
 import { noticeDuration, planReplacement, joinNotices, focusOutsideSubsetNotice, fingerprintPendingNotice, errorWords } from './utils/notice-rules.js';
 import { viewRequest, stepAgain } from './utils/subset-ask.js';
-import { installPageGuards } from './utils/page-guards.js';
+import { installPageGuards } from './utils/page-guards.js'; import { isGuest } from './utils/guest.js';
 import { appRoot } from './utils/app-url.js';
 import { clearSiteStorage, clearSiteStorageNow, bareUrl } from './utils/site-storage.js';
 import { shouldAutoRestore, navigationType, cameFromOwnPage } from './utils/last-sessions.js';
 import { lastSessionElement } from './utils/last-session-card.js';
-import { sameSubset, describeParts, partSpec } from './utils/subset.js';
+import { sameSubset, describeParts, partSpec, unreadFilterWords } from './utils/subset.js';
 import { countNoun } from './utils/coverage.js';
 import { count } from './utils/count.js';
 import { day, clock } from './utils/day.js';
@@ -61,7 +62,7 @@ import { colourKind } from './utils/memory-guard.js';
 import { DEFAULT_LARGE_PLOT_POINTS, estimateLoad } from './utils/subset-presets.js';
 import { ASK_ABOVE_CELLS, growthVerdict, subsampleSize, primaryChoice, loadAllTries, growthLines, growthWords, heavyLink } from './utils/growth-guard.js';
 import { linkConfirmTicked, setLinkConfirm, siteConfirmsLinks, shouldConfirmLink, noteAnswer, wasDeclined, linkSize, withSubsetSize } from './utils/link-confirm.js';
-import { carriedRequest, intentAfterChoice, intentAfterView, loadSubsetIntent, saveSubsetIntent, preflightSpec, requestFromPreflight, noticeContext, carryNotice, lossSentences, dropSubsetSizes, halfSubset, subsetOfSize } from './utils/subset-carry.js';
+import { carriedRequest, intentAfterChoice, intentAfterView, inStage, loadKept, saveKept, preflightSpec, requestFromPreflight, noticeContext, carryNotice, lossSentences, dropSubsetSizes, halfSubset, subsetOfSize } from './utils/subset-carry.js';
 import { getFixedCells } from './panels/table-utilities/panel-tracker.js';
 import { NOT_SHOWN } from './panels/plot-utilities/panel-ui-update.js';
 import {
@@ -82,6 +83,10 @@ import { sayCopied } from './utils/copied-mark.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
+import { createViewOpener } from './app/open-view.js';
+import { createProposalHost, noteViewFilterWrite } from './app/proposal-host.js';
+import { userOpens, usersActs, whileOpening } from './app/users-acts.js';
+import { viewIsOf, leaveUndecidedPreview, takeNoIntent, leaveForSwitch, leaveForView, onUndecidedPreview, previewEnding, stepOutLanded, usersAddress, usersViewBrings, usersViewStands, viewStood, KEEP_FIRST } from './app/preview-entry.js';
 import { pageEntries } from './app/page-bridge.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
 import { loadPins, togglePin } from './utils/dataset-pins.js';
@@ -106,7 +111,7 @@ import { panelSetDateText } from './utils/panelset-date.js';
 import { createLoadActions, createDatasetBadge, createStyleBadge, setLoadHelp } from './panelset-load-ui.js';
 import { markDatasetUnavailable, clearDatasetUnavailable, notAvailableText, notAvailableWords, UNAVAILABLE_TITLE } from './utils/no-dataset-screen.js';
 import { vendorProblem } from './utils/vendor-check.js';
-import { refusedNameText, overwriteTargets, savedSetNamed } from './utils/panel-set-name.js';
+import { refusedNameText } from './utils/panel-set-name.js';
 import { panelIconStrip } from './ui/panel-entry.js';
 import { dialogNote, askInCard } from './ui/card-dialog.js';
 import { showDatasetSets, setDatasetSetApplier } from './dataset-sets-section.js';
@@ -115,14 +120,17 @@ import { createSaveDestination } from './save-destination.js';
 import { setPlaceFacts, getPlaceFacts, currentPlaceTexts, currentCardTexts } from './utils/place-facts.js';
 import { YOURS, savedNoticeFor } from './utils/set-places.js';
 import { createSaveInDataset } from './save-in-dataset.js';
-import { BACK_SENTENCE, withBackHint } from './utils/back-hint.js';
+import { createSaveOnServer } from './save-on-server.js';
+import { tellLate, notKnown, neverKnown } from './utils/late-answer.js';
 import { fillLinkCard } from './link-card.js';
 import { offerWanted, prepareOffer, OFFER_DIALOG, OFFER_OPENED } from './dataset-offer.js';
 import { createWriteFlagUi } from './write-flag-ui.js';
 import { createOfferTicks, createDatasetSetsClient } from './utils/dataset-sets.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
+import { noticeText } from './ui/change-card.js';
+import { createCardExtras, registerSourceOrder } from './app/card-extras.js';
 import { ownNavigation } from './utils/own-navigation.js';
-import { createArrival, adoptViewStyle, once } from './app/view-arrival.js';
+import { createArrival, adoptViewStyle, once, whileDrawing } from './app/view-arrival.js';
 import './utils/webgl-blocked.js';
 import './utils/dialog-close.js';
 import {
@@ -173,8 +181,8 @@ const App = (function() {
             // the server is updated under this tab, say so (utils/session-expiry.js, utils/build-watch.js)
             installPageGuards({
                 root: appRoot(),
-                currentViewUrl: () => ((_lastLoadedDatasetPath || DataManager.getCurrentDataset())
-                    ? _buildShareView() : window.location.href)
+                currentViewUrl: () => (!onUndecidedPreview() && (_lastLoadedDatasetPath || DataManager.getCurrentDataset())
+                    ? _buildShareView() : usersAddress())
             });
 
             // Make SessionManager and PanelManager accessible globally
@@ -210,7 +218,8 @@ const App = (function() {
             // store are read (that can take seconds on a slow disk), with each tile named where it will be
             // what the user does from here on is noted, even before the address follows the view (the opening view's entry)
             _history.watchActions();
-            const earlyLink = await _parseDeepLink();
+            const left = await leaveUndecidedPreview(_history.putState);      // a reload during a proposal's preview: the view from before it
+            const earlyLink = inStage() || !left ? null : await _parseDeepLink();      // the hidden frame of a drawing takes its set alone (app/headless.js)
             let linkLoad = earlyLink ? _beginLinkLoad(earlyLink) : null;
             
             // Check for autosave session before initializing panel manager.
@@ -262,7 +271,7 @@ const App = (function() {
             const autosave = SessionManager.autoRestoreCandidate({ navigation });
             let deepLink = earlyLink;
             // nothing is opened by itself after a session that did not finish: the welcome screen offers it
-            let holdBack = SessionManager.startHeldBack(autosave);
+            let holdBack = inStage() || SessionManager.startHeldBack(autosave);      // that frame opens nothing at all: nothing is asked where nobody sees it
             if (deepLink && deepLink.view && SessionManager.linkDidNotFinishHere()) {
                 holdBack = true;
                 // the reload of a tab that ended while it drew this view: it is
@@ -288,13 +297,12 @@ const App = (function() {
             // The previous dataset's panel loads (an axis change, a recolour, a refresh) end when the new dataset's structure is
             // in, not when its panels are told: they would otherwise read and decode what nothing will draw
             DataManager.setDatasetLeavingHandler(() => {
-                PanelManager.abortUpdates();
-                if (abortAllLoads('Dataset changed')) _panelLoadsEnded = true;
+                if (_endPanelLoads('Dataset changed')) _panelLoadsEnded = true;
             });
 
             // Loading a panel set restores its whole view through _applyView
             SessionManager.setViewApplier(_applyPanelSet);
-            setDatasetSetApplier(_applyPanelSet);
+            setDatasetSetApplier(_applyPanelSet, () => _keptIntent().where); registerSourceOrder(() => ['gene-table', 'gene-signature', 'cell-table'].flatMap(type => PanelManager.getPanelsByType(type).map(p => p.getId())));
             SessionManager.setPanelSetHelpers({ status: _panelSetStatus, chooseDataset: _chooseDatasetForSet });
 
             // Every exported figure carries its recipe; `annzarro export`
@@ -305,8 +313,7 @@ const App = (function() {
             // Notices raised by modules that cannot import main.js (utils/notify.js)
             document.addEventListener(NOTIFY_EVENT, (e) => {
                 const { title, message, type, duration, action } = e.detail || {};
-                const shown = _showNotification(title || '', message || '', type || 'warning', duration, action);
-                e.detail.close = () => _removeNotification(shown);
+                e.detail.close = _removeNotification.bind(null, _showNotification(title || '', message || '', type || 'warning', duration, action));
             });
 
             // Load available datasets
@@ -380,6 +387,7 @@ const App = (function() {
                 }
                 PanelManager.ensureWelcomeFallback();
             }
+            takeNoIntent();      // the boot's open is over: unspent, it must not reach a later view
 
             // From here the address bar follows the view (app/view-history.js)
             _history.start();
@@ -429,7 +437,7 @@ const App = (function() {
     let _bootDone = () => {}, _starting = true;       // _starting: until the start-up has ended, well or not
     const _booted = new Promise(resolve => { _bootDone = resolve; });
     // a click on the dataset button, Ctrl/Cmd+O or the desktop menu before the app started opens the browser, once, now
-    const _opener = createReadyOpener((options) => _showChangeDataset({ browse: true, ...options }));
+    const _opener = createReadyOpener((options) => isGuest() || _showChangeDataset({ browse: true, ...options }));
     _booted.then(() => {
         if (window.annzarroEarlyOpen) {
             window.annzarroEarlyOpen.flush((asked) => {
@@ -449,14 +457,15 @@ const App = (function() {
         DatasetState.setOpener(_openDataset);
         installOpenCancel({
             state: DatasetState,
-            supersede: _supersedeOpen,
+            supersede: () => { userOpens(); _supersedeOpen(); },
             loading: () => _currentLoadingAbortController,
             reopenBrowser: () => _showChangeDataset()
         });
         DatasetState.subscribe(_followDatasetState);
         window.annzarro = Object.assign(window.annzarro || {}, {
             ready: _booted,
-            ...pageEntries({ shortcuts: _showKeyboardShortcutsHelp, panels: PanelManager, policy: Policy, sessions: SessionManager, autosave: Config.AUTOSAVE, history: () => _history, shareUrl: () => _buildShareView() }),   // run, leave, viewUrl (app/page-bridge.js)
+            ...pageEntries({ shortcuts: _showKeyboardShortcutsHelp, panels: PanelManager, policy: Policy, sessions: SessionManager, autosave: Config.AUTOSAVE, history: () => _history, address: usersAddress,
+                shareUrl: () => { if (!onUndecidedPreview()) return _buildShareView(); _showNotification('No link', KEEP_FIRST, 'warning'); return null; } }),   // run, leave, viewUrl (app/page-bridge.js)
             getDataset: () => DatasetState.get(),
             // the dataset browser, for the desktop app's menu and the welcome screen
             openBrowser: (options = {}) => _opener.request(options),
@@ -596,6 +605,7 @@ const App = (function() {
      * @returns {Promise<string>} absolute URL, ?dataset_path= plus #view=
      */
     async function _buildShareView(datasetPath) {
+        if (onUndecidedPreview()) throw new Error(KEEP_FIRST);
         // The same capture a saved panel set stores (SessionManager.captureView)
         const view = SessionManager.captureView();
         // The store as the view records it: relative to the data directory
@@ -650,9 +660,6 @@ const App = (function() {
 
     // ── Open link… (utils/open-link.js; design-next/portable-links.md) ────────
 
-    /** A pasted link opens this many panels as they were; above it they come closed, as a panel set's do. */
-    const OPEN_LINK_MAX_PANELS = 24;
-
     /**
      * What a pasted text would open, in one line: its dataset, its panels, the version that saved it, where it came from, and whether
      * the dataset is here. `handle` is what _openLink takes. Nothing is opened.
@@ -661,7 +668,7 @@ const App = (function() {
      */
     async function _previewLink(text) {
         const parsed = parseLinkText(text);
-        if (parsed.kind === 'invalid') return { ok: false, message: parsed.message };
+        if (parsed.kind === 'invalid') return { ok: false, message: parsed.message, address: parsed.address };
         if (parsed.kind === 'panel-set') {
             return { ok: true, panelSet: true, line: 'A panel set.', where: `It opens in the Load panel set dialog, as ${hw.uploadedFile} does.` };
         }
@@ -705,45 +712,20 @@ const App = (function() {
                 : [located.failed ? `${target} could not be opened: ${located.failed.error}` : located.outside ? `${outsideWords(target, located.outside)}: you will choose the dataset.` : `Not on ${here}: you will choose a dataset.`,
                     located.offers && located.offers.length ? offerWords(located.offers) : ''].filter(Boolean).join('\n'),
             handle: { datasetPath: target, view, host, tiles },
-            details: (card) => fillLinkCard(card, { datasetPath: target, view, host, name, stored }, { panelSetStatus: _panelSetStatus, locateForCard: _locateForCard, linkAssess: _linkAssess })
+            details: (card) => fillLinkCard(card, { datasetPath: target, view, host, name, stored }, { panelSetStatus: _panelSetStatus, locateForCard: _locateForCard, linkAssess: _linkAssess, extras: _cards.extras })
         };
     }
 
-    /**
-     * Open a link the preview accepted: it replaces the view on screen, in the page, as one history step. The change of the view before
-     * it is written first, so the view on screen is its own entry and Back returns to it; a notice says where the link came from.
-     * @param {{datasetPath: string, view: Object|null, host: string|null}} handle
-     * @private
-     */
-    async function _openLink({ datasetPath, view: linkView, host }, choice = {}) {
-        // a heavy link's "Open N cells": the same view, on a subset of that size
-        const view = choice.size && linkView ? withSubsetSize(linkView, choice.size, (_linkDefaults().seed || 0)) : linkView;
-        // the card was a memory block that the user opened anyway: the plots it draws pass the guard once each, 2D, without a second question
-        endLoadGrant();
-        if (choice.grant) grantLoad(choice.grant);
-        let plan = { datasetPath, view: view || { v: VIEW_SCHEMA_VERSION }, closedPanels: choice.closed || [] };
-        const tiles = view && view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
-        const tooMany = tiles > OPEN_LINK_MAX_PANELS;
-        if (tooMany) plan = closePlanPanels(plan);
-        const located = await _locateStore(datasetPath, plan.view);
-        const pushed = await _history.begin({ path: located.path ? _labelOf(located.path) : '', view: plan.view, label: choice.label || 'open link' });     // the pending change is its own entry, then the link's: both exist at once, not once its load has settled
-        if (pushed === null) return;     // a Back meanwhile ended it
-        const incoming = new Set([
-            ...(plan.view && plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
-            ...plan.closedPanels.map(p => p.id).filter(Boolean)
-        ]);
-        if (!view) _requestKeptSize();
-        const applied = await _applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels, onArrive: () => SessionManager.makeRoom(incoming), what: 'link', retry: () => _openLink({ datasetPath, view: linkView, host }, choice) });
-        if (applied && applied.status === 'cancelled') return applied.failed && _history.takeBack(pushed);
-        PanelManager.updateSourcePanelSelection();
-        PanelManager.ensureWelcomeFallback();
-        const where = hw.onHere;
-        const from = host && host !== window.location.host ? `Link from ${host} opened ${where}.` : `Link opened ${where}.`;
-        const extra = tooMany ? ` It has ${tiles} panels, so they are listed closed; reopen the ones you want.` : '';
-        if (choice.notice) _showNotification(choice.notice.title, await withBackHint(`${choice.notice.message}${extra}`), 'info');
-        else _showNotification('Link opened', await withBackHint(`${from} ${BACK_SENTENCE}${extra}`), 'info');
-        _history.soon();
-    }
+    /** The one way a view replaces the view on screen (app/open-view.js): links, default sets and agents' proposals (M3 contract 6.1). @private */
+    const _viewOpener = createViewOpener({
+        history: { begin: (target) => _history.begin(target), takeBack: (pushed, at) => _history.takeBack(pushed, at), soon: () => _history.soon() }, labelOf: _labelOf, locateStore: _locateStore, listedPath: _listedPathFor,
+        applyView: _applyView, makeRoom: (ids) => SessionManager.makeRoom(ids), requestKeptSize: _requestKeptSize, linkSeed: () => _linkDefaults().seed || 0, notify: _showNotification,
+        aboutIt: (description, lead) => _cards.aboutIt(description, lead), keptIntent: () => _keptIntent(), onHere: () => hw.onHere, chosen: () => `${_viewEpoch}.${_switchSeq}.${_history.steps()}`
+    });
+    const _openLink = _viewOpener.openLink;
+
+    /** The description and "What will change" of the cards (ui/change-card.js, app/card-extras.js). @private */
+    const _cards = createCardExtras({ sessionManager: SessionManager, keptWhere: () => _keptIntent().where });
 
     /** The server's subset defaults: from the open dataset's reply, else from the page's configuration (nothing is open on a fresh page). @private */
     function _linkDefaults() {
@@ -888,12 +870,19 @@ const App = (function() {
 
     /** The address follows the view, and Back and Forward step through the views it recorded (app/view-history.js, app/history-apply.js). @private */
     const _history = createViewHistory({
-        labelOf: _labelOf, parseLink: _parseDeepLink, applyLink: (link, onArrive) => _applyDeepLink(link, { returning: true, onArrive, retry: stepAgain() }), adoptStyle: _adoptViewStyle, reconcileClosed: _reconcileClosedPanels,
+        labelOf: _labelOf, parseLink: _parseDeepLink, applyLink: (link, onArrive) => _applyDeepLink(link, { returning: true, step: true, keepFilter: !stepOutLanded(), onArrive, retry: stepAgain() }), adoptStyle: _adoptViewStyle, reconcileClosed: _reconcileClosedPanels,
         applyConstants: _applyConstants, notify: _showNotification, isLoadingDataset: () => _isLoadingDataset, noDataView: () => !!_noDataView,
         openPath: () => _lastLoadedDatasetPath || DataManager.getCurrentDataset(),
         endDatasetLoad: _endDatasetLoad,
         // a history step ends the views and loads in flight: panel reads, dataset reads, a subset change
-        supersedeLoads: (why) => { _supersedeViews(); PanelManager.abortUpdates(); abortAllLoads(why); _cancelSubsetChange(); }
+        supersedeLoads: (why) => { _supersedeViews(); _endPanelLoads(why); _cancelSubsetChange(); }
+    });
+
+    // What the Agents modules ask of the page to show a proposal (app/proposal-host.js); they load only when agents are on
+    createProposalHost({
+        open: _viewOpener.openProposal, chosen: _viewOpener.chosen, history: _history, applyView: _applyView, labelOf: _labelOf, keptIntent: () => _keptIntent(),
+        saveIntent: (intent) => saveKept(_recentsUserKey, intent),
+        addPanelSet: _addPanelSet, notify: _showNotification, ask: _askNotification, panels: PanelManager
     });
 
     /**
@@ -910,10 +899,12 @@ const App = (function() {
         // the restore marker stands until every panel is drawn (session-manager.js)
         SessionManager.beginRestore('view');
         // a newer view, or the user choosing a dataset, ends this one (see _viewSuperseded)
-        const epoch = _supersedeViews();
+        const epoch = _supersedeViews(); if (!options.step && !options.counted) userOpens();
         _returning = options.returning ? target : null;
         try {
-            return await _applyViewNow(target, { ...options, epoch });
+            const applied = await _applyViewNow(target, { ...options, epoch });
+            if (options.what !== 'proposal' && !options.step && viewStood(applied)) usersViewStands();
+            return applied;
         } finally {
             if (_returning === target) _returning = null;
             SessionManager.endRestore();
@@ -934,7 +925,13 @@ const App = (function() {
         _endDatasetLoad();      // before the cells are asked for: the load of the step must not take them
         if (carried) DataManager.setSubsetRequest(carried.request);
         else _requestKeptSize();
-        return _applyView({ datasetPath, view }, { exact: true, returning: true, onArrive: () => SessionManager.makeRoom() });
+        return _applyView({ datasetPath, view }, { exact: true, returning: true, counted: true, onArrive: () => SessionManager.makeRoom() });
+    }
+    /** End the loads and the round of notices that run; a panel that had one is not kept by a step until it is built anew. @returns {number} how many loads ran */
+    function _endPanelLoads(why) {
+        PanelManager.abortUpdates();
+        undrawnWhereLoading(PanelManager.getActivePanels());
+        return abortAllLoads(why);
     }
     function _adoptViewStyle(view) { adoptViewStyle(view, restyleDefaultPlots); }
     /**
@@ -942,7 +939,7 @@ const App = (function() {
      * them by) and species. Shared by opening a view and stepping the history.
      * @private
      */
-    async function _applyConstants(constants, datasetPath, own = true) {
+    async function _applyConstants(constants, datasetPath, own = true, still = () => true) {
         if (constants.focusedGene) {
             DataManager.setFocusedGene(constants.focusedGene);
         }
@@ -955,6 +952,7 @@ const App = (function() {
             // read by dataset row); a cell the dataset lacks is focused as
             // before, and its panels say it is not in this dataset
             const cell = await DataManager.locateCell(constants.focusedCell);
+            if (!still()) return;      // left meanwhile (`still`): the focus is another view's
             if (cell && cell.unreadable) {
                 // Said once: loading the dataset may already have said it
                 if (_focusOutsideSubsetNoticed !== constants.focusedCell) {
@@ -1006,8 +1004,8 @@ const App = (function() {
         }
     }
 
-    async function _applyViewNow({ datasetPath, view }, { exact = false, located = null, trust = false, epoch = _viewEpoch, closedPanels = [], onArrive = null, what = 'view', retry = null } = {}) {
-        const gone = () => epoch !== _viewEpoch;
+    async function _applyViewNow({ datasetPath, view }, { exact = false, located = null, trust = false, epoch = _viewEpoch, closedPanels = [], keepFilter = true, onArrive = null, onBuilt = null, what = 'view', retry = null, still = null } = {}) {
+        const gone = () => epoch !== _viewEpoch || !!(still && !still());
         const enter = once(() => { _arrival.release(); if (onArrive) onArrive(); _adoptViewStyle(view); });     // what replaces the screen: when the dataset is in, at once for a view shown without it
         // Where the view's store is here: its path, the path relative to the
         // data directory. Not found: the layout opens without data.
@@ -1017,7 +1015,7 @@ const App = (function() {
             enter();
             await _applyViewWithoutData(view, located, () => {
                 if (!view) _requestKeptSize();
-                return _applyView({ datasetPath, view }, { exact, trust, what, retry }).then(() => PanelManager.ensureWelcomeFallback());
+                return _applyView({ datasetPath, view }, { exact, trust, keepFilter, what, retry }).then(() => PanelManager.ensureWelcomeFallback());
             });
             return { status: 'no-data', message: `${located.missing || datasetPath} ${located.failed ? 'could not be opened' : 'was not found'}` };
         }
@@ -1028,6 +1026,7 @@ const App = (function() {
             // Open the layout without data while the user decides
             enter();
             await _applyViewWithoutData(view, { ...located, differs: true, missing: located.path });
+            if (what !== 'proposal') usersViewStands();      // it stands while the user is asked
             if (_sessionModal) _hideSessionModal();
             const choice = await _askNotification(said.title, said.message, [
                 { key: 'open', label: 'Open anyway', primary: true },
@@ -1045,7 +1044,7 @@ const App = (function() {
         // dropdown) names it, whichever spelling reached here: the server's
         // path for it, or the path relative to the data directory
         // (rel_path, as a share link or saved set records it).
-        datasetPath = await _listedPathFor(datasetPath, located.probe && located.probe.relPath);
+        datasetPath = located.listed || await _listedPathFor(datasetPath, located.probe && located.probe.relPath);
         if (gone()) return _superseded;
         // 0. The cells the view shows. A view without `subset` keeps the
         //    subset of an already open dataset (or the default for a new
@@ -1055,7 +1054,7 @@ const App = (function() {
             const open = datasetPath === _lastLoadedDatasetPath && !_isLoadingDataset;
             const current = DataManager.getSubset();
             if (!open || !sameSubset(current ? current.subset : null, subset)) {
-                DataManager.setSubsetRequest(viewRequest(subset, what, retry || (() => _applyView({ datasetPath, view }, { exact: true }))));
+                DataManager.setSubsetRequest(viewRequest(subset, what, retry === null ? () => _applyView({ datasetPath, view }, { exact: true }) : retry));
                 _lastLoadedDatasetPath = null;
             }
         }
@@ -1069,13 +1068,13 @@ const App = (function() {
             return { status: 'cancelled', failed: true, message: `${datasetPath} was not opened` };
         }
         // the filter this view shows is the one the next switch carries, as if it had been applied by hand
-        if (subset) _keepViewFilter(subset);
+        if (!takeNoIntent() && subset && keepFilter) _keepViewFilter(subset);     // a proposal's open writes no intent (M3 contract 7)
 
         if (view) {
             // 2. Restore the focused gene (drives highlighting + the gene selector), the cell, the species.
             const of = located.saved ? located.saved.abs || located.saved.path : datasetPath;
             const own = !located.saved || isStoreOf(located.saved, datasetPath, located.probe && located.probe.relPath);
-            await _applyConstants(view.constants || {}, datasetPath, own);
+            await _applyConstants(view.constants || {}, datasetPath, own, () => !gone());
             if (gone()) return _superseded;
             ({ view, closedPanels } = _withNamesFor({ view, closedPanels }, own ? datasetPath : of, datasetPath));
 
@@ -1101,9 +1100,12 @@ const App = (function() {
             //    is set, with layout winning when both were supplied.
             //    The panels that were CLOSED come back first, from their saved settings alone
             //    (utils/closed-restore.js): a plot filtered by a closed table finds it registered.
+            //    From here to `onBuilt` nothing is waited for, so what is new then is the view's and nothing the user made.
+            const there = PanelManager.panelStates();
+            let drawn = null;
             _restoreClosedOf(view, closedPanels);
             if (view.layout) {
-                await PanelManager.restoreLayout(view.layout);
+                drawn = PanelManager.restoreLayout(view.layout);
             } else {
                 const panels = Array.isArray(view.panels) ? view.panels : [];
                 panels.forEach(panel => {
@@ -1113,9 +1115,11 @@ const App = (function() {
                     PanelManager.createPanelInLayout(type, config);
                 });
             }
+            if (onBuilt) onBuilt([...PanelManager.panelStates().keys()].filter((id) => !there.has(id)));
+            await whileDrawing(drawn, _history.shown);
         }
         if (gone()) return _superseded;     // overtaken while the panels were built (a history step, another dataset): nothing to say about itself
-        _afterViewOpened(view, located, cmp, trust && said ? { ...said, strong: false } : said);
+        _afterViewOpened(view, located, cmp, trust && said ? { ...said, strong: false } : said, unreadFilterWords(view, what, (DataManager.getSubset() || {}).subset));
         namesReady();
         return { status: 'success' };
     }
@@ -1463,13 +1467,13 @@ const App = (function() {
      * cells and genes once a large store's names are hashed.
      * @private
      */
-    function _afterViewOpened(view, located, cmp, said) {
+    function _afterViewOpened(view, located, cmp, said, unread = []) {
         if (!located) return;
         // One notice, every point in it
-        const parts = [];
-        let title = null;
+        const parts = [...unread];
+        let title = unread.length ? 'Filter not read' : null;
         if (said && !said.strong) {
-            title = said.title;
+            title = title || said.title;
             parts.push(said.message);
         }
         const version = versionNotice(view && view.annzarro, appVersion());
@@ -1479,7 +1483,7 @@ const App = (function() {
         }
         if (parts.length) {
             // it lists fields when the store differs: stays until closed
-            _showNotification(title, parts.join('\n\n'), 'info', said && !said.strong ? 0 : undefined);
+            _showNotification(title, parts.join('\n\n'), 'info', unread.length || (said && !said.strong) ? 0 : undefined);
         }
         const savedFp = located.saved && located.saved.fp;
         if (cmp && hasDataTier(savedFp) && !cmp.dataKnown && cmp.level !== 'different') {
@@ -1493,8 +1497,7 @@ const App = (function() {
      * @private
      */
     async function _verifyCellsLater(savedFp, path) {
-        // Not while the first data requests of the open are in flight: the
-        // hash of a large store competes with them
+        // Not while the first data requests of the open are in flight: the hash of a large store competes with them
         await new Promise(resolve => setTimeout(resolve, 8000));
         for (let i = 0; i < 12; i++) {
             const probe = await probeStore(path, { wait: 10 }).catch(() => null);
@@ -1503,11 +1506,11 @@ const App = (function() {
             if (probe.status !== 'ready') continue;
             const said = describeComparison(compareStores(savedFp, probe.fingerprint), path);
             if (said && said.strong) {
-                const choice = await _askNotification(said.title, said.message,
-                    [{ key: 'change', label: 'Change dataset', primary: true }, { key: 'keep', label: 'Keep' }]);
+                let choice = null;      // a proposal on screen is not the user's view: asked again until that is decided
+                do choice = await _askNotification(said.title, choice ? `${KEEP_FIRST} ${said.message}` : said.message, [{ key: 'change', label: 'Change dataset', primary: true }, { key: 'keep', label: choice ? 'Keep this dataset' : 'Keep' }]);
+                while (choice === 'change' && onUndecidedPreview());
                 if (choice === 'change') {
-                    _noDataView = { view: SessionManager.captureView(), saved: { path, name: storeName(path) },
-                        missing: path, differs: true };
+                    _noDataView = { view: SessionManager.captureView(), saved: { path, name: storeName(path) }, missing: path, differs: true };
                     _showChangeDataset();
                 }
             }
@@ -1530,6 +1533,7 @@ const App = (function() {
     async function _showChangeDataset({ pending: given = null, onChoose = null, browse = false, query = '', unavailableName = null, startFolder = null } = {}) {
         const normal = browse && !given && !onChoose && !_noDataView;
         const mode = normal ? 'change' : onChoose ? 'set' : 'view';
+        if (mode === 'view' && !given && !_noDataView && onUndecidedPreview()) { _showNotification('Not now', KEEP_FIRST, 'warning'); return; }      // it would take the view on screen
         const pending = given || _noDataView || {
             view: SessionManager.captureView(),
             saved: SessionManager.storeOfView(),
@@ -1580,11 +1584,9 @@ const App = (function() {
      * panel's settings. Panel ids are kept, so a plot's tableFilter still
      * names its table.
      *
-     * Nothing asks first: each Load button says what it does, and the open
-     * panels a load replaces stay in the closed list, one click from
-     * reopening. The options are the ablations of a plain Load (which
-     * switches to the set's dataset and opens its panels, as a share link
-     * does):
+     * Nothing asks first: each Load button says what it does, and the open panels a load replaces stay in the closed list, one click from
+     * reopening. The options are the ablations of a plain Load (which switches to the set's dataset and opens its panels, as a share link does):
+     * (what the user did is noted at the press, app/users-acts.js)
      *
      * - `keepDataset` / `onDataset`: load onto the open dataset, or onto the
      *   store the user picked, instead of the set's own (a store the user
@@ -1599,7 +1601,8 @@ const App = (function() {
      * @returns {Promise<{status: string, message: string}>}
      * @private
      */
-    async function _applyPanelSet(plan, panelSet, { add = false, keepDataset = false, onDataset = null } = {}) {
+    function _applyPanelSet(...given) { return whileOpening(_applyPanelSetNow(...given)); }
+    async function _applyPanelSetNow(plan, panelSet, { add = false, keepDataset = false, onDataset = null } = {}) {
         const name = (panelSet && panelSet.name) || 'panel set';
         const current = DataManager.getCurrentDataset();
         if (isStyleOnly(panelSet) && !(add && plan.closedPanels.length)) {
@@ -1609,37 +1612,39 @@ const App = (function() {
             return { status: 'success', message: `Applied the style of "${name}"` };
         }
         if (add) return _addPanelSet(plan, name);
+        userOpens(); const acts = usersActs();
         // A store the user chose (the open one, or one picked) is opened
         // as asked; otherwise the set's own
         const chosen = keepDataset ? current : onDataset;
-        if (keepDataset && !current) {
-            return { status: 'error', message: `No dataset is open to load "${name}" onto.` };
-        }
+        if (keepDataset && !current) return { status: 'error', message: `No dataset is open to load "${name}" onto.` };
         const target = chosen || plan.datasetPath || current;
-        const located = target
-            ? await _locateStore(target, plan.view, { exact: !!chosen })
-            : { path: null };
+        const located = target ? await _locateStore(target, plan.view, { exact: !!chosen }) : { path: null };
         const listing = await DataManager.loadDatasets().catch(() => []);
         if (!target) {
             return { status: 'error', message: `"${name}" names no dataset, and none is open.` };
         }
         const total = closePlanPanels(plan).closedPanels.length;
+        const stuck = await leaveForView(); let progress = null;      // as before a link (app/open-view.js)
         // From here the page says what is loading: its name, the named tiles, the line in the dataset bar
-        const layout = plan.view && plan.view.layout;
-        const ids = layout ? collectTileIds(layout.hierarchy) : [];
-        const progress = LoadProgress.begin({ kind: 'set', name, ids });
-        if (ids.length) LoadProgress.showSkeleton(document.getElementById('tile-container'), layout, 'Looking for the dataset…');
+        const layout = plan.view && plan.view.layout, ids = layout ? collectTileIds(layout.hierarchy) : [];
+        // what the user did since the press has won; said as for a link
+        const still = () => usersActs() === acts;
+        const gaveWay = () => { _showNotification('Panel set not opened', `${still() ? 'The page went back to your view before it opened.' : 'You went to another view while it was opening.'} Load "${name}" again to see it.`, 'info'); return { status: 'cancelled' }; };
         try {
-            return await _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen });
+            if (!still()) return gaveWay();
+            progress = LoadProgress.begin({ kind: 'set', name, ids });
+            if (ids.length) LoadProgress.showSkeleton(document.getElementById('tile-container'), layout, 'Looking for the dataset…');
+            return await _applyPanelSetOpen({ plan, panelSet, name, current, located, target, listing, total, chosen, stuck, still, gaveWay });
         } finally {
-            LoadProgress.end(progress);
+            if (stuck) stuck.gone(); LoadProgress.end(progress);
         }
     }
 
     /** The part of _applyPanelSet that opens the dataset and the panels. @private */
-    async function _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen }) {
-        const pushed = await _history.begin({ path: _labelOf(located.path || target), view: plan.view, label: `load panel set ${name}` });
-        if (pushed === null) return { status: 'cancelled' };
+    async function _applyPanelSetOpen({ plan, panelSet, name, current, located, target, listing, total, chosen, stuck, still, gaveWay }) {
+        const pushed = await _history.begin({ path: _labelOf(located.path || target), view: plan.view, label: `load panel set ${name}`, own: !!stuck || previewEnding(), still });
+        if (pushed === null) return gaveWay();
+        const at = pushed ? (window.history.state || {}).azIdx || null : null;
         // The set replaces the open view. Open panels are closed (they stay
         // available to reopen); a panel with an id the set brings is removed,
         // so the set's panel gets that id back unchanged.
@@ -1651,8 +1656,8 @@ const App = (function() {
         // keep the open store's own path when the set names it differently
         const asListed = (path) => (listedAs(listing, path) || { path }).path;
         if (current && located.path && asListed(located.path) === asListed(current)) located.path = current;
-        const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, closedPanels: plan.closedPanels, onArrive: () => SessionManager.makeRoom(incoming), what: 'panel set', retry: () => _applyPanelSetOpen({ plan, name, current, located, target, listing, total, chosen }) });
-        if (applied && applied.failed) _history.takeBack(pushed);
+        const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, counted: true, closedPanels: plan.closedPanels, onArrive: () => { usersViewBrings(incoming); SessionManager.makeRoom(incoming); if (stuck) stuck.over(); }, what: 'panel set', retry: () => _applyPanelSet(plan, panelSet, { onDataset: chosen || (plan.datasetPath ? null : target) }) });
+        if (applied && applied.failed) _history.takeBack(pushed, at);
         // the user opened something else meanwhile: this set builds nothing more
         if (applied && applied.status === 'cancelled') return applied;
 
@@ -1687,9 +1692,9 @@ const App = (function() {
      * is offered.
      * @private
      */
-    async function _addPanelSet(plan, name) {
+    async function _addPanelSet(plan, name, madeFor = null) {
         const current = DataManager.getCurrentDataset();
-        let other = null;
+        let other = madeFor;
         let namesOther = null;
         if (plan.datasetPath) {
             const listing = await DataManager.loadDatasets().catch(() => []);
@@ -1739,7 +1744,10 @@ const App = (function() {
         if (!datasetPath) return;
         const endWork = beginWork('other cells');       // from Apply on, nothing is saved while the plots still show the cells of before
         try {
-            if (!_isLoadingDataset && await _history.begin({ path: _labelOf(datasetPath), view: { ...SessionManager.captureView(), subset: spec } }) === null) return;
+            if (!_isLoadingDataset) {
+                const own = SessionManager.captureView(), asked = _history.askedOver(own);
+                if (await _history.begin({ path: _labelOf(datasetPath), view: { ...(asked ? asked.view : own), subset: spec }, asked, from: viewIsOf() }) === null) return;
+            }
             // every Cell Plot redraws: the restore marker stands until they are drawn
             SessionManager.beginRestore('subset');
             try {
@@ -1904,7 +1912,7 @@ const App = (function() {
                 await DataManager.reloadSubset(controller.signal);
                 if (controller.signal.aborted) throw new DOMException('Subset change aborted', 'AbortError');
                 SubsetControl.update();
-                await _resolveFocusForDataset('cells');
+                if (!await _resolveFocusForDataset('cells', controller.signal)) throw abortError('Subset change left');      // no panel is told of cells that are gone; a Cancel that comes only now changes nothing: the cells are in
                 _updateFocusBadge();
                 // the panels draw the new cells, each with its own loading display; the tiles keep theirs until all are drawn
                 await PanelManager.notifyPanels('subsetChanged', { dataset: DataManager.getCurrentDataset() });
@@ -2149,9 +2157,16 @@ const App = (function() {
     function _figureRecipe(gd, info) {
         const tile = gd && gd.closest ? gd.closest('.tile') : null;
         // A figure is published: it carries what draws its plot and no more (utils/recipe-view.js)
-        const view = recipeView(SessionManager.captureView(), tile ? tile.dataset.tileId : null, gd && gd.__azExportStyle);
+        const here = SessionManager.captureView(), sent = sentView();      // an agent's drawing: what it sent, on this dataset
+        let whole = here;
+        if (sent) {
+            // the store and the cells are what was drawn, not what was sent; a `subset` that is not there is not the same as null
+            const { subset: _, ...asSent } = sent;
+            whole = { v: here.v, annzarro: here.annzarro, ...asSent, store: here.store, ...('subset' in here ? { subset: here.subset } : {}) };
+        }
+        const view = recipeView(whole, tile ? tile.dataset.tileId : null, gd && gd.__azExportStyle);
         const panelSet = { name: 'figure', dataset: view.store ? view.store.path : storeName(DataManager.getCurrentDataset()), view };
-        const carries = figureBrowser() ? null : figureCarries(view);       // a headless run has nobody to tell
+        const carries = figureBrowser() || info.quiet ? null : figureCarries(view);       // nobody to tell (headless), or no figure file (quiet)
         if (carries) _showNotification('The figure file holds more than the picture', `So that it can be made again, it holds ${carries}.`, 'info');
         return {
             annzarro_recipe: 1,
@@ -2199,11 +2214,12 @@ const App = (function() {
      * @returns {Promise<string|null>} the chosen key, null if dismissed
      * @private
      */
-    function _askNotification(title, message, actions, { type = 'warning', handle = null, checkbox = null, focus = undefined } = {}) {
+    function _askNotification(title, message, actions, { type = 'warning', handle = null, checkbox = null, focus = undefined, into = null, detail = null } = {}) {
         return new Promise(resolve => {
             const id = _showNotification(title, message, type, 24 * 3600 * 1000);
             const el = document.getElementById(id);
             if (!el) { resolve(null); return; }
+            if (into) into.appendChild(el);       // a stack of its own, away from the toolbar
             el.classList.add('notification-ask');
             el.setAttribute('role', 'alertdialog');
             let done = false;
@@ -2217,7 +2233,7 @@ const App = (function() {
                 document.removeEventListener('show.bs.modal', withdraw);
                 resolve(key);
             };
-            const withdraw = () => finish(null);
+            const withdraw = () => { if (handle) handle.withdrawn = true; finish(null); };       // no press of the user's
             document.addEventListener('show.bs.modal', withdraw);
             const bar = document.createElement('div');
             bar.className = 'notification-actions';
@@ -2232,6 +2248,8 @@ const App = (function() {
                 btn.addEventListener('click', () => finish(action.key));
                 bar.appendChild(btn);
             });
+            // an element of the caller's own between the message and the buttons
+            if (detail) el.appendChild(detail);
             el.appendChild(bar);
             const close = el.querySelector('.notification-close');
             if (close) close.addEventListener('click', () => finish(null));
@@ -2472,7 +2490,7 @@ const App = (function() {
 
         const shareLinkBtn = document.getElementById('btn-share-link');
         if (shareLinkBtn) {
-            shareLinkBtn.addEventListener('click', _shareCurrentView);
+            shareLinkBtn.addEventListener('click', async () => { const me = (!_noDataView && await _authMe()) || {}; return me.may_share || me.has_shared ? (await import('./share-dialog.js')).openShareDialog({ dataset: _lastLoadedDatasetPath, mayShare: me.may_share, link: _buildShareView, plain: _shareCurrentView }) : _shareCurrentView(); });
         }
         const openLinkBtn = document.getElementById('btn-open-link');
         if (openLinkBtn) openLinkBtn.addEventListener('click', () => _showOpenLink());
@@ -2711,7 +2729,7 @@ const App = (function() {
                 return !(r.status === 'ok' && r.values && r.values['datasets.text-search.enabled'] === false);
             },
             get infoLoader() { return _datasetInfo ? _datasetInfo.loader : null; },      // mounted after the browser is made
-            me: _authMe,
+            me: async () => { await _recentsUser(); return _authMe(); },       // `stored` is that user's
             stored: () => {
                 try {
                     return { recents: loadRecents(convenienceStorage(Config.SERVER_CONFIG, window), origin(), user()), pins: loadPins(window.localStorage, origin(), user()) };
@@ -2749,39 +2767,46 @@ const App = (function() {
     let _listedDatasets = [];
 
     /**
-     * What opening a dataset runs (DatasetState.open): the user's own
-     * choices are remembered for "Recently opened", and a view open without
-     * data opens on the dataset chosen. Every other source loads it as it is.
-     * @private
+     * What opening a dataset runs (DatasetState.open): the user's own choices are remembered for "Recently opened", and a view open without data opens on the dataset
+     * chosen. Every other source loads it as it is. `asked`: at the press, where the user's view was waited for since. @private
      */
-    function _openDataset(datasetPath, { source = 'user' } = {}) {
+    function _openDataset(datasetPath, { source = 'user', asked = null } = {}) {
         if (!datasetPath) return Promise.resolve();
-        const seq = _supersedeOpen();
+        const again = asked !== null; if (!again) { if (isUserSource(source)) userOpens(); else if (source !== 'view') _byPage += 1; asked = _askedLast(); }
+        // a switch during a preview is a Discard first: the new dataset opens on the user's own layout
+        const leaving = again || source === 'view' ? null : leaveForSwitch(datasetPath);      // asked once per switch; a view has asked before its entry was made
+        if (leaving) return whileOpening(leaving.then((stuck) => {
+            if (asked !== _askedLast()) { if (stuck) stuck.gone(); return undefined; }      // what the user did since has won
+            const mine = stuck && isUserSource(source) ? { datasetPath: DataManager.getCurrentDataset(), view: stuck.before, stuck: true } : null;      // the user's layout did not come back: it opens there, as in a Back under way
+            if (mine) _returning = mine;
+            return _openDataset(datasetPath, { source, asked }).finally(() => { if (stuck) stuck.gone(); if (mine && _returning === mine) _returning = null; });
+        }));
+        _supersedeOpen();
         if (_growthHandle) { _growthHandle.cancel(); _growthHandle = null; }      // a newer switch withdraws the question of the older
         // the dataset's default panel set: asked BEFORE anything is loaded, by the table of design 4.4; an open it cannot apply to goes on as it always did
         if (!offerWanted({ source, panelsOpen: PanelManager.getActivePanels().length || (_returning ? 1 : 0), navigation: _bootNavigation.type, ticks: _offerTicks,
             offerEnabled: Policy.get('dataset.panel_sets.offer_default', true) !== false, datasetPath, current: DataManager.getCurrentDataset() })) {
-            return _openDatasetPlanned(datasetPath, source, seq);
+            return _openDatasetPlanned(datasetPath, source, asked);
         }
-        return _offerDefaultSet(datasetPath, seq).then((taken) => (taken || seq !== _switchSeq ? undefined : _openDatasetPlanned(datasetPath, source, seq)));
+        return whileOpening(_offerDefaultSet(datasetPath, asked).then((taken) => (taken || asked !== _askedLast() ? undefined : _openDatasetPlanned(datasetPath, source, asked))));
     }
 
     /** Open `datasetPath` (the offer, if any, declined or not made): the pre-flight and the growth guard, then the load. @private */
-    function _openDatasetPlanned(datasetPath, source, seq) {
+    function _openDatasetPlanned(datasetPath, source, asked) {
         // the user's own switch to another dataset: ask the server what it can apply of the filter kept, and the growth guard (utils/growth-guard.js)
         // whether the cells it would show are a lot more than the ones shown now, BEFORE anything is marked or loaded: a Cancel leaves everything as it was
         const toAnother = (isUserSource(source) || source === 'default') && datasetPath !== DataManager.getCurrentDataset()
             && !(datasetPath === _lastLoadedDatasetPath && !_isLoadingDataset);
         if (!toAnother || !_switchNeedsPlan()) return _openDatasetMarked(datasetPath, source, null);
-        return _planSwitch(datasetPath).then((plan) => {
-            if (seq !== _switchSeq) return undefined;      // a newer switch took over while this asked
+        return whileOpening(_planSwitch(datasetPath).then((plan) => {
+            if (asked !== _askedLast()) return undefined;      // a newer switch took over while this asked
             if (plan && plan.cancelled) return undefined;  // the user stayed: nothing was touched
             const stepped = _history.steps();
             return _openDatasetMarked(datasetPath, source, plan).then((value) => {
                 if (plan && plan.notice && stepped === _history.steps()) _showNotification(plan.notice.title, plan.notice.message, plan.notice.type);     // not after a Back or Undo left it
                 return value;
             });
-        });
+        }));
     }
 
     /**
@@ -2790,14 +2815,14 @@ const App = (function() {
      * outside) leaves everything to the ordinary open; the tick only stops the question for this dataset. Resolves to whether the set was opened.
      * @private
      */
-    async function _offerDefaultSet(datasetPath, seq) {
+    async function _offerDefaultSet(datasetPath, asked) {
         let offer = null;
         try { offer = await prepareOffer({ client: _setsClient, datasetPath }); } catch (error) { console.warn('The default panel set was not looked for:', error); }
-        if (!offer || seq !== _switchSeq) return false;
+        if (!offer || asked !== _askedLast()) return false;
         const result = await _linkResult({ datasetPath, view: offer.plan.view, host: null, title: offer.name, stored: offer.label });
         const answer = await _linkDialog().ask(result, OFFER_DIALOG);
         if (answer.tick) _offerTicks.suppress(datasetPath);
-        if (answer.pick === 'cancel' || seq !== _switchSeq) return false;
+        if (answer.pick === 'cancel' || asked !== _askedLast()) return false;
         await _openLink({ datasetPath, view: offer.plan.view, host: null }, {
             size: answer.pick === 'sample' ? answer.size : null, grant: answer.grant, closed: offer.plan.closedPanels,
             label: OFFER_OPENED.label, notice: { title: OFFER_OPENED.title, message: OFFER_OPENED.message }
@@ -2830,11 +2855,10 @@ const App = (function() {
     let _growthHandle = null;     // the question open now, to withdraw
     let _growthSkip = false;      // "Don't ask again in this session": the ratio trigger only; gone with a reload
 
-    let _switchSeq = 0;
-    /** A newer open, or a Cancel, ends what an older one is still asking. @private */
-    function _supersedeOpen() {
-        return ++_switchSeq;
-    }
+    let _switchSeq = 0, _byPage = 0;      // _byPage: the opens of the page's own that are no view
+    function _supersedeOpen() { _switchSeq += 1; }
+    /** What ends an open that still asks: a newer one, an act of the user's, a Cancel; not the page's own step, whose dataset may open late. @private */
+    const _askedLast = () => `${_byPage}.${usersActs()}`;
 
     /**
      * What a switch to `datasetPath` loads: `{request, notice}`, `{cancelled: true}` when the user stays, or null for the size-only path
@@ -2902,7 +2926,7 @@ const App = (function() {
                         if (pre && pre.where && pre.where.length) sample.where = pre.where;
                         if (pre && pre.balance) sample.balance = pre.balance;
                         // the kept size becomes the subsample: later datasets open on it and the guard has nothing to ask
-                        try { saveSubsetIntent(window.sessionStorage, window.location.origin, _recentsUserKey || 'local', { ...intent, size: choice.size }); } catch { /* storage blocked */ }
+                        try { saveKept(_recentsUserKey, { ...intent, size: choice.size }); } catch { /* storage blocked */ }
                         return { request: sample, notice: null };
                     }
                     if (choice.skipRatio) _growthSkip = true;
@@ -2962,13 +2986,16 @@ const App = (function() {
     function _openDatasetMarked(datasetPath, source, carried) {
         const chosen = isUserSource(source);
         if (chosen) { _markUserChoice(datasetPath); _supersedeViews(); }
-        if (chosen && _returning && _returning.view) return _openReturning(datasetPath, carried);
+        if (chosen && _returning && _returning.view) {
+            const pushed = _returning.stuck && _history.isSwitch(datasetPath) ? _history.beginSwitch(datasetPath, _returning.view) : null;      // a view a step brings back has its entry
+            return _openReturning(datasetPath, carried).then(async (applied) => { if (pushed && applied && applied.failed) _history.takeBack(await pushed); return applied; });
+        }
         // a view open without data opens on the chosen dataset
         if (chosen && _noDataView) {
-            return _applyView({ datasetPath, view: _noDataView.view }, { exact: true })
+            return _applyView({ datasetPath, view: _noDataView.view }, { exact: true, counted: true })
                 .then(() => PanelManager.ensureWelcomeFallback());
         }
-        if (chosen && _history.isSwitch(datasetPath)) _history.beginSwitch(datasetPath);     // its entry follows at once, the load does not wait for it
+        if (chosen && _history.isSwitch(datasetPath)) _history.beginSwitch(datasetPath);     // its entry follows at once, the load does not wait for it; what is on screen is the user's: over a proposal that could not be left the way above was taken
         // a switch under open panels redraws them all: the restore marker stands until they are drawn
         const reads = !(source === 'view' && datasetPath === _lastLoadedDatasetPath && !_isLoadingDataset);
         if (reads && PanelManager.getActivePanels().length) {
@@ -3018,7 +3045,7 @@ const App = (function() {
 
     /** What the user chose of the subset last in this tab, `{size, where, balance}` (utils/subset-carry.js), kept per user. @private */
     function _keptIntent() {
-        try { return loadSubsetIntent(window.sessionStorage, window.location.origin, _recentsUserKey || 'local'); } catch { return {}; }
+        try { return loadKept(_recentsUserKey); } catch { return {}; }
     }
 
     /** The subset size the user chose last in this tab. @private */
@@ -3033,14 +3060,14 @@ const App = (function() {
      */
     function _keepSubsetSize(spec, nTotal, effective = null, carry = null) {
         const intent = intentAfterChoice({ intent: _keptIntent(), spec, nTotal, defaults: DataManager.getSubsetDefaults(), effective, carry });
-        try { saveSubsetIntent(window.sessionStorage, window.location.origin, _recentsUserKey || 'local', intent); } catch { /* storage blocked */ }
+        try { saveKept(_recentsUserKey, intent); } catch { /* storage blocked */ }
     }
 
     /** Keep the filter and balance of the subset a view applied as the intent of the next switches (`intentAfterView`). @private */
     function _keepViewFilter(spec) {
         const intent = intentAfterView(_keptIntent(), spec);
         if (!intent) return;
-        try { saveSubsetIntent(window.sessionStorage, window.location.origin, _recentsUserKey || 'local', intent); } catch { /* storage blocked */ }
+        try { saveKept(_recentsUserKey, intent); noteViewFilterWrite(); } catch { /* storage blocked */ }
     }
 
     /** Points above which a Cell Plot uses large-plot mode (as the subset dialog reads it). @private */
@@ -3052,7 +3079,7 @@ const App = (function() {
     /** Read the dataset listing the labels derive from (one read at a time: a second call joins it). */
     async function _fillDatasetListing() {
         try {
-            _listedDatasets = (await DataManager.loadDatasets()) || [];
+            _listedDatasets = await DataManager.loadDatasets() || [];
         } catch (err) {
             console.error('Error loading datasets:', err);
         }
@@ -3165,7 +3192,7 @@ const App = (function() {
             
             // Keep or reset the focused gene and cell for this dataset (two
             // small server lookups; the pickers never hold the name lists)
-            await Promise.all([_resolveFocusForDataset('genes'), _resolveFocusForDataset('cells')]);
+            await Promise.all([_resolveFocusForDataset('genes', signal), _resolveFocusForDataset('cells', signal)]);
             
             if (signal.aborted) {
                 console.log(`Dataset load aborted after resolving focus: ${datasetPath}`);
@@ -3377,16 +3404,24 @@ const App = (function() {
      * After a dataset loads, keep the focused cell/gene if the new dataset has
      * it, otherwise focus its first name. Asks the server for one exact match
      * (and, if needed, the first name) instead of scanning a downloaded list.
+     * An answer about cells that are no longer the ones shown (an Undo, another dataset) sets nothing; genes are the dataset's, whatever its cells.
      * @param {'cells'|'genes'} entity
+     * @param {AbortSignal} signal - of the load that asks
+     * @returns {Promise<boolean>} whether the answer was still about what is shown
      * @private
      */
-    async function _resolveFocusForDataset(entity) {
+    async function _resolveFocusForDataset(entity, signal) {
         const picker = _pickers[entity];
         if (picker) picker.reset();
         const getFocused = entity === 'cells' ? DataManager.getFocusedCell : DataManager.getFocusedGene;
         const setFocused = entity === 'cells' ? DataManager.setFocusedCell : DataManager.setFocusedGene;
         const datasetPath = DataManager.getCurrentDataset();
-        if (!datasetPath) return;
+        const asked = DataManager.getDatasetGeneration();
+        // Two questions. Whether the answer is still about what is shown: then the plots are told, also after a Cancel, for the cells are in. And whether
+        // it may move the focus: not once its load was ended, although the cells gone back to may still be on their way.
+        const stillShown = entity === 'cells' ? () => DataManager.getDatasetGeneration() === asked : () => !signal.aborted && DataManager.getCurrentDataset() === datasetPath;
+        const mayFocus = () => stillShown() && !signal.aborted;
+        if (!datasetPath) return true;
         const subset = DataManager.getSubsetParam();
         try {
             const current = getFocused();
@@ -3395,12 +3430,13 @@ const App = (function() {
                 // dataset has it (a part step, a filter): its rows are read
                 // by dataset row
                 const cell = await DataManager.locateCell(current);
+                if (!stillShown()) return false;
                 if (cell && (cell.shown || cell.row !== null)) {
                     if (picker) picker.setValue(current);
                     if (!cell.shown) _noticeFocusOutside(current);
-                    return;
+                    return true;
                 }
-                if (cell && cell.unreadable) {
+                if (cell && cell.unreadable && mayFocus()) {
                     // An older server: say why the focus moves
                     _focusOutsideSubsetNoticed = current;
                     const said = focusOutsideSubsetNotice(current);
@@ -3409,9 +3445,10 @@ const App = (function() {
             } else if (current) {
                 const hit = await fetchNameMatches(Config.API.NAMES, {
                     datasetPath, entity, query: current, mode: 'exact', limit: 1, subset });
+                if (!stillShown()) return false;
                 if (hit.matches.length && hit.matches[0].name === current) {
                     if (picker) picker.setValue(current);
-                    return;
+                    return true;
                 }
             }
             // The first name is in the list the dataset load already
@@ -3427,11 +3464,14 @@ const App = (function() {
                     datasetPath, entity, query: '', limit: 1, subset });
                 name = first.matches.length ? first.matches[0].name : null;
             }
+            if (!stillShown()) return false;
+            if (!mayFocus()) name = current;
             if (name && name !== current) setFocused(name);
             if (picker) picker.setValue(name);
         } catch (error) {
-            console.error(`Error resolving the focused ${entity === 'cells' ? 'cell' : 'gene'}:`, error);
+            if (stillShown()) console.error(`Error resolving the focused ${entity === 'cells' ? 'cell' : 'gene'}:`, error);
         }
+        return stillShown();
     }
     /**
      * Show save session modal
@@ -3449,80 +3489,19 @@ const App = (function() {
         // Set modal data attribute for type
         document.getElementById('session-modal').dataset.modalType = 'save';
         
-        // Get existing sessions for suggestions
-        const sessions = await SessionManager.listSessions();
-        // Suggest only saved sets this user may overwrite (no autosave: the Load dialog lists those); offering someone else's
-        // name would lead straight to a refusal.
-        const sessionNames = overwriteTargets(sessions).map(s => s.name);
-        
-        // Get DOM elements
-        const sessionNameInput = document.getElementById('session-name');
-        const sessionSuggestions = document.getElementById('session-suggestions');
-        
-        // Clear previous input value and suggestions
-        sessionNameInput.value = '';
-        sessionSuggestions.innerHTML = '';
-        delete sessionNameInput.dataset.overwrite;
-        const saveNote = document.getElementById('session-save-note');
-        if (saveNote) { saveNote.hidden = true; saveNote.textContent = ''; }
-        
-        // Function to update the suggestions based on input
-        function updateSuggestions(query = '') {
-            sessionSuggestions.innerHTML = '';
-            const lowerQuery = query.toLowerCase();
-            
-            // Filter session names based on input
-            const filteredNames = sessionNames.filter(name => 
-                lowerQuery === '' || name.toLowerCase().includes(lowerQuery)
-            );
-            
-            // Display filtered suggestions
-            filteredNames.forEach(name => {
-                const suggestionElement = document.createElement('span');
-                suggestionElement.className = 'session-suggestion';
-                suggestionElement.textContent = name;
-                suggestionElement.addEventListener('click', () => {
-                    sessionNameInput.value = name;
-                    // Highlight this suggestion
-                    document.querySelectorAll('.session-suggestion').forEach(el => {
-                        el.classList.remove('highlighted');
-                    });
-                    suggestionElement.classList.add('highlighted');
-                });
-                sessionSuggestions.appendChild(suggestionElement);
-            });
-            
-            // Hide existing sessions section if no suggestions
-            document.getElementById('existing-sessions').style.display = 
-                filteredNames.length > 0 ? 'block' : 'none';
-        }
-        
-        // Initialize suggestions
-        updateSuggestions();
-        
-        // Remove any existing input event listeners
-        sessionNameInput.removeEventListener('input', updateSuggestionsHandler);
-        
-        // Add new input event listener for filtering
-        function updateSuggestionsHandler(e) {
-            updateSuggestions(e.target.value);
-        }
-        
-        sessionNameInput.addEventListener('input', updateSuggestionsHandler);
+        // the choice of where it goes starts on the server place; the dataset row comes from what the dataset allows
+        const current = DataManager.getCurrentDataset();
+        _saveDest.open({ datasetLabel: current ? storeName(current) || current : '', autosaveOn: !!(Config.AUTOSAVE.ENABLED && Config.AUTOSAVE.SHOW_IN_LIST) });
+        _saveOnServer.open();
+        _refreshPlaceFacts().then(_saveDest.redraw, () => {});      // who sees a set there: login or not, this computer or a server
         
         // Show modal and focus input field when it's fully visible
-        // the choice of where it goes starts on the server place; the dataset row comes from what the dataset allows
-        await _refreshPlaceFacts();
-        _saveDest.open({ datasetLabel: getPlaceFacts().datasetLabel, autosaveOn: !!(Config.AUTOSAVE.ENABLED && Config.AUTOSAVE.SHOW_IN_LIST) });
-        sessionNameInput.onkeydown = (e) => {      // Enter presses the primary button
-            if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); document.getElementById('btn-confirm-session').click(); }
-        };
         _sessionModal.show();
         _saveInDataset.open().catch(error => console.error('Save in dataset:', error));
         
         // Focus input field after modal is shown
         $('#session-modal').on('shown.bs.modal', function() {
-            sessionNameInput.focus();
+            document.getElementById('session-name').focus();
         });
     }
     
@@ -3850,15 +3829,14 @@ const App = (function() {
                 // Asynchronously load panel previews for all sessions
                 _loadAllSessionPreviews(sessions || []);
                 
-                // Add delete button handlers
-                document.querySelectorAll('.session-delete').forEach(btn => {
+                // Add delete button handlers, in this list only: the dataset's sets have buttons of the same class and their own handler
+                sessionGrid.querySelectorAll('.session-delete').forEach(btn => {
                     btn.addEventListener('click', async (e) => {
                         e.stopPropagation();
                         const card = e.target.closest('.session-card');
                         const sessionName = card.dataset.sessionName;
                         const isAutosave = card.dataset.isAutosave === 'true';
                         
-                        if (card.querySelector('.session-card-ask')) return;
                         const question = isAutosave
                             ? 'Delete the autosave? It is removed from this browser.'
                             : `Delete panel set "${sessionName}"?`;
@@ -3882,7 +3860,7 @@ const App = (function() {
                 });
                 
                 // Add restore button handlers for autosave sessions
-                document.querySelectorAll('.session-restore').forEach(btn => {
+                sessionGrid.querySelectorAll('.session-restore').forEach(btn => {
                     btn.addEventListener('click', async (e) => {
                         e.stopPropagation();
                         const card = e.target.closest('.session-card');
@@ -3935,7 +3913,7 @@ const App = (function() {
             onLoad: async (mode) => {
                 actions.setBusy(true);
                 try {
-                    await _runLoad(() => SessionManager.loadSession(name, { mode }), card, { close: mode !== 'add' });
+                    await _runLoad(() => SessionManager.loadSession(name, { mode }), card, { close: mode !== 'add', description: ((await SessionManager.fetchPanelSet(name)) || {}).description });
                 } finally {
                     actions.setBusy(false);
                 }
@@ -3966,7 +3944,7 @@ const App = (function() {
      * @param {HTMLElement} [host]
      * @private
      */
-    async function _runLoad(load, host = null, { close = false } = {}) {
+    async function _runLoad(load, host = null, { close = false, description = '' } = {}) {
         _dialogNote(host, '');
         // A load that opens panels leaves the dialog at once: the load shows in the page (the named tiles
         // and the line in the dataset bar), and nothing stays covered while it runs
@@ -3974,6 +3952,7 @@ const App = (function() {
         const result = await load();
         if (result.status === 'success' || result.status === 'no-data') {
             _hideSessionModal();
+            if (noticeText(description)) _showNotification('About this panel set', noticeText(description), 'info');
         } else if (result.status !== 'cancelled') {
             // (a cancelled load is the user closing the dataset picker: nothing to report)
             const said = failureLine(result, 'Loading this panel set');
@@ -4027,8 +4006,9 @@ const App = (function() {
                 actions.setBusy(true);
                 _dialogNote(host, '');
                 try {
-                    const imported = await SessionManager.importSession(file);
-                    if (imported.status !== 'success') { _dialogNote(host, failureLine(imported, 'Saving this file')); return; }
+                    const imported = await tellLate(SessionManager.importSession(file), () => _dialogNote(host, notKnown('this file is saved')));
+                    _dialogNote(host, '');
+                    if (imported.status !== 'success') { _dialogNote(host, imported.unanswered ? neverKnown('this file is saved') : failureLine(imported, 'Saving this file')); return; }
                     _showNotification('Panel set saved', savedNoticeFor('server', imported.name, currentPlaceTexts()), 'success');
                     await _loadSessionList();
                 } catch (error) {
@@ -4042,7 +4022,7 @@ const App = (function() {
                 _dialogNote(host, '');
                 try {
                     // the document is applied as it is: nothing is written to the server's store
-                    await _runLoad(() => SessionManager.loadSessionDocument(data, { mode, name: file.name }), host, { close: mode !== 'add' });
+                    await _runLoad(() => SessionManager.loadSessionDocument(data, { mode, name: file.name }), host, { close: mode !== 'add', description: data.description });
                 } catch (error) {
                     _dialogNote(host, `Loading this file failed: ${error.message}`);
                 } finally {
@@ -4055,6 +4035,7 @@ const App = (function() {
         stored.className = 'upload-card-note small text-muted mt-2';
         stored.textContent = currentCardTexts().notStored;      // Load opens it without storing; only Save keeps it
         host.appendChild(stored);
+        host.append(_cards.extras(data.description, data.dataset, data.view, Object.values(data.panelConfigs || {})));
         actions.update(st);
         badge.update(st);
         styleBadge.update(st);
@@ -4073,11 +4054,9 @@ const App = (function() {
      * @private
      */
     async function _loadAllSessionPreviews(sessions) {
-        
         // Process sessions in batches to avoid overwhelming the server
         const BATCH_SIZE = 10;
         const sessionsCopy = [...sessions];
-        
         // Function to update preview for a single session
         async function updatePreview(session) {
             try {
@@ -4086,7 +4065,6 @@ const App = (function() {
                     _updatePanelPreview(session);
                     return;
                 }
-                
                 // For autosave, use loadFromLocalStorage
                 if (session.isAutosave) {
                     const autosaveData = SessionManager.loadFromLocalStorage();
@@ -4099,6 +4077,7 @@ const App = (function() {
                     const sessionData = await SessionManager.fetchPanelSet(session.name);
                     if (sessionData && sessionData.panelConfigs) {
                         session.panelConfigs = sessionData.panelConfigs;
+                        Object.assign(session, { view: sessionData.view, description: sessionData.description });
                         _updatePanelPreview(session);
                     }
                 }
@@ -4108,19 +4087,16 @@ const App = (function() {
                 _updateErrorPreview(session);
             }
         }
-        
         // Process sessions in batches
         while (sessionsCopy.length > 0) {
             const batch = sessionsCopy.splice(0, BATCH_SIZE);
             await Promise.all(batch.map(session => updatePreview(session)));
-            
             // Small delay between batches to avoid overloading
             if (sessionsCopy.length > 0) {
                 await new Promise(resolve => setTimeout(resolve, 100));
             }
         }
     }
-    
     /**
      * Update the panel preview UI based on session data
      * @param {Object} session - Session object with panelConfigs
@@ -4144,7 +4120,8 @@ const App = (function() {
                     if (container.tagName === 'BUTTON') {
                         const label = session.isAutosave ? 'the autosave'
                             : (container.dataset.setLabel || `"${session.name}"`);
-                        armSetPanels(container, { panels: panelConfigs, label, dataset: session.datasetName || session.dataset || '' });
+                        armSetPanels(container, { panels: panelConfigs, label, dataset: session.datasetName || session.dataset || '',
+                            extras: () => _cards.extras(session.description, session.dataset, session.view, panelConfigs) });
                     }
                 });
             } else {
@@ -4198,6 +4175,8 @@ const App = (function() {
     const _writeFlag = createWriteFlagUi({ notify: (...a) => _showNotification(...a), reopen: (path) => window.annzarro.openDataset(path), changed: (path) => _saveInDataset.recheck(path) });
     const _saveDest = createSaveDestination();
     const _saveInDataset = createSaveInDataset({ sessionManager: SessionManager, notify: (...a) => _showNotification(...a), hideDialog: () => _hideSessionModal(), destination: _saveDest, writeFlag: _writeFlag });
+    const _saveOnServer = createSaveOnServer({ sessionManager: SessionManager, notify: (...a) => _showNotification(...a), hideDialog: () => _hideSessionModal(), destination: _saveDest,
+        invalid: (...a) => _invalid(...a), sanitize: (name) => _sanitizeSessionName(name), pending: () => _noticeFingerprintPending() });
     const _dialogNote = dialogNote;
     const _askInCard = askInCard;
 
@@ -4242,67 +4221,7 @@ const App = (function() {
             // The choice in "Save to": the dataset asks its question first, a file is written in the browser, the server saves
             if (_saveDest.current() === 'dataset') return _saveInDataset.ask();
             if (_saveDest.current() === 'file') return _handleSessionDownload();
-            // Handle save session
-            const sessionNameInput = document.getElementById('session-name');
-            let sessionName = sessionNameInput.value.trim();
-            
-            if (!sessionName) {
-                _invalid(sessionNameInput, 'Enter a panel set name');
-                return;
-            }
-            const refused = refusedNameText(sessionName);
-            if (refused) {
-                _invalid(sessionNameInput, refused);
-                return;
-            }
-            
-            // Sanitize the session name
-            const sanitizedName = _sanitizeSessionName(sessionName);
-            
-            // Check for name collision
-            const sessions = await SessionManager.listSessions();
-            // An autosave is not a name to collide with: the same name saves a new set beside it
-            const existing = savedSetNamed(sessions, sanitizedName);
-            
-            if (existing && !canModify(existing)) {
-                // The server would refuse the overwrite; say so before asking
-                // anything, and leave the dialog open so a new name can be typed.
-                _invalid(sessionNameInput, `"${sanitizedName}": ${lockReason(existing)}`);
-                return;
-            }
-            
-            const note = document.getElementById('session-save-note');
-            const confirmBtn = document.getElementById('btn-confirm-session');
-            const disarm = () => {
-                delete sessionNameInput.dataset.overwrite;
-                confirmBtn.textContent = _saveDest.primaryLabel();
-                note.hidden = true;
-                note.textContent = '';
-            };
-            if (existing
-                && sessionNameInput.dataset.overwrite !== sanitizedName.toLowerCase()) {
-                // A name collision: the button becomes Overwrite, in the dialog; another name disarms it
-                sessionNameInput.dataset.overwrite = sanitizedName.toLowerCase();
-                confirmBtn.textContent = 'Overwrite';
-                note.hidden = false;
-                note.className = 'small mt-2 text-warning-emphasis';
-                note.textContent = `A panel set named "${sanitizedName}" already exists. Overwrite replaces it; or type another name.`;
-                sessionNameInput.addEventListener('input', disarm, { once: true });
-                return;
-            }
-            disarm();
-            
-            const result = await SessionManager.saveSession(sanitizedName);
-            
-            if (result.status === 'success') {
-                _hideSessionModal();
-                _showNotification('Panel set saved', savedNoticeFor('server', sanitizedName, currentPlaceTexts()), 'success');
-                if (result.fingerprintPending) _noticeFingerprintPending();
-            } else {
-                note.hidden = false;
-                note.className = 'small mt-2 text-danger';
-                note.textContent = failureLine(result, 'Saving this panel set');
-            }
+            return _saveOnServer.ask();
         }
         // (the Load dialog has no confirm button: each card's own buttons load)
     }
@@ -4791,8 +4710,8 @@ const App = (function() {
 
         // Helper function to check if a keyboard event matches a shortcut configuration
         function matchesShortcut(event, shortcutConfig) {
-            // Check key match first (case-insensitive)
-            if (event.key.toLowerCase() !== shortcutConfig.key.toLowerCase()) {
+            // Check key match first (case-insensitive); a key this page has not is none
+            if (!shortcutConfig || event.key.toLowerCase() !== shortcutConfig.key.toLowerCase()) {
                 return false;
             }
             

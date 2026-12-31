@@ -145,12 +145,12 @@ LONG = {
 
 
 def _seconds(cut, text, rounds=3):
-    """The fastest of ``rounds``: what else the machine does only adds."""
+    """The fastest of ``rounds``, in this thread's own computing time: what else the machine does is not in it."""
     took = []
     for _ in range(rounds):
-        start = time.perf_counter()
+        start = time.thread_time()
         cut(text)
-        took.append(time.perf_counter() - start)
+        took.append(time.thread_time() - start)
     return min(took)
 
 

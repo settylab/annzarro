@@ -222,6 +222,45 @@ def test_an_address_that_cannot_be_opened_is_not_replaced(tmp_path_factory, loca
             proc.wait(10)
 
 
+@pytest.mark.parametrize("who", ["agent", "link"])
+def test_retry_keeps_a_filter_for_the_next_dataset_only_where_the_view_itself_would(local, chromium, tmp_path, who):
+    """An agent's view never writes the filter that the user's next dataset takes, a link's does; opened by Retry it is the same."""
+    root, _ = local
+    shutil.copytree(lh.FIXTURE, tmp_path / "only_there.zarr")
+    server = serve_at(tmp_path)
+    address = f"http://127.0.0.1:{server.server_port}/only_there.zarr"
+    subset = {"where": [{"col": "leiden", "op": "in", "values": ["0"]}]}
+    kept = "async () => (await import('/static/js/utils/subset-carry.js')).loadKept('local').where || null"
+    refuse = lambda route: route.fulfill(status=502, content_type="application/json", body='{"error": "no answer"}')      # noqa: E731
+    try:
+        w = Watched(chromium)
+        link = lh.make_link(root, address)
+        if who == "agent":
+            w.page.goto(link)
+            w.drawn(address)
+            w.page.route("**/data/fingerprint*", refuse)
+            w.page.evaluate("""async (subset) => {
+                const { proposalHost } = await import('/static/js/app/proposal-host.js');
+                const view = { ...window.sessionManager.captureView(), subset };
+                await proposalHost().open({ version: 3, name: 'a view', dataset: window.sessionManager.captureView().store.path, view });
+            }""", subset)
+        else:
+            head, payload = link.split("#view=")
+            view = {**json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))), "subset": subset}
+            w.page.route("**/data/fingerprint*", refuse)
+            w.page.goto(head + "#view=" + base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("="))
+        until(w.page, f"() => ({NOTICE})({json.dumps([address + ' could not be opened'])})", timeout=60)
+        assert w.page.evaluate(kept) is None
+        w.page.unroute("**/data/fingerprint*")
+        w.press("again")
+        until(w.page, "() => /^\\s*[\\d,]+ of 200/.test(document.getElementById('cell-count').textContent)", timeout=60)
+        until(w.page, PLOTS, timeout=60)
+        assert (w.page.evaluate(kept) is None) == (who == "agent"), w.page.evaluate(kept)
+        assert w.errors == [], w.errors
+    finally:
+        close(server)
+
+
 def test_a_slow_address_is_waited_for(local, chromium, tmp_path):
     root, data = local
     shutil.copytree(lh.FIXTURE, tmp_path / "fixture_small.zarr")

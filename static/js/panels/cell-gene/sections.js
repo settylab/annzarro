@@ -48,9 +48,9 @@ export const SAME_AS_COLOR = '__same_as_color__';
 
 
 const MODES = Object.freeze(MODE_INFO.map((m) => m.value));
-const DEFAULT_LAYER = 'X';
-const DEFAULT_COLOR = Object.freeze({ stat: 'mean', layer: DEFAULT_LAYER });
-const DEFAULT_SIZE = Object.freeze({ stat: 'fraction_of_cells', layer: DEFAULT_LAYER });
+export const DEFAULT_LAYER = 'X';
+export const DEFAULT_COLOR = Object.freeze({ stat: 'mean', layer: DEFAULT_LAYER });
+export const DEFAULT_SIZE = Object.freeze({ stat: 'fraction_of_cells', layer: DEFAULT_LAYER });
 /** The statistics that compare each cell with an expression threshold. */
 const THRESHOLD_STATS = Object.freeze(['fraction_of_cells', 'mean_expressing']);
 

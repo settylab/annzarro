@@ -1,0 +1,232 @@
+[
+ [
+  "pending",
+  "render",
+  {
+   "dataset": "a.zarr",
+   "width": 0
+  },
+  {
+   "error": "bad_width",
+   "message": "bad width"
+  }
+ ],
+ [
+  "pending",
+  "render",
+  {
+   "dataset": "a.zarr",
+   "purpose": "x"
+  },
+  {
+   "error": "bad_purpose",
+   "message": "bad purpose"
+  }
+ ],
+ [
+  "pending",
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "mode": "x"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "mode must be \"replace\" or \"add\"."
+  }
+ ],
+ [
+  "pending",
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "mode": "replace"
+  },
+  {
+   "error": "text_too_long",
+   "message": "description is too long: at most 2000 characters and 20 lines."
+  }
+ ],
+ [
+  "pending",
+  "describe_dataset",
+  {
+   "dataset": ""
+  },
+  {
+   "error": "bad_arguments",
+   "message": "dataset must be one of the names whoami lists."
+  }
+ ],
+ [
+  "pending",
+  "get_proposal",
+  {
+   "proposal": ""
+  },
+  {
+   "error": "bad_arguments",
+   "message": "proposal must be the id propose_view returned."
+  }
+ ],
+ [
+  "pending",
+  "render",
+  {
+   "dataset": "b.zarr",
+   "width": 0
+  },
+  {
+   "error": "bad_width",
+   "message": "bad width"
+  }
+ ],
+ [
+  "pending",
+  "describe_dataset",
+  {
+   "dataset": "a.zarr"
+  },
+  {
+   "error": "not_allowed",
+   "message": "The user has not allowed this agent yet. They do that in the Agents panel of AnnZarro."
+  }
+ ],
+ [
+  "pending",
+  "get_proposal",
+  {
+   "proposal": "nothing"
+  },
+  {
+   "error": "not_allowed",
+   "message": "The user has not allowed this agent yet. They do that in the Agents panel of AnnZarro."
+  }
+ ],
+ [
+  "pending",
+  "withdraw_proposal",
+  {
+   "proposal": "nothing"
+  },
+  {
+   "error": "not_allowed",
+   "message": "The user has not allowed this agent."
+  }
+ ],
+ [
+  "paused",
+  "render",
+  {
+   "dataset": "a.zarr",
+   "width": 0
+  },
+  {
+   "error": "bad_width",
+   "message": "bad width"
+  }
+ ],
+ [
+  "paused",
+  "render",
+  {
+   "dataset": "a.zarr",
+   "purpose": "x"
+  },
+  {
+   "error": "bad_purpose",
+   "message": "bad purpose"
+  }
+ ],
+ [
+  "paused",
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "mode": "x"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "mode must be \"replace\" or \"add\"."
+  }
+ ],
+ [
+  "paused",
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "mode": "replace"
+  },
+  {
+   "error": "text_too_long",
+   "message": "description is too long: at most 2000 characters and 20 lines."
+  }
+ ],
+ [
+  "paused",
+  "describe_dataset",
+  {
+   "dataset": ""
+  },
+  {
+   "error": "bad_arguments",
+   "message": "dataset must be one of the names whoami lists."
+  }
+ ],
+ [
+  "paused",
+  "get_proposal",
+  {
+   "proposal": ""
+  },
+  {
+   "error": "bad_arguments",
+   "message": "proposal must be the id propose_view returned."
+  }
+ ],
+ [
+  "paused",
+  "render",
+  {
+   "dataset": "b.zarr",
+   "width": 0
+  },
+  {
+   "error": "bad_width",
+   "message": "bad width"
+  }
+ ],
+ [
+  "paused",
+  "describe_dataset",
+  {
+   "dataset": "a.zarr"
+  },
+  {
+   "error": "paused",
+   "message": "The user has paused this agent. Wait; do not retry in a loop."
+  }
+ ],
+ [
+  "paused",
+  "get_proposal",
+  {
+   "proposal": "nothing"
+  },
+  {
+   "error": "paused",
+   "message": "The user has paused this agent. Wait; do not retry in a loop."
+  }
+ ],
+ [
+  "paused",
+  "withdraw_proposal",
+  {
+   "proposal": "nothing"
+  },
+  {
+   "error": "not_found",
+   "message": "No such proposal."
+  }
+ ]
+]

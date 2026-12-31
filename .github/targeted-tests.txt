@@ -1,0 +1,24 @@
+# What targeted.yml runs on a push to a ci/targeted-<topic> branch (design/agents/CI.md).
+#
+#   [runner flag ...]     starts a section: one job on that runner
+#   annzarro/...          one pytest id a line (file, directory or file::test[param]); no pytest options. [param] takes
+#                         A-Za-z0-9_.,:=+/@%- only; for other cases name the function
+# At most 50 ids, 3 runners and 6 sections.
+#   # ...                 a comment (whole line); blank lines are ignored
+#
+# Runners: ubuntu-24.04 ubuntu-latest macos-latest macos-15 macos-14 macos-15-intel windows-latest windows-2025 windows-2022
+# Flags:   browser      install Chromium and WebKit, ANNZARRO_REQUIRE_BROWSER=1, -n 2 (implied when a listed file drives a browser, in any folder)
+#          lint         install Node and ESLint, ANNZARRO_REQUIRE_LINT=1
+#          lo0-alias    (macOS) add 127.0.0.2 to lo0 first
+#          second-user  (Ubuntu) add a second user for sudo -n -u
+#          zarr2        Python 3.11 with zarr below 3, as tests.yml's l1-zarr2 job
+#          may-skip     a skipped test is allowed; without it a skip fails the job
+#          repeat=N     run the section's tests N times (2 to 40), for a flake's rate; any failed run fails the job
+#
+# The default is a small demonstration; change it on the targeted branch, not on the integration branch.
+
+[ubuntu-24.04]
+annzarro/tests/server/test_listeners.py
+
+[macos-latest lo0-alias]
+annzarro/tests/server/test_listeners.py

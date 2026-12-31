@@ -15,6 +15,7 @@
  * The plots' menus, loads, titles, view copy, Hover picker and large-plot mode ask the provider; none of them names a type.
  * A provider declares:
  *   type
+ *   names             optional: the panel types its `key` names (a source whose key is a panel's id); the schema's `sources` states them
  *   valueType         'numerical' | 'categorical': what its series is (the memory guard prices a colour by it)
  *   entity            'cells' | 'genes': what one value belongs to (a grouping gives cells)
  *   consumers         the panel types that accept it, e.g. ['cell-plot']
@@ -36,6 +37,8 @@
  *   layered           optional: a setting keeps a `layer` of its own (another source drops it)
  *   settingAfter      optional, with `aggregate` (a provider of statistics of a group): (setting, touched: 'column'|'stat'|'layer', value) => the fields to write
  *                     into the setting (`undefined` removes one) and `say`, the move of the other select said once
+ *   readsClosed       optional: the panel its `key` names may be closed: the provider reads it as it was (every registered provider does; the
+ *                     schema states it, and `check` then says nothing of a closed grouping or signature)
  *   readsCellSubset   optional: a setting of it is made over the cells shown, so a change of the cell subset changes it
  *                     (a Gene Plot's colour is otherwise read along the genes)
  *   layerMenu         optional, with `layered` (setting) => {options, chosen}|null: a fourth select, the layer, after
@@ -85,6 +88,9 @@
 const _providers = new Map();
 
 /** The sources every dataset has, read by plot-make.js itself; any other type is a provider's. */
+/** The built-in source types a cell axis and a gene axis offer (the type menu of a plot; the panel descriptors). `layer` is both. */
+export const CELL_BUILT_IN_TYPES = Object.freeze(['obs', 'obsm', 'obsp', 'layer']);
+export const GENE_BUILT_IN_TYPES = Object.freeze(['var', 'varm', 'varp', 'layer']);
 const BUILT_IN = new Set(['none', 'obs', 'obsm', 'obsp', 'layer', 'var', 'varm', 'varp']);
 
 /**
@@ -111,6 +117,9 @@ export function paletteLabelOf(type) {
 export function registerSource(provider) {
     _providers.set(provider.type, provider);
 }
+
+/** Every registered provider (the schema generator states them: `names` is the panel types a provider's `key` may name). */
+export const allSources = () => [..._providers.values()];
 
 export function getSource(type) {
     return _providers.get(type) || null;

@@ -54,9 +54,9 @@ function sceneOf(gd) {
  * leave the trace alone. Returns false (after one console.warn) when the
  * scene cannot be reached, and false when an opacity would go to a trace
  * whose per-point colours Plotly made (they carry the old opacity); nothing
- * has changed then.
+ * has changed then. `paint` false: the caller redraws the graph itself, so the new values are set and nothing is painted.
  */
-export function setGlMarkers(gd, styleOf) {
+export function setGlMarkers(gd, styleOf, paint = true) {
   const scene = sceneOf(gd);
   if (!scene) {
     if (!warned) {
@@ -89,7 +89,7 @@ export function setGlMarkers(gd, styleOf) {
   scene.scatter2d.update(update);
   // the scene draws over the canvas; without a clear, smaller markers would
   // leave the larger old ones visible (a large plot holds its old frame meanwhile: gl-scene.js redrawScene)
-  redrawScene(gd, scene);
+  if (paint) redrawScene(gd, scene);
   return true;
 }
 

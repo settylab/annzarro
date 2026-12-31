@@ -191,6 +191,11 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
         if (!result.ok) {
             line.className = 'open-link-preview small mt-2 text-danger';
             line.textContent = result.message || '';
+            if (result.address) {       // the desktop app hands a link to another address to the browser (electron/main.js)
+                const away = Object.assign(document.createElement('a'), { href: result.address, target: '_blank', rel: 'noopener noreferrer',
+                    className: 'btn btn-sm btn-outline-primary ms-2', textContent: 'Open in browser' });
+                line.append(away);
+            }
             return;
         }
         await present(result, mine, { text });

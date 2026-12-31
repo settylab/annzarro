@@ -36,6 +36,20 @@ test('a caller says what it waits for; one element holds it; nothing left takes 
     } finally { uninstallFakeDocument(); }
 });
 
+test('a notice over an empty panel is not a drawing: the line is said beside it and stays when it goes', () => {
+    const { host, part, shown } = setup();
+    try {
+        const notice = host.ownerDocument.createElement('div');
+        notice.setAttribute('class', 'filter-notice');
+        host.appendChild(notice);
+        assert.equal(wait(host, { text: 'Drawing 2,400 cells…' }, 'draw'), 'line');
+        host.removeChild(notice);
+        assert.equal(shown(), 1);
+        assert.equal(part('az-wait__text').textContent, 'Drawing 2,400 cells…');
+        wait(host, null, 'draw');
+    } finally { uninstallFakeDocument(); }
+});
+
 test('callers are told apart by their key, whatever it is', () => {
     const { host, shown } = setup();
     try {

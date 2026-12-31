@@ -281,6 +281,24 @@ class CdpClient:
         self.expire()
         raise CdpTimeout(f"no {method} event within {timeout:g} s")
 
+    def take_event(self, method: str, timeout: float, session: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """The ``params`` of the next queued event ``method``, or None when none comes within ``timeout`` seconds.
+
+        Unlike :meth:`wait_event`, running out of time is not an error and does not stop the browser: this is for a thread
+        that serves the page's calls to the driver while another thread waits for the page.
+        """
+        deadline = time.monotonic() + timeout
+        with self._cond:
+            while True:
+                for message in self._events:
+                    if message.get("method") == method and (session is None or message.get("sessionId") == session):
+                        self._events.remove(message)
+                        return message.get("params") or {}
+                left = deadline - time.monotonic()
+                if self.closed or left <= 0:
+                    return None
+                self._cond.wait(left)
+
     def drain_events(self, method: str, session: Optional[str] = None) -> List[Dict[str, Any]]:
         """Remove and return the ``params`` of every queued event ``method`` (e.g. page exceptions)."""
         with self._cond:

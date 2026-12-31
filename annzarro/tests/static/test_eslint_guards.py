@@ -25,7 +25,7 @@ def lint(source, filename):
             pytest.fail(missing)
         pytest.skip(missing)
     proc = subprocess.run([node, ESLINT, "--format", "json", "--stdin", "--stdin-filename", filename],
-                          input=source, cwd=REPO_ROOT, capture_output=True, text=True, timeout=120)
+                          input=source, cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", timeout=120)
     messages = json.loads(proc.stdout)[0]["messages"]
     return [m for m in messages if m["severity"] == 2 and m["ruleId"] == "no-restricted-syntax"]
 

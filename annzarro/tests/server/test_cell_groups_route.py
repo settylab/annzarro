@@ -598,14 +598,17 @@ def test_the_ledger_holds_a_request_while_it_streams_and_gives_it_back(client, l
 def test_a_resolve_that_does_not_fit_waits_for_the_ledger(client, layout, monkeypatch):
     monkeypatch.setattr(route, "QUEUE_WAIT_S", 5.0)
     everything = cstream.LEDGER.reserve(cstream.LEDGER.bound, 0, "everything")
-    threading.Timer(0.3, everything.release).start()
-    start = time.monotonic()
-    resp = post(client, layout, grouping([{"source": CELL_TYPE}]))
-    frames, _ = parse(resp.get_data())
-    assert time.monotonic() - start >= 0.25
+    try:
+        resp = post(client, layout, grouping([{"source": CELL_TYPE}]), buffered=False)
+        chunks = resp.iter_encoded()
+        first = _first_frame(chunks)
+    finally:
+        everything.release()                                # not before the request has said that it waits
+    frames, _ = parse(b"".join(chunks))
+    resp.close()
     kinds = [f["type"] for f in frames]
-    assert kinds[0] == "progress" and frames[0]["queue"] == {"ahead": 0, "sharing": 0}     # told at once
-    assert kinds[1] == "start" and kinds[-1] == "result"
+    assert first["type"] == "progress" and first["queue"] == {"ahead": 0, "sharing": 0}     # told at once
+    assert kinds[0] == "start" and kinds[-1] == "result"
 
 
 def test_a_wait_for_the_ledger_past_the_limit_is_read_busy(client, layout, monkeypatch):

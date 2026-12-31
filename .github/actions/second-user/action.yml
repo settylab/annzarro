@@ -1,0 +1,42 @@
+name: Add a second operating-system user (Linux)
+description: >
+  For test_two_real_identities (amendment 4; LAPTOP-QUEUE LQ11): a second account B, `sudo -n -u B` without a password, B able to run
+  this job's Python and to import this checkout. Every precondition is checked here and fails the step. Sets ANNZARRO_TEST_SECOND_USER
+  and ANNZARRO_REQUIRE_SECOND_USER=1. Call it after setup-annzarro. Shared by full-suite.yml and targeted.yml (design/agents/CI.md).
+
+runs:
+  using: composite
+  steps:
+    - name: Create the second user and check what the test needs
+      shell: bash
+      run: |
+        set -euo pipefail
+        [ "$RUNNER_OS" = Linux ] || { echo "::error::the second user is for Linux runners, this is $RUNNER_OS"; exit 1; }
+        user=azsecond
+        # sudo: the test needs a second account
+        sudo useradd --create-home --shell /bin/bash "$user"
+        # sudo: the test needs `sudo -n -u B` without a password for this account
+        echo "$(id -un) ALL=($user) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/annzarro-second-user > /dev/null
+        sudo chmod 440 /etc/sudoers.d/annzarro-second-user
+        sudo visudo -cf /etc/sudoers.d/annzarro-second-user
+        # sudo: B imports the checkout, which lies under the runner's home; opened only where that home is closed to others
+        if ! sudo -n -H -u "$user" -- test -r "$GITHUB_WORKSPACE/pyproject.toml"; then
+          echo "::notice::the second user could not read the checkout: opening the folders above it"
+          d="$GITHUB_WORKSPACE"
+          while [ "$d" != / ]; do sudo chmod o+x "$d"; d=$(dirname "$d"); done
+        fi
+        py=$(python -c 'import sys; print(sys.executable)')
+
+        [ "$(sudo -n -H -u "$user" -- id -u)" != "$(id -u)" ] || { echo "::error::$user is not another account"; exit 1; }
+        (cd / && sudo -n -H -u "$user" -- "$py" -I -c 'print("B runs the interpreter")') \
+          || { echo "::error::$user cannot run $py"; exit 1; }
+        (cd / && sudo -n -H -u "$user" -- env "PYTHONPATH=$GITHUB_WORKSPACE" "$py" -c 'import annzarro, annzarro.cli, sys; assert annzarro.__file__.startswith(sys.argv[1]), annzarro.__file__; print("B imports the checkout")' "$GITHUB_WORKSPACE") \
+          || { echo "::error::$user cannot import the checkout at $GITHUB_WORKSPACE"; exit 1; }
+        # B's browser (the page check) is the one Playwright installed for this job, under the same home
+        if [ -d "$HOME/.cache/ms-playwright" ]; then
+          echo "PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright" >> "$GITHUB_ENV"
+        fi
+        {
+          echo "ANNZARRO_TEST_SECOND_USER=$user"
+          echo "ANNZARRO_REQUIRE_SECOND_USER=1"
+        } >> "$GITHUB_ENV"

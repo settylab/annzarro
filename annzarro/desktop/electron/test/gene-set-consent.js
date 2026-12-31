@@ -77,6 +77,8 @@ async function main() {
             children: [{ type: 'tile', id: 'gene-table-A' }, { type: 'tile', id: 'gene-set-G' }] }],
         controlState: {}, panelConfigs: cfgs } };
     const enc = Buffer.from(JSON.stringify(view)).toString('base64url');
+    // a user who ticked "Don't ask again": the link of a view opens without its question
+    await win.evaluate(() => localStorage.setItem('annzarro.linkConfirm', 'off'));
     await win.goto(`${base}/?dataset_path=${encodeURIComponent(datasetPath)}#view=${enc}`);
     const GS = '.tile[data-tile-id="gene-set-G"]';
     await win.waitForFunction(() => {

@@ -117,7 +117,7 @@ const fmtCount = (n) => n.toLocaleString('en-US');
 const fmtOf = (stat, digits = 2) => (stat === 'fraction_of_cells' ? (v) => formatFraction(v, digits) : fmt);
 
 /** "Mean · X", "fraction of cells (> 0) · logged_counts": a quantity named by statistic, threshold and layer. */
-function statisticTitle({ stat, layer, detectAbove }) {
+export function statisticTitle({ stat, layer, detectAbove }) {
     const threshold = (stat === 'fraction_of_cells' || stat === 'mean_expressing') && detectAbove != null ? ` (> ${fmt(detectAbove)})` : '';
     return `${W.statistic[stat]}${threshold}${layer ? ` · ${layer}` : ''}`;
 }

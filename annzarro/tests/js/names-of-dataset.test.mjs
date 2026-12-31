@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { namesFor, namesMoved, keptNames, useNames, withoutKeptNames, datasetMark, nameInMark, isStoreOf } from '../../../static/js/utils/names-of-dataset.js';
+import { namesFor, namesMoved, keptNames, useNames, withoutKeptNames, withKeptNamesOf, datasetMark, nameInMark, isStoreOf } from '../../../static/js/utils/names-of-dataset.js';
 import { shownName } from '../../../static/js/utils/names-notice.js';
 import { savedStoreOf } from '../../../static/js/utils/view-store.js';
 import { portableLink } from '../../../static/js/utils/portable-link.js';
@@ -119,6 +119,30 @@ test('a plot that follows one group: laying the names aside does not make it "ch
 
 test('a set stored in a dataset names no path: it is the set of the dataset it opens on', () => {
     assert.equal(isStoreOf(savedStoreOf({ store: { fp: { n_obs: 3 } } }, '/data/a.zarr'), '/data/a.zarr'), true);
+});
+
+test('a view an agent sends back without the kept names does not lose them', () => {
+    const id = 'cell-grouping-1';
+    const here = namesFor(make(), A, B);
+    const shown = { layout: { panelConfigs: { [id]: here } } };
+    const sent = { ...here };
+    delete sent.namesOf;
+    const back = withKeptNamesOf({ layout: { panelConfigs: { [id]: sent, 'cell-grouping-2': sent } } }, shown).layout.panelConfigs;
+    assert.deepEqual(back[id].namesOf, here.namesOf);
+    assert.equal('namesOf' in back['cell-grouping-2'], false);
+    const none = { layout: { panelConfigs: { [id]: sent } } };
+    assert.equal(withKeptNamesOf(none, none), none);
+});
+
+test('a view an agent made for another dataset, without names, leaves the ones kept for that dataset', () => {
+    const id = 'cell-grouping-1';
+    const shown = { layout: { panelConfigs: { [id]: namesFor(make(), B, A) } } };       // A is open, the names of B are kept
+    const sent = { ...shown.layout.panelConfigs[id] };
+    delete sent.namesOf;
+    const got = withKeptNamesOf({ layout: { panelConfigs: { [id]: sent } } }, shown).layout.panelConfigs[id];
+    const opened = namesFor(namesMoved(got, B), B, A);
+    assert.deepEqual(keptNames(opened), keptNames(shown.layout.panelConfigs[id]));
+    assert.ok(!(opened.groupOverrides || []).some((o) => o.label));
 });
 
 test('the notice quotes each name in one line of at most 60 characters', () => {

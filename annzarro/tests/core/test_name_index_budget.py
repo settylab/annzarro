@@ -19,9 +19,12 @@ from annzarro.core.name_index import IndexOverBudget, NameChunks, NameIndex, est
 
 @pytest.fixture(autouse=True)
 def _reset():
+    from annzarro.agent import names_cache          # its names count under this budget (``cached_bytes``): another test's must not
+    names_cache.clear()
     name_index.clear()
     name_index.configure(None, None)
     yield
+    names_cache.clear()
     name_index.clear()
     name_index.configure(None, None)
 

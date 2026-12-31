@@ -1,0 +1,1 @@
+**A Gene Plot, too, can be saved as a short matplotlib script** (**Save plain Python** and **Copy plain Python** under Export), and both plots are written with colours on a log scale, with the bar's ticks as in the plot.

@@ -15,8 +15,8 @@ const cannotBeMadeHere = (error) => (error.status === 400 || error.status === 40
 /**
  * The subset request of a view.
  * @param {Object|null} spec - the view's subset (null: every cell)
- * @param {'link'|'panel set'|'view'} what - what the notices call it
- * @param {Function} retry - opens it again
+ * @param {'link'|'panel set'|'proposal'|'view'} what - what the notices call it
+ * @param {Function|false} retry - opens it again; false: the notice offers no Retry (a proposal opens only by its own buttons)
  */
 export function viewRequest(spec, what, retry) {
     return { viewSpec: spec, what, retry };
@@ -54,10 +54,10 @@ export async function askForSubset(ask, request) {
             return null;
         }
         if (view && !cannotBeMadeHere(error)) {
-            latestRetry = view.retry;
+            if (view.retry) latestRetry = view.retry;
             // the failure is told by whoever handles the load that did not happen (main.js): in these words
             error.say = (_title, message) => notify(`${view.what[0].toUpperCase()}${view.what.slice(1)} not opened`,
-                `The ${view.what}'s cell subset could not be loaded.\n${message}`, 'error', undefined, { label: 'Retry', run: () => latestRetry() });
+                `The ${view.what}'s cell subset could not be loaded.\n${message}`, 'error', undefined, view.retry ? { label: 'Retry', run: () => latestRetry() } : undefined);
             throw error;
         }
         if (view) {

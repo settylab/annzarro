@@ -184,7 +184,7 @@ def _work(plan, shown_rows, tried=None):
 
 def register_gene_score_routes(app_, api_version):
     @app_.route(f"/api/{api_version}/data/gene_score", methods=["POST"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def gene_score_route():
         dataset_path = request.args.get("dataset_path")
         if not dataset_path:
@@ -272,7 +272,7 @@ def register_matrix_kind_route(app_, api_version):
     thousand stored values is read, never the matrix.
     """
     @app_.route(f"/api/{api_version}/data/matrix_kind", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def matrix_kind_route():
         dataset_path = request.args.get("dataset_path")
         if not dataset_path:

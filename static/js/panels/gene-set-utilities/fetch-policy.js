@@ -32,6 +32,7 @@
  * Pure apart from the injected fetch and timers, so Node tests drive it
  * (gene-set-runner.test.mjs, gene-set-errors.test.mjs).
  */
+import { inStage } from '../../utils/subset-carry.js';
 
 /** Longest wait a Retry-After may ask for before the panel stops waiting. */
 export const MAX_RETRY_AFTER_MS = 30000;
@@ -61,6 +62,14 @@ export class ServiceError extends Error {
         if (this.host) out.host = this.host;
         return out;
     }
+}
+
+/**
+ * The agents' stage frame calls nobody: it cannot read the user's stored answers, so it cannot honour a "Never", whatever a consent says.
+ */
+export function stageError(host) {
+    return new ServiceError({ kind: 'declined', host,
+        message: 'nothing is sent to outside services while AnnZarro draws for an agent' });
 }
 
 /** The error an adapter throws for a reply it cannot read. */
@@ -258,6 +267,7 @@ export function withQuery(url, query) {
  * @returns {Promise<boolean|null>} null when the check itself was cut short
  */
 export async function hostAnswers(url, { fetchImpl, setTimeout: setT, clearTimeout: clearT, signal }) {
+    if (inStage()) return false;
     let root;
     try {
         root = `${new URL(url).origin}/`;
@@ -283,6 +293,7 @@ export async function hostAnswers(url, { fetchImpl, setTimeout: setT, clearTimeo
 
 export async function fetchWithPolicy(url, init, { signal, timeoutMs, as = 'json', fetchImpl, setTimeout: setT, clearTimeout: clearT, now, online }) {
     const host = hostOf(url);
+    if (inStage()) throw stageError(host);
     if (signal && signal.aborted) throw abortedError();
     const ctrl = new AbortController();
     let timedOut = false;

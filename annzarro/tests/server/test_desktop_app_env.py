@@ -19,7 +19,7 @@ ENV_FILE = os.path.join(os.path.dirname(__file__), "..", "..", "desktop", "elect
 
 
 def app_env():
-    with open(ENV_FILE) as f:
+    with open(ENV_FILE, encoding="utf-8") as f:
         return json.load(f)
 
 

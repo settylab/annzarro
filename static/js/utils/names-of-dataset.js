@@ -14,7 +14,7 @@
  */
 
 import { hashString } from './last-sessions.js';
-import { putColumnNames, readsGroups, takeColumnNames } from './names-of-columns.js';
+import { putColumnNames, readsGroups, takeColumnNames, without } from './names-of-columns.js';
 
 /** What happens to names given on another dataset: 'aside' (kept, not used, offered) or 'use'. The one place that decides it. */
 const OTHER_DATASET_NAMES = 'aside';
@@ -30,7 +30,7 @@ const isCount = (s) => isObject(s) && (INPUTS.some((k) => sourced(s[k])) || Arra
 const isTable = (s) => isObject(s) && Array.isArray(s.columns) && (isObject(s.namesOf) || readsGroups(s.columns));
 const holdsNames = (s) => isGrouping(s) || isCount(s) || isTable(s);
 const entryId = (o) => (Array.isArray(o.key) ? `k${JSON.stringify(o.key)}` : `n${o.name}`);
-const sourceId = (p) => JSON.stringify(['type', 'key', 'column', 'layer'].map((k) => (p && p.source && p.source[k]) || ''));
+export const sourceId = (p) => JSON.stringify(['type', 'key', 'column', 'layer'].map((k) => (p && p.source && p.source[k]) || ''));
 /** What a set is, whatever it is called; of one that follows the focus, not which gene that is now. */
 const setId = (set) => {
     const { levels, group, op, value } = set.member || {};
@@ -67,7 +67,7 @@ export function isStoreOf(store, path, relPath = null) {
 }
 
 /** The settings with `change` made to every factor: a grouping's partitionings, a Cell Count's inputs. */
-function eachFactor(settings, change) {
+export function eachFactor(settings, change) {
     const next = { ...settings };
     if (isGrouping(settings)) next.partitionings = settings.partitionings.map(change);
     for (const k of INPUTS) if (sourced(settings[k])) next[k] = change(settings[k]);
@@ -76,7 +76,7 @@ function eachFactor(settings, change) {
 }
 
 /** The settings without their names, and the names (null when there are none). */
-function takeNames(settings) {
+export function takeNames(settings) {
     if (isTable(settings)) {
         const { rest, columns } = takeColumnNames(settings);
         return { rest, names: columns.length ? { columns } : null };
@@ -89,8 +89,7 @@ function takeNames(settings) {
         const which = nth(sourceId(p));
         if (!filled(p.labels) && !filled(overrides)) return p;
         factors.push({ of: sourceId(p), ...which, ...(filled(p.labels) ? { labels: p.labels } : {}), ...(filled(overrides) ? { overrides } : {}) });
-        const { labels, colors, ...bare } = p;
-        const { overrides: _, ...look } = colors || {};
+        const bare = without(p, 'labels', 'colors'), look = without(p.colors, 'overrides');
         return filled(look) ? { ...bare, colors: look } : bare;
     });
     if (Array.isArray(settings.groupOverrides)) {
@@ -103,7 +102,7 @@ function takeNames(settings) {
     if (Array.isArray(settings.sets) && settings.sets.some((set) => isObject(set) && set.name)) {
         const which = counter();
         names.sets = settings.sets.filter(isObject).map((set) => ({ of: setId(set), ...which(setId(set)), name: set.name })).filter((n) => n.name);
-        rest.sets = settings.sets.map((set) => { if (!isObject(set)) return set; const { name: _, ...bare } = set; return bare; });
+        rest.sets = settings.sets.map((set) => (isObject(set) ? without(set, 'name') : set));
     }
     if (isObject(settings.order) && filled(settings.order.anchors)) {
         const { anchors, mode, ...rule } = settings.order;
@@ -165,7 +164,7 @@ export function namesFor(settings, from, to) {
     if (!here || here === there) return settings;
     const { rest, names } = takeNames(settings);
     const kept = { ...(mark && mark.kept) };
-    if (names) kept[here] = names; else delete kept[here];
+    if (names) kept[here] = names;
     const mine = kept[there] || null;
     delete kept[there];
     if (!names && !mine && !mark) return settings;
@@ -202,8 +201,7 @@ export function useNames(settings, from) {
 export function withoutKeptNames(view) {
     const bare = (config) => {
         if (!isObject(config) || !('namesOf' in config)) return config;
-        const { namesOf: _, ...rest } = config;
-        return rest;
+        return without(config, 'namesOf');
     };
     if (!isObject(view)) return view;
     const has = (config) => isObject(config) && 'namesOf' in config;
@@ -215,4 +213,21 @@ export function withoutKeptNames(view) {
     }
     if (Array.isArray(view.panels)) next.panels = view.panels.map((p) => (isObject(p) && p.config ? { ...p, config: bare(p.config) } : p));
     return next;
+}
+
+/**
+ * A view that an agent wrote, with the names the page keeps of other datasets: the agent is not told of them (server/agent/view_form.py),
+ * so a panel it sends back lacks them, and would lose them. The names in use are the view's.
+ * @param {Object} view - the view that opens
+ * @param {Object} shown - the view on screen
+ */
+export function withKeptNamesOf(view, shown) {
+    const configs = isObject(view) && isObject(view.layout) ? view.layout.panelConfigs : null;
+    const held = isObject(shown) && isObject(shown.layout) ? shown.layout.panelConfigs : null;
+    if (!isObject(configs) || !isObject(held)) return view;
+    const lost = Object.keys(configs).filter((id) => isObject(configs[id]) && !('namesOf' in configs[id]) && keptNames(held[id]).length);
+    if (!lost.length) return view;
+    const panelConfigs = { ...configs };
+    for (const id of lost) panelConfigs[id] = { ...configs[id], namesOf: held[id].namesOf };
+    return { ...view, layout: { ...view.layout, panelConfigs } };
 }

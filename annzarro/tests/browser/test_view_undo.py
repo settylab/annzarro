@@ -14,7 +14,7 @@ import urllib.parse
 
 import pytest
 
-from annzarro.tests.browser.loading_helpers import OPEN_TILES, make_link, note_panels, start_server, view_shown
+from annzarro.tests.browser.loading_helpers import OPEN_TILES, make_link, start_server, view_shown
 from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.ui_helpers import wait_for_open
 
@@ -115,7 +115,6 @@ def _step_back_during_load(page, errors, park, trigger, back_view, forward_view)
     entry = page.evaluate(AZ_IDX)
     assert entry >= 1, "the change has its entry from the start of its load"
     said = _titles(page).count("Link opened")      # a view that finished building before the step may say so; the step adds no word
-    note_panels(page)
     page.go_back()
     page.wait_for_function("() => /fixture_small/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
     assert page.evaluate(AZ_IDX) == entry - 1
@@ -211,7 +210,7 @@ def test_back_during_a_subset_apply_returns_the_earlier_cells(server):
         park.release()
         page.wait_for_function("(n) => ((history.state && history.state.azIdx) || 0) === n", arg=before, timeout=60_000)
         page.wait_for_function("(t) => document.getElementById('cell-count').textContent === t", arg=total, timeout=60_000)
-        page.wait_for_function(TILE_COUNT, arg=3, timeout=60_000)
+        _three_tiles_again(page)
         expect_stays(lambda: page.evaluate("() => document.getElementById('cell-count').textContent") == total,
                      "the cells of the step back stay: the aborted apply must not draw its cells", page=page, seconds=2)
         assert sorted(page.evaluate(OPEN_TILES)) == sorted(IDS)

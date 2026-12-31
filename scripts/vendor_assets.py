@@ -3,7 +3,8 @@
 Install the pinned third-party frontend assets into ``static/vendor/``.
 
 The list lives in ``scripts/vendor-assets.json``: for every file its upstream
-URL (or, for a file built in this repository, its ``local`` path), SHA-256 and SPDX license, grouped by component. Nothing is written to the
+URL (or, for a file built in this repository, its ``local`` path), a second server where one holds the same bytes (``also``), SHA-256 and SPDX
+license, grouped by component. Nothing is written to the
 destination unless its checksum matches the manifest, so a compromised CDN or a
 silently changed upstream file fails the build instead of shipping.
 
@@ -25,10 +26,13 @@ any dependency is installed.
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,6 +43,10 @@ LICENSES_DIR = os.path.join(REPO_ROOT, "annzarro", "THIRD_PARTY_LICENSES")
 NOTICE = os.path.join(LICENSES_DIR, "README.md")
 
 USER_AGENT = "annzarro-vendor-assets/1 (+https://github.com/settylab/annzarro)"
+
+#: seconds before a file is asked for again, after an answer that may be another one a little later
+PAUSES = (5, 20, 60)
+PASSING = {403, 408, 425, 429, 500, 502, 503, 504}      # 403: cdn.jsdelivr.net refuses now and then a file that it serves a minute later
 
 
 class VendorError(RuntimeError):
@@ -87,7 +95,32 @@ def _source(item):
     return item["url"] if "url" in item else item["local"]
 
 
-def _download(item, target, timeout=60):
+def _may_pass(error):
+    """Whether asking again may help: a refusal or an overload of the server, a connection that broke. A file that is not there (404) is not."""
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code in PASSING
+    return isinstance(getattr(error, "reason", error), (TimeoutError, ConnectionError, http.client.IncompleteRead))
+
+
+def _fetch(urls, timeout, log):
+    """``(url, bytes)`` from the first of ``urls`` that answers: each in turn at once, and again after a pause while one of them may still."""
+    for pause in (*PAUSES, None):
+        refused = []
+        for url in urls:
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": USER_AGENT}), timeout=timeout) as resp:
+                    return url, resp.read()
+            except Exception as e:  # network, HTTP, TLS
+                refused.append(e)
+                log(f"vendor: {url}: {e}")
+        if pause is None or not any(_may_pass(e) for e in refused):
+            raise VendorError("cannot download " + "; ".join(f"{url}: {e}" for url, e in zip(urls, refused))) from refused[0]
+        log(f"vendor: asked again in {pause} s")
+        time.sleep(pause)
+
+
+def _download(item, target, timeout=60, log=print):
+    source = _source(item)
     if "local" in item:
         # A file built in this repository (scripts/build-plotly-bundle.sh), not fetched.
         try:
@@ -96,16 +129,11 @@ def _download(item, target, timeout=60):
         except OSError as e:
             raise VendorError(f"cannot read {item['local']}: {e}") from e
     else:
-        req = urllib.request.Request(item["url"], headers={"User-Agent": USER_AGENT})
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = resp.read()
-        except Exception as e:  # network, HTTP, TLS
-            raise VendorError(f"cannot download {item['url']}: {e}") from e
+        source, data = _fetch([item["url"], *([item["also"]] if "also" in item else [])], timeout, log)
     digest = hashlib.sha256(data).hexdigest()
     if digest != item["sha256"]:
         raise VendorError(
-            f"checksum mismatch for {_source(item)}: expected {item['sha256']}, got {digest}. "
+            f"checksum mismatch for {source}: expected {item['sha256']}, got {digest}. "
             "Refusing to install it. If upstream really changed, review the new file and "
             "update scripts/vendor-assets.json deliberately."
         )
@@ -143,7 +171,7 @@ def ensure(dest=DEFAULT_DEST, download=True, replace_mismatched=False, log=print
     for item in iter_files(manifest):
         if item["path"] in todo:
             log(f"vendor: fetching {item['path']} ({item['component']} {item['version']})")
-            _download(item, os.path.join(dest, item["path"]))
+            _download(item, os.path.join(dest, item["path"]), log=log)
     total = sum(1 for _ in iter_files(manifest))
     log(f"vendor: {total} assets verified in {dest}")
     return sorted(todo)

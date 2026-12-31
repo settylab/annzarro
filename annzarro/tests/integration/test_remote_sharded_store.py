@@ -45,6 +45,9 @@ class _RangeHandler(http.server.SimpleHTTPRequestHandler):
             else:
                 start, end = int(first), min(int(last) if last else total - 1, total - 1)
             body = body[start:end + 1]
+        # before the first byte goes out: a client that has its answer may count at once
+        type(self).requests.append((self.path, header, len(body)))
+        if match:
             self.send_response(206)
             self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
         else:
@@ -53,7 +56,6 @@ class _RangeHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
-        type(self).requests.append((self.path, header, len(body)))
 
     def log_message(self, *args):
         pass

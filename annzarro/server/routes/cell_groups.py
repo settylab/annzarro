@@ -829,7 +829,7 @@ def _boxes_response(app_, reader, dataset_path, body, force=False):
 
 def register_cell_groups_routes(app_, api_version):
     @app_.route(f"/api/{api_version}/data/cell_groups", methods=["POST"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def cell_groups_route():
         dataset_path = request.args.get("dataset_path")
         if not dataset_path:

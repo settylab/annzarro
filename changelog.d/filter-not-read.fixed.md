@@ -1,0 +1,1 @@
+**A link or panel set whose filter cannot be read says so.** A filter from a newer version, or one written by hand with a mistake in it, was dropped without a word and all cells were shown. The page now says that the filter, or a part of it, could not be read.

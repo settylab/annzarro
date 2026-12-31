@@ -24,6 +24,7 @@ import { applyPlotStyle, styleTheme, cellGeneLegend } from '../plot-utilities/pl
 import { buildFigure, colourLines } from './draw.js';
 import { boxPositions, lowestOf } from './draw-box.js';
 import { figureExtras, barSettings } from './options.js';
+import { panelOf, titleOfPanel } from '../../utils/group-host.js';
 
 const TYPE = 'cell-gene';
 
@@ -45,6 +46,12 @@ function cellNameOf(row) {
 // export-unused-ok: the panel (panels/cell-gene.js) is its one caller
 export function createBoxViews({ config, dom, axisId, plan: currentPlan, zoom }) {
     let _boxPlan = null;
+    /** What the groups are called: the open grouping's title, else the one kept from it; a column by its key. */
+    function axisTitle() {
+        const axis = config().cellAxis;
+        if (!axis || axis.type === 'obs') return axis ? axis.key : '';
+        return panelOf(axis.key) ? titleOfPanel(axis.key) : axis.label || axis.key;
+    }
     /** What a plot over cells asks the server for: the plan's sections, one feature per gene on the Value layer. Made once per plan. */
     function boxPlan() {
         const plan = currentPlan();
@@ -171,7 +178,7 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan, zoom })
         const labels = figureExtras(config()).annotations.labels || {};
         const legend = figureExtras(config()).legend;
         const groupLegend = byGroup && legend && legend.groups === true
-            ? { title: config().cellAxis ? (config().cellAxis.label || config().cellAxis.key) : '',
+            ? { title: axisTitle(),
                 entries: Array.from(rank.keys()).filter((g) => !off.has(g)).sort((a, b) => rank.get(a) - rank.get(b)).map((g) => ({ label: names[g] || '', colour: colours[g] || GAP_COLOUR })) }
             : null;
         return boxesFigure(items, rows, { arrangement, labels: byGroup ? labels.groups !== false : labels.genes !== false,
@@ -214,7 +221,7 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan, zoom })
         if (geneOf) {
             if ((config().legend || {}).genes !== false) view.groupLegend = { title: 'Genes', entries: [...geneOf].map(([label, colour]) => ({ label, colour })) };
         } else if (kind !== 'genes' && (arrangement === 'group_genes' || kind === 'groups') && legend.groups === true) {
-            view.groupLegend = { title: axis ? (axis.label || axis.key) : '', entries: groupEntries() };
+            view.groupLegend = { title: axisTitle(), entries: groupEntries() };
         }
         // what a click finds under it (clicks.js): the item at each position
         view.positions = boxPositions(items, extras.gap).pos;
@@ -245,7 +252,7 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan, zoom })
         const labels = extras.annotations.labels || {};
         const legend = config().legend || {};
         const show = made.legend.kind === 'genes' ? legend.genes !== false : legend.groups !== false;
-        const title = made.legend.kind === 'genes' ? 'Genes' : (config().cellAxis ? (config().cellAxis.label || config().cellAxis.key) : '');
+        const title = made.legend.kind === 'genes' ? 'Genes' : (axisTitle());
         const out = boxesFigure(made.items, made.rows, { arrangement, labels: arrangement === 'group_cells' ? labels.genes !== false : labels.groups !== false,
             valueTitle: [`${VOCABULARY.cellGene.box.valueTitle} \u00b7 ${layer}`, ...(scaled ? [scaled] : [])].join(' \u00b7 '),
             groupLegend: show && made.legend.entries.length ? { title, entries: made.legend.entries } : null });

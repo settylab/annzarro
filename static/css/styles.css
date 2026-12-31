@@ -240,6 +240,15 @@ body {
     display: none;
 }
 
+.app-header.agents-compact .header-actions .agents-button .btn-label {
+    display: none;
+}
+/* and every header button a little narrower: the extra button must not cost the others their labels at 1366 px */
+.app-header.agents-compact .header-actions .btn {
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
+}
+
 @media (max-width: 767.98px) {
     .header-actions .btn:not(.show-label) .btn-label {
         display: none;
@@ -3824,13 +3833,14 @@ button.dtsb-button {
 }
 @media (min-width: 768px) {
     .dsb-dialog { --bs-modal-width: min(1280px, 96vw); max-width: var(--bs-modal-width); }
+    .dsb-dialog .modal-content { max-height: calc(100vh - 2 * var(--bs-modal-margin)); }      /* its buttons stay in sight: what is between gives way */
 }
 #dataset-browser .modal-body {
     display: flex;
     flex-direction: column;
     height: min(76vh, 760px);
     padding: 0;
-    overflow: hidden;
+    overflow: hidden auto;      /* in a low window all of it scrolls: the list keeps its room (.dsb-layout) */
 }
 #dataset-browser .modal-footer {
     justify-content: space-between;
@@ -3923,7 +3933,7 @@ button.dtsb-button {
     flex: 1 1 auto;
     display: grid;
     grid-template-columns: 210px minmax(0, 1fr) 300px;
-    min-height: 0;
+    min-height: 21rem;          /* what stands above the list, its header and two datasets at a finger's size */
 }
 .dsb-places {
     overflow: auto;
@@ -3983,7 +3993,7 @@ button.dtsb-button {
 .dsb-pathform { display: flex; flex: 1 1 auto; gap: 0.4rem; }
 .dsb-pathform[hidden], .dsb-crumbs[hidden] { display: none; }
 .dsb-path-error { padding: 0.25rem 1rem; }
-.dsb-table-wrap { flex: 1 1 auto; overflow: auto; }
+.dsb-table-wrap { flex: 1 1 auto; overflow: auto; position: relative; }      /* holds what is placed in its rows for a screen reader, or the window would scroll past its end */
 .dsb-table { width: 100%; margin: 0; font-size: 0.9rem; }
 .dsb-table thead th {
     position: sticky;
@@ -4036,6 +4046,15 @@ button.dtsb-button {
 .dsb-badge-match { background: var(--az-ok-bg); color: var(--az-ok-text); }
 .dsb-badge-open { background: var(--az-info-bg); color: var(--az-info-text); }
 .dsb-badge-quiet { background: var(--az-surface-3); color: var(--az-text-2); }
+.dsb-badge-refused { background: var(--az-surface-3); color: var(--az-danger-text); }
+/* ticking several datasets (utils/dataset-browser-several.js) */
+.dsb-ticking .dsb-hints { display: none; }
+.dsb-ticking .dsb-name[aria-disabled="true"] { cursor: default; color: var(--az-muted); }
+.dsb-ticking .dsb-name[aria-checked="true"] .dsb-icon { color: var(--az-link); }
+.dsb-several { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-left: auto; }
+.dsb-several-said { color: var(--az-danger-text); overflow-wrap: anywhere; }
+.dsb-several-said:empty { display: none; }
+.dsb-several-count { color: var(--az-text); }
 .dsb-pinned { color: var(--az-warn-accent); font-size: 0.75rem; }
 /* Bootstrap paints a table's cells (--bs-table-bg, an inset shadow): the row's states are set on the cells */
 .dsb-table {

@@ -51,9 +51,9 @@ test('the hover label names its values as the axes and the colour are named', ()
 test('hoverInfo columns become per-point hovertext, matched by name', async () => {
     restyles.length = 0;
     const gd = { data: [
-        { name: 'Not in table', text: ['c2', 'c0'] },
+        { name: 'Not in table', meta: 'az-grey', text: ['c2', 'c0'] },
         { name: 'z', text: ['c1'], marker: { color: [0.5], colorscale: 'RdBu' } },
-        { name: 'Focused cell', text: ['c1'] }
+        { name: 'Focused cell', meta: 'az-focus', text: ['c1'] }
     ] };
     const data = { entities: 'cells', cells: ['c0', 'c1', 'c2'], colorType: 'numerical',
         hoverExtra: [{ label: 'highres_celltype', values: ['HSC', 'GMP', null] }, { label: 'score', values: [1.23456, 2, 3e-9] }] };
@@ -74,6 +74,6 @@ test('a hover column that an axis or the colour already says gets no second line
     assert.equal(hoverSaysIt(obs('kind'), settings, cat, { colorType: 'categorical' }), true);     // the colour's line
     assert.equal(hoverSaysIt(obs('kind'), settings, num, { colorType: 'numerical' }), true);
     assert.equal(hoverSaysIt(obs('kind'), settings, num, { colorLog: true }), false);              // log10 is another value
-    assert.equal(hoverSaysIt(obs('kind'), settings, { name: 'Not in table', marker: {} }, { colorType: 'categorical' }), false);
+    assert.equal(hoverSaysIt(obs('kind'), settings, { name: 'Not in table', meta: 'az-grey', marker: {} }, { colorType: 'categorical' }), false);
     assert.equal(hoverSaysIt(obs('other'), settings, cat, { colorType: 'categorical' }), false);
 });

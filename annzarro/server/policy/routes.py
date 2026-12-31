@@ -86,7 +86,7 @@ def install(app, api_version: str = "v1", registry: Optional[Registry] = None) -
     bind_policy_engine(eng)
 
     @app.route(f"/api/{api_version}/policy/effective", methods=["GET"])
-    @access.gate("public")   # client keys only, resolved for the requester; no dataset is named
+    @access.gate("public", guest=True)   # client keys only, resolved for the requester; no dataset is named
     def policy_effective():
         """The policy as the requester gets it: ``{version, values}`` for the keys
         that are ``client`` keys. ``?keys=a,b`` limits it to those (names that are
@@ -94,6 +94,8 @@ def install(app, api_version: str = "v1", registry: Optional[Registry] = None) -
         eng = engine()
         wanted = [k for k in request.args.get("keys", "").split(",") if k.strip()]
         values = eng.effective(requester(), [k.strip() for k in wanted] or None, client_only=True)
+        if access.guest() is not None:
+            values.pop("ui.paste_focus.rules", None)         # an administrator's words, which may name other datasets
         response = jsonify({"version": eng.version(), "values": values})
         response.headers["Cache-Control"] = "no-store"
         response.headers["Vary"] = "Cookie"

@@ -13,7 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const load = (rel) => import(pathToFileURL(path.resolve(__dirname, "../../../static/js", rel)).href);
 
 const {
-  canonicalSubset, describeCondition, subsetParam, normalizeViewSubset, sameSubset, describeSubset,
+  unreadFilterWords, canonicalSubset, describeCondition, subsetParam, normalizeViewSubset, sameSubset, describeSubset,
   searchBuilderToWhere, MAX_SEED, opsFor, SUBSET_OPS
 } = await load("utils/subset.js");
 const { normalizeView } = await load("utils/deeplink.js");
@@ -314,4 +314,28 @@ test("opsFor: a category column whose levels are all numbers takes the number op
   assert.ok(names.includes("in") && names.includes("contains") && names.includes(">") && names.includes("between") && names.includes("empty"));
   assert.ok(!opsFor("categorical").map(o => o.op).includes(">"));
   assert.ok(!opsFor("float64", true).map(o => o.op).includes("in"));
+});
+
+test('a filter that cannot be read, whole or in part, is marked in the view and said', () => {
+    const is = { col: 'donor', op: 'in', values: ['7'] };
+    const said = (subset) => unreadFilterWords(normalizeView({ v: 1, subset }), 'link', null)[0];
+    const marked = (subset) => said(subset) && (said(subset).startsWith('A part') ? 'part' : 'all');
+    for (const subset of ['donor_7', { where: [{ key: 'donor', op: 'in', values: ['7'] }] }, { where: [{ ...is, op: 'matches' }] }, { conditions: [is] }, { n: null, where: is }]) {
+        assert.equal(marked(subset), 'all', JSON.stringify(subset));
+    }
+    for (const subset of [{ where: [is], within: 3 }, { where: [{ ...is, negate: true }] }, { n: 10, balanced: 'donor' }, { where: [{ any: [is], all: [is] }] }, { n: 10, where: is }]) {
+        assert.equal(marked(subset), 'part', JSON.stringify(subset));
+    }
+    for (const subset of [undefined, null, 'all', {}, { n: 5, seed: 1, balance: 'donor', where: [is], part: 1 }, { n: null, where: [{ any: [is, { ...is, value: null }] }] }]) {
+        assert.equal(marked(subset), undefined, JSON.stringify(subset));
+    }
+    const twice = normalizeView(normalizeView({ v: 1, subset: 'donor_7' }));
+    assert.deepEqual([unreadFilterWords(twice, 'link', null).length, 'subset' in twice], [1, false], 'a view read twice still says it');
+    const kept = JSON.parse(JSON.stringify(twice));                // as a set, a link or the last session keeps it
+    assert.deepEqual([Object.keys(twice), unreadFilterWords(normalizeView(kept), 'link', null)], [['v'], []], 'the mark is the page\'s own and does not travel');
+    assert.deepEqual(unreadFilterWords(normalizeView({ v: 1, filterUnread: 'all' }), 'link', null), [], 'nor is one believed that comes in');
+    assert.deepEqual(unreadFilterWords(normalizeView({ v: 1, subset: { where: 'x' } }), 'link', null), ['The filter of this link could not be read, so all cells are shown.']);
+    assert.deepEqual(unreadFilterWords(normalizeView({ v: 1, subset: { where: 'x' } }), 'view', { n: 100 }), ['The filter of this view could not be read, so it is not applied.']);
+    assert.deepEqual(unreadFilterWords(normalizeView({ v: 1, subset: { n: 5, within: 3 } }), 'link', { n: 100 }), ['A part of the filter of this link could not be read, so other cells may be shown than it says.']);
+    assert.deepEqual(unreadFilterWords({}, 'link', null), []);
 });

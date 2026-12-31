@@ -261,7 +261,7 @@ def test_the_owner_reads_and_writes_the_policy_and_it_is_audited_as_the_owner(ow
     response = put(owner, {"ui.defaults.point_size": 7})
     assert response.status_code == 200, response.data
     assert os.path.exists(os.path.join(owner.admin_dir, "overlay.json"))
-    records = [json.loads(line) for line in open(os.path.join(owner.admin_dir, "audit.jsonl")) if line.strip()]
+    records = [json.loads(line) for line in open(os.path.join(owner.admin_dir, "audit.jsonl"), encoding="utf-8") if line.strip()]
     assert records and records[-1]["actor"] == desktop_owner.ACTOR
     assert records[-1]["action"] == "policy.update"
 
@@ -269,7 +269,7 @@ def test_the_owner_reads_and_writes_the_policy_and_it_is_audited_as_the_owner(ow
 def test_cache_clear_and_rebuild_are_audited_as_the_owner(owner):
     client = owner.test_client()
     assert client.post("/api/v1/admin/cache/clear", json={}, headers={HEADER: TOKEN, **SETTINGS}, base_url=BASE).status_code == 200
-    records = [json.loads(line) for line in open(os.path.join(owner.admin_dir, "audit.jsonl")) if line.strip()]
+    records = [json.loads(line) for line in open(os.path.join(owner.admin_dir, "audit.jsonl"), encoding="utf-8") if line.strip()]
     assert [r["actor"] for r in records if r["action"] == "cache.clear"] == [desktop_owner.ACTOR]
 
 
@@ -333,9 +333,9 @@ def test_the_token_is_in_no_log_line_reply_or_audit_record(owner):
     for response in responses:
         assert TOKEN not in response.get_data(as_text=True)
         assert TOKEN not in str(dict(response.headers))
-    with open(os.path.join(owner.admin_dir, "audit.jsonl")) as handle:
+    with open(os.path.join(owner.admin_dir, "audit.jsonl"), encoding="utf-8") as handle:
         assert TOKEN not in handle.read()
-    with open(owner.config["log_file"]) as handle:
+    with open(owner.config["log_file"], encoding="utf-8") as handle:
         assert TOKEN not in handle.read()
 
 
@@ -395,7 +395,7 @@ def test_the_settings_secret_is_in_no_reply_or_log(owner):
     responses = unsafe_requests(owner.test_client(), {HEADER: TOKEN, **SETTINGS}) + unsafe_requests(owner.test_client(), {HEADER: TOKEN})
     for response in responses:
         assert SETTINGS_TOKEN not in response.get_data(as_text=True) and SETTINGS_TOKEN not in str(dict(response.headers))
-    with open(owner.config["log_file"]) as handle:
+    with open(owner.config["log_file"], encoding="utf-8") as handle:
         assert SETTINGS_TOKEN not in handle.read()
 
 

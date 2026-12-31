@@ -33,6 +33,7 @@ import { axisName, colourTitleText } from '../../utils/plot-titles.js';
 import { CLICK_MAX_MS, CLICK_MAX_MOVE_PX, noteDoublePress, noteClickRelease, isDoubleClick, deferFocus, cancelDeferredFocus,
   trackGesture, LEGEND_POINTS, noteFree, quickPress } from './plot-make-helper.js';
 import { focusShapeStyle } from '../../utils/focus-style.js';
+import { isFocusTrace } from '../../utils/trace-marks.js';
 import { pointerPaused, pausedSince } from './resize-stretch.js';
 import { setStatusTag } from '../../utils/panel-surface.js';
 
@@ -367,9 +368,8 @@ export function detachLargeInteraction(gd) {
 /**
  * The shape that marks the focused cell: a filled circle sized in pixels, in
  * the panel's Focused style as the regular path's marker (utils/focus-style.js;
- * a shape's opacity covers fill and edge, as a marker's does).
+ * a shape's opacity covers fill and edge, as a marker's does). Its name: the one shape of a large plot this module adds and takes off.
  */
-/** The highlight's shape name: the one shape of a large plot this module adds and takes off. */
 const FOCUS_SHAPE = 'Focused cell';
 
 function focusShape(x, y, settings) {
@@ -554,7 +554,7 @@ export function attachLarge3dInteraction(gd, settings, pts, kept, colourAt = nul
 /** The index of a large 3D plot's focus trace (the last one), or -1. */
 function focusIndex(gd) {
   const data = gd && gd.data;
-  return Array.isArray(data) && data.length && data[data.length - 1].name === FOCUS_SHAPE ? data.length - 1 : -1;
+  return Array.isArray(data) && isFocusTrace(data[data.length - 1]) ? data.length - 1 : -1;
 }
 
 /** Move the focus trace of a large 3D plot to `at` ([x, y, z]), or take it off the plot (null): one restyle with data. */

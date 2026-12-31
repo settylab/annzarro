@@ -21,7 +21,8 @@ const LEGEND = /^legend\d*$/;
  * The legends as a static graph draws them. Plotly gives a legend's toggle rectangles their pointer cursor and events when it creates them
  * (and not under `staticPlot`), and draws on the elements that exist, so the legend groups the live page made are taken out before the
  * figure is drawn again, and Plotly makes them anew under the static context. Each is put back where it stood among its siblings: a FULL
- * copy draws the legends before the titles, and the image's elements keep that order.
+ * copy draws the legends before the titles, and the image's elements keep that order. For the second file of a figure Plotly finds nothing
+ * changed and makes no legend: the groups taken out are the first file's then, and go back themselves.
  * @param {HTMLElement} gd
  * @returns {() => void} puts the new groups in the places the old ones had
  */
@@ -31,9 +32,11 @@ function takeLegends(gd) {
     const isLegend = (n) => n && n.nodeName === 'g' && LEGEND.test(n.getAttribute('class') || '');
     const groups = () => Array.from(layer.node().childNodes).filter(isLegend);
     const after = (node) => { let n = node.nextSibling; while (isLegend(n)) n = n.nextSibling; return n; };      // the first sibling that is not a legend
-    const stood = groups().map((node) => ({ next: after(node), parent: node.parentNode, name: node.getAttribute('class') }));
+    const stood = groups().map((node) => ({ node, next: after(node), parent: node.parentNode, name: node.getAttribute('class') }));
     groups().forEach((node) => node.remove());
     return () => {
+        const full = gd._fullLayout, made = new Set(groups().map((node) => node.getAttribute('class')));
+        for (const { node, name } of stood) if (!made.has(name) && full.showlegend && full[name]) layer.node().appendChild(node);
         for (const node of groups()) {
             const at = stood.find((s) => s.name === node.getAttribute('class'));
             if (at && at.next && at.next.parentNode === at.parent) at.parent.insertBefore(node, at.next);

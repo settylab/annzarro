@@ -1,0 +1,1233 @@
+[
+ {
+  "name": "one factor, default order, an empty level padded",
+  "recipe": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ]
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:a",
+       "n": 40
+      },
+      {
+       "id": "c:b",
+       "n": 30
+      },
+      {
+       "id": "c:c",
+       "n": 20
+      },
+      {
+       "id": "c:d",
+       "n": 0
+      },
+      {
+       "id": "@na",
+       "n": 5
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:a"
+     ],
+     "n": 40
+    },
+    {
+     "key": [
+      "c:b"
+     ],
+     "n": 30
+    },
+    {
+     "key": [
+      "c:c"
+     ],
+     "n": 20
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 5
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:a\"]",
+    "g:[\"c:b\"]",
+    "g:[\"c:c\"]",
+    "g:[\"c:d\"]",
+    "g:[\"@na\"]"
+   ],
+   "off": [],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "one factor, by size",
+  "recipe": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "order": {
+    "by": "size"
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:a",
+       "n": 40
+      },
+      {
+       "id": "c:b",
+       "n": 30
+      },
+      {
+       "id": "c:c",
+       "n": 20
+      },
+      {
+       "id": "c:d",
+       "n": 0
+      },
+      {
+       "id": "@na",
+       "n": 5
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:a"
+     ],
+     "n": 40
+    },
+    {
+     "key": [
+      "c:b"
+     ],
+     "n": 30
+    },
+    {
+     "key": [
+      "c:c"
+     ],
+     "n": 20
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 5
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:a\"]",
+    "g:[\"c:b\"]",
+    "g:[\"c:c\"]",
+    "g:[\"@na\"]",
+    "g:[\"c:d\"]"
+   ],
+   "off": [],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "one factor, by size, reversed",
+  "recipe": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "order": {
+    "by": "size",
+    "reverse": true
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:a",
+       "n": 40
+      },
+      {
+       "id": "c:b",
+       "n": 30
+      },
+      {
+       "id": "c:c",
+       "n": 20
+      },
+      {
+       "id": "c:d",
+       "n": 0
+      },
+      {
+       "id": "@na",
+       "n": 5
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:a"
+     ],
+     "n": 40
+    },
+    {
+     "key": [
+      "c:b"
+     ],
+     "n": 30
+    },
+    {
+     "key": [
+      "c:c"
+     ],
+     "n": 20
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 5
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"@na\"]",
+    "g:[\"c:c\"]",
+    "g:[\"c:b\"]",
+    "g:[\"c:a\"]",
+    "g:[\"c:d\"]"
+   ],
+   "off": [],
+   "groups": [
+    3,
+    2,
+    1,
+    0
+   ]
+  }
+ },
+ {
+  "name": "one factor, reversed",
+  "recipe": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "order": {
+    "reverse": true
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:a",
+       "n": 40
+      },
+      {
+       "id": "c:b",
+       "n": 30
+      },
+      {
+       "id": "c:c",
+       "n": 20
+      },
+      {
+       "id": "c:d",
+       "n": 0
+      },
+      {
+       "id": "@na",
+       "n": 5
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:a"
+     ],
+     "n": 40
+    },
+    {
+     "key": [
+      "c:b"
+     ],
+     "n": 30
+    },
+    {
+     "key": [
+      "c:c"
+     ],
+     "n": 20
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 5
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"@na\"]",
+    "g:[\"c:d\"]",
+    "g:[\"c:c\"]",
+    "g:[\"c:b\"]",
+    "g:[\"c:a\"]"
+   ],
+   "off": [],
+   "groups": [
+    3,
+    2,
+    1,
+    0
+   ]
+  }
+ },
+ {
+  "name": "one factor, a group off (except)",
+  "recipe": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "visible": {
+    "mode": "except",
+    "keys": [
+     [
+      "c:b"
+     ]
+    ]
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:a",
+       "n": 40
+      },
+      {
+       "id": "c:b",
+       "n": 30
+      },
+      {
+       "id": "c:c",
+       "n": 20
+      },
+      {
+       "id": "c:d",
+       "n": 0
+      },
+      {
+       "id": "@na",
+       "n": 5
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:a"
+     ],
+     "n": 40
+    },
+    {
+     "key": [
+      "c:b"
+     ],
+     "n": 30
+    },
+    {
+     "key": [
+      "c:c"
+     ],
+     "n": 20
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 5
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:a\"]",
+    "g:[\"c:b\"]",
+    "g:[\"c:c\"]",
+    "g:[\"c:d\"]",
+    "g:[\"@na\"]"
+   ],
+   "off": [
+    "g:[\"c:b\"]"
+   ],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "one factor, only two on",
+  "recipe": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "visible": {
+    "mode": "only",
+    "keys": [
+     [
+      "c:a"
+     ],
+     [
+      "c:c"
+     ]
+    ]
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:a",
+       "n": 40
+      },
+      {
+       "id": "c:b",
+       "n": 30
+      },
+      {
+       "id": "c:c",
+       "n": 20
+      },
+      {
+       "id": "c:d",
+       "n": 0
+      },
+      {
+       "id": "@na",
+       "n": 5
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:a"
+     ],
+     "n": 40
+    },
+    {
+     "key": [
+      "c:b"
+     ],
+     "n": 30
+    },
+    {
+     "key": [
+      "c:c"
+     ],
+     "n": 20
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 5
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:a\"]",
+    "g:[\"c:b\"]",
+    "g:[\"c:c\"]",
+    "g:[\"c:d\"]",
+    "g:[\"@na\"]"
+   ],
+   "off": [
+    "g:[\"c:b\"]",
+    "g:[\"c:d\"]",
+    "g:[\"@na\"]"
+   ],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "one factor, the empty group off and a group no cell has named",
+  "recipe": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "visible": {
+    "mode": "except",
+    "keys": [
+     [
+      "c:d"
+     ],
+     [
+      "c:zzz"
+     ]
+    ]
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:a",
+       "n": 40
+      },
+      {
+       "id": "c:b",
+       "n": 30
+      },
+      {
+       "id": "c:c",
+       "n": 20
+      },
+      {
+       "id": "c:d",
+       "n": 0
+      },
+      {
+       "id": "@na",
+       "n": 5
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:a"
+     ],
+     "n": 40
+    },
+    {
+     "key": [
+      "c:b"
+     ],
+     "n": 30
+    },
+    {
+     "key": [
+      "c:c"
+     ],
+     "n": 20
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 5
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:a\"]",
+    "g:[\"c:b\"]",
+    "g:[\"c:c\"]",
+    "g:[\"c:d\"]",
+    "g:[\"@na\"]"
+   ],
+   "off": [
+    "g:[\"c:d\"]"
+   ],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "one factor, size order with a group off",
+  "recipe": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "visible": {
+    "mode": "except",
+    "keys": [
+     [
+      "c:a"
+     ]
+    ]
+   },
+   "order": {
+    "by": "size"
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:a",
+       "n": 40
+      },
+      {
+       "id": "c:b",
+       "n": 30
+      },
+      {
+       "id": "c:c",
+       "n": 20
+      },
+      {
+       "id": "c:d",
+       "n": 0
+      },
+      {
+       "id": "@na",
+       "n": 5
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:a"
+     ],
+     "n": 40
+    },
+    {
+     "key": [
+      "c:b"
+     ],
+     "n": 30
+    },
+    {
+     "key": [
+      "c:c"
+     ],
+     "n": 20
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 5
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:a\"]",
+    "g:[\"c:b\"]",
+    "g:[\"c:c\"]",
+    "g:[\"@na\"]",
+    "g:[\"c:d\"]"
+   ],
+   "off": [
+    "g:[\"c:a\"]"
+   ],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "one factor, a collected small group last",
+  "recipe": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "small": {
+    "threshold": 25,
+    "mode": "collect"
+   },
+   "order": {
+    "by": "size",
+    "reverse": true
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:a",
+       "n": 40
+      },
+      {
+       "id": "c:b",
+       "n": 30
+      },
+      {
+       "id": "c:c",
+       "n": 20
+      },
+      {
+       "id": "c:d",
+       "n": 3
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:a"
+     ],
+     "n": 40
+    },
+    {
+     "key": [
+      "c:b"
+     ],
+     "n": 30
+    },
+    {
+     "key": [
+      "@small"
+     ],
+     "n": 23
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:b\"]",
+    "g:[\"c:a\"]",
+    "g:[\"@small\"]"
+   ],
+   "off": [],
+   "groups": [
+    1,
+    0,
+    2
+   ]
+  }
+ },
+ {
+  "name": "two factors, default",
+  "recipe": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    },
+    {
+     "source": {
+      "type": "obs",
+      "key": "q"
+     }
+    }
+   ]
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:a",
+       "n": 13
+      },
+      {
+       "id": "c:b",
+       "n": 7
+      },
+      {
+       "id": "c:c",
+       "n": 1
+      }
+     ]
+    },
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "x",
+       "n": 10
+      },
+      {
+       "id": "y",
+       "n": 11
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:a",
+      "x"
+     ],
+     "n": 3
+    },
+    {
+     "key": [
+      "c:a",
+      "y"
+     ],
+     "n": 10
+    },
+    {
+     "key": [
+      "c:b",
+      "x"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:c",
+      "y"
+     ],
+     "n": 1
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:a\",\"x\"]",
+    "g:[\"c:a\",\"y\"]",
+    "g:[\"c:b\",\"x\"]",
+    "g:[\"c:c\",\"y\"]"
+   ],
+   "off": [],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "two factors, by size",
+  "recipe": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    },
+    {
+     "source": {
+      "type": "obs",
+      "key": "q"
+     }
+    }
+   ],
+   "order": {
+    "by": "size"
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:a",
+       "n": 13
+      },
+      {
+       "id": "c:b",
+       "n": 7
+      },
+      {
+       "id": "c:c",
+       "n": 1
+      }
+     ]
+    },
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "x",
+       "n": 10
+      },
+      {
+       "id": "y",
+       "n": 11
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:a",
+      "x"
+     ],
+     "n": 3
+    },
+    {
+     "key": [
+      "c:a",
+      "y"
+     ],
+     "n": 10
+    },
+    {
+     "key": [
+      "c:b",
+      "x"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:c",
+      "y"
+     ],
+     "n": 1
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:a\",\"y\"]",
+    "g:[\"c:b\",\"x\"]",
+    "g:[\"c:a\",\"x\"]",
+    "g:[\"c:c\",\"y\"]"
+   ],
+   "off": [],
+   "groups": [
+    1,
+    2,
+    0,
+    3
+   ]
+  }
+ },
+ {
+  "name": "two factors, a group off",
+  "recipe": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    },
+    {
+     "source": {
+      "type": "obs",
+      "key": "q"
+     }
+    }
+   ],
+   "visible": {
+    "mode": "except",
+    "keys": [
+     [
+      "c:a",
+      "y"
+     ]
+    ]
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:a",
+       "n": 13
+      },
+      {
+       "id": "c:b",
+       "n": 7
+      },
+      {
+       "id": "c:c",
+       "n": 1
+      }
+     ]
+    },
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "x",
+       "n": 10
+      },
+      {
+       "id": "y",
+       "n": 11
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:a",
+      "x"
+     ],
+     "n": 3
+    },
+    {
+     "key": [
+      "c:a",
+      "y"
+     ],
+     "n": 10
+    },
+    {
+     "key": [
+      "c:b",
+      "x"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:c",
+      "y"
+     ],
+     "n": 1
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:a\",\"x\"]",
+    "g:[\"c:a\",\"y\"]",
+    "g:[\"c:b\",\"x\"]",
+    "g:[\"c:c\",\"y\"]"
+   ],
+   "off": [
+    "g:[\"c:a\",\"y\"]"
+   ],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "two factors with a tie in size",
+  "recipe": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    },
+    {
+     "source": {
+      "type": "obs",
+      "key": "q"
+     }
+    }
+   ],
+   "order": {
+    "by": "size",
+    "reverse": true
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:a",
+       "n": 10
+      },
+      {
+       "id": "c:b",
+       "n": 10
+      }
+     ]
+    },
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "x",
+       "n": 10
+      },
+      {
+       "id": "y",
+       "n": 10
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:a",
+      "x"
+     ],
+     "n": 5
+    },
+    {
+     "key": [
+      "c:a",
+      "y"
+     ],
+     "n": 5
+    },
+    {
+     "key": [
+      "c:b",
+      "x"
+     ],
+     "n": 5
+    },
+    {
+     "key": [
+      "c:b",
+      "y"
+     ],
+     "n": 5
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:a\",\"x\"]",
+    "g:[\"c:a\",\"y\"]",
+    "g:[\"c:b\",\"x\"]",
+    "g:[\"c:b\",\"y\"]"
+   ],
+   "off": [],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ }
+]

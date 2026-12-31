@@ -1,0 +1,28 @@
+name: Let Playwright's headless shell start its sandbox (Ubuntu)
+description: >
+  AnnZarro starts the browser with its sandbox, as on a user's computer. Ubuntu 24.04 lets a program make the user namespace that takes only
+  where an AppArmor profile says so: Google Chrome comes with one, Playwright's chrome-headless-shell has none and is refused. Gives that one
+  program the profile Ubuntu has for Chrome, on this runner alone, and checks that it starts. Shared by full-suite.yml and targeted.yml.
+
+runs:
+  using: composite
+  steps:
+    - name: AppArmor profile for chrome-headless-shell
+      shell: bash
+      run: |
+        set -euo pipefail
+        [ "$RUNNER_OS" = Linux ] || { echo "::error::the AppArmor profile is for Ubuntu runners, this is $RUNNER_OS"; exit 1; }
+        shell="$(python -c 'from annzarro.headless.browsers import playwright_candidates as found; print(found()[0].path)')"
+        [ "$(basename "$shell")" = chrome-headless-shell ] || { echo "::error::not the headless shell: $shell"; exit 1; }
+        sudo tee /etc/apparmor.d/playwright-headless-shell > /dev/null <<PROFILE
+        abi <abi/4.0>,
+        include <tunables/global>
+
+        profile playwright-headless-shell "$shell" flags=(unconfined) {
+          userns,
+        }
+        PROFILE
+        sudo apparmor_parser -r /etc/apparmor.d/playwright-headless-shell
+        page="$("$shell" --headless --disable-gpu --user-data-dir="$(mktemp -d)" --dump-dom 'data:text/html,<p>it starts</p>')"
+        [[ "$page" == *"it starts"* ]] || { echo "::error::$shell gave no page"; exit 1; }
+        echo "$shell starts with its sandbox"

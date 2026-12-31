@@ -1,0 +1,230 @@
+[
+ {
+  "name": "the contract case",
+  "intent": {
+   "size": 50,
+   "where": [
+    {
+     "col": "A",
+     "op": "in",
+     "values": [
+      "x",
+      "y"
+     ]
+    },
+    {
+     "col": "B",
+     "op": ">",
+     "value": 1
+    }
+   ]
+  },
+  "pruned": {
+   "n": 50,
+   "seed": 0,
+   "where": [
+    {
+     "col": "A",
+     "op": "in",
+     "values": [
+      "x"
+     ]
+    },
+    {
+     "col": "C",
+     "op": "==",
+     "value": 1
+    }
+   ]
+  },
+  "columns": [
+   "A",
+   "C"
+  ],
+  "levels": {
+   "A": [
+    "x"
+   ]
+  },
+  "after": {
+   "size": 50,
+   "where": [
+    {
+     "col": "A",
+     "op": "in",
+     "values": [
+      "x",
+      "y"
+     ]
+    },
+    {
+     "col": "C",
+     "op": "==",
+     "value": 1
+    },
+    {
+     "col": "B",
+     "op": ">",
+     "value": 1
+    }
+   ]
+  }
+ },
+ {
+  "name": "every cell (a null spec) leaves the intent alone",
+  "intent": {
+   "where": [
+    {
+     "col": "A",
+     "op": "in",
+     "values": [
+      "x"
+     ]
+    }
+   ]
+  },
+  "pruned": null,
+  "columns": [
+   "A",
+   "C"
+  ],
+  "levels": {
+   "A": [
+    "x"
+   ]
+  },
+  "after": null
+ },
+ {
+  "name": "a spec with no filter and no balance leaves it alone",
+  "intent": {
+   "size": 10,
+   "where": [
+    {
+     "col": "B",
+     "op": ">",
+     "value": 1
+    }
+   ]
+  },
+  "pruned": {
+   "n": 10,
+   "seed": 0
+  },
+  "columns": [
+   "A",
+   "C"
+  ],
+  "levels": {
+   "A": [
+    "x"
+   ]
+  },
+  "after": null
+ },
+ {
+  "name": "a balance alone keeps the dormant parts",
+  "intent": {
+   "where": [
+    {
+     "col": "B",
+     "op": ">",
+     "value": 1
+    }
+   ]
+  },
+  "pruned": {
+   "n": 10,
+   "seed": 0,
+   "balance": "C"
+  },
+  "columns": [
+   "A",
+   "C"
+  ],
+  "levels": {
+   "A": [
+    "x"
+   ]
+  },
+  "after": {
+   "where": [
+    {
+     "col": "B",
+     "op": ">",
+     "value": 1
+    }
+   ],
+   "balance": "C"
+  }
+ },
+ {
+  "name": "the size stays the user's",
+  "intent": {
+   "size": "all"
+  },
+  "pruned": {
+   "n": 5,
+   "seed": 0,
+   "where": [
+    {
+     "col": "C",
+     "op": "==",
+     "value": 1
+    }
+   ]
+  },
+  "columns": [
+   "A",
+   "C"
+  ],
+  "levels": {
+   "A": [
+    "x"
+   ]
+  },
+  "after": {
+   "size": "all",
+   "where": [
+    {
+     "col": "C",
+     "op": "==",
+     "value": 1
+    }
+   ]
+  }
+ },
+ {
+  "name": "no intent before",
+  "intent": {},
+  "pruned": {
+   "n": 5,
+   "seed": 0,
+   "where": [
+    {
+     "col": "C",
+     "op": "==",
+     "value": 1
+    }
+   ]
+  },
+  "columns": [
+   "A",
+   "C"
+  ],
+  "levels": {
+   "A": [
+    "x"
+   ]
+  },
+  "after": {
+   "where": [
+    {
+     "col": "C",
+     "op": "==",
+     "value": 1
+    }
+   ]
+  }
+ }
+]

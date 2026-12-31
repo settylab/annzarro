@@ -209,8 +209,9 @@ def test_overwriting_is_asked_on_the_save_button_and_deleting_in_the_card(served
             card = page.locator(f'{CARD}[data-session-name="mine"]')
             card.wait_for(timeout=10000)
             card.locator(".session-delete").click()
+            card.locator(".session-delete").click()     # pressed again: still one question
             ask = card.locator(".session-card-ask")
-            assert 'Delete panel set "mine"?' in ask.inner_text()
+            assert ask.count() == 1 and 'Delete panel set "mine"?' in ask.inner_text()
             ask.get_by_text("Cancel").click()
             assert card.count() == 1 and ask.count() == 0
             card.locator(".session-delete").click()

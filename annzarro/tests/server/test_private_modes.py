@@ -1,5 +1,5 @@
-"""What AnnZarro writes in its state folder is its owner's alone, whatever the umask: folders 0700, files 0600. At umask
-002 and 022 another account of the computer could read the server log.
+"""What AnnZarro writes in its state folder is its owner's alone, whatever the umask: folders 0700, files 0600 (M2 item 17,
+laptop LQ11: at umask 002 and 022 another account could read the server log).
 
 Shared on purpose, and so not held to this: datasets and what is written into them (``uns/annzarro/panel_sets``), and panel
 sets in a folder a group shares (``server.panel_sets_dir``, the older ``<data_dir>/sessions``), which keep what the umask
@@ -9,7 +9,6 @@ import os
 import stat
 import subprocess
 import sys
-from pathlib import Path
 
 import anndata as ad
 import numpy as np
@@ -17,9 +16,8 @@ import pytest
 
 from annzarro.server import core as server_core
 from annzarro.tests.server.admin_helpers import make_app
+from annzarro.tests.server.test_agent_desktop_start import REPO
 from annzarro.utils import paths, private_files
-
-REPO = str(Path(__file__).resolve().parents[3])
 
 pytestmark = pytest.mark.skipif(not hasattr(os, "getuid"), reason="POSIX permissions")
 
@@ -54,7 +52,7 @@ def home(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
-    for name in paths.STATE_DIR_ENVS:
+    for name in ("ANNZARRO_AGENT_HOME", *paths.STATE_DIR_ENVS):
         monkeypatch.delenv(name, raising=False)
     paths.set_state_dir(home / ".annzarro")
     root = logging.getLogger("")
@@ -81,20 +79,26 @@ def _dataset(tmp_path):
 
 
 def test_nothing_the_writers_make_in_the_state_folder_is_open_to_others(tmp_path, home, umask):
+    from annzarro.agent import handoff
+    from annzarro.agent.bridge import figures, records
     from annzarro import export
     from annzarro.core import fingerprint, freshness, h5ad_gate, h5ad_panel_sets, name_repeats
-    from annzarro.server import secret_key, text_index
+    from annzarro.server import listeners, secret_key, text_index
     from annzarro.server.admin import audit, state_dir as admin_dir
+    from annzarro.server.agent import activity, desktop, owner, proposals, renders
     from annzarro.server.auth import AuthManager
     from annzarro.server.snapshots import Snapshots
     from annzarro.tests.core.moments_helpers import build
+    from annzarro.tests.server.agent_helpers import Page, make_token
+    from annzarro.utils import server_record
 
     state = home / ".annzarro"
     assert not state.exists()
     store = _dataset(tmp_path)
 
     # the server: its log is the first thing to write, so it makes the state folder
-    app = make_app(tmp_path, auth=False, state_dir=str(state), log_file=None)
+    app = make_app(tmp_path, auth=False, state_dir=str(state), log_file=None, agent={"connections": True})
+    assert "annzarro_agent" in app.extensions, "at umask 002 a group-writable state folder used to turn agents off"
     config = app.config
     assert (state / "logs" / "annzarro_server.log").is_file()
 
@@ -103,11 +107,17 @@ def test_nothing_the_writers_make_in_the_state_folder_is_open_to_others(tmp_path
     secret_key._create_key(str(state / "auth" / "annzarro_secret_key"))
     admin_config = {**config, "user_file": str(state / "auth" / "users.json")}
     audit.append(admin_dir(admin_config, create=True), actor="alice", addr="127.0.0.1", via="test", action="probe")
+    listeners.note_port(admin_dir(admin_config), 8765)
     Snapshots(os.path.join(admin_dir(admin_config), "health")).write()
 
-    # panel sets
-    saved = app.test_client().post(f"{SESSIONS}/save", json={"name": "s1", "dataset": str(store)})
+    # panel sets, agents, the pairing
+    client = app.test_client()
+    saved = client.post(f"{SESSIONS}/save", json={"name": "s1", "dataset": str(store)})
     assert saved.status_code == 200, saved.get_json()
+    page = Page(app)
+    page.client.get("/api/v1/agent/state", headers=page.headers)
+    make_token(app, datasets=[])
+    assert page.post("pairing/start").status_code < 500
 
     # caches and the other state of reading datasets
     build(str(store))
@@ -121,14 +131,30 @@ def test_nothing_the_writers_make_in_the_state_folder_is_open_to_others(tmp_path
     ad.AnnData(np.zeros((2, 2), dtype=np.float32)).write_h5ad(h5ad)
     h5ad_gate.shared(str(h5ad), str(state)).release()
     h5ad_panel_sets._write_marker(str(h5ad), str(state), "uns/annzarro")
+    renders.update(config, lambda data: None)
+    proposals.update(config, lambda data: None)
+    activity.record(config, user="user:alice", text="probe", action="probe")
+    assert server_record.write(state, "127.0.0.1", 8765, str(tmp_path / "data"))
+
+    # the bridge, the hand-off, the export and the desktop endpoint
+    instance = "0" * 32
+    files = records.Files(instance, "agent-a")
+    with files.hold():
+        files.save_record({"instance": instance, "url": "http://127.0.0.1:1"})
+    figures._write(figures.folder(instance) / "r1" / "p1.png", b"png")
+    handoff._redirect_file("http://127.0.0.1:1/")
     export._private_dir(paths.cache_dir() / "export" / "key")
+    assert desktop.write_endpoint(instance, str(state)) is None
+    owner.unlock_file(config, "http://127.0.0.1:8765/")
 
     written = {os.path.relpath(os.path.join(folder, name), state).split(os.sep)[0]
                for folder, _, names in os.walk(state) for name in names}
     expected = {"logs", "auth", "panel-sets", "cache", "fingerprints", "freshness", "dataset-locks",
-                "dataset-writes"}
+                "hand-off", "run", "agents.json", "dataset-writes", "agent-renders.json", "instance-id", "server.json", "agent-endpoint.json"}
     assert expected <= written, expected - written
     assert _open_to_others(state) == []
+    of_agents = home / ".annzarro-agent"        # an agent's program keeps its own folder beside the server's
+    assert {"agents", "figures"} <= {path.name for path in of_agents.iterdir()} and _open_to_others(of_agents) == []
 
 
 @pytest.mark.parametrize("folder", ["default", "named"])
@@ -240,7 +266,7 @@ def test_user_add_on_a_fresh_install_makes_closed_folders(tmp_path, home, umask)
     env = {name: value for name, value in os.environ.items() if not name.startswith("ANNZARRO_")}
     env.update(HOME=str(home), XDG_CONFIG_HOME=str(tmp_path / "xdg"), PYTHONPATH=REPO + os.pathsep + env.get("PYTHONPATH", ""))
     done = subprocess.run([sys.executable, "-m", "annzarro.cli", "user", "add", "--username", "alice", "--password",
-                           "correct horse battery staple"], env=env, cwd=str(tmp_path), capture_output=True, text=True, timeout=90)
+                           "correct horse battery staple"], env=env, cwd=str(tmp_path), capture_output=True, text=True, encoding="utf-8", timeout=90)
     state = home / ".annzarro"
     assert done.returncode == 0 and (state / "auth" / "users.json").is_file(), done.stderr[-2000:]
     assert _open_to_others(state) == []

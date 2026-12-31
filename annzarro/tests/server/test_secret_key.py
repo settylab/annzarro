@@ -37,7 +37,7 @@ def test_instances_sharing_a_users_file_share_the_generated_key(tmp_path):
     assert len(first.secret_key) >= 64
 
     key_file = tmp_path / "auth" / SECRET_KEY_FILENAME
-    assert key_file.read_text().strip() == first.secret_key
+    assert key_file.read_text(encoding="utf-8").strip() == first.secret_key
     if os.name == "posix":
         assert stat.S_IMODE(key_file.stat().st_mode) == 0o600
 
@@ -92,13 +92,13 @@ def test_shipped_configs_carry_no_placeholder():
         path = os.path.join(root, rel)
         if not os.path.exists(path):
             continue
-        text = open(path).read()
+        text = open(path, encoding="utf-8").read()
         for placeholder in PLACEHOLDER_SECRET_KEYS:
             assert placeholder not in text, f"{rel} ships the placeholder {placeholder!r}"
 
 
 def test_unwritable_directory_falls_back_to_a_random_key(tmp_path):
     blocker = tmp_path / "not-a-dir"
-    blocker.write_text("")
+    blocker.write_text("", encoding="utf-8")
     key = resolve_secret_key(None, str(blocker / "users.json"))
     assert key and key not in PLACEHOLDER_SECRET_KEYS

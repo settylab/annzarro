@@ -13,8 +13,11 @@ import { dialogNote, askInCard } from './ui/card-dialog.js';
 import { convenienceStorage } from './utils/convenience-storage.js';
 import { canModify, lockReason } from './utils/session-permissions.js';
 import { savedSetNamed } from './utils/panel-set-name.js';
+import { tellLate, notKnown, neverKnown } from './utils/late-answer.js';
 import { panelIconStrip } from './ui/panel-entry.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
+import { descriptionBlock } from './ui/change-card.js';
+import { changesOnScreen } from './app/kept-filter.js';
 import { storeName } from './utils/view-store.js';
 import { saveTextFile } from './utils/download-file.js';
 import { currentPlaceTexts, currentCardTexts } from './utils/place-facts.js';
@@ -22,9 +25,11 @@ import { DEFAULT_BADGE, problemText, deleteQuestion, copiedNotice, createDataset
 
 const currentPath = () => DataManager.getCurrentDataset() || '';
 let _applier = null;
+let _keptWhere = null;
 
-/** The page's applier of a plan (main.js `_applyPanelSet`): what a card's Load ends in. Registered once at start. */
-export function setDatasetSetApplier(fn) { _applier = fn; }
+/** The page's applier of a plan (main.js `_applyPanelSet`): what a card's Load ends in, and the reader of the user's kept filter (the `where` of the
+ * intent) that every list's "What will change" says the opened view replaces. Registered once at start. */
+export function setDatasetSetApplier(fn, keptWhere = null) { _applier = fn; _keptWhere = keptWhere; }
 const _listeners = new Set();
 
 /** Be told when a set of the open dataset was deleted or saved, so another list redraws. Returns the unsubscribe function. */
@@ -42,7 +47,7 @@ export function announceDatasetSetsChanged() {
  * What the cards need of the page, from the session manager and the notice function.
  * @private
  */
-function hooksOf({ sessionManager, notify, done, changed, copied, apply = null }) {
+function hooksOf({ sessionManager, notify, done, changed, copied, apply = null, keptWhere = null }) {
     return {
         load: (set, options) => loadDatasetSet(set, { ...options, datasetPath: currentPath(), apply: apply || _applier }),
         copy: (set, name) => copyDatasetSet(set, name, { datasetPath: currentPath(), sessionManager, post: csrfFetch, url: Config.API.SESSIONS_SAVE }),
@@ -51,6 +56,13 @@ function hooksOf({ sessionManager, notify, done, changed, copied, apply = null }
             return found ? { canReplace: canModify(found), reason: canModify(found) ? '' : lockReason(found) } : null;
         },
         getCurrent: () => sessionManager.getCurrentDatasetInfo(),
+        // the words of a set and "What will change" for opening it here: what the strip's pop-over shows above the panels
+        extras: (set, datasetPath, panels) => {
+            const out = descriptionBlock(set && set.description);
+            const view = set && set.view;
+            out.append(changesOnScreen(datasetPath, view, panels, (keptWhere || _keptWhere || (() => undefined))(), sessionManager));
+            return out;
+        },
         pageReady: () => (sessionManager.isReady() ? null : sessionManager.whenReady()),
         ask: askInCard, note: dialogNote, notify, done, copied,
         changed: () => { if (changed) changed(); announceDatasetSetsChanged(); }
@@ -196,7 +208,7 @@ function drawCard(item, env) {
             if (panels.length) {
                 strip.replaceChildren(panelIconStrip(panels, { max: 7 }));
                 strip.disabled = false;
-                armSetPanels(strip, { panels, label: `"${item.name || item.key}"`, dataset: label });
+                armSetPanels(strip, { panels, label: `"${item.name || item.key}"`, dataset: label, extras: () => hooks.extras(set, datasetPath, panels) });
             } else {
                 strip.innerHTML = `<div class="panel-preview-empty">${item.styleOnly ? 'A style, no panels' : 'No panels'}</div>`;
                 disarmSetPanels(strip);
@@ -264,9 +276,10 @@ async function copy(card, item, set, env) {
     const taken = await hooks.existing(name);
     if (taken && !taken.canReplace) { hooks.note(card, `"${name}": ${taken.reason || 'another user owns a panel set of that name.'}`); return; }
     if (taken && !(await hooks.ask(card, `A panel set named "${name}" already exists. Overwrite replaces it.`, 'Overwrite'))) return;
-    const result = await hooks.copy(set, name);
+    const result = await tellLate(hooks.copy(set, name), () => hooks.note(card, notKnown(`"${name}" is copied`)));
+    hooks.note(card, '');
     if (result.status === 'success') { hooks.notify('Panel set copied', copiedNotice(name), 'success'); if (hooks.copied) hooks.copied(name); }
-    else hooks.note(card, result.message || 'The panel set could not be copied.');
+    else hooks.note(card, result.unanswered ? neverKnown(`"${name}" is copied`) : result.message || 'The panel set could not be copied.');
 }
 
 function deleteButton(card, item, env) {
@@ -278,7 +291,6 @@ function deleteButton(card, item, env) {
     setTip(button, currentCardTexts().deleteDataset);
     button.addEventListener('click', async (e) => {
         e.stopPropagation();
-        if (card.querySelector('.session-card-ask')) return;
         if (!(await hooks.ask(card, deleteQuestion(item.name || item.key), 'Delete'))) return;
         let result = await client.remove(datasetPath, item.key);
         if (!result.ok && result.reason === 'confirm_needed' && result.confirm) {

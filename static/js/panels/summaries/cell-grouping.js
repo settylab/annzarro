@@ -1,5 +1,5 @@
 /** Cell Grouping: its factors, and what is saved for its groups. */
-import { isObject, sourceName } from './common.js';
+import { keyed, isObject, sourceName } from './common.js';
 
 export function summarizeGrouping(config, ctx) {
     const factors = Array.isArray(config.partitionings) ? config.partitionings : [];
@@ -19,6 +19,8 @@ export function summarizeGrouping(config, ctx) {
     const small = isObject(config.small) ? config.small : null;
     if (small && small.threshold != null) settings.push({ label: 'Small groups', value: `under ${small.threshold} cells${small.mode ? ` ${small.mode}` : ''}` });
     if (isObject(config.order) && (config.order.anchors || config.order.by)) settings.push({ label: 'Order', value: 'changed' });
+    keyed(inputs, { 'Factor #': ['partitionings'] });
+    keyed(settings, { Groups: ['groupOverrides'], Shown: ['visible', 'groupOverrides'], 'Small groups': ['small'], Order: ['order'] });
     return {
         short: names.length ? names.slice(0, 3).join(' × ') + (names.length > 3 ? ` +${names.length - 3}` : '') : 'no factors',
         inputs, settings,

@@ -5,6 +5,7 @@
  * lasts as long as the page does.
  */
 import { reach } from '../utils/view-steps.js';
+import { redoSteps, forgetWall } from './preview-entry.js';
 
 export function createStepLedger() {
     let top = 0;                    // the highest azIdx this page has seen
@@ -16,10 +17,13 @@ export function createStepLedger() {
     function stamp(label) {
         try { if (nav()) nav().updateCurrentEntry({ state: { azDid: label === undefined ? null : label } }); } catch { /* not a state to keep */ }
     }
+    /** How far the browser goes for `n` steps of the user's from `idx`. */
+    const over = (idx, n) => (n > 0 ? redoSteps(idx, n).by : n);
     return {
         stamp,
+        over,
         /** An entry was pushed (idx) or rewritten, with its label: the entries ahead of a push are gone. */
-        pushed(idx, label) { navAt = navIndex(); top = idx; for (const k of [...did.keys()]) if (k > idx) did.delete(k); did.set(idx, label); },
+        pushed(idx, label) { forgetWall(idx); navAt = navIndex(); top = idx; for (const k of [...did.keys()]) if (k > idx) did.delete(k); did.set(idx, label); },
         replaced(idx, label) { did.set(idx, label); },
         /** A step landed on idx. */
         landed(idx) { top = Math.max(top, idx); },
@@ -46,9 +50,11 @@ export function createStepLedger() {
             const entries = api ? api.entries().map(e => ({ sameDocument: e.sameDocument, url: e.url })) : null;
             const at = api ? api.currentEntry.index : idx;
             const steps = reach({ entries, at, idx, top });
+            const next = over(idx, 1);
+            steps.redo = redoSteps(idx, steps.redo, idx + steps.redo).steps;      // no Redo into a preview that was discarded: the step would be taken back at once
             const state = history.state || {};
             let ahead = null;
-            try { ahead = api ? ((api.entries()[at + 1] && api.entries()[at + 1].getState()) || {}).azDid : did.get(idx + 1); } catch { /* unreadable */ }
+            try { ahead = api ? ((api.entries()[at + next] && api.entries()[at + next].getState()) || {}).azDid : did.get(idx + next); } catch { /* unreadable */ }
             return {
                 undo: { n: steps.undo + (pending ? 1 : 0), label: steps.undo > 0 && !pending ? state.azDid || null : null },
                 redo: { n: steps.redo, label: steps.redo > 0 ? ahead || null : null }
@@ -56,6 +62,10 @@ export function createStepLedger() {
         }
     };
 }
+
+let wayBack = null;
+/** The position the page is on its own way back to, from a step or an opening that failed; null where it is on none. */
+export const wayBackTo = () => wayBack;
 
 /**
  * A step whose dataset does not open is taken back by as many entries as were stepped, so both ways stay: the screen
@@ -70,15 +80,15 @@ export function createStepReturn({ at = () => (history.state && history.state.az
         /** Go back to it (or by `n` entries); `gaveUp` runs if the browser never arrives. False when it is there already. */
         back(gaveUp, n = shownIndex - at()) {
             if (!n) return false;
-            returning = at() + n;
-            setTimeout(() => { if (returning !== null) { returning = null; gaveUp(); } }, 2000);
+            returning = wayBack = at() + n;
+            setTimeout(() => { if (returning !== null) { returning = wayBack = null; gaveUp(); } }, 2000);
             go(n);
             return true;
         },
         /** Whether the step that landed on `index` is that way back. */
         arrived(index) {
             if (returning !== index) return false;
-            returning = null;
+            returning = wayBack = null;
             return true;
         }
     };

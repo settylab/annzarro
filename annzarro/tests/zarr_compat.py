@@ -159,10 +159,10 @@ def drop_consolidated(path):
         os.remove(os.path.join(path, ".zmetadata"))
         return
     root = os.path.join(path, "zarr.json")
-    with open(root) as fh:
+    with open(root, encoding="utf-8") as fh:
         doc = json.load(fh)
     doc.pop("consolidated_metadata", None)
-    with open(root, "w") as fh:
+    with open(root, "w", encoding="utf-8") as fh:
         json.dump(doc, fh)
 
 
@@ -170,5 +170,11 @@ def has_consolidated(path):
     path = str(path)
     if store_format(path) == 2:
         return os.path.exists(os.path.join(path, ".zmetadata"))
-    with open(os.path.join(path, "zarr.json")) as fh:
+    with open(os.path.join(path, "zarr.json"), encoding="utf-8") as fh:
         return bool(json.load(fh).get("consolidated_metadata"))
+
+
+def anndata_shards():
+    """Whether ``adata.write_zarr(path)`` shards by default (from anndata 0.13; the 0.12 that Python 3.11 gets writes format 2)."""
+    import anndata
+    return getattr(anndata.settings, "auto_shard_zarr_v3", None) is True

@@ -327,22 +327,15 @@ def compare(saved: Optional[Dict[str, Any]], current: Optional[Dict[str, Any]]) 
     return "same"
 
 
-def _texture_problems(document: Dict[str, Any], selected, options, limit: int) -> List[str]:
-    """Panels whose export would be wider or taller than the drawing context allows, with the numbers.
-
-    Known sizes only: an override, or the panel's own ``exportWidth``/``exportHeight`` with its ``scaleExport``.
-    """
-    view = document.get("view") if isinstance(document.get("view"), dict) else {}
-    layout = view.get("layout") if isinstance(view.get("layout"), dict) else {}
-    configs = layout.get("panelConfigs") if isinstance(layout.get("panelConfigs"), dict) else {}
+def _texture_problems(driver, selected, options, limit: int) -> List[str]:
+    """Panels whose export would be wider or taller than the drawing context allows, with the numbers: the size the page draws them at."""
     out = []
     for panel in selected:
-        config = configs.get(panel.id) if isinstance(configs.get(panel.id), dict) else {}
-        scale = options.scale if options.scale is not None else (2 if config.get("scaleExport") is True else 1)
-        for name, override, own in (("width", options.width, config.get("exportWidth")),
-                                    ("height", options.height, config.get("exportHeight"))):
-            size = override if override is not None else own
-            if isinstance(size, (int, float)) and not isinstance(size, bool) and size * scale > limit:
+        drawn = driver.size_of(panel.id, options.as_page())
+        scale = drawn.get("scale") or 1
+        for name in ("width", "height"):
+            size = drawn.get(name) or 0
+            if size * scale > limit:
                 out.append(f"{panel.id}: {name} {size:g} x scale {scale:g} = {size * scale:g} pixels")
     return out
 
@@ -459,7 +452,7 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
                 raise NoBrowserError("this browser has no WebGL; try another with --browser PATH")
             limit = int(opened.webgl.get("maxTexture") or 0)
             if limit:
-                problems = _texture_problems(resolved.document, selected, options, limit)
+                problems = _texture_problems(driver, selected, options, limit)
                 if problems:
                     raise InputError(f"This browser cannot draw an image larger than {limit} pixels a side:\n  "
                                      + "\n  ".join(problems) + "\nLower the size or the scale (--width, --height, --scale).")
@@ -475,58 +468,36 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
             for entry in files:
                 by_panel.setdefault(entry[0].id, []).append(entry)
 
-            def figure(index: int, panel: "P.PanelInfo") -> None:
-                """One plot, alone on the page: open it from the closed list, wait, export, close it again."""
+            position = {panel.id: (index, panel) for index, panel in enumerate(selected, 1)}
+
+            def finished(record: Dict[str, Any]) -> None:
+                """One plot has been drawn, exported and closed again by the page: write its files, or say why not."""
+                index, panel = position[record["panel"]]
                 label = f'{panel.id}' + (f' "{panel.title}"' if panel.title else "")
-                started = time.time()
-
-                def fail(why: str) -> None:
-                    result.failed.append({"panel": panel.id, "reason": str(why)})
+                if not record.get("ok"):
+                    why = str(record.get("reason") or "not drawn")
+                    if record.get("state") == "question" and not yes and not record.get("noYes"):
+                        why += " (pass --yes to answer yes)"
+                    result.failed.append({"panel": panel.id, "reason": why})
                     log(f"[{index}/{len(selected)}] {label} failed: {why}")
+                    return
+                images = record.get("images") or {}
+                sizes = []
+                for _, fmt, path in by_panel[panel.id]:
+                    data = image_bytes(images[fmt], fmt)
+                    _write_atomic(path, data)
+                    size = image_size(data, fmt)
+                    result.written.append(WrittenFile(panel.id, panel.title, panel.type, fmt, str(path),
+                                                      size[0] if size else None, size[1] if size else None,
+                                                      scale, record.get("coverage"), list(page_uses.get(panel.id, panel.uses)),
+                                                      record.get("seconds"), record.get("exportDraws"), record.get("why")))
+                    sizes.append(f"{size[0]} x {size[1]} {fmt}" if size else fmt)
+                log(f"[{index}/{len(selected)}] {label} ... " + ", ".join(sizes))
+                if record.get("exportDraws") == "twice":
+                    log(f"{panel.id}: drawn twice ({record.get('why') or 'no reason given'})")
 
-                size = driver.size_of(panel.id, options.as_page())
-                if size.get("width"):
-                    driver.set_window(size["width"], size["height"])
-                staged = driver.stage(panel.id, size)
-                if staged.get("status") != "success":
-                    return fail(staged.get("message") or "the panel could not be opened")
-                try:
-                    state = driver.settle([panel.id]).get(panel.id) or {}
-                    if state.get("state") == "refused":
-                        # refused only if it is too much on its own: what earlier plots left in the cache must not count
-                        driver.unstage(panel.id)
-                        driver.clear_cache()
-                        driver.stage(panel.id)
-                        state = driver.settle([panel.id]).get(panel.id) or {}
-                    if state.get("state") != "ready":
-                        why = state.get("message") or state.get("state") or "not drawn"
-                        if state.get("state") == "question" and not yes and not state.get("noYes"):
-                            why += " (pass --yes to answer yes)"
-                        return fail(why)
-                    images = driver.export(panel.id, kinds, options.as_page())
-                    if images.get("refused"):
-                        driver.clear_cache()
-                        images = driver.export(panel.id, kinds, options.as_page())
-                    if images.get("refused") or images.get("error"):
-                        return fail(str(images.get("refused") or images.get("error")))
-                    sizes = []
-                    for _, fmt, path in by_panel[panel.id]:
-                        data = image_bytes(images[fmt], fmt)
-                        _write_atomic(path, data)
-                        size = image_size(data, fmt)
-                        result.written.append(WrittenFile(panel.id, panel.title, panel.type, fmt, str(path),
-                                                          size[0] if size else None, size[1] if size else None,
-                                                          scale, state.get("coverage"), list(page_uses.get(panel.id, panel.uses)),
-                                                          round(time.time() - started, 2), images.get("drawn"), images.get("why")))
-                        sizes.append(f"{size[0]} x {size[1]} {fmt}" if size else fmt)
-                    log(f"[{index}/{len(selected)}] {label} ... " + ", ".join(sizes))
-                    if images.get("drawn") == "twice":
-                        log(f"{panel.id}: drawn twice ({images.get('why') or 'no reason given'})")
-                finally:
-                    driver.unstage(panel.id)
-
-            for index, panel in enumerate(selected, 1):
-                figure(index, panel)
+            # the loop itself is the page's (annzarroHeadless.run): each plot alone on the page, sized, settled, exported, closed
+            driver.run([panel.id for panel in selected], kinds, options.as_page(), progress=finished)
             twice = len({w.panel for w in result.written if w.drawn == "twice"})
             if twice:
                 done = len({w.panel for w in result.written})

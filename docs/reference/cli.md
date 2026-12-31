@@ -3,7 +3,7 @@
 The package installs one command, `annzarro`. All output below is from `annzarro <command> --help`.
 
 ```text
-annzarro [-h] [--config CONFIG] [--debug] [--version] {start,stop,user,admin,install,config,desktop,export,store,paths,panel-sets,serve} ...
+annzarro [-h] [--config CONFIG] [--debug] [--version] {start,stop,user,admin,install,config,desktop,export,store,paths,agent,mcp,panel-sets,serve} ...
 ```
 
 | Global option | Meaning |
@@ -16,10 +16,7 @@ annzarro [-h] [--config CONFIG] [--debug] [--version] {start,stop,user,admin,ins
 
 Start the server in the foreground, served by waitress with HTTP keep-alive (a plot's many requests share a few connections). Debug mode (`server.debug`) and HTTPS use Flask's development server (Werkzeug).
 
-```text
-annzarro start [--config CONFIG] [--host HOST] [--port PORT] [--data-dir DATA_DIR]
-               [--state-dir STATE_DIR] [--auth-disabled] [--detach] [--development] [--venv-path VENV_PATH]
-               [--no-browser]
+```{cli-usage} start
 ```
 
 | Option | Meaning |
@@ -30,15 +27,17 @@ annzarro start [--config CONFIG] [--host HOST] [--port PORT] [--data-dir DATA_DI
 | `--state-dir DIR` | State directory (`server.state_dir`, default `~/.annzarro`): where the log, PID file, users file and caches go. Better kept outside the data directories: inside one, the server logs a warning at start-up and leaves the folder out of dataset listings. |
 | `--allow-dataset-writes` | Turn on `dataset.panel_sets.write` (`server.dataset_panel_sets.write: all`) for this run: users may save panel sets inside the datasets ({ref}`in-dataset-panel-sets`). A warning is printed at start. Without login only. `annzarro serve` has it too. |
 | `--no-dataset-refresh` | Turn the **Refresh dataset** button off for this run (`server.dataset_refresh: off`): it is not shown to anyone and the request is refused ({ref}`admin-dataset-refresh`). `annzarro serve` has it too. |
+| `--agents` | Let AI agents connect for this run (`agent.connections: true`, {ref}`admin-agent-connections`). They can do nothing until a user allows them. The browser tab this command opens can use them at once; without sign-in, `annzarro agent unlock` unlocks another. `annzarro serve` has no such flag: set `agent.connections` in its configuration. |
+| `--idle-stop MINUTES` | Stop the server after this many minutes without a request (`server.idle_stop_min`, default 0: never). A request to `/api/v1/health` does not count. `annzarro panel-sets open --start` starts its one-dataset server with 120. |
 | `--auth-disabled` | Login off, even on a network address. There a `SECURITY` warning is logged and the header shows "No login". |
 | `--no-browser` | Do not open a browser. Also implied by the environment variable `ANNZARRO_HEADLESS`. |
-| `--detach` | Start the server in the background and write its PID to `<state dir>/server.pid` (`~/.annzarro/server.pid` by default), mode 0600. |
+| `--detach` | Start the server in the background and write its PID to `<state dir>/server.pid` (`~/.annzarro/server.pid` by default), mode 0600. The command returns when the server answers, after two minutes at most. If the server does not start, it says why and exits with code 1. |
 | `--development` | Use the `development` defaults (Flask debug mode with the reloader and interactive debugger, CORS on, login off, DEBUG logging). Never on a reachable host. |
 | `--config FILE` | As the global option. |
 | `--venv-path PATH` | Accepted for the desktop app's launcher; has no effect. |
 
 (cli-override-flags)=
-The **override flags** are `--config`, `--host`, `--port`, `--data-dir`, `--state-dir`, `--allow-dataset-writes`, `--no-dataset-refresh` and `--auth-disabled`: the options above that change the configuration for one run. `annzarro paths`, `annzarro panel-sets migrate` and the `annzarro config` subcommands take the same set, so they show what `annzarro start` with those flags would use.
+The **override flags** are `--config`, `--host`, `--port`, `--data-dir`, `--state-dir`, `--allow-dataset-writes`, `--no-dataset-refresh`, `--agents`, `--idle-stop` and `--auth-disabled`: the options above that change the configuration for one run. `annzarro paths`, `annzarro panel-sets migrate` and the `annzarro config` subcommands take the same set, so they show what `annzarro start` with those flags would use.
 
 Without `--development` the server uses the `production` defaults. Examples:
 
@@ -86,24 +85,20 @@ which keeps working.
 
 ## `annzarro stop`
 
-```text
-annzarro stop [--state-dir STATE_DIR] [--config CONFIG]
+```{cli-usage} stop
 ```
 
 Stop a server started with `--detach`. It reads `server.pid` in the state directory
 (`~/.annzarro` by default) and
 signals that process only if the file is yours and the process is your own `annzarro start`;
-otherwise it refuses and removes the stale file. It sends SIGTERM, waits 5 s, then SIGKILL. A
+otherwise it refuses and removes the stale file. It sends SIGTERM, waits 15 s, then SIGKILL. A
 server started in the foreground has no PID file; stop it with Ctrl+C. Exit status 1 when there
 is nothing to stop. Name the server's state directory with `--state-dir`, `ANNZARRO_SERVER_STATE_DIR`
 (`ANNZARRO_HOME`) or the `--config` file that sets `server.state_dir`.
 
 ## `annzarro paths`
 
-```text
-annzarro paths [--config CONFIG] [--host HOST] [--port PORT] [--data-dir DIR] [--state-dir DIR]
-               [--allow-dataset-writes] [--no-dataset-refresh] [--auth-disabled]
-               [--env production|development] [--format text|json]
+```{cli-usage} paths
 ```
 
 Print where annzarro reads and writes, and why each location is what it is: the configuration
@@ -117,10 +112,7 @@ exit status stays 0.
 
 ## `annzarro panel-sets migrate`
 
-```text
-annzarro panel-sets migrate [--dry-run] [--config CONFIG] [--host HOST] [--port PORT]
-                            [--data-dir DIR] [--state-dir DIR] [--allow-dataset-writes]
-                            [--no-dataset-refresh] [--auth-disabled] [--env production|development]
+```{cli-usage} panel-sets migrate
 ```
 
 Copy the panel sets of an older install from `<data_dir>/sessions/` to `server.panel_sets_dir`
@@ -131,6 +123,104 @@ already copied are reported as identical. `--dry-run` lists what would be copied
 nothing. Once the new folder holds panel sets the server uses it; the command then prints that you
 can delete the old `sessions` folder. Run it with the same `--config` and {ref}`override flags <cli-override-flags>` the server uses. See
 {ref}`panel-sets-location`.
+
+## `annzarro panel-sets schema` and `check`
+
+```{cli-usage} panel-sets schema
+```
+
+Print what a panel set may contain: every panel type, key, allowed value, default and limit, as JSON (the default) or compact
+Markdown (`--markdown`). `TYPE` limits it to one panel type. It reads the schema file that ships with AnnZarro and needs no
+dataset, server or browser. Exit status 0, or 2 for a name that is no panel type.
+
+```{cli-usage} panel-sets check
+```
+
+Check a panel set before anything is drawn: the document, each panel's configuration against the schema, and the dataset's own
+columns, matrices and names. `SET` is a file, the name of a set stored in the dataset, an `https://` address, a share link or a
+figure's recipe. `--strict` counts warnings as errors, `--write FILE` writes the set in normal form when there is no error, and
+`--render DIR` then opens it once in a headless browser and writes the images (`--window`, `--yes` and `--timeout` belong to
+`--render`). Exit status 0 for no error, 1 for errors, 2 when the input cannot be used, 3 for no browser and 4 for a deadline. The
+findings and what to do about each are in {ref}`the agents page <agents-check-findings>`.
+
+## `annzarro panel-sets spec`
+
+```{cli-usage} panel-sets spec
+```
+
+Print, as JSON, what the plots of a set show: for each element of each plot its source, its steps with their parameters and the rule
+of each step with its math, after the findings of `panel-sets check`. It needs no browser and draws nothing. `--panel ID` narrows it to
+one panel and what it is computed from, and `--no-numbers` leaves out the numbers the data decides (a colour range, a count) and reads no
+data. Exit status 0 for printed, 1 when the set has errors (the specification is printed too) and 2 when the
+dataset, the set or the panel cannot be used. How to read the answer is on {ref}`the agents page <agents-plot-spec>`; an agent calls
+the tool `plot_spec`.
+
+(cli-panel-sets-handoff)=
+## `annzarro panel-sets link`, `save` and `open`
+
+```{cli-usage} panel-sets link
+```
+
+```{cli-usage} panel-sets save
+```
+
+```{cli-usage} panel-sets open
+```
+
+Three ways to hand a panel set to a person, for a program or an agent that wrote it. `SET` is anything `--panel-set`
+of `annzarro export` takes: a file, a name stored in the dataset (`dataset:NAME`), a share link or
+an `https://` address. What goes into a link or a dataset is cleaned as a pasted link is: the places the set names
+(the store's path and name) are dropped.
+
+| Command | What it does | What the person decides |
+|---|---|---|
+| `link` | Prints `?dataset_path=…#view=…`; with `--base`, the whole address. `dataset_path` is the dataset's path inside the data directory of the configuration, else its absolute path. With `--base` the dataset must be inside that data directory (a path of your computer is never put into an address for another server); otherwise the command is refused. A link longer than the page takes (1,000,000 characters) is refused: use `save` or hand over the file. | Opening it shows the link card: **Open** or **Cancel**. |
+| `save` | Stores the set in the dataset (`uns/annzarro/panel_sets`) as **Save in dataset** does: same cleaning, limits and atomic write. A name that exists is refused unless `--overwrite`; `--default` makes it the default set. It acts as the owner of the file, so `dataset.panel_sets.write` (what a site lets its visitors do) does not apply. | Running the command on one's own file. The default set is offered when the dataset opens. |
+| `open` | Opens the link in the default browser on your running local AnnZarro: a server whose record (`server.json`) is in your own state directory, whose process is alive and yours, and whose data directory holds the dataset. A program that only answers on the port does not count. With none, nothing is started or opened: it prints the address it would use and the command, and reports `not_running` (exit status 0). `--start` starts one for this one dataset: `127.0.0.1` on a free port the system chooses, **no sign-in** (other users of the computer can open the dataset while it runs), a private folder `<state>/hand-off/<id>/data` holding one link to the dataset as its data directory, stopping after 2 hours without a request (`--idle-stop 120`); a second `--start` for the dataset uses it, and the output says how to stop it (`annzarro stop --state-dir <dir>`). The started server uses none of your configuration or `ANNZARRO_*` variables (the setting that lets visitors write panel sets into a dataset is pinned off); agents are off on it. The browser is given a small private file (mode 0600) that sends it on to the link, so the link is in no program's arguments. `--print` prints the address (the configured port, nothing is probed; a started server takes another, free one) and starts and opens nothing; it cannot be combined with `--start`. | The link card. |
+
+With `--json` each prints one object instead: `link` `{"link"}`, `save` `{"name", "key", "created", "default", "bytes"}`, `open`
+`{"url", "server", "browser_opened", "note"}`; a failure prints none and explains itself on standard error.
+
+Exit status 0, or 2 when the set or dataset cannot be used or the write is refused. From Python:
+`annzarro.agent.handoff.link`, `save` and `open`.
+
+## `annzarro agent` and `annzarro mcp`
+
+```{cli-usage} agent check
+```
+
+```{cli-usage} agent connect
+```
+
+```{cli-usage} agent unlock
+```
+
+```{cli-usage} agent fingerprint
+```
+
+```{cli-usage} agent new-key
+```
+
+```{cli-usage} mcp
+```
+
+The agent's side of a connection, for a program that talks to AnnZarro on a person's behalf.
+
+With the address and the `AZC1-...` string of a prompt, `connect` makes a key for this agent and prints a request code. The
+person pastes the code into AnnZarro, and the same command, run again, connects. Neither text is secret. The agent uses AnnZarro's
+encrypted port where it can reach it, else the page's port with every message signed; `check` with the same two arguments says
+which. An agent on the encrypted port does not go back to the page's port until it is given a new prompt. Its key stays in
+`~/.annzarro-agent/agents/` (mode 0600; `ANNZARRO_AGENT_HOME` names another folder). Two agents on one computer need two
+names (`--name`), and `mcp --connect URL --name NAME` is the stdio MCP server of one of them. With `--local` or `--app` no code is
+needed: the person presses **Allow**. Another AnnZarro with the same instance id but a key of its own gets files beside these. It
+takes their place only at the same address, and `connect` says so.
+
+`fingerprint` prints how agents recognise the AnnZarro you run (`AZS1-...`, not secret).
+
+`--local` connects to an AnnZarro you started on this computer, after AnnZarro and you have proved to each other that you share its run
+file. `--app` does the same with the desktop app running on this computer. `unlock` prints the one-time key for the Agents panel. `new-key`
+gives the AnnZarro you run a new key ({ref}`what each form does <agents-new-key>`). `--local`, `--app` and `unlock` use AnnZarro's encrypted
+port on this computer, so they refuse with `agent.entrance: false`.
 
 ## `annzarro user`
 
@@ -144,7 +234,7 @@ its users file directly; otherwise pass the file: `annzarro user --config site.y
 |---|---|
 | `user add [--username NAME] [--password PW] [--admin]` | Add a user. Prompts for missing values; the password twice. `--admin` lets the user change any shared panel set, reassign its owner, clear the server's dataset cache and, with the default `server.arbitrary_paths: admins`, open any dataset path the server account can read. No dataset writes. Admins can also manage users in the admin interface ({doc}`/deployment/admin`). To confine admins, set `server.arbitrary_paths: local-only`. Exit 1 if the user exists. |
 | `user list` | Print each username and whether it is an admin. |
-| `user passwd [--username NAME] [--password PW]` | Change a password (prompted for if omitted). Ends the user's existing logins. |
+| `user passwd [--username NAME] [--password PW]` | Change a password (prompted for if omitted). Ends the user's existing logins and their agents. |
 | `user set-admin [--username NAME] [--no-admin] [--force]` | Grant admin, or revoke it with `--no-admin`. Revoking the last admin is refused unless `--force`. |
 | `user remove [--username NAME] [--force]` | Remove a user. Exit 1 if there is no such user, or if it is the last admin (`--force` allows it; the server is then left without an admin). |
 | `user unlock [--username NAME] [--address ADDR]` | Clear a user's failed-login lockouts, for one client address or all of them. |
@@ -309,6 +399,33 @@ so the command and the server's open-time notice do not disagree. Findings (`cod
 Exit status 0 when no finding is at or above `--fail-on`, 1 when one is (so
 `annzarro store check atlas.zarr && deploy` is a gate), 2 when the store cannot be opened.
 `store rewrite` does not exist yet: the fixes are snippets to run yourself.
+
+(cli-store-describe)=
+## `annzarro store describe`
+
+```text
+annzarro store describe DATASET [--json] [--stats [--stats-budget SECONDS]] [--gene NAME [--layer L]] [--about] [--config FILE]
+```
+
+One document that says what is in a dataset, for a person writing a panel set or for an agent: the numbers of cells
+and genes; X and each layer with shape, dtype, sparsity and what they probably hold (`matrix_kind`: `counts` from an
+integer dtype or a layer called `counts`, `log` from `uns["log1p"]`; the values are not read, so it is a hint and says
+on what it rests); the obs and var columns with kind, number of categories, the first labels and whether `uns` has a
+colour for each; obsm, varm, obsp and varp; the tree of `uns` by name; the panel sets stored in the dataset and the
+default one; and the numbers that decide how it opens here (the subset threshold and size, the large-plot threshold, the
+level limits, the memory guard). It reads metadata only, never a matrix.
+
+| Option | Adds |
+|---|---|
+| `--stats` | Cells per level of each categorical column (the 50 largest, with the total and the missing count) and min, max and missing count of each numeric column of obs and var. It reads columns, never a matrix, and stops starting columns after `--stats-budget` seconds (default 10): the reply then says `"capped": true` and how many columns it did not start. A string column, or one with more than 10,000 categories, is not read and says why. |
+| `--gene NAME` | Whether the gene is in the var index (an exact match, else one that differs in case only) and min, max and the fraction above zero of its one column of X, or of `--layer L`. |
+| `--about` | The dataset's own text: attribution fields and README. Without it none is returned. |
+
+Text that comes from the dataset (column names, labels, set names) is cut at 100 characters and has control characters
+removed. In `--json` it appears only as a value, never as a key, and the sentences the tool writes (`note`) never quote
+it. A dataset's text is still written by whoever made the file: an agent should treat it as data. Exit status 0, or 2
+when the dataset cannot be read as AnnData. The same document comes from Python:
+`annzarro.agent.describe_dataset(dataset, stats=False, gene=None, layer=None, about=False)`.
 
 (cli-store-repair)=
 ## `annzarro store repair`

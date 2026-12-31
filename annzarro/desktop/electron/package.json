@@ -48,6 +48,8 @@
       "dataset-open.js",
       "dataset-open-logic.js",
       "state-logic.js",
+      "agents-logic.js",
+      "agents-main.js",
       "shell-logic.js",
       "windows.js",
       "nav-logic.js",
@@ -61,12 +63,20 @@
       "about-window.js",
       "about-logic.js",
       "settings-preload.js",
+      "contract.js",
       "server-env.json",
       "preload.js",
       "loading.html",
       "error.html",
       "icons/**/*",
-      "package.json"
+      "package.json",
+      {
+        "from": "../../../static/js/agents",
+        "to": ".",
+        "filter": [
+          "contract.json"
+        ]
+      }
     ],
     "fileAssociations": [
       {

@@ -87,7 +87,7 @@ again.
 
 Now each gene's colour says how closely its fold change follows that of the focused gene, across all cells.
 
-1. Set **Color** to `varp`, `spearman_fold_change`, "Focused gene …", and leave its lock open.
+1. Set **Color by** to `varp`, `spearman_fold_change`, "Focused gene …", and leave its lock open.
 2. **Map**: `Blues (dark → light)`, then **Reverse**: pale for low, dark blue for high.
 3. **Min** `0.5`, **Max** `1`, then **Lock range**. Every focused gene is now drawn on the same scale, and every gene
    at or below 0.5 is the palest colour.
@@ -183,7 +183,7 @@ the cut-off is yours to move. To use the list elsewhere, **Add from** in a Gene 
 (tut-compare-smoothed)=
 ## 6. Respond together, or expressed together?
 
-Set the **Color** key to `spearman_smoothed`. With Cd74 focused the dark set changes: H2-Aa (0.82) and H2-Eb1 (0.81)
+Set the **Color by** key to `spearman_smoothed`. With Cd74 focused the dark set changes: H2-Aa (0.82) and H2-Eb1 (0.81)
 stay, Ciita rises to 0.76, and Lgmn, Gbp9 and Gbp4 join (0.70 to 0.71); 37 genes are above 0.6. This matrix compares
 the genes' expression across cells, not their change with age: it finds genes expressed in the same cell states,
 whether or not they respond to age. {doc}`gene-similarity` section 4 sets the two side by side.

@@ -300,6 +300,14 @@ def _tag(page, tile=C):
     }""", tile)
 
 
+def _wait_tag(page, text, tile=C):
+    """The strip says nothing before the plot's first drawing is counted, and a notice can stand before that: its label comes with the drawing."""
+    until(page, """([tile, text]) => {
+        const el = document.querySelector(tile + ' .plot-status .ps-tag[data-tag="score"]');
+        return !!el && el.textContent.trim() === text;
+    }""", [tile, text])
+
+
 def _placeholder(page, tile=C):
     return page.evaluate("""(tile) => {
         const el = document.querySelector(tile + ' .coverage-placeholder');
@@ -423,7 +431,7 @@ def test_the_cost_tiers_are_read_from_the_estimate(page, served):
     assert "'T cell score' was not run: it is estimated at about 25 minutes (runs over 10 minutes are not started by themselves)." in note["text"]
     assert "Use fewer genes." in note["text"], "the server's explanation"
     assert [a.split("|")[0] for a in note["actions"]] == ["score-open", "score-choose"]
-    assert _tag(page) == "Score refused"
+    _wait_tag(page, "Score refused")
     assert page.evaluate("() => window.__ctls.length") == 0
     assert not page.locator(f"{C} [data-ps-action='score-compute']").count(), "above the limit there is no Compute"
 
@@ -441,7 +449,7 @@ def test_computing_shows_progress_and_cancel_stops_it_and_compute_starts_it_agai
     page.wait_for_selector(f"{C} .score-notice[data-state='cancelled']")
     note = _notice(page)
     assert "'T cell score' was canceled. This plot has no color." in note["text"]
-    assert _tag(page) == "Score canceled"
+    _wait_tag(page, "Score canceled")
     assert _box(page) == box
     # the request was aborted: its stream is errored; nothing was computed
     _action(page, "score-compute")
@@ -460,7 +468,7 @@ def test_a_failed_score_says_why_and_retry_asks_again(page, served):
     note = _notice(page)
     assert "'T cell score' could not be computed: Failed to read the dataset: the server stopped responding." in note["text"]
     assert [a.split("|")[0] for a in note["actions"]] == ["score-retry", "score-open"]
-    assert _tag(page) == "Score failed"
+    _wait_tag(page, "Score failed")
     _action(page, "score-retry")
     until(page, "() => window.__ctls.length === 2")
     _finish(page, 1)
@@ -485,7 +493,7 @@ def test_a_signature_with_no_genes_and_one_with_no_gene_in_the_dataset_each_say_
     _open(page, served, sig=_sig(genes=()))
     page.wait_for_selector(f"{C} .score-notice[data-state='nogenes']", timeout=30000)
     assert "'T cell score' has no genes yet." in _notice(page)["text"]
-    assert _tag(page) == "No genes"
+    _wait_tag(page, "No genes")
     assert _calls(page) == [], "nothing is asked of the server for an empty signature"
     assert [a.split("|")[0] for a in _notice(page)["actions"]] == ["score-open"]
 
@@ -493,7 +501,7 @@ def test_a_signature_with_no_genes_and_one_with_no_gene_in_the_dataset_each_say_
     _open(page, served, sig=_sig(genes=("NOT_A_GENE", "NOR_THIS")))
     page.wait_for_selector(f"{C} .score-notice[data-state='noscore']", timeout=30000)
     assert "None of the genes of 'T cell score' are in this dataset." in _notice(page)["text"]
-    assert _tag(page) == "No score"
+    _wait_tag(page, "No score")
 
 
 def test_a_deleted_signature_says_so_and_the_plot_keeps_its_setting(page, served):
@@ -502,7 +510,7 @@ def test_a_deleted_signature_says_so_and_the_plot_keeps_its_setting(page, served
     page.evaluate("() => window.PanelManager.removePanel('gene-signature-S')")
     page.wait_for_selector(f"{C} .score-notice[data-state='deleted']")
     assert "Signature 'T cell score' was deleted." in _notice(page)["text"]
-    assert _tag(page) == "Source deleted"
+    _wait_tag(page, "Source deleted")
     assert [a.split("|")[0] for a in _notice(page)["actions"]] == ["score-choose"]
     assert page.evaluate("() => window.PanelManager.getPanel('cell-plot-C').getConfig().color.key") == SIG
     # the item picker still names it, as deleted
@@ -685,7 +693,7 @@ def test_large_plot_mode_axes_and_states(large_page, large_served):
     _slow(large_page, "confirm", 130)
     _open(large_page, large_served, wait=False)
     large_page.wait_for_selector(f"{C} .ps-tag[data-tag='wait'].ps-tag--warning", timeout=30000)
-    assert _drawn(large_page)
+    until(large_page, "(t) => { const g = document.querySelector(t + ' .js-plotly-plot'); return !!(g && g.data && g.data.length); }", C)
     assert "'T cell score' will take about 2 minutes." in _notice(large_page)["text"]
     box = _box(large_page)
     _action(large_page, "score-compute")
@@ -1245,6 +1253,6 @@ def test_signatures_turned_off_by_the_administrator_says_so_over_the_plot(page, 
     assert "Gene signatures are turned off on this server." in _notice(page)["text"]
     # the notice is on screen before the plot is drawn; the strip's tag comes with the drawing's count, a draw later
     page.wait_for_selector(f"{C} .plot-status .ps-tag[data-tag='score']", timeout=30000)
-    assert _tag(page) == "Turned off"
+    _wait_tag(page, "Turned off")
     assert _calls(page) == []
     assert _drawn(page), "the plot is drawn, in neutral points"

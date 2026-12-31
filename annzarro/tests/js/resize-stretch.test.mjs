@@ -2,7 +2,7 @@
 // Run: `node --test annzarro/tests/js/resize-stretch.test.mjs`.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { stretchScale, stretches, stretchDecision, noteFitCost, COST_LIMIT_MS, POINT_FLOOR } from "../../../static/js/panels/plot-utilities/resize-stretch.js";
+import { stretchScale, stretchPlace, stretches, stretchDecision, noteFitCost, COST_LIMIT_MS, POINT_FLOOR } from "../../../static/js/panels/plot-utilities/resize-stretch.js";
 
 const full = (over = {}) => ({ width: 800, height: 400, ...over });
 
@@ -63,4 +63,28 @@ test("stretches reads the points, the large flag and the measured cost of the gr
   assert.equal(stretches(gd), false);              // cheap
   noteFitCost(gd, 14);
   assert.equal(stretches(gd), true);               // costly
+});
+
+// a plot area of 700 x 300 at (50, 20), in a picture of 800 x 400
+const equalFull = () => full({ yaxis: { scaleanchor: "x" }, _size: { l: 50, r: 50, t: 20, b: 80, w: 700, h: 300 } });
+const extents = { x: { lo: 0, hi: 10 }, y: { lo: 0, hi: 10 } };
+
+test("under Equal aspect a zoom keeps its scale and only the middle of the plot area moves", () => {
+  assert.deepEqual(stretchPlace(equalFull(), 1100, 500, { zoomed: true, extents }), { sx: 1, sy: 1, tx: 150, ty: 50 });
+});
+
+test("a whole view takes the scale the fit will give: the data's, not the box's", () => {
+  // the height binds before and after, so more width moves the picture and leaves its size
+  assert.deepEqual(stretchPlace(equalFull(), 1100, 400, { zoomed: false, extents }), { sx: 1, sy: 1, tx: 150, ty: 0 });
+  // half the plot area's height: half the size, and the middle of the plot area (400, 170) goes to (400, 95)
+  assert.deepEqual(stretchPlace(equalFull(), 800, 250, { zoomed: false, extents }), { sx: 0.5, sy: 0.5, tx: 200, ty: 10 });
+});
+
+test("without the data's extents the plot area is fitted into the new one", () => {
+  assert.deepEqual(stretchPlace(equalFull(), 450, 400, { zoomed: false, extents: undefined }), { sx: 0.5, sy: 0.5, tx: 25, ty: 85 });
+});
+
+test("without Equal aspect the picture is scaled from its corner, as before", () => {
+  assert.deepEqual(stretchPlace(full({ _size: { l: 50, r: 50, t: 20, b: 80, w: 700, h: 300 } }), 400, 200, { zoomed: false, extents }),
+    { sx: 0.5, sy: 0.5, tx: 0, ty: 0 });
 });

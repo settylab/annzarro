@@ -113,7 +113,7 @@ shows which cells each state is close to, and how many.
 1. Choose `bm_aging_annzarro.zarr` with the dataset button (left of the bar under the header). Set **Focused cell** to
    `HSPC_Old_1#GAAGCCCGTGGCTCTG-1` (click the box, type, Enter, Esc).
 2. In the Welcome tile click **Cell Plot**. **X** `obsm` · `X_umap` · `0`, **Y**
-   `obsm` · `X_umap` · `1`, **Color** `obsp` · `diffusion_distance`. The third dropdown reads
+   `obsm` · `X_umap` · `1`, **Color by** `obsp` · `diffusion_distance`. The third dropdown reads
    "Focused cell HSPC_Old_1#…". Then set the colours for a distance:
    - **Map** `Blues`, with **Reverse** off. Blues runs from dark to light, so the cells near
      the focused cell are dark blue and the far ones light grey.
@@ -222,7 +222,7 @@ five-step walk instead, with a log colour scale and the path as a line
    in the distance panel's header and, in the new pane under **Current panels**, click the **Duplicate** icon (two overlapping squares, with no
    word beside it) on the row "Diffusion distance from the focused cell". A copy opens beside it, with the same
    colour settings. In the copy's controls click **Lock range** to let the range follow the
-   row again, set **Color** to `obsp` · `diffusion_walk_t5`, and click **Reverse** and
+   row again, set **Color by** to `obsp` · `diffusion_walk_t5`, and click **Reverse** and
    **Strong on top**: a walk is largest near its start, so reversed Blues draws a cell it does
    not reach in light grey, and the largest values belong on top. Name the copy "5-step
    diffusion walk from the focused cell". The row selector reads "Focused cell"; both panels
@@ -260,7 +260,7 @@ Where the two agree the points fall on a rising band; where they disagree they l
 9. Set **Focused cell** to the plasma cell `Mature_Mid_1#GCCATGGAGTATGATG-1`.
 10. Add a **Cell Plot** (split a tile). Set **X** `obsp` · `umap_distance` and **Y**
    `obsp` · `diffusion_distance`. The third dropdown of each reads "Focused cell
-   Mature_Mid_1#…". Set **Color** `obs` · `plasma_groups` and leave **Palette** at
+   Mature_Mid_1#…". Set **Color by** `obs` · `plasma_groups` and leave **Palette** at
    "Dataset colors".
 
 ```{figure} ../_static/screens/paper/fig3-controls-axes.png
@@ -287,7 +287,7 @@ Panel set file: {download}`cell-by-cell-umap-vs-diffusion.json <../_static/panel
 ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 ::::
 
-11. Add a second **Cell Plot** with UMAP axes and **Color** `obs` · `plasma_groups`.
+11. Add a second **Cell Plot** with UMAP axes and **Color by** `obs` · `plasma_groups`.
 
 ```{figure} ../_static/screens/paper/fig3-bc.png
 :class: screenshot

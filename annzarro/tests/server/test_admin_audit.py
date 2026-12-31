@@ -3,10 +3,12 @@ import json
 import logging
 import multiprocessing
 import os
+from types import SimpleNamespace
 
 import pytest
 
 from annzarro.server.admin import audit
+from annzarro.utils import file_lock
 
 
 def _append(directory, n=1, **kw):
@@ -280,6 +282,7 @@ def test_a_request_id_is_part_of_the_chain_and_old_records_still_verify(tmp_path
 def test_a_record_is_written_where_the_system_has_no_such_open_flag(tmp_path, monkeypatch):
     """Windows has no O_NOFOLLOW."""
     monkeypatch.delattr(os, "O_NOFOLLOW", raising=False)
-    monkeypatch.setattr("annzarro.server.atomic_store.fcntl", None)      # Windows has no fcntl either
+    monkeypatch.setattr(file_lock, "fcntl", None)                       # Windows has no fcntl either, and locks by msvcrt
+    monkeypatch.setattr(file_lock, "msvcrt", SimpleNamespace(LK_NBLCK=1, LK_UNLCK=0, locking=lambda fd, how, size: None), raising=False)
     _append(str(tmp_path), 2)
     assert audit.verify(str(tmp_path))["ok"] and len(audit.read(str(tmp_path))) == 2

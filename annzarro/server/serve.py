@@ -136,7 +136,7 @@ def prepare_serve(args):
     problem = refresh_policy.check_config(flat)
     if problem:
         raise ServeError(problem)
-    bind = settings.bind
+    bind = settings.bind if isinstance(settings.bind, str) else ", http://".join(settings.bind)
     auth = "on" if flat.get("auth_enabled", True) else "OFF (anyone who can reach the port has access)"
     summary = "\n".join([
         "AnnZarro production server (gunicorn)",

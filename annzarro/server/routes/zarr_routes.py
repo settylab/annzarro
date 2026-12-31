@@ -220,7 +220,7 @@ def register_zarr_routes(app, api_version):
                         "consolidated_metadata": consolidated_notice(stale)})
 
     @app.route(f"/api/{api_version}/datasets/<path:dataset_path>/info", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def get_dataset_metadata(dataset_path: str):
         """
         Get metadata for a dataset by path without loading it into memory.
@@ -373,7 +373,7 @@ def register_zarr_routes(app, api_version):
             }), 500
     
     @app.route(f"/api/{api_version}/zarr/to_anndata", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def get_anndata_structure():
         """
         Convert a zarr dataset to an AnnData-like structure.
@@ -398,6 +398,7 @@ def register_zarr_routes(app, api_version):
             
             # Add dataset path to response
             result["dataset_path"] = dataset_path
+            result.update({key: access.shown_uns(result[key]) for key in ("uns", "uns_structure") if result.get(key)})
             
             return jsonify(result)
         except Exception as e:
@@ -443,7 +444,7 @@ def register_zarr_routes(app, api_version):
             }), 500
             
     @app.route(f"/api/{api_version}/datasets/<path:dataset_path>/uns/structure", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def get_uns_structure(dataset_path: str):
         """
         Get the structure of the uns section including keys and encoding types.
@@ -465,7 +466,7 @@ def register_zarr_routes(app, api_version):
                 }), 404
                 
             # Get uns structure with encoding types
-            uns_structure = zarr_reader.get_uns_structure(dataset_path=dataset_path)
+            uns_structure = access.shown_uns(zarr_reader.get_uns_structure(dataset_path=dataset_path))
             
             return jsonify({
                 "dataset_path": dataset_path,
@@ -479,7 +480,7 @@ def register_zarr_routes(app, api_version):
             return jsonify({"error": "Failed to get uns structure"}), 500
             
     @app.route(f"/api/{api_version}/datasets/uns/<path:uns_key>", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def get_uns_data(uns_key: str):
         """
         Get data from the uns section.
@@ -532,7 +533,7 @@ def register_zarr_routes(app, api_version):
             return jsonify({"error": "Failed to get uns data"}), 500
         
     @app.route(f"/api/{api_version}/datasets/<path:dataset_path>/uns/<path:uns_key>", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def get_uns_data_alt(dataset_path: str, uns_key: str):
         """
         Alternative route for getting data from the uns section.

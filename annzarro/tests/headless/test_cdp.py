@@ -142,6 +142,20 @@ def test_an_event_that_arrives_while_waiting_wakes_the_wait():
     assert client.wait_event("E.x", 5) == {"ok": 1}
 
 
+def test_take_event_returns_the_next_one_or_none_and_never_stops_the_browser():
+    killed = threading.Event()
+    peer = Peer(echo)
+    client = peer.client(kill=killed.set)
+    assert client.take_event("E.x", 0.05) is None, "no event: an answer, not an error"
+    assert not killed.is_set()
+    threading.Timer(0.1, lambda: peer.send({"method": "E.x", "params": {"n": 1}, "sessionId": "A"})).start()
+    peer.send({"method": "E.y", "params": {"n": 0}, "sessionId": "A"})
+    assert client.take_event("E.x", 5, session="A") == {"n": 1}, "found by method and session, when it arrives while waiting"
+    assert client.take_event("E.x", 0.05) is None, "taken once"
+    assert client.wait_event("E.y", 5) == {"n": 0}, "the others stay queued"
+    assert not killed.is_set()
+
+
 def test_page_exceptions_are_drained_as_texts():
     peer = Peer(echo)
     client = peer.client()

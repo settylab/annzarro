@@ -69,6 +69,12 @@ test("a non-JSON failure still produces a message", async () => {
   assert.match(result.message, /502/);
 });
 
+test("nobody has said what became of a request without AnnZarro's own words", async () => {
+  assert.equal((await errorFromResponse(new Response("<html>", { status: 504 }))).unanswered, true);
+  for (const own of [jsonResponse(500, { error: "There is no space left." }), jsonResponse(403, { error: "no" }), new Response("", { status: 404 })])
+    assert.equal((await errorFromResponse(own)).unanswered, false);
+});
+
 test("a 409 body's `message` is used when there is no `error`", async () => {
   const result = await errorFromResponse(jsonResponse(409, { status: "conflict", message: "exists" }));
   assert.equal(result.message, "exists");

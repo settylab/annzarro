@@ -403,3 +403,24 @@ export function splitAt(hierarchy, id, direction) {
     return insertBeside(hierarchy, id, direction === 'vertical' ? 'bottom' : 'right', { type: 'selector' });
 }
 
+
+
+/** A row never starts shorter than this (the stylesheet's `max(360px, var(--panel-height))`; named once here). */
+const MIN_ROW_HEIGHT = 360;
+const DEFAULT_ROW_HEIGHT = 1000;      // px, a row without a saved height when the container has no height yet
+
+/**
+ * The height a row without a saved one starts at: the room the container shows, between the stylesheet's minimum of a row and the default;
+ * the default when the container has no height yet. Pure, so `initialPanelHeight` (ui/layout-dom.js) calls it and a check's plan (agents/draw-plan.js)
+ * calls it too: one arithmetic.
+ * @param {number} room - the container's clientHeight, px
+ * @returns {number}
+ */
+export function defaultRowHeight(room) {
+    if (!(room > 0)) return DEFAULT_ROW_HEIGHT;
+    return Math.max(MIN_ROW_HEIGHT, Math.min(DEFAULT_ROW_HEIGHT, room));
+}
+
+/** The least height a row has, px. */
+// export-unused-ok: the check's plan floors a saved height with it
+export const MIN_ROW = MIN_ROW_HEIGHT;

@@ -14,6 +14,7 @@ only, so the cost of a gene column depends on how the file was written --
 see ``_sparse`` and the h5ad notes in the documentation.
 """
 
+import contextlib
 import h5py
 import logging
 from typing import Literal, Tuple, Dict, Any, List, Optional
@@ -23,6 +24,7 @@ from .caching import CacheSettings, DatasetCache, cached_method
 from . import categories as category_rules
 from . import nested_columns
 from . import cancel, read_guard
+from . import names_gateway
 from .user_error import UserFacingError, client_text, own
 from .zarr_reader import MissingKeyError, StoreReadError, UnsupportedEncodingError, densify
 
@@ -66,13 +68,13 @@ def _open(path):
 
     try:
         try:
-            handle = h5py.File(path, "r")
+            handle = h5py.File(path, "r", driver="sec2")
         except OSError as exc:
             refuse_flagged(exc)
             if "lock" not in str(exc).lower():
                 raise
             try:
-                handle = h5py.File(path, "r", locking=False)
+                handle = h5py.File(path, "r", locking=False, driver="sec2")
             except TypeError:  # h5py < 3.5 has no locking argument
                 raise exc
             except OSError as again:
@@ -445,6 +447,33 @@ def _uns_value(node, budget=None) -> Any:
     return value
 
 
+
+def _names_index(f, obj_name) -> names_gateway.Index:
+    """The index of ``obj_name`` in the open file ``f`` (an empty one when there is no table or index)."""
+    group = f[obj_name] if obj_name in f else None
+    node = group.get(_index_name(group)) if group is not None else None
+    if node is None:
+        logger.warning(f"Dataset has no '{obj_name}' index")
+        return names_gateway.Index()
+    array = names_gateway.H5Dataset
+    if isinstance(node, h5py.Group):
+        enc = _encoding(node)
+        if enc == "categorical" or ("codes" in node and "categories" in node):
+            return names_gateway.Index(array(node["categories"]), codes=array(node["codes"]))
+        if (enc or "").startswith("nullable") or ("values" in node and "mask" in node):
+            return names_gateway.Index(array(node["values"]), mask=array(node["mask"]))
+        raise UnsupportedEncodingError(f"Unsupported AnnData encoding '{enc}' at {node.name} (children: {list(node.keys())})")
+    ref = node.attrs.get("categories")
+    if isinstance(ref, h5py.Reference):
+        return names_gateway.Index(array(f[ref]), codes=array(node))
+    return names_gateway.Index(array(node))
+
+
+def _is_bounded_index(group, column) -> bool:
+    """Whether ``column`` of the open table ``group`` is to be read through ``names_gateway``: it names the rows, and an agent's tool runs."""
+    return names_gateway.active() and column == _index_name(group)
+
+
 class h5adReader(CacheSettings):
 
     def __init__(self, max_memory_mb=1000, enable_caching=True, cache_limit=10):
@@ -709,6 +738,8 @@ class h5adReader(CacheSettings):
     @cached_method
     def get_cell_gene_names(self, dataset_path: str, entity: Literal["cells", "genes"], use_cache: bool = True) -> list[str]:
         obj_name = "obs" if entity == "cells" else "var"
+        if names_gateway.active():
+            return self._listed(dataset_path, entity)
         with _open(dataset_path) as f:
             if obj_name not in f:
                 logger.warning(f"Dataset at {dataset_path} has no '{obj_name}' data")
@@ -721,6 +752,19 @@ class h5adReader(CacheSettings):
             names, _ = _column(f, group[index])
             return [None if n is None else str(n) for n in names.tolist()]
 
+    def name_stream(self, dataset_path: str, entity: Literal["cells", "genes"]) -> names_gateway.Stream:
+        """The names of the axis, for a read within a fixed amount of memory, as ZarrReader.name_stream."""
+        @contextlib.contextmanager
+        def opened():
+            with _open(dataset_path) as f:
+                yield _names_index(f, "obs" if entity == "cells" else "var")
+        with opened() as index:
+            return names_gateway.Stream(index.count, opened)
+
+    def _listed(self, dataset_path, entity, rows=None) -> list:
+        """The names as get_cell_gene_names lists them, read within a fixed amount of memory."""
+        return [None if n is None else str(n) for n in self.name_stream(dataset_path, entity).listed(rows).tolist()]
+
     @cached_method
     def get_obs_var_codes(self, entity: Literal["cells", "genes"], dataset_path: Optional[str] = None,
                           column_name: Optional[str] = None, indices: Optional[List[int]] = None,
@@ -729,7 +773,7 @@ class h5adReader(CacheSettings):
         as ZarrReader.get_obs_var_codes (``ranked``: ``(ranks, used)``)."""
         with _open(dataset_path) as f:
             layer = "obs" if entity == "cells" else "var"
-            if layer not in f or column_name not in f[layer]:
+            if layer not in f or column_name not in f[layer] or _is_bounded_index(f[layer], column_name):
                 return None
             obj = f[layer][column_name]
             if isinstance(obj, h5py.Group):
@@ -756,7 +800,7 @@ class h5adReader(CacheSettings):
         ZarrReader.get_category_labels."""
         with _open(dataset_path) as f:
             layer = "obs" if entity == "cells" else "var"
-            if layer not in f or column_name not in f[layer]:
+            if layer not in f or column_name not in f[layer] or _is_bounded_index(f[layer], column_name):
                 return None
             obj = f[layer][column_name]
             if isinstance(obj, h5py.Group):
@@ -781,7 +825,7 @@ class h5adReader(CacheSettings):
         ZarrReader.get_obs_var_numeric (no list round trip)."""
         with _open(dataset_path) as f:
             layer = "obs" if entity == "cells" else "var"
-            if layer not in f or column_name not in f[layer]:
+            if layer not in f or column_name not in f[layer] or _is_bounded_index(f[layer], column_name):
                 return None
             values, cats = _column(f, f[layer][column_name], indices)
         if cats:
@@ -794,6 +838,8 @@ class h5adReader(CacheSettings):
     @cached_method
     def get_cell_gene_names_at(self, dataset_path: str, entity: Literal["cells", "genes"], rows) -> list[str]:
         """Names at the sorted positions ``rows`` (a cell subset's names)."""
+        if names_gateway.active():
+            return self._listed(dataset_path, entity, rows)
         obj_name = "obs" if entity == "cells" else "var"
         with _open(dataset_path) as f:
             if obj_name not in f:
@@ -830,8 +876,8 @@ class h5adReader(CacheSettings):
             else:
                 columns_to_get = [col for col in self._obs_var_columns(f, layer) if col != index]
                 if index in group:
-                    names, _ = _column(f, group[index], indices)
-                    data['_index'] = names.tolist()
+                    data['_index'] = (self._listed(dataset_path, entity, indices) if names_gateway.active()
+                                      else _column(f, group[index], indices)[0].tolist())
 
             # A column the caller named that cannot be read is an error with
             # its reason; listing every column, one bad column is reported
@@ -840,6 +886,9 @@ class h5adReader(CacheSettings):
             explicit = column_names is not None
             errors = {}
             for col_name in columns_to_get:
+                if _is_bounded_index(group, col_name):
+                    data[col_name] = self._listed(dataset_path, entity, indices)
+                    continue
                 try:
                     values, cats = _column(f, group[col_name], indices)
                 except Exception as e:

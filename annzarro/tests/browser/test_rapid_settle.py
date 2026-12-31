@@ -157,7 +157,7 @@ class Settle(Run):
 
     def unsettled(self, need=None, trace=None):
         """The requests started and not ended yet, as (id, address); those whose address is in ``need`` when it is given."""
-        trace = trace or R.Trace.of(self.page)
+        trace = trace if trace is not None else R.Trace.of(self.page)
         done = trace.ended("res") | trace.ended("abort") | trace.ended("fail")
         return [(i, u) for i, u in trace.requests().items() if i not in done and (need is None or u in need)]
 

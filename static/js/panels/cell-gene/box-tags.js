@@ -6,6 +6,7 @@ import { setStatusTag } from '../../utils/panel-surface.js';
 import { Coverage, GAP } from '../../utils/coverage.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { SWARM_WORDS } from '../../utils/vocabulary-swarm.js';
+import { ALL_VALUES_MAX } from '../../utils/box-summary.js';
 import { BEESWARM_MAX_POINTS } from '../../utils/swarm-layout.js';
 import { CROWDED_PER_SLOT, NARROW_PER_SLOT } from './cell-boxes.js';
 import { levelsNote } from '../../utils/plot-levels.js';
@@ -29,12 +30,14 @@ export function coverageOf(figure, shown, ord = null) {
 
 /**
  * @param {HTMLElement} plot
- * @param {{outliersNotDrawn?: number, swarm?: {count: number, fit: number, swarms: number}|null, swarmTotal?: number}} figure
+ * @param {{outliersNotDrawn?: number, valuesNotDrawn?: Object, swarm?: {count: number, fit: number, swarms: number}|null, swarmTotal?: number}} figure
  */
 // export-unused-ok: the panel (panels/cell-gene.js) is its one caller
 export function setBoxTags(plot, figure) {
     const cap = figure.outliersNotDrawn > 0 ? VOCABULARY.cellGene.box.cappedNote(figure.outliersNotDrawn) : '';
     setStatusTag(plot, 'cgene-capped', cap ? { text: VOCABULARY.cellGene.box.cappedTag, title: cap, severity: 'notice', pop: { text: cap } } : null);
+    const all = figure.valuesNotDrawn ? SWARM_WORDS.allValuesOff(figure.valuesNotDrawn, ALL_VALUES_MAX) : '';
+    setStatusTag(plot, 'cgene-novalues', all ? { text: SWARM_WORDS.allValuesTag, title: all, severity: 'notice', pop: { text: all } } : null);
     // boxes of single cells side by side in one tick: more than a dozen cannot be told apart, above two dozen they are about 3 px wide
     const crowd = figure.perSlot > CROWDED_PER_SLOT ? SWARM_WORDS.crowded(figure.slotKind, figure.perSlot) : '';
     setStatusTag(plot, 'cgene-crowded', crowd ? { text: SWARM_WORDS.crowdedTag[figure.slotKind], title: crowd, severity: figure.perSlot > NARROW_PER_SLOT ? 'warning' : 'notice', pop: { text: crowd } } : null);

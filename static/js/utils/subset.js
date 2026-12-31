@@ -208,6 +208,40 @@ export function normalizeViewSubset(value) {
     }
 }
 
+const KEYS = ['n', 'seed', 'balance', 'where', 'part'];
+
+/** Whether a condition holds something that its canonical form `read` lacks. */
+function hasMore(given, read) {
+    if (Object.keys(given).some(key => !(key in read) && given[key] !== null && given[key] !== undefined)) return true;
+    const logic = read.any ? 'any' : read.all ? 'all' : null;
+    return !!logic && read[logic].some((member, i) => hasMore(given[logic][i], member));
+}
+
+/**
+ * What of a stored subset the page passes over, so that it shows other cells than the subset says: 'all' (no cell is left out by what
+ * was read), 'part' (a key it does not know, a `where` that is no list, more in a condition than the request holds), or null.
+ */
+export function unreadSubset(value) {
+    if (value === undefined || value === null || value === 'all') return null;
+    let read;
+    try { read = canonicalSubset(value); } catch { return 'all'; }
+    const where = value.where === null || value.where === undefined ? [] : value.where;
+    const more = Object.keys(value).some(key => !KEYS.includes(key)) || !Array.isArray(where) || (read.where || []).some((c, i) => hasMore(where[i], c));
+    if (!more) return null;
+    return read.n === null && !read.where ? 'all' : 'part';
+}
+
+/** The page's own mark in a view whose filter was not read whole, 'all' or 'part' of it. A symbol: it is in no set, link or session, and comes in from none. */
+export const FILTER_UNREAD = Symbol('filterUnread');
+
+/** The sentence, in a list, about a view whose filter was not read whole (`FILTER_UNREAD`); `shown`: the subset on screen, null for every cell. */
+export function unreadFilterWords(view, what, shown) {
+    if (!view || !view[FILTER_UNREAD]) return [];
+    const of = `the filter of this ${what === 'link' || what === 'proposal' ? what : 'view'} could not be read`;
+    if (view[FILTER_UNREAD] === 'part') return [`A part of ${of}, so other cells may be shown than it says.`];
+    return [`T${of.slice(1)}, so ${shown ? 'it is not applied' : 'all cells are shown'}.`];
+}
+
 /** True if two specs name the same cells (both null = every cell). */
 export function sameSubset(a, b) {
     const ca = a === undefined ? undefined : canonicalSubset(a);

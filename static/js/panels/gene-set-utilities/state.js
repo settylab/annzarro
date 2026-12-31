@@ -484,3 +484,16 @@ export function configOf({ id, title, settings, controlsVisible, adapters = [] }
     if (controlsVisible !== undefined) out.controlsVisible = !!controlsVisible;
     return out;
 }
+
+/**
+ * The source table a Gene Set follows (design 0100-view-diff 12.3; gene-set.js `fillSourceOptions` calls it): the written id when it names a source, else
+ * the first source that is open, else the first. With no source the written value stays (`none` when omitted).
+ * @param {?string} tableFilter
+ * @param {Array<{id: string, open: boolean}>} sources - the gene tables, then the gene signatures, each in the order the page registered them
+ * @returns {string}
+ */
+export function settleSource(tableFilter, sources) {
+    if (!sources.length) return tableFilter || 'none';
+    if (sources.some(s => s.id === tableFilter)) return tableFilter;
+    return (sources.find(s => s.open) || sources[0]).id;
+}

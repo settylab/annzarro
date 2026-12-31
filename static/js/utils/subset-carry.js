@@ -95,6 +95,24 @@ export function saveSubsetIntent(storage, origin, user, intent) {
     } catch { /* storage full or blocked */ }
 }
 
+/**
+ * Whether this document is the hidden frame a drawing for an agent runs in (the stage route sets the meta tag). That frame shares the tab's
+ * sessionStorage with the user's page, and what the user kept of a filter is theirs: it neither reads nor writes it there.
+ */
+export function inStage(doc = globalThis.document) {
+    return !!(doc && doc.querySelector && doc.querySelector('meta[name="annzarro-stage"]'));
+}
+
+/** The intent of the user of this tab (`loadSubsetIntent` on the tab's storage); `{}` in the stage frame. */
+export function loadKept(user) {
+    return inStage() ? {} : loadSubsetIntent(window.sessionStorage, window.location.origin, user || 'local');
+}
+
+/** Keep `intent` as the user's (`saveSubsetIntent` on the tab's storage); nothing in the stage frame. */
+export function saveKept(user, intent) {
+    if (!inStage()) saveSubsetIntent(window.sessionStorage, window.location.origin, user || 'local', intent);
+}
+
 /** The size kept for `user` on `origin`, or undefined. */
 export function loadSubsetSize(storage, origin, user) {
     return loadSubsetIntent(storage, origin, user).size;
@@ -245,7 +263,7 @@ const columnsOf = (c) => (isGroup(c) ? (c.any || c.all).flatMap(columnsOf) : [c.
 export function dormantOf(where, { has, levels }) {
     const out = [];
     for (const c of where || []) {
-        // `_index` (the cell names) is in every dataset and the server applies it: never dormant, its levels never listed
+        // `_index` (the cell names) is in every dataset and the server applies it: never dormant, its levels never listed (M2-CONTRACT 3c)
         if (columnsOf(c).some((col) => col !== CELL_NAMES && !has(col))) { out.push(c); continue; }
         if (isGroup(c) || !TEXT_OPS.has(c.op)) continue;
         const known = c.col === CELL_NAMES ? null : levels(c.col);
@@ -253,6 +271,24 @@ export function dormantOf(where, { has, levels }) {
         if (gone.length) out.push({ col: c.col, op: c.op, values: gone });
     }
     return out;
+}
+
+/**
+ * Whether the subset `applied` (what the server answered with: the spec in its canonical form) is what a document's `requested` spec asked for.
+ * The one comparison of the two: the spec is put through the same `canonicalSubset` (values sorted and de-duplicated, numbers as text on a text
+ * column, an empty `where` dropped) and compared on the keys the document wrote, so a spelling is not a difference; the server adds the keys the
+ * document left out (the seed, the part). A spec the page would refuse was not applied. A document that asks for nothing (no object) is
+ * satisfied by anything. Python mirrors it (`filter_intent.same_subset`), held to this by annzarro/tests/data/subset_match_vectors.json.
+ * @param {*} requested - the document's `subset`
+ * @param {?Object} applied - the canonical spec in effect (null: every cell)
+ * @returns {boolean}
+ */
+export function sameSubset(requested, applied) { // export-unused-ok: the one comparison; held by the shared vectors (Node), imported by the drawing lane
+    if (!requested || typeof requested !== 'object' || Array.isArray(requested)) return true;
+    if (!applied || typeof applied !== 'object') return false;
+    let canonical;
+    try { canonical = canonicalSubset(requested) || {}; } catch { return false; }
+    return Object.keys(requested).every((key) => JSON.stringify(canonical[key] ?? null) === JSON.stringify(applied[key] ?? null));
 }
 
 /**
@@ -313,6 +349,27 @@ export function intentAfterView(intent, spec) {
     delete out.where;
     delete out.balance;
     return { ...out, ...applied };
+}
+
+/**
+ * The intent after the user kept or accepted an agent's proposal whose carried subset is `pruned` (null: every cell; filter-intent section 4,
+ * R3): what was applied, plus what this dataset lacks of the intent (`dormantOf`). The size stays the user's. Null when the pruned spec has
+ * neither a filter nor a balance: leave the intent alone.
+ * @param {Object} intent - the intent kept now
+ * @param {Object|null} pruned - the carried spec the page applied
+ * @param {{has: Function, levels: Function}} dataset - `dormantOf`'s
+ * @returns {{size?: number|'all', where?: Object[], balance?: string}|null}
+ */
+export function intentAfterProposal(intent, pruned, dataset) {
+    const applied = filterOf(pruned);
+    if (!applied.where && !applied.balance) return null;
+    const kept = cleanIntent(intent);
+    const where = cleanWhere(mergeDormant(applied.where, dormantOf(kept.where, dataset)));
+    const out = {};
+    if (kept.size !== undefined) out.size = kept.size;
+    if (where) out.where = where;
+    if (applied.balance) out.balance = applied.balance;
+    return out;
 }
 
 /**

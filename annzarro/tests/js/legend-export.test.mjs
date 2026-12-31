@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { translateY, extraHeight, legendIsClipped } from '../../../static/js/utils/legend-export.js';
+import { translateY, extraHeight, growsUp, legendIsClipped } from '../../../static/js/utils/legend-export.js';
 
 test('translateY reads the y of a translate', () => {
   assert.equal(translateY('translate(435.98,100)'), 100);
@@ -22,4 +22,11 @@ test('a legend is clipped when it is taller than the box Plotly shows', () => {
   assert.equal(legendIsClipped({ legend: { _height: 220, _effHeight: 220 } }), false);
   assert.equal(legendIsClipped({ showlegend: false, legend: { _height: 1150, _effHeight: 220 } }), false);
   assert.equal(legendIsClipped({}), false);
+});
+
+test('only a legend anchored at its lower edge grows upwards, by what was hidden of it', () => {
+  assert.equal(growsUp({ yanchor: 'bottom', _height: 1150, _effHeight: 220 }), 930);
+  assert.equal(growsUp({ yanchor: 'bottom', _height: 220, _effHeight: 220 }), 0);
+  assert.equal(growsUp({ yanchor: 'bottom', _height: 220 }), 0);
+  for (const yanchor of ['top', 'middle']) assert.equal(growsUp({ yanchor, _height: 1150, _effHeight: 220 }), 0);
 });

@@ -259,10 +259,10 @@ export function typeAheadIndex(rows, buffer, from = -1) {
  * The places of the left column.
  * @param {Object} o
  * @param {Object|null} o.me - auth/me
- * @param {Array} o.rootEntries - the first page of the root listing (admin roots and granted folders are among it)
+ * @param {Array} o.rootEntries - the first page of the root listing (admin roots and granted folders are among it); `remote` false: no remote place
  * @returns {Array<{id: string, label: string, kind: 'recent'|'pinned'|'folder'|'remote', folder?: string, group: string, title?: string}>}
  */
-export function buildPlaces({ me, rootEntries = [] }) {
+export function buildPlaces({ me, rootEntries = [], remote = true }) {
     const restricted = !!(me && me.restricted);
     const places = [
         { id: 'recent', label: 'Recent', kind: 'recent', group: 'quick' },
@@ -275,7 +275,7 @@ export function buildPlaces({ me, rootEntries = [] }) {
             places.push({ id: `folder:${entry.path}`, label: entry.name, kind: 'folder', folder: entry.path, group: 'roots', title: restricted ? entry.name : entry.path });
         }
     }
-    if (me && me.remote_stores) places.push({ id: 'remote', label: 'Remote', kind: 'remote', group: 'remote' });
+    if (remote && me && me.remote_stores) places.push({ id: 'remote', label: 'Remote', kind: 'remote', group: 'remote' });
     return places;
 }
 

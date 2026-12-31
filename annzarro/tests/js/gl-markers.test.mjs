@@ -29,7 +29,7 @@ function fakeGd() {
         { type: 'scattergl', meta: 'az-legend', x: [null], marker: { size: 5, opacity: 1 } },   // legend entry: full opacity
         { type: 'scattergl', meta: 'az-points', x: [3, 4], marker: { size: 5, opacity: 1 } },
         // as plot-update.js draws it by default (utils/focus-style.js)
-        { type: 'scattergl', name: 'Focused cell', x: [3], marker: { size: 10, opacity: 1, color: '#ff0000', line: { color: '#000000', width: 2 } } }
+        { type: 'scattergl', name: 'Focused cell', meta: 'az-focus', x: [3], marker: { size: 10, opacity: 1, color: '#ff0000', line: { color: '#000000', width: 2 } } }
     ];
     const gd = {
         data: traces,
@@ -59,6 +59,14 @@ test('the scene gets the new size and opacity; Plotly state follows; legend entr
     assert.deepEqual(scene.markerOptions.map(o => o.size), [1.18, 5, 1.18, 1.18]);
     assert.deepEqual(gd.data.map(t => t.marker.opacity), [0.16, 1, 0.16, 0.16]);
     assert.deepEqual(gd._fullData.map(t => t.marker.size), [1.18, 5, 1.18, 1.18]);
+});
+
+test('just before a fit the new size is set and nothing is painted: the fit paints', async () => {
+    const { gd, calls } = fakeGd();
+    await restyleMarkers(gd, { pointSize: 1.96, pointOpacity: 0.39 }, { paint: false });
+    assert.equal(calls.update[0].size, 1.96);
+    assert.equal(gd.data[0].marker.size, 1.96);
+    assert.deepEqual([calls.clear, calls.draw], [0, 0]);
 });
 
 test('a new opacity carries the selection opacities Plotly derived from the old one (render drift)', () => {

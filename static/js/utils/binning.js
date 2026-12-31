@@ -31,7 +31,7 @@ export const BINS_MAX = 1000;
 // export-unused-ok: G9b shows the default bin count of the method chosen
 export const DEFAULT_BINS = Object.freeze({ equal_count: 4, equal_width: 10, log: 10 });
 
-const DEFAULT_METHOD = 'equal_count';
+export const DEFAULT_METHOD = 'equal_count';
 
 /**
  * What a host of the binning editor is (design "one binning editor"): its defaults, its limit and who decides what a
@@ -50,9 +50,10 @@ export const GROUPING_PROFILE = Object.freeze({
 });
 /** A profile with its missing fields filled in from the Cell Grouping's. */
 export const profileOf = (profile) => ({ ...GROUPING_PROFILE, ...profile });
-const OUTSIDE = ['clamp', 'exclude'];
-const EDGES_FROM = ['shown', 'all'];
-const EDGES_WITHIN = ['population', 'kept'];
+// export-unused-ok: panel-schema-dedupe.test.mjs holds a grouping's binning.outside to it
+export const OUTSIDE = ['clamp', 'exclude'];
+export const EDGES_FROM = ['shown', 'all'];
+export const EDGES_WITHIN = ['population', 'kept'];
 const KNOWN = ['method', 'bins', 'thresholds', 'zero_bin', 'range', 'outside', 'edges_from', 'edges_within'];
 /** The methods whose edges come from data: the ones with a population and a Within choice. */
 const DERIVED = ['equal_count', 'equal_width', 'log'];

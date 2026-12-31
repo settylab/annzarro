@@ -76,7 +76,7 @@ _log = logging.getLogger(__name__)
 
 
 class InfoError(RuntimeError):
-    """The store cannot be read as AnnData; the message says why, in our own words: routes show it to the client."""
+    """The store cannot be read as AnnData; the message says why, in our own words: routes and agents are shown it."""
 
 
 def _cannot_read(path: str, exc: BaseException) -> InfoError:

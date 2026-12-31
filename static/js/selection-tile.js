@@ -20,7 +20,7 @@ import { panelEntry, panelDetails, orderPanels, visibleIds, matchesFilter, FILTE
 import { createPopover } from './ui/popover.js';
 import { summaryOf } from './utils/panel-summary.js';
 import { showRestoreLast } from './utils/restore-last.js';
-import './panels/summaries/index.js';
+import './panels/registrations.js';
 
 export class SelectionTile {
     /**
@@ -367,7 +367,7 @@ export class SelectionTile {
       this.panelTypes.forEach(panel => {
         const option = document.createElement('button');
         option.className = 'selection-panel-option panel-type-option';
-        option.dataset.type = panel.type;
+        Object.assign(option.dataset, { type: panel.type }, panel.type === 'gene-set' ? {} : { guide: `add.${panel.type}` });          // `guide`: server/agent/guide_controls.py; a Gene Set Analysis asks outside services, so no guide points at it
         option.innerHTML = `
           <span class="tile-type-icon">
             <i class="${panel.icon} fa-3x" aria-hidden="true"></i>

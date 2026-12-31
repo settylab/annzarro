@@ -391,8 +391,10 @@ def test_a_table_filtering_on_a_grouping_built_from_it_shows_the_cycle_state_fro
     assert key_of(GA) not in cfg, cfg
     until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'ready'", A)
     assert _computes(page), "the grouping computes once the loop is gone"
-    assert "Grouping 1" in _headers(page), "the column stays"
     _filled(page, 2)
+    # the column stays, and its header drops "(computing)"
+    until(page, """(box) => [...document.querySelectorAll(box + ' .dataTables_scrollHead th')]
+        .some(th => th.textContent.replace(/\\s+/g, ' ').trim() === 'Grouping 1')""", BOX)
     assert set(_all(page, 2)) == {f"in Table 1 | {t}" for t in TYPES}
     assert "Grouping 1" not in _builder_columns(page), "and a condition on it cannot be made again"
 

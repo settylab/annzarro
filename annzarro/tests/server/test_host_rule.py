@@ -122,3 +122,34 @@ def test_behind_a_proxy_both_names_must_be_known(build, hosted):
     assert ask(client, "evil.example", "localhost") == 403 and ask(client, "evil.example", "atlas.example.org") == 403
     client = build(hosted=hosted, allowed_hosts=["atlas.example.org"])       # no proxy declared: the forwarded name counts for nothing
     assert ask(client, "evil.example", "atlas.example.org") == 403 and ask(client, "127.0.0.1", "evil.example") == 200
+
+
+def test_the_address_for_agents_is_a_name_of_the_server_and_its_routes_say_the_code(build):
+    client = build(agent={"connections": True, "public_url": "https://public.example.org/a"})
+    assert client.get("/api/v1/datasets", headers={"Host": "public.example.org:8000"}).status_code == 200
+    for path in ("/api/v1/agent/hello", "/mcp"):
+        reply = client.open(path, method="POST" if path == "/mcp" else "GET", headers={"Host": "evil.example", **PAGE})
+        assert (reply.status_code, reply.get_json()) == (403, {"error": "unknown_host"}), path
+
+
+def test_the_body_of_a_refused_request_is_never_read(tmp_path):
+    """The rule is before every other hook: a chunked body is otherwise read up to the cap to find its length."""
+    from werkzeug.test import EnvironBuilder, run_wsgi_app
+    reads = []
+
+    class Body:
+        def read(self, *a):
+            reads.append(a)
+            return b""
+    app = create_app({**LOCAL, "auth_enabled": False, "data_dir": str(tmp_path), "state_dir": str(tmp_path / "state"), "max_request_mb": 1})
+    environ = EnvironBuilder(path="/api/v1/datasets", method="POST", headers={"Host": "evil.example", "Transfer-Encoding": "chunked"}).get_environ()
+    environ.pop("CONTENT_LENGTH", None)
+    environ["wsgi.input"] = Body()
+    _, status, _ = run_wsgi_app(app, environ, buffered=True)
+    assert status.startswith("403") and not reads
+
+
+def test_the_rule_is_installed_once_and_before_every_other_hook(build):
+    hooks = build().application.before_request_funcs[None]
+    ours = [n for n, hook in enumerate(hooks) if hook.__module__ == "annzarro.server.host_rule"]
+    assert ours == [0], [f"{hook.__module__}.{hook.__name__}" for hook in hooks]

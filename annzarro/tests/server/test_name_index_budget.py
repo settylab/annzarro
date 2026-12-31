@@ -32,6 +32,9 @@ def make_client(tmp_path):
     store = data_dir / "a.zarr"
     shutil.copytree(FIXTURE, store)
 
+    from annzarro.agent import names_cache          # its names count under this budget (``cached_bytes``): another test's must not
+    names_cache.clear()
+
     def make(**config):
         name_index.clear()
         app = create_app({"TESTING": True, "DEBUG": False, "auth_enabled": False,
@@ -39,6 +42,7 @@ def make_client(tmp_path):
         return app.test_client(), str(store)
 
     yield make
+    names_cache.clear()
     name_index.clear()
     name_index.configure(None, None)
 

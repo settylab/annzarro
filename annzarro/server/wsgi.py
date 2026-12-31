@@ -65,6 +65,16 @@ def load_hosted_config(config_path=None, env=None):
     flask_config = manager.to_flask_config()
     flask_config.pop("__using_config_manager", None)
 
+    # what the gunicorn arbiter listens on, for the workers (annzarro/server/listeners.py); never a configuration file's to say
+    from annzarro.server import listeners
+    flask_config.pop(listeners.KEY, None)
+    flask_config.pop(listeners.SERVES_ENTRANCE, None)
+    if listeners.handed_over is not None:
+        flask_config[listeners.SERVES_ENTRANCE] = True
+    declared = listeners.from_environment()
+    if declared is not None:
+        flask_config[listeners.KEY] = declared
+
     auth = merged.get("auth") or {}
     # ANNZARRO_AUTH_DISABLED is applied by ConfigManager (env_flag), which
     # sets auth.enabled: false only for a true value.

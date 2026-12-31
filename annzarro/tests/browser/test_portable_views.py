@@ -426,6 +426,8 @@ def test_a_panel_set_from_A_opens_on_B_and_C_with_the_same_view_and_svg(browser,
             at_load = _upload(page, roots[name], file_path, button="Load" if name == "C" else "Load on the current dataset")
             _drawn(page)
             assert _state(page) == on_a, name
+            # the load's notice is read before the export, whose own notice takes its place
+            at_load += _notices(page)
             svg = _svg(page)
             if name == "C":
                 # same name, same store: the very same file, recipe included

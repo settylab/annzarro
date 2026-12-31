@@ -149,7 +149,7 @@ def check(app):
             failures.append(f"missing notice file: {rel}")
 
     inv_path = server / "THIRD_PARTY_NOTICES" / "inventory.json"
-    inventory = json.loads(inv_path.read_text()) if inv_path.is_file() else []
+    inventory = json.loads(inv_path.read_text(encoding="utf-8")) if inv_path.is_file() else []
     if not inventory:
         failures.append(f"missing or empty {inv_path.relative_to(app)}")
     owner = {}
@@ -233,7 +233,7 @@ def main(argv=None):
     if args.json:
         Path(args.json).write_text(json.dumps({"platform": plat, "inventory": [
             dict(zip(("component", "licence", "shipped", "verdict", "files"), r)) for r in rows],
-            "failures": failures}, indent=1))
+            "failures": failures}, indent=1), encoding="utf-8")
     if failures:
         print("\nLICENCE CHECK FAILED:")
         for f in failures:

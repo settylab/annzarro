@@ -39,7 +39,7 @@ Panel set file: {download}`tut-composition-da-umap.json <../_static/panelsets/tu
 The link is ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 ::::
 
-1. Add a **Cell Plot** on the UMAP (**X** `obsm` `X_umap` 0, **Y** `X_umap` 1). **Color**: `obs`,
+1. Add a **Cell Plot** on the UMAP (**X** `obsm` `X_umap` 0, **Y** `X_umap` 1). **Color by**: `obs`,
    `kompot_da_Young_to_Old_lfc`. In **Plot options**, choose the colour scale `RdBu` and centre it on 0.
 2. Add a second **Cell Plot** on the same axes, coloured by `obs` `midres_celltype`.
 
@@ -238,7 +238,7 @@ the probability matters only for the 3,296 cells that change less.
 
 4. Back in **List**, name the two called groups: double-click a name (or the ✎ beside it) and type "gained with age"
    and "lost with age". Click a group's colour swatch to set its colour: red and blue, and two greys for the others.
-5. Colour a UMAP by the grouping: **Color**, choose **grouping**, then "Age call".
+5. Colour a UMAP by the grouping: **Color by**, choose **grouping**, then "Age call".
 
 ```{figure} ../_static/screens/tutorials/comp-call.png
 :class: screenshot

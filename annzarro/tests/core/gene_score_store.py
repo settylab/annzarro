@@ -4,6 +4,8 @@ The store is ``fixture_small.zarr`` (200 cells, genes ``GENE000``...) with its X
 dense matrix, written as csc, csr or dense, as zarr or (through ``h5ad_twin``) as .h5ad. ``counts``
 is added as a layer, so the layer input is read the same way as X.
 """
+import functools
+import hashlib
 import os
 import shutil
 
@@ -11,7 +13,7 @@ import numpy as np
 import scipy.sparse as sp
 import zarr
 
-from annzarro.tests import zarr_compat
+from annzarro.tests import store_cache, zarr_compat
 from annzarro.tests.core.h5ad_twin import h5ad_twin
 
 FIXTURE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "fixture_small.zarr")
@@ -91,6 +93,19 @@ def _write_matrix(group, name, x, layout, chunks=64, stored_zeros=0.0):
         zarr_compat.write_array(g, part, arr, chunks=(max(1, min(len(arr), chunks)),))
 
 
+_ORIGINAL_WRITER = _write_matrix
+
+
+def writer_key(writer):
+    """What a store's cache key says about the matrix writer in use, which a test may replace: None (do not cache)
+    for a replacement other than ``functools.partial`` of the original."""
+    if writer is _ORIGINAL_WRITER:
+        return "default"
+    if isinstance(writer, functools.partial) and writer.func is _ORIGINAL_WRITER:
+        return repr((writer.args, sorted(writer.keywords.items())))
+    return None
+
+
 def make_store(path, x, layout="csc", backend="zarr", var_names=None, layer=None, layer_layout=None, stored_zeros=0.0):
     """Write the store at ``path`` (a .zarr or .h5ad path) and return it.
 
@@ -98,6 +113,21 @@ def make_store(path, x, layout="csc", backend="zarr", var_names=None, layer=None
     ``layout``). ``var_names`` replaces the gene names (to repeat one). ``stored_zeros`` (a share, sparse layouts
     only) keeps that share of the zero elements as explicitly stored zeros.
     """
+    writer = writer_key(_write_matrix)
+    if writer is None:
+        return _write_store(str(path), x, layout, backend, var_names, layer, layer_layout, stored_zeros)
+    key = repr(("gene_score", writer, layout, backend, layer_layout, stored_zeros, zarr_compat.SHARDED, store_cache.fingerprint(FIXTURE),
+                _digest(x), None if layer is None else _digest(layer), None if var_names is None else list(var_names)))
+    return store_cache.cached(path, key,
+                              lambda p: _write_store(p, x, layout, backend, var_names, layer, layer_layout, stored_zeros))
+
+
+def _digest(a):
+    a = np.asarray(a)
+    return (a.shape, a.dtype.str, hashlib.sha1(a.tobytes()).hexdigest())
+
+
+def _write_store(path, x, layout, backend, var_names, layer, layer_layout, stored_zeros=0.0):
     path = str(path)
     zpath = path if backend == "zarr" else path + ".src.zarr"
     shutil.rmtree(zpath, ignore_errors=True)

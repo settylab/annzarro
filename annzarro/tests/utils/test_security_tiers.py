@@ -8,6 +8,7 @@ a five-name denylist or a hand-written list (which published data_dir).
 Every test here plants a unique value in keys of each tier and checks where
 it may appear.
 """
+import functools
 import json
 import os
 import re
@@ -59,9 +60,14 @@ def test_section_annotation_is_inherited_and_unannotated_keys_are_internal():
     assert mgr._get_security_level("server.data_dir") == "internal"
 
 
+@functools.lru_cache(maxsize=1)
+def _schema():
+    return ConfigManager()._load_schema()
+
+
 def _is_free_string(path):
     """A leaf the schema types as a string without an enum (a canary fits)."""
-    node = ConfigManager()._load_schema()
+    node = _schema()                    # parsed once: parsing it for every leaf took the test 20 s
     for part in path:
         node = (node.get("properties") or {}).get(part) if "properties" in node else node.get(part)
         if node is None:

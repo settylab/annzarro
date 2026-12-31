@@ -8,7 +8,7 @@ half done, a read-modify-write that two processes cannot interleave, and a
 cheap way for every gunicorn worker to notice that another process changed
 the file.
 
-* :func:`write_json` writes a temporary file in the same directory, fsyncs it,
+* :func:`write_json` (and :func:`write_bytes`, for what is not JSON) writes a temporary file in the same directory, fsyncs it,
   renames it over the target and fsyncs the directory, so the rename itself
   survives a power cut. Every write gives the file a new inode.
 * :func:`locked` is an exclusive lock on ``<path>.lock``: a thread lock for
@@ -30,6 +30,7 @@ A file that exists but does not parse is an error here, never an empty
 table: the next write would otherwise replace it with the empty one.
 """
 
+import contextlib
 import copy
 import json
 import logging
@@ -39,10 +40,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-try:
-    import fcntl
-except ImportError:  # Windows: the desktop app is single-process
-    fcntl = None
+from annzarro.utils import file_lock
 
 logger = logging.getLogger(__name__)
 
@@ -98,24 +96,23 @@ def locked(path, timeout=None):
         raise LockTimeout(f"{path} is locked by another thread (waited {timeout:g} s)")
     fd = None
     try:
-        if fcntl is not None:
-            # O_NOFOLLOW: the lock file is ours; a planted link is an error, not a redirect
-            fd = os.open(key + ".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-            while True:
-                try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except BlockingIOError:
-                    if time.monotonic() >= deadline:
-                        raise LockTimeout(f"{path} is locked by another process (waited {timeout:g} s)")
-                    time.sleep(0.01)
+        # O_NOFOLLOW: the lock file is ours; a planted link is an error, not a redirect
+        fd = os.open(key + ".lock", os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        while True:
+            try:
+                file_lock.take(fd)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise LockTimeout(f"{path} is locked by another process (waited {timeout:g} s)")
+                time.sleep(0.01)
         held.add(key)
         yield
     finally:
         held.discard(key)
         try:
             if fd is not None:
-                os.close(fd)        # closing releases the flock
+                file_lock.close(fd)
         finally:
             thread_lock.release()
 
@@ -129,16 +126,48 @@ def stamp(path):
     return (st.st_ino, st.st_mtime_ns, st.st_size)
 
 
-def read_json(path, default=None):
+REFUSED_S = 60                      # chosen: how long a file that stayed refused on Windows is not waited for again
+_refused = {}                       # path: until when
+
+
+def _open(path):
+    """``path`` for reading, waited for where another program has it (Windows), but not by every call where waiting did not help."""
+    if time.monotonic() < _refused.get(path, 0):
+        handle = open(path, "r", encoding="utf-8")
+    else:
+        try:
+            handle = file_lock.patiently(open, path, "r", encoding="utf-8")
+        except PermissionError:
+            _refused[path] = time.monotonic() + REFUSED_S
+            raise
+    _refused.pop(path, None)
+    return handle
+
+
+class Unreadable(ValueError):
+    """The file at ``path`` is there and holds no JSON, or not what it should."""
+
+    def __init__(self, path, why):
+        super().__init__(f"{path} cannot be read: {why}")
+        self.path = str(path)
+
+
+def read_json(path, default=None, form=None):
     """The parsed file, or a copy of ``default`` when it does not exist.
 
-    Raises ValueError (json.JSONDecodeError) when the file exists and is not
-    valid JSON, including when it is empty."""
+    Raises :class:`Unreadable` when the file exists and is not
+    valid JSON, including when it is empty, and when ``form(data)`` raises
+    ``TypeError``."""
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
+        with _open(path) as f:
+            data = json.load(f)
+        if form is not None:
+            form(data)
+        return data
     except FileNotFoundError:
         return copy.deepcopy(default)
+    except (ValueError, TypeError) as error:
+        raise Unreadable(path, error) from error
 
 
 def _fsync_dir(directory):
@@ -155,7 +184,12 @@ def _fsync_dir(directory):
 
 
 def write_json(path, data, mode=0o600, indent=2, durable=True):
-    """Replace ``path`` with ``data`` in one step.
+    """Replace ``path`` with ``data`` as JSON in one step (:func:`write_bytes`)."""
+    write_bytes(path, json.dumps(data, indent=indent).encode("utf-8"), mode=mode, durable=durable)
+
+
+def write_bytes(path, data, mode=0o600, durable=True):
+    """Replace ``path`` with the bytes ``data`` in one step.
 
     The caller holds :func:`locked` when the write follows a read. A symlink
     stays a symlink: the file it points to is replaced. The file ends up with
@@ -165,13 +199,13 @@ def write_json(path, data, mode=0o600, indent=2, durable=True):
     directory = os.path.dirname(path)
     fd, tmp = tempfile.mkstemp(prefix=f".{os.path.basename(path)}_", suffix=".tmp", dir=directory)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=indent)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
             f.flush()
             if durable:
                 os.fsync(f.fileno())
         os.chmod(tmp, mode)
-        os.replace(tmp, path)
+        file_lock.patiently(os.replace, tmp, path)
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)
@@ -180,17 +214,19 @@ def write_json(path, data, mode=0o600, indent=2, durable=True):
         _fsync_dir(directory)
 
 
-def update_json(path, mutate, default=None):
+def update_json(path, mutate, default=None, *, form=None, around=None):
     """Read ``path`` (``default`` when missing), call ``mutate(data)`` and
     write the result, all under :func:`locked`.
 
     ``mutate`` edits ``data`` in place and may return a value, which is
     returned here. If it raises, nothing is written and the exception
-    propagates. It must not call :func:`locked` on the same path."""
+    propagates. It must not call :func:`locked` on the same path.
+    ``around(data)`` is a context manager the write happens in."""
     with locked(path):
-        data = read_json(path, default)
+        data = read_json(path, default, form)
         result = mutate(data)
-        write_json(path, data)
+        with around(data) if around else contextlib.nullcontext():
+            write_json(path, data)
         return result
 
 
@@ -235,6 +271,7 @@ class Watched:
         current = stamp(self.path)
         with self._lock:
             if not self._loaded or current != self._stamp:
+                loaded = True
                 try:
                     value = read_json(self.path, self.default)
                     self.error = None
@@ -242,7 +279,8 @@ class Watched:
                     value = copy.deepcopy(self.default)
                     self.error = f"{type(exc).__name__}: {exc}"
                     logger.error("%s is unreadable and is treated as empty: %s", self.path, self.error)
-                self._value, self._stamp, self._loaded = value, current, True
+                    loaded = not file_lock.may_pass(exc)        # not kept: the file itself has not changed
+                self._value, self._stamp, self._loaded = value, current, loaded
             value = self._value
         if memo is not None:
             memo[id(self)] = value

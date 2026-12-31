@@ -75,7 +75,7 @@ class Holder:
             print("ready", flush=True)
             sys.stdin.readline()
         """)
-        self.proc = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.proc = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
         assert self.proc.stdout.readline().strip() == "ready"
 
     def release(self):

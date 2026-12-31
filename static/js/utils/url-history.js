@@ -25,6 +25,17 @@
 
 import { collectTileIds } from './deeplink.js';
 import { removeLeaf } from './layout-tree.js';
+import { storedCamera } from './scene-camera.js';
+
+// What a step compares apart is the descriptors' to say (`zoom`, `followsSwitch`); utils/ may not import panels/, so the page registers them
+// (panels/registrations.js), as it does for the card. Asked at each use, so a change of a descriptor is read at once.
+const unregistered = () => { throw new Error('url-history: registerKeyFacts was not called (panels/registrations.js is imported by the page)'); };
+let zoomKeys = unregistered, follows = unregistered;
+
+/** @param {{zoomKeys: () => string[], follows: () => Object<string, string>}} facts - the zoom keys, and `{value key: its switch}` */
+export function registerKeyFacts(facts) {
+  ({ zoomKeys, follows } = facts);
+}
 
 /** Settled changes closer than this are one action. */
 export const MERGE_MS = 1200;
@@ -123,21 +134,56 @@ export function openingEntry({ written, snap, path, view }) {
 /**
  * The text a view is kept and compared by (the address sync's key): an empty zoom or camera (`viewport2D` / `viewport3D`
  * null) is written as no key at all, as the panels' own readers see it (viewOf): the draw sets that null by itself, and a view
- * that differs from the written one only by it is not a change to write.
+ * that differs from the written one only by it is not a change to write. A 3D camera is written as
+ * the plot stores it (storedCamera): an older view holds the one it opened with, one written by hand other digits or another order.
  * @param {Object} view - a view as SessionManager.captureView returns it
  * @returns {string}
  */
 export function viewJson(view) {
-  return JSON.stringify(view, (key, value) => ((key === 'viewport2D' || key === 'viewport3D') && value === null ? undefined : value));
+  const zoom = zoomKeys();
+  return JSON.stringify(view, (key, value) => {
+    if (!zoom.includes(key)) return value;
+    return (value && key === 'viewport3D' ? storedCamera(value) : value) ?? undefined;
+  });
 }
 
-/** Whether two keys of a view (`path\nviewJson`) differ in the store record only, which is filled in as its fingerprint arrives. */
-export function sameButStore(a, b) {
-  const without = (key) => {
-    const [path, json] = key.split('\n');
-    return `${path}\n${json ? JSON.stringify({ ...JSON.parse(json), store: undefined }) : ''}`;
+/**
+ * The keys of a panel's settings whose value is the page's own now: the switch they follow is there and on. A type that keeps a key of
+ * that name without a switch (a Cell Count Plot's point size) holds the user's choice in it.
+ */
+const pagesOwn = (config) => Object.entries(follows()).filter(([, on]) => on in config && config[on] !== false).map(([k]) => k);
+
+/**
+ * The key of a view (`path\nviewJson`) without what the page fills in itself, which is no step of the user's: the store record, whose
+ * fingerprint arrives late, a value that follows its switch (a point size worked out again once a plot has settled), and `controlsVisible`
+ * true, which a panel built again writes where it had no key: controls are shown then as well.
+ */
+export function withoutFilledIn(key) {
+  const settings = (config) => {
+    if (!config || typeof config !== 'object') return config;
+    const own = pagesOwn(config);
+    return Object.fromEntries(Object.entries(config).filter(([k, value]) => !own.includes(k) && !(k === 'controlsVisible' && value === true)));
   };
-  return without(a) === without(b);
+  const [path, json] = key.split('\n');
+  if (!json) return `${path}\n`;
+  const view = JSON.parse(json);
+  const configs = view.layout && view.layout.panelConfigs;
+  if (configs) view.layout.panelConfigs = Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, settings(config)]));
+  return `${path}\n${JSON.stringify({ ...view, store: undefined })}`;
+}
+
+/** Whether two keys of a view differ only in what the page fills in itself. */
+export const sameButFilledIn = (a, b) => withoutFilledIn(a) === withoutFilledIn(b);
+
+/**
+ * The view an entry is known to hold, after `act`, which sets right what the page itself left on screen: no change of the user's.
+ * Taken anew only where the screen (`live()`, a key) was that view before: a change of theirs that no entry has yet stays one to write.
+ */
+export function heldAfter(act, held, live) {
+    let same = false;
+    try { same = held !== null && sameButFilledIn(live(), held); } catch { /* not known: it stays as it is */ }
+    act();
+    try { return same ? live() : held; } catch { return held; }
 }
 
 /** JSON with the keys of every object sorted: equal values give equal text. */
@@ -160,10 +206,8 @@ export function comparable(config) {
     if (!config || typeof config !== 'object') return config || null;
     const out = { ...config };
     // where the plot is zoomed or turned is its own kind of change (viewOf): drawn by a relayout
-    delete out.viewport2D;
-    delete out.viewport3D;
-    if (out.autoPointSize) delete out.pointSize;             // without the switch the size is the user's (Cell Count Plot)
-    if (out.autoPointOpacity) delete out.pointOpacity;
+    for (const k of zoomKeys()) delete out[k];
+    for (const k of pagesOwn(config)) delete out[k];
     // what an axis remembers of its earlier picks (history) is the control's memory, not a view: it is filled in as the
     // panel is used, after the address was written, and must not make an unchanged view look changed (Back would be taken for a revert)
     for (const axis of ['x', 'y', 'z', 'color']) {
@@ -177,13 +221,13 @@ export function comparable(config) {
 
 /**
  * The zoom or camera of a panel's saved settings, as a step compares it: ranges and camera only
- * (the fields they were made on are the panel's settings). Null when the plot is fitted.
+ * (the fields they were made on are the panel's settings). Null when the plot is fitted, or its camera is the one it opened with.
  */
 export function viewOf(config) {
   if (!config || typeof config !== 'object') return null;
   if (config.z) {
-    const v = config.viewport3D;
-    return v && v.eye ? { camera: { eye: v.eye, up: v.up, center: v.center } } : null;
+    const camera = storedCamera(config.viewport3D);
+    return camera ? { camera } : null;
   }
   const v = config.viewport2D;
   return v && (v.xrange || v.yrange) ? { x: v.xrange || null, y: v.yrange || null } : null;

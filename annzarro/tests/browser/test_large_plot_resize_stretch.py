@@ -105,7 +105,8 @@ def _drawn(page, root, equal=False, z=False, large=True):
 
 
 def _scale(transform):
-    inner = transform[transform.index("(") + 1:transform.index(")")]
+    start = transform.index("scale(") + len("scale(")      # a translate stands before it
+    inner = transform[start:transform.index(")", start)]
     return [float(v) for v in inner.split(",")]
 
 

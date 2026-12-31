@@ -25,6 +25,7 @@
  * Pure, so Node tests cover it.
  */
 import { VOCABULARY } from './vocabulary.js';
+import { columnInWords } from './cell-in-words.js';
 import { normalizeBinning, effectiveBinning, levelLabels } from './binning.js';
 import { RESERVED, parseLevelId } from './level-id.js';
 import { groupOverridesOf } from './group-overrides.js';
@@ -53,7 +54,8 @@ export const GROUPING_LIMITS = Object.freeze({
 
 /** The statistic ids a grouping can offer to its consumers (plan 1.6). */
 export const STATISTIC_IDS = Object.freeze(['zscore_mean', 'mean', 'mean_vs_rest', 'fraction_of_cells', 'mean_expressing', 'sum', 'sd', 'count']);
-const SMALL_MODES = Object.freeze(['keep', 'collect', 'hide']);
+export const REST_VALUES = Object.freeze(['other', 'exclude']);
+export const SMALL_MODES = Object.freeze(['keep', 'collect', 'hide']);
 const DEFAULT_SMALL = Object.freeze({ threshold: 10, mode: 'keep' });
 const DEFAULT_SEPARATOR = ' | ';
 const SOURCE_FIELDS = ['type', 'key', 'column', 'layer'];
@@ -185,8 +187,8 @@ export function normalizePartitioning(raw, binning) {
     const out = { source };
     normalizeLevelFields(raw, out, bad);          // `levels` of an older link, `unticked`, `ticked` and `fixed`
     if (raw.rest !== undefined) {
-        if (raw.rest === 'exclude') out.rest = 'exclude';
-        else if (raw.rest !== 'other') bad('rest', 'bad_rest');
+        if (!REST_VALUES.includes(raw.rest)) bad('rest', 'bad_rest');
+        else if (raw.rest === 'exclude') out.rest = 'exclude';
     }
     if (raw.labels !== undefined) {
         if (isObject(raw.labels)) {
@@ -358,16 +360,15 @@ export function groupingHasher(recipe, upstream) {
 }
 
 /**
- * A source's short name, the first part of its bins' labels: the gene or cell a `layer` or `obsp` source reads, a
- * dimension of an `obsm` matrix, the column of an `obs` source, and the panel's title for a source another panel makes.
- * @param {{type: string, key: string, column?: string}} source
+ * A source's short name, the first part of its bins' labels: the gene or cell a `layer` or `obsp` source reads, a dimension of an `obsm`
+ * matrix, the column of an `obs` source, the title of a panel behind it. @param {{type: string, key: string, column?: string}} source
  * @param {(source: Object) => (string|undefined)} [titleOf] - the title of the panel behind a source
  */
 // export-unused-ok: G8a titles a grouping as a source
 export function sourceName(source, titleOf) {
     const title = titleOf ? titleOf(source) : undefined;
     if (typeof title === 'string' && title) return title;
-    if (source.type === 'layer' || source.type === 'obsp') return source.column || source.key;
+    if (source.type === 'layer' || source.type === 'obsp') return columnInWords(source) || source.key;
     if (source.type === 'obsm') return source.column ? `${source.key} ${source.column}` : source.key;
     return source.key;
 }

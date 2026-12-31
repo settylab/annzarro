@@ -12,11 +12,11 @@ from annzarro.core.store_confine import Confinement, StoreEscapeError
 @pytest.fixture(autouse=True)
 def _reset():
     yield
-    store_confine.configure(True, None)
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
 
 
 def _confine(*folders):
-    store_confine.configure(False, lambda: [str(f) for f in folders])
+    store_confine.configure(False, lambda: [str(f) for f in folders], follow_h5ad_external_files=True)
 
 
 @pytest.fixture
@@ -118,7 +118,7 @@ def test_open_checked_refuses_a_file_outside_and_opens_one_inside(tree):
         assert fh.read() == b"x"
     with pytest.raises(StoreEscapeError):
         store_confine.open_checked(tree / "store" / "a" / "out-file")
-    store_confine.configure(True, None)
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
     with store_confine.open_checked(tree / "store" / "a" / "out-file") as fh:
         assert fh.read() == b"secret"
 

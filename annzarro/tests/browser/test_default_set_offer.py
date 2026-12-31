@@ -13,7 +13,7 @@ import urllib.parse
 
 import pytest
 
-from annzarro.tests.browser.loading_helpers import note_panels, start_server, view_shown
+from annzarro.tests.browser.loading_helpers import start_server, view_shown
 from annzarro.tests.core.panel_sets_store import make_store
 from annzarro.tests.ui_helpers import choose_in_browser, wait_for_open
 
@@ -147,13 +147,11 @@ def test_back_returns_to_the_view_before_and_forward_does_not_ask(server, page):
     notice = page.locator(".notification", has_text="Default panel set opened")
     notice.wait_for(timeout=30000)
     assert "Back returns to the view you had." in notice.inner_text()
-    note_panels(page)
     page.go_back()
     wait_for_open(page, "second.zarr")
     view_shown(page)
     page.wait_for_selector(".tile-container .js-plotly-plot", timeout=60000)
     assert page.evaluate(TILES) == before, "Back returns to the view that was on screen, its panel included"
-    note_panels(page)
     page.go_forward()
     wait_for_open(page, "atlas.zarr")
     view_shown(page)

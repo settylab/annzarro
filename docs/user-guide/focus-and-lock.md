@@ -116,13 +116,13 @@ buttons to the right of its third drop-down: a **lock** and, while locked, a **r
 crosshair.
 
 1. Open the left panel's controls with its **Toggle controls** chevron.
-2. In the **Color** row, the third drop-down reads "Focused cell HSPC_Old_1#…". Click the open
+2. In the **Color by** row, the third drop-down reads "Focused cell HSPC_Old_1#…". Click the open
    padlock (2) to the right of it. It turns blue and closed: the panel is now locked to that cell's
    row. The drop-down then names the locked cell, "Locked cell HSPC_Old_1#…", at once.
 
    ```{figure} ../_static/screens/user-guide/focus-lock-button.png
    :class: screenshot
-   :alt: The Color row: obsp, diffusion_distance, the focused-cell drop-down (1) and the closed blue lock button (2).
+   :alt: The Color by row: obsp, diffusion_distance, the focused-cell drop-down (1) and the closed blue lock button (2).
 
    Locked: the row is pinned to the HSC.
    ```
@@ -142,7 +142,7 @@ crosshair.
 
    ```{figure} ../_static/screens/user-guide/focus-locked-refocus.png
    :class: screenshot
-   :alt: The Color row with the crosshair button (1) and the lock (2).
+   :alt: The Color by row with the crosshair button (1) and the lock (2).
 
    The crosshair appears while the locked cell differs from the focused cell.
    ```
@@ -254,7 +254,7 @@ To build it yourself:
 1. Make a cell plot coloured by `layer` → `kompot_de_Young_to_Old_fold_change` → "Focused gene".
 2. Click **Split side by side** in its tile header, then click **Duplicate** on the panel's row under
    **Current panels** in the new pane to make a copy.
-3. In the first panel, click the lock in the Color row.
+3. In the first panel, click the lock in the Color by row.
 4. In both panels, type `-1` in **Min** and `1` in **Max** and click **Lock range**.
 5. Pick another gene in the header: only the unlocked panel changes.
 

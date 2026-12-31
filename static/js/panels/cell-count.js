@@ -24,6 +24,8 @@
  * It touches no DOM until init(): a closed count plot restored from a link or a panel set is constructed and never
  * initialised, and asks for nothing.
  */
+import { plainCounts } from '../utils/plain-count-facts.js';
+import { openedForm } from './schema/opened-form.js';
 import { settleMade } from '../utils/new-grouping.js';
 import { cellGroupType } from '../utils/cell-group-source.js';
 import { PanelManager } from '../panel-manager.js';
@@ -305,7 +307,7 @@ actions.register({
             // the zoom is the panel's view, not a field of the config
             if ('viewport2D' in fields) _zoom.load(fields.viewport2D);
             delete fields.viewport2D;
-            return normalizeCountPlot(fields).config;
+            return openedForm('cell-count', fields);
         }
 
         /** The config as the mode shows it (controls.js `shownConfig`), the same object until the config changes. */
@@ -734,6 +736,7 @@ actions.register({
             // the page's painter and action registry find this plot's records and buttons by these
             plot.__azPanelId = _id;
             plot.__azCellCount = true;
+            plainCounts.set(plot, () => _drawing && { ..._drawing, options: drawOptions(_drawing.config) });     // for the plain Python file
             plot.__azChooser = _controls.element.querySelector('[data-row="x"] select');
             root.append(_controls.element, plotArea);
             container.innerHTML = '';

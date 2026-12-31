@@ -32,7 +32,7 @@ else:
 
 from annzarro.tests.browser import cgene_controls as CC  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import (  # noqa: E402,F401 (the fixtures)
-    served, page, _open, _plot, _sig, _state, _drawn, _settle, _config, P, TP, S1, S2, GA, GENES)
+    served, page, _open, _plot, _sig, _state, _drawn, _settle, _config, P, TP, S1, S2, GA, GENES, _features)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.ui_helpers import choose_map  # noqa: E402
@@ -159,16 +159,27 @@ def _no_lapsed(page):
 @pytest.mark.parametrize("axis", ["obs", "grouping"])
 def test_a_fresh_panel_names_its_groups_source_in_words_and_offers_its_own_defaults(page, served, axis):
     """A new plot's Color and Size are its own defaults, so nothing reads "(no longer offered)"; the Groups type select
-    shows words, never a provider's type id."""
+    shows words, never a provider's type id. The defaults follow what the layers hold, once that is known: the mean on the
+    log-transformed layer, the fraction of cells on the counts. Until it is, no gene is asked for."""
     cell_axis = {"type": "obs", "key": "cell_type"} if axis == "obs" else {"type": "cell-group", "key": GA}
     plot = {"id": P, "title": "Cell-Gene Plot 1", "cellAxis": cell_axis, "sections": [{"source": S1, "rows": "genes"}]}
     grouping = {"id": GA, "title": "Grouping 1", "version": 1, "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}]}
-    _open(page, served, {P: plot, S1: _sig(S1, "Markers", GENES[:4]), GA: grouping}, open_ids=(P, S1, GA))
-    until(page, "(s) => { const e = document.querySelector(s + ' .cgene-panel'); return !!e && !['empty', 'nodata'].includes(e.dataset.state); }", TP)
-    shown = page.evaluate("(s) => [...document.querySelectorAll(s + ' .cgene-axis-type option')].map(o => [o.value, o.textContent])", TP)
-    assert shown == [["obs", "obs"], ["cell-group", "grouping"]], shown     # the option reads `grouping`, like the Cell Plot's and the Count Plot's (grouping-top-level T2)
+    held = []
+    page.route("**/data/matrix_kind**", lambda route: held.append(route))          # the three layers' kinds wait
+    with page.expect_request("**/data/matrix_kind**", timeout=30000):
+        _open(page, served, {P: plot, S1: _sig(S1, "Markers", GENES[:4]), GA: grouping}, open_ids=(P, S1, GA))
+        until(page, "(s) => { const e = document.querySelector(s + ' .cgene-panel'); return !!e && !['empty', 'nodata'].includes(e.dataset.state); }", TP)
+        shown = page.evaluate("(s) => [...document.querySelectorAll(s + ' .cgene-axis-type option')].map(o => [o.value, o.textContent])", TP)
+        assert shown == [["obs", "obs"], ["cell-group", "grouping"]], shown     # the option reads `grouping`, like the Cell Plot's and the Count Plot's (grouping-top-level T2)
+    waits.expect_stays(lambda: not _features(page.calls), "no gene is asked for before the kinds are in", page=page, seconds=1.0)
+    assert len(held) == 3, [r.request.url for r in held]
+    for route in held:
+        route.continue_()
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().color.layer !== 'X'", P, timeout=30)
     config = _config(page)
-    assert config["color"] == {"stat": "mean", "layer": "X"} and config["size"] == {"stat": "fraction_of_cells", "layer": "X"}
+    assert config["color"] == {"stat": "mean", "layer": "logged"} and config["size"] == {"stat": "fraction_of_cells", "layer": "counts"}
+    until(page, "(s) => { const p = document.querySelector(s + ' .cgene-plot'); return !!p && !!p.data; }", TP, timeout=30)
+    assert _features(page.calls), "and then they are"
     _no_lapsed(page)
 
 

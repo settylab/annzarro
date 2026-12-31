@@ -31,6 +31,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from annzarro.core import dataset_info, dataset_panel_sets
 from annzarro.headless.errors import ExportError, InputError
 from annzarro.headless.recipe import read_recipe, view_from_link
+from annzarro.utils.site_certificates import site_context
 
 __all__ = ["ResolvedSet", "resolve_panel_set", "list_panel_sets", "MAX_URL_BYTES", "MAX_FILE_BYTES", "URL_TIMEOUT"]
 
@@ -176,7 +177,7 @@ class _OnlyHttps(urllib.request.HTTPRedirectHandler):
 
 
 def _fetch(url: str, timeout: float = URL_TIMEOUT, limit: int = MAX_URL_BYTES) -> Tuple[bytes, str]:
-    opener = urllib.request.build_opener(_OnlyHttps)
+    opener = urllib.request.build_opener(_OnlyHttps, urllib.request.HTTPSHandler(context=site_context()))
     opener.addheaders = [("User-Agent", "annzarro-export"), ("Accept", "application/json")]
     try:
         with opener.open(url, timeout=timeout) as response:

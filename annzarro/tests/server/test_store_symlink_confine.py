@@ -60,7 +60,7 @@ def _link_out(link, target):
 @pytest.fixture(autouse=True)
 def _reset_confinement():
     yield
-    store_confine.configure(True, None)
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
 
 
 @pytest.fixture(params=FORMATS, ids=lambda f: f"zarr-format-{f}")

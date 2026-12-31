@@ -5,17 +5,23 @@ the session the committed ``data/fixture_small.zarr`` is replaced by a converted
 ``zarr_compat`` builds its stores in format 3. Unset, nothing here does anything.
 """
 import atexit
+import builtins
+import contextlib
 import hashlib
 import os
 import re
 import shutil
 import tempfile
+import threading
+import traceback
 
 import pytest
 from flask import Flask
 from flask.testing import FlaskClient
 
+from annzarro.tests import store_cache
 from annzarro.tests.layers import plugin as _layers
+from annzarro.tests.skip_fails import pytest_make_collect_report, pytest_runtest_makereport  # noqa: F401 (hooks)
 
 _DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 _FIXTURE = os.path.join(_DATA, "fixture_small.zarr")
@@ -38,7 +44,7 @@ _swapped_here = False
 def _swapped_by_another_run():
     """The pid of a live run that has the fixture swapped, else None."""
     try:
-        with open(_MARK) as fh:
+        with open(_MARK, encoding="utf-8") as fh:
             pid = int(fh.read())
         os.kill(pid, 0)
     except (OSError, ValueError):
@@ -97,6 +103,25 @@ def pytest_sessionfinish(session, exitstatus):
     _end_leftover_children()
 
 
+_store_cache_here = None
+
+
+def _start_store_cache():
+    """One folder of built test stores for the run, which its xdist workers inherit (``store_cache``)."""
+    global _store_cache_here
+    if not os.environ.get(store_cache.ENV):
+        _store_cache_here = tempfile.mkdtemp(prefix="annzarro-test-stores-")
+        os.environ[store_cache.ENV] = _store_cache_here
+
+
+def _end_store_cache():
+    global _store_cache_here
+    if _store_cache_here:
+        os.environ.pop(store_cache.ENV, None)
+        shutil.rmtree(_store_cache_here, ignore_errors=True)
+        _store_cache_here = None
+
+
 def pytest_configure(config):
     _layers.pytest_configure(config)
     _test_this_checkout()
@@ -108,6 +133,7 @@ def pytest_configure(config):
         pytest.exit(f"pid {other} is running the suites on a format 3 fixture in this checkout "
                     f"(ANNZARRO_TEST_ZARR_FORMAT); wait for it, or use another worktree", returncode=3)
     _restore_fixture()
+    _start_store_cache()
     from annzarro.tests.zarr_compat import NEW_FORMAT, SHARDED
     if NEW_FORMAT != 3:
         return
@@ -116,7 +142,7 @@ def pytest_configure(config):
     try:
         kw = dict(target=400, shard_factor=2, pair_shard_factor=4, min_shard_bytes=0) if SHARDED else {}
         converted = convert(_FIXTURE, os.path.join(work, "fixture_small.zarr"), sharded=SHARDED, **kw)
-        with open(_MARK, "w") as fh:
+        with open(_MARK, "w", encoding="utf-8") as fh:
             fh.write(str(os.getpid()))
         os.rename(_FIXTURE, _ASIDE)
         shutil.move(converted, _FIXTURE)
@@ -128,6 +154,7 @@ def pytest_configure(config):
 
 
 def pytest_unconfigure(config):
+    _end_store_cache()
     if _swapped_here:
         _restore_fixture()
 
@@ -221,6 +248,34 @@ def _restore_remote_policy():
     saved = remote.get_remote_policy()
     yield
     remote._policy = saved
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _store_confinement_starts_off_in_each_module():
+    """Start each test module with core/store_confine as it is without a server (the module before may have built an app), and
+    put the process-wide remote store policy back when the module ends: an app built once for a module (a module-scoped
+    fixture) sets it, and the per-test restore above only undoes what a single test did. The administrator's settings of the
+    last app are let go too: they would switch remote datasets off for a module that has no app."""
+    from annzarro.core import remote, store_confine
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
+    remote.bind_policy_engine(None)
+    saved = remote.get_remote_policy()
+    yield
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
+    remote._policy = saved
+
+
+@pytest.fixture(autouse=True)
+def _restore_store_confinement():
+    """Every app a test builds configures core/store_confine (the server's own folders, the data folders, the setting for
+    links); put the module back as the test found it, so a later test in the same process does not read under the
+    confinement of an app another test built, and an app built once for a whole module (a module-scoped fixture, set up
+    before this one) keeps its checks for each of that module's tests."""
+    from annzarro.core import store_confine
+    saved = store_confine.state()
+    store_confine._H5_SCOPE.clear()            # inode numbers are reused between tests: no file stays in scope from an earlier one
+    yield
+    store_confine.restore(saved)
 
 
 @pytest.fixture(autouse=True)
@@ -439,3 +494,90 @@ def _wait_for_function_takes_a_function(monkeypatch):
             return _original(self, expression, *args, **kwargs)
 
         monkeypatch.setattr(cls, "wait_for_function", wait_for_function)
+
+
+#: the files of the agents' stores: under the lock of one of these, no dataset's disk is asked
+AGENT_STORES = ("agents.json", "agent-renders.json", os.path.join("agent-proposals", "index.json"), os.path.join("agent-guides", "index.json"), "agent-levels.json")
+#: a dataset by its ending, and the data folder of the tests' worlds with all in it: a mount that hangs is most often the whole folder
+DATASET_PATH = re.compile(r"\.(zarr|h5ad)($|[\\/])|[\\/]data([\\/]|$)")
+
+
+@pytest.fixture(autouse=True)
+def _no_dataset_disk_under_an_agent_store_lock(request, monkeypatch):
+    """Every test is also this one: every stop of every user waits for these locks, so a look at a dataset made while one is held, on a
+    mount that hangs, would take the stops from everybody. A look is recorded and fails the test that made it."""
+    from annzarro.server import atomic_store
+    held, found = threading.local(), []
+    locked = atomic_store.locked
+
+    @contextlib.contextmanager
+    def watched(path, *args, **kwargs):
+        agents = str(path).endswith(AGENT_STORES)
+        with locked(path, *args, **kwargs):
+            held.depth = getattr(held, "depth", 0) + agents
+            try:
+                yield
+            finally:
+                held.depth -= agents
+    monkeypatch.setattr(atomic_store, "locked", watched)
+    # nor is the walk that lists every dataset waited for under one: it runs in a thread of its own, where no look is recorded
+    from annzarro.server.agent import every
+    walked = every.found
+
+    def walked_free(*args, **kwargs):
+        if getattr(held, "depth", 0):
+            found.append("the list of every dataset was waited for under a lock")
+        return walked(*args, **kwargs)
+    monkeypatch.setattr(every, "found", walked_free)
+
+    def looks(module, name):
+        look = getattr(module, name)
+
+        def looked(path=".", *args, **kwargs):
+            if getattr(held, "depth", 0) and not isinstance(path, int) and DATASET_PATH.search(os.fsdecode(path)):
+                frames = [f for f in traceback.extract_stack(limit=30)[:-1] if f"{os.sep}server{os.sep}" in f.filename]
+                found.append(" > ".join(f"{os.path.basename(f.filename)}:{f.lineno}:{f.name}" for f in frames[-7:]))
+            return look(path, *args, **kwargs)
+        monkeypatch.setattr(module, name, looked)
+    # And every step that writes under such a lock runs twice, as one does that meets a new question after all it did: what a step
+    # does beside its store (a list of its caller's, a file, a line of Activity) must come out the same. And once a store is written
+    # within a step, no new question follows: the step would run again and write it a second time (a lock within a lock)
+    from annzarro.server.agent import outside
+    write, asked_outside, run = atomic_store.write_json, outside.asked_outside, threading.local()
+    not_asked = outside._NotAsked.__init__
+
+    def once_more(path, *args, **kwargs):
+        within = str(path).endswith(AGENT_STORES) and outside._told.get() is not None
+        if within and not getattr(run, "again", False):
+            run.again, run.count = True, getattr(run, "count", 0) + 1
+            raise outside._NotAsked(("again", run.count), lambda: None)
+        write(path, *args, **kwargs)
+        if within:
+            run.wrote = True
+
+    def looked_after_a_write(self, key, question):
+        if getattr(run, "wrote", False):
+            found.append(f"a new question after a store was written in the same step: {key[1]}")
+        not_asked(self, key, question)
+
+    def each_step(step):
+        if outside._told.get() is not None:
+            return asked_outside(step)
+        run.again = False
+
+        def one_run():
+            run.wrote = False
+            return step()
+        try:
+            return asked_outside(one_run)
+        finally:
+            run.wrote = False
+    if request.node.get_closest_marker("steps_once") is None:
+        monkeypatch.setattr(atomic_store, "write_json", once_more)
+    monkeypatch.setattr(outside, "asked_outside", each_step)
+    monkeypatch.setattr(outside._NotAsked, "__init__", looked_after_a_write)
+    for name in ("stat", "lstat", "listdir", "scandir", "readlink"):
+        looks(os, name)
+    looks(builtins, "open")
+    yield
+    assert not found, "a dataset's disk was asked under an agents' store lock: " + " | ".join(sorted(set(found)))

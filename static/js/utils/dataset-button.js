@@ -16,6 +16,7 @@
  */
 import { datasetName } from './dataset-state.js';
 import { truncateDatasetLabel } from './dataset-label.js';
+import { isGuest } from './guest.js';
 
 export { datasetName as datasetNameOf };
 
@@ -59,6 +60,7 @@ export function mountDatasetButton({ button, onOpen, shortcut, back = null, onBa
     const alert = document.getElementById('dataset-alert');
     let whole = '';
     if (hint) hint.textContent = shortcut;
+    button.disabled = isGuest();         // it names the one dataset there is
     button.addEventListener('click', () => onOpen());
 
     // the back button follows the offer while the dataset it was made for is the open one
@@ -102,11 +104,11 @@ export function mountDatasetButton({ button, onOpen, shortcut, back = null, onBa
 
     let lastAnnounced = '';
     function update(state, previous = null) {
-        const words = buttonText(state);
+        const words = isGuest() && state.status === 'open' ? { text: state.label || state.path, aria: `Dataset: ${state.label || state.path}`, busy: false } : buttonText(state);
         button.dataset.state = state.status;
         button.setAttribute('aria-label', words.aria);
         button.setAttribute('aria-busy', String(words.busy));
-        button.title = state.path ? `${state.path}\n${words.action ? words.action : 'Change dataset'}` : `Open a dataset (${shortcut})`;
+        button.title = isGuest() ? state.path || '' : state.path ? `${state.path}\n${words.action ? words.action : 'Change dataset'}` : `Open a dataset (${shortcut})`;
         const icon = button.querySelector('.dataset-button-icon');
         if (icon) icon.className = `fas ${words.busy ? 'fa-hourglass' : state.status === 'nodata' || state.status === 'unavailable' ? 'fa-triangle-exclamation' : 'fa-database'} dataset-button-icon`;
         const action = button.querySelector('.dataset-button-action');

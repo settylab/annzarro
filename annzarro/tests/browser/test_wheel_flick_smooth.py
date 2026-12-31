@@ -6,7 +6,7 @@ follow each event as it arrives, in proportion. Each case sends such a flick thr
 CDP Input.dispatchMouseEvent (type mouseWheel) and records, every animation frame,
 the scrollTop of the page (#tile-container) and of the table body:
 
-- no run of more than 2 frames without movement while events arrive (a pause);
+- no run of more than 2 frames without movement while the content is behind the wheel (a pause; events that come late are none);
 - the content is never more than 1.5 events behind the wheel (no catch-up later);
 - no frame steps by more than 1.5 times the largest single event delta (a jump);
 - the total moved equals the sum of the deltas, across the hand-over from the table
@@ -60,6 +60,22 @@ def send(page, x, y, deltas):
     cdp.detach()
 
 
+def behind(frames, wheels, deltas):
+    """``(stall, lag)``: the longest run of frames without movement that began and stayed behind the wheel, and the most px it was behind."""
+    lag = stall = run = got = k = 0
+    start = before = frames[0][1] + frames[0][2]
+    for at, page, table in frames:
+        while k < len(wheels) and wheels[k] <= at:
+            got += deltas[k]
+            k += 1
+        now = page + table
+        late = got - (now - start)
+        lag = max(lag, late)
+        run = run + 1 if now == before and late > 2 else 0          # 2 px: as the sum below
+        stall, before = max(stall, run), now
+    return stall, lag
+
+
 def measure(page, x, y, deltas):
     page.evaluate(RECORD)
     send(page, x, y, deltas)
@@ -67,21 +83,9 @@ def measure(page, x, y, deltas):
     rec = page.evaluate("() => { window.__flick.stop = true; return window.__flick; }")
     frames, wheels = rec["frames"], rec["wheels"]
     assert len(wheels) == len(deltas), (len(wheels), len(deltas))
-    first, last = wheels[0], wheels[-1] + 16
+    stall, lag = behind(frames, wheels, rec["dys"])
     moves = [(b[1] + b[2]) - (a[1] + a[2]) for a, b in zip(frames, frames[1:])]
-    during = [m for (a, b), m in zip(zip(frames, frames[1:]), moves) if first <= b[0] <= last]
-    stall = run = 0
-    for m in during:
-        run = run + 1 if m == 0 else 0
-        stall = max(stall, run)
     final = frames[-1]
-    # lag: delivered minus moved at each frame; the pause and the catch-up show here
-    lag, k, got = 0, 0, 0
-    for fr in frames:
-        while k < len(wheels) and wheels[k] <= fr[0]:
-            got += rec["dys"][k]
-            k += 1
-        lag = max(lag, got - (fr[1] + fr[2] - frames[0][1] - frames[0][2]))
     return {"lag": round(lag), "stall": stall, "step": max(abs(m) for m in moves), "maxdelta": max(deltas),
             "moved": final[1] + final[2] - frames[0][1] - frames[0][2], "sum": sum(deltas),
             "page": final[1], "table": final[2]}
@@ -130,3 +134,10 @@ def _case(server, browser, name):
 @pytest.mark.parametrize("name", ["slow_in_table", "slow_across", "in_table", "at_table_end", "across_handover", "over_page"])
 def test_flick_moves_at_once(server, browser, name):
     check(_case(server, browser, name))
+
+
+def test_a_wheel_that_pauses_is_no_stall_and_a_page_that_pauses_is():
+    frames = lambda tops: [(16 * n, top, 0) for n, top in enumerate(tops)]
+    assert behind(frames([0, 50, 50, 50, 50, 50, 50, 150]), [10, 100], [50, 100]) == (0, 0)
+    assert behind(frames([0, 50, 50, 50, 50, 50, 50, 150]), [10, 20], [50, 100]) == (5, 100)
+    assert behind(frames([0, 0, 0, 0, 0]), [10], [50]) == (4, 50), "a page that does not move at all"

@@ -38,7 +38,7 @@ from typing import Any, Callable, Dict, Iterator, NamedTuple, Optional
 import numpy as np
 
 from . import categories as category_rules
-from . import axis_length, cost_limits
+from . import axis_length, cost_limits, names_gateway
 from . import gene_score as gs
 from .zarr_reader import MissingKeyError
 
@@ -183,6 +183,14 @@ def _is_zarr(reader) -> bool:
     return not isinstance(reader, h5adReader)
 
 
+def _is_bounded_index(store, key) -> bool:
+    """Whether obs column ``key`` names the cells while an agent's tool runs: it is read through the reader then (``names_gateway``), never here."""
+    if not names_gateway.active() or "obs" not in store:
+        return False
+    index = store["obs"].attrs.get("_index", "_index")
+    return key == (index.decode() if isinstance(index, bytes) else index)
+
+
 def _plain_array(node, ndim: int) -> bool:
     return (not is_group(node) and getattr(node, "shape", None) is not None and len(node.shape) == ndim
             and np.dtype(node.dtype).kind in "biuf")
@@ -267,14 +275,14 @@ def _plain_obs(reader, dataset_path: str, key: str, idx: np.ndarray, run: Option
         from . import h5ad_reader as h5
         with root(reader, dataset_path) as store:
             node = store["obs"][key] if "obs" in store and key in store["obs"] else None
-            if (node is None or is_group(node) or len(node.shape) != 1 or np.dtype(node.dtype).kind not in "biuf"
+            if (node is None or _is_bounded_index(store, key) or is_group(node) or len(node.shape) != 1 or np.dtype(node.dtype).kind not in "biuf"
                     or isinstance(node.attrs.get("categories"), h5py.Reference)):
                 return None
             return np.asarray(node[run[0]:run[1]]) if run is not None else np.asarray(h5._values(node, idx))
     from .zarr_reader import take_rows
     with root(reader, dataset_path) as store:
         node = store["obs"][key] if "obs" in store and key in store["obs"] else None
-        if node is None or not _plain_array(node, 1):
+        if node is None or _is_bounded_index(store, key) or not _plain_array(node, 1):
             return None
         return np.asarray(node[run[0]:run[1]]) if run is not None else np.asarray(take_rows(node, idx))
 
@@ -322,6 +330,8 @@ def _direct_obs(reader, dataset_path: str, key: str):
         return None, None
     with root(reader, dataset_path) as store:
         node = store["obs"][key]
+        if _is_bounded_index(store, key):
+            return None, None
         if _plain_array(node, 1):
             return _Direct(array=node, dtype=node.dtype), None
         if (is_group(node) and node.attrs.get("encoding-type") == "categorical" and "codes" in node
@@ -365,7 +375,7 @@ def _text_slabs(reader, dataset_path, key, rows, total, should_stop) -> Iterator
     for a, b in _spans(total):
         _guard(should_stop)
         with root(reader, dataset_path) as store:
-            vals = _read_text(reader, store["obs"][key], _index(rows, a, b), _run(rows, a, b))
+            vals = np.asarray(reader.get_cell_gene_names_at(dataset_path, "cells", _index(rows, a, b)), dtype=object) if _is_bounded_index(store, key) else _read_text(reader, store["obs"][key], _index(rows, a, b), _run(rows, a, b))
         missing = np.fromiter((v is None for v in vals), dtype=bool, count=vals.size)
         if missing.all():
             continue

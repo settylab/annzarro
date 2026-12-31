@@ -43,7 +43,9 @@ const chrome = require('./window-chrome');
 const logic = require('./dataset-open-logic');
 const { createDatasetOpener } = require('./dataset-open');
 const stateLogic = require('./state-logic');
+const { createAgents } = require('./agents-main');
 const shellLogic = require('./shell-logic');
+const contract = require('./contract');
 const settingsLogic = require('./settings-logic');
 const dataFolder = require('./data-folder-logic');
 const { createSettingsWindow } = require('./settings-window');
@@ -159,6 +161,17 @@ function stateDir() {
     return stateLogic.stateDirFor(app.getPath('userData'));
 }
 
+// Agent connections: the owner header of the app's own requests and the hidden window that draws (agents-main.js)
+let agents = null;
+function setupAgents() {
+    agents = createAgents({
+        BrowserWindow, log, stateDir, session: session.defaultSession,
+        mainWindows: () => registry.size,
+        // the app's server wants its token on every request, the agent routes included
+        serverHeaders: (url, headers) => shellLogic.headersWithToken(url, serverUrl, serverToken, headers),
+    });
+}
+
 /**
  * The executable and leading arguments that run `annzarro`.
  */
@@ -168,11 +181,11 @@ function serverCommand() {
         return { command: process.env.ANNZARRO_SERVER_BINARY, args: [] };
     }
     if (app.isPackaged) {
-        return { command: path.join(process.resourcesPath, 'server', exe), args: [] };
+        return { command: path.join(process.resourcesPath, 'server', exe), args: [] }; // contract-value-ok: the directory of the bundled server, not the handshake label
     }
     // Source checkout: a server frozen by scripts/build_server.py, if any,
     // else the checkout's own Python package.
-    const frozen = path.join(__dirname, 'server', 'annzarro-server', exe);
+    const frozen = path.join(__dirname, 'server', 'annzarro-server', exe); // contract-value-ok: the directory of the bundled server, not the handshake label
     if (fs.existsSync(frozen)) {
         return { command: frozen, args: [] };
     }
@@ -230,9 +243,9 @@ function waitForServer(url, proc, instanceId, token) {
                 // The first probe carries no secret: whoever holds the port might not be our server. Our server names itself
                 // (X-AnnZarro-Instance) on every answer, a refusal included; only then does the token go to it. Another
                 // AnnZarro that took the same port a moment earlier names another instance.
-                const probe = await fetch(`${url}/api/v1/datasets`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
-                if (probe.headers.get('x-annzarro-instance') === instanceId) {
-                    const response = await fetch(`${url}/api/v1/datasets`, {
+                const probe = await fetch(`${url}/api/v1/datasets`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) }); // contract-value-ok: the datasets route the app waits for, not the agent interface
+                if (probe.headers.get(contract.headers.instance) === instanceId) {
+                    const response = await fetch(`${url}/api/v1/datasets`, { // contract-value-ok: the datasets route the app waits for, not the agent interface
                         headers: { [shellLogic.TOKEN_HEADER]: token },
                         signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
                     });
@@ -241,7 +254,7 @@ function waitForServer(url, proc, instanceId, token) {
             } catch (err) {
                 // not listening yet, or a probe that timed out
             }
-            if (!done) setTimeout(attempt, 300);
+            if (!done) setTimeout(attempt, 300); // contract-value-ok: milliseconds between two probes of the server, not limits.unlockKeyS
         };
         attempt();
     });
@@ -305,6 +318,7 @@ async function startServerOn(port, dataDir) {
         if (serverProcess === proc) {
             serverProcess = null;
             serverToken = null;
+            agents.stop();
             settingsToken = null;
             // the Settings page needs the server: it closes with it (Settings... then shows the error page, see openSettings)
             if (settingsWin) settingsWin.close();
@@ -335,6 +349,9 @@ async function startServerOn(port, dataDir) {
     log.info(`Server ready at ${url}`);
     // A stable line for scripts that launch the app and wait for it.
     console.log(`ANNZARRO_DESKTOP_READY ${url}`);
+    // before the page loads, so its first agent request already carries the owner token
+    const agentsOn = await agents.start(url);
+    if (appMenu) appMenu.setAgents(agentsOn);
     await applyServerSettings(url);
 }
 
@@ -348,7 +365,7 @@ async function startServerOn(port, dataDir) {
  */
 async function applyServerSettings(url) {
     try {
-        const response = await serverFetch(`${url}/api/v1/auth/me`);
+        const response = await serverFetch(`${url}/api/v1/auth/me`); // contract-value-ok: the sign-in route, not the agent interface
         if (response.ok) {
             const me = await response.json();
             if (appMenu) appMenu.setCanRefresh(me.can_refresh !== false);
@@ -359,7 +376,7 @@ async function applyServerSettings(url) {
     try {
         const [types, policy] = await Promise.all([
             serverFetch(`${url}/static/js/panels/panel-types.json`),
-            serverFetch(`${url}/api/v1/policy/effective`),
+            serverFetch(`${url}/api/v1/policy/effective`), // contract-value-ok: the effective-policy route, not the agent interface
         ]);
         if (!types.ok) return;
         const values = policy.ok ? (await policy.json()).values : null;
@@ -382,6 +399,7 @@ function stopServer() {
     const proc = serverProcess;
     serverProcess = null;
     serverUrl = null;
+    if (agents) agents.stop();      // a quit can come before the app is ready
     serverToken = null;
     settingsToken = null;
     if (!proc || proc.exitCode !== null) return Promise.resolve();
@@ -451,8 +469,13 @@ function loadUi(win) {
  * and state folders as the running server. Resolves {code, stdout, stderr}.
  */
 function runCli(command, extra = []) {
+    return runCommand(stateLogic.cliArgs(command, { dataDir: appDataPath, stateDir: stateDir() }, extra));
+}
+
+/** Run the bundled program with these arguments as they are. */
+function runCommand(words) {
     const { command: exe, args, cwd } = serverCommand();
-    const fullArgs = args.concat(stateLogic.cliArgs(command, { dataDir: appDataPath, stateDir: stateDir() }, extra));
+    const fullArgs = args.concat(words);
     return new Promise((resolve) => {
         const proc = spawn(exe, fullArgs, {
             cwd: cwd || app.getPath('userData'),
@@ -571,6 +594,14 @@ async function loadWindow(entry) {
     }
 }
 
+/** Agents are on: the bundled command finds this server's encrypted address, checks its key and gets an unlock key there. */
+async function smokeAgents() {
+    const run = await runCommand(['agent', 'unlock', '--state-dir', stateDir()]); // contract-value-ok: the name of the command, not handshake.purposeUnlock
+    if (run.code !== 0 || !run.stdout.startsWith('Unlock key')) {
+        throw new Error(`\`agent unlock\` failed (${run.code}): ${run.stderr.trim()}`);
+    }
+}
+
 /**
  * ANNZARRO_DESKTOP_SMOKE=1: the window has loaded the UI from the bundled
  * server; check the page and the dataset list, then quit.
@@ -580,10 +611,10 @@ async function smokeCheck(win) {
     const hasPlotly = await win.webContents.executeJavaScript(
         'new Promise(r => { const t = Date.now(); (function w() { if (window.Plotly) r(true); ' +
         'else if (Date.now() - t > 30000) r(false); else setTimeout(w, 200); })(); })');
-    const response = await serverFetch(`${serverUrl}/api/v1/datasets`);
+    const response = await serverFetch(`${serverUrl}/api/v1/datasets`); // contract-value-ok: the datasets route of the smoke check, not the agent interface
     const datasets = await response.json();
     if (!hasPlotly || !response.ok) {
-        throw new Error(`UI loaded without Plotly (${hasPlotly}) or /api/v1/datasets failed (${response.status})`);
+        throw new Error(`UI loaded without Plotly (${hasPlotly}) or /api/v1/datasets failed (${response.status})`); // contract-value-ok: the datasets route named in the smoke check message, not the agent interface
     }
     // The preload marks <html> for the frame this platform has (no frame flag on Linux)
     const frame = await win.webContents.executeJavaScript(
@@ -591,6 +622,7 @@ async function smokeCheck(win) {
     if (frame !== (chrome.frameFlag(process.platform) || '')) {
         throw new Error(`<html data-desktop-frame> is "${frame}" on ${process.platform}`);
     }
+    if (process.env.ANNZARRO_AGENT_CONNECTIONS) await smokeAgents();
     if (externalRequests.length) {
         throw new Error(`the UI requested external resources: ${externalRequests.join(', ')}`);
     }
@@ -616,7 +648,7 @@ function createWindow({ from = null } = {}) {
         width: 1200,
         height: 800,
         minWidth: 800,
-        minHeight: 600,
+        minHeight: 600, // contract-value-ok: a window height in pixels, not limits.viewResendS
         ...position,
         show: !SMOKE,
         // Linux keeps its native frame: the menu bar shows on Alt and under the page's menu button, not twice
@@ -704,6 +736,8 @@ function createWindow({ from = null } = {}) {
         });
     });
 
+    // never unseen: the hidden window that draws for agents goes with the last window (agents-main.js)
+    win.on('closed', () => { if (agents) agents.reconcile(); });
     loadWindow(entry);
     return entry;
 }
@@ -1078,6 +1112,11 @@ function setupIpcHandlers() {
     handleFromWindow('app:opensLast', false, (entry) => shellLogic.opensLast({ windows: registry.routing(), id: entry.id }));
     // The page reports the dataset it has open, wherever it was opened from
     handleFromWindow('app:datasetOpened', false, (entry, event, p) => opener.datasetOpened(p, entry.win));
+    // The page: an allowed agent that is not paused exists, so a hidden window may draw (static/js/agents/desktop-page.js)
+    handleFromWindow('app:agentLane', false, (entry, event, wanted) => {
+        agents.setWanted(wanted);
+        return true;
+    });
     // Kept until the page's folder button moves to app:openDataset
     handleFromWindow('app:selectDirectory', null, async (entry) => {
         const result = await dialog.showOpenDialog(entry.win, { properties: ['openDirectory'] });
@@ -1090,6 +1129,8 @@ function setupIpcHandlers() {
         appDataPath,
         dataDirFixed: Boolean(process.env[dataFolder.ENV_VAR]),
         serverCommand: serverCommand().command,
+        // the program the app ships, for the command of the Agents panel's Connect text; none for a source checkout's `python -m`
+        cliPath: serverCommand().args.length ? null : serverCommand().command,
         logFile: log.transports.file.getFile().path,
     }));
     handleFromWindow('app:getSystemInfo', null, () => ({
@@ -1186,13 +1227,16 @@ if (!app.requestSingleInstanceLock()) {
         }
         // The server answers only requests that carry this run's token: add it to every request of a window to the app's own
         // server, and to no other (shell-logic.headersWithToken decides by origin)
+        // Electron keeps one listener per session: this one also asks the agent wiring for the owner header (agents-main.js)
         session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
             const win = settingsWin && settingsWin.window;
             const fromSettings = Boolean(win) && !win.isDestroyed() && details.webContentsId === win.webContents.id;
-            callback({ requestHeaders: shellLogic.headersWithToken(details.url, serverUrl, serverToken, details.requestHeaders, settingsToken, fromSettings) });
+            const headers = shellLogic.headersWithToken(details.url, serverUrl, serverToken, details.requestHeaders, settingsToken, fromSettings);
+            callback({ requestHeaders: agents ? agents.requestHeaders(details, headers) : headers });
         });
         loadShellSettings();
         setupIpcHandlers();
+        setupAgents();
         settingsWin = createSettingsWindow({
             BrowserWindow, ipcMain, shell, nativeTheme, log,
             preload: path.join(__dirname, 'settings-preload.js'),

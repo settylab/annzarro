@@ -1,0 +1,812 @@
+[
+ {
+  "name": "defaults",
+  "raw": {
+   "genes": [
+    "b",
+    "a"
+   ]
+  },
+  "recipe": {
+   "genes": [
+    "a",
+    "b"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "both sides count as up",
+  "raw": {
+   "genes": [
+    "a",
+    "b"
+   ],
+   "down": [
+    "b",
+    "c"
+   ]
+  },
+  "recipe": {
+   "genes": [
+    "a",
+    "b"
+   ],
+   "down": [
+    "c"
+   ],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "names cleaned",
+  "raw": {
+   "genes": [
+    "b",
+    "",
+    "a",
+    "a",
+    3,
+    null
+   ],
+   "down": "c"
+  },
+  "recipe": {
+   "genes": [
+    "a",
+    "b"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "unicode order",
+  "raw": {
+   "genes": [
+    "😀",
+    "Ａ",
+    "z"
+   ]
+  },
+  "recipe": {
+   "genes": [
+    "z",
+    "😀",
+    "Ａ"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "clip zero",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "clip": 0
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "clip text",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "clip": "abc"
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "clip null",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "clip": null
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": null,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "clip kept",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "clip": 2.5
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 2.5,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "seed negative",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "seed": -1
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "seed whole float",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "seed": 3
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": 3,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "seed fraction",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "seed": 3.5
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "seed kept",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "seed": 7
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": 7,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "detect_above negative",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "detect_above": -0.5
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "detect_above text",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "detect_above": "x"
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "detect_above kept",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "detect_above": 0.25
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0.25,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "bins whole float",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "bins": 12
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 12,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "bins fraction",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "bins": 3.5
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "bins out of range",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "bins": 1
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "bins too many",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "bins": 201
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "controls out of range",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "controls": 0
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "controls kept",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "controls": 1000
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 1000,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "down_weight unknown",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "down": [
+    "b"
+   ],
+   "down_weight": "both"
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [
+    "b"
+   ],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "down_weight side",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "down": [
+    "b"
+   ],
+   "down_weight": "side"
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [
+    "b"
+   ],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "side"
+  }
+ },
+ {
+  "name": "input empty",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "input": ""
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "input counts",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "input": "counts"
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "counts",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "method named",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "method": "control_adjusted"
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "control_adjusted",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "method unknown",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "method": "median"
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "method old id",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "method": "detected"
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "fraction_of_genes",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "method override",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "method": "sum"
+  },
+  "method": "mean",
+  "layer": "counts",
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "counts",
+   "method": "mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "offered list",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "offered": [
+    "sum",
+    "mean"
+   ]
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "layers list",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "layers": [
+    "counts",
+    "X"
+   ]
+  },
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "zscore_mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ },
+ {
+  "name": "offered list, caller names both",
+  "raw": {
+   "genes": [
+    "a"
+   ],
+   "offered": [
+    "sum"
+   ],
+   "layers": [
+    "counts"
+   ]
+  },
+  "method": "mean",
+  "layer": "X",
+  "recipe": {
+   "genes": [
+    "a"
+   ],
+   "down": [],
+   "input": "X",
+   "method": "mean",
+   "clip": 10,
+   "seed": null,
+   "bins": 25,
+   "controls": 50,
+   "detect_above": 0,
+   "version": 1,
+   "down_weight": "gene"
+  }
+ }
+]

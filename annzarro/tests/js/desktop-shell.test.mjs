@@ -903,6 +903,19 @@ test('the dialog print switch prints the prompt only when asked to', () => {
     }
 });
 
+test('File > Agents... is there only when agents are on (M3-CONTRACT 10.4)', () => {
+    for (const platform of ['darwin', 'win32', 'linux']) {
+        const off = shell.fileMenuItems({ platform, hasWindow: true, recents: [] });
+        assert.equal(off.some((i) => i.id === 'agents'), false, platform);
+        const file = shell.menuTemplate({ platform, hasWindow: true, recents: [], agents: true }).find((i) => i.label === 'File').submenu;
+        const item = file.find((i) => i.id === 'agents');
+        assert.deepEqual([item.label, item.action, item.opens], ['Agents…', 'open-agents', true], platform);
+        const at = file.indexOf(item);
+        assert.equal(file[at + 1].type, 'separator', platform);
+        assert.notEqual(file[at - 1].id, 'agents', platform);
+    }
+});
+
 test('a log file counts as inside a test profile only when it lies below it', () => {
     assert.equal(shell.logInsideProfile('/t/profile', '/t/profile/logs/main.log'), true);
     assert.equal(shell.logInsideProfile('/t/profile/', '/t/profile/logs/main.log'), true);
@@ -1046,4 +1059,13 @@ test('a test profile stands for the home only while the home is the account\'s r
     assert.equal(p('C:\\Temp\\scratch', 'C:\\Users\\u', 'win32'), 'C:\\Temp\\scratch');
     // macOS paths differ by case on a case-sensitive volume
     assert.equal(p('/users/u', '/Users/u', 'darwin'), '/users/u');
+});
+
+test('the desktop guide names every item of the File menu, Agents included', () => {
+    const guide = fs.readFileSync(new URL('../../../docs/getting-started/desktop-app.md', import.meta.url), 'utf8').replaceAll('…', '...');
+    for (const platform of ['darwin', 'win32', 'linux']) {
+        const file = shell.menuTemplate({ platform, hasWindow: true, hasDataset: true, recents: [], agents: true }).find((i) => i.label === 'File').submenu;
+        const labels = file.filter((i) => i.label).map((i) => i.label.replace('…', '...').replace('&&', '&'));
+        assert.deepEqual(labels.filter((label) => !guide.includes(`**${label}**`)), [], platform);
+    }
 });

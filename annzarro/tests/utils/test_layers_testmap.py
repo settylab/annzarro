@@ -31,7 +31,7 @@ def _repo(tmp_path, files=None):
     _git(repo, "init", "-q")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "m")
-    sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8").stdout.strip()
     return repo, sha
 
 
@@ -93,7 +93,7 @@ def test_sources_and_tests_carry_the_blobs_and_line_counts_at_the_map_commit(tmp
     rec = tmp_path / "rec"
     _sample(rec)
     out, repo, sha, _ = _build(tmp_path, str(rec))
-    blob = subprocess.run(["git", "-C", str(repo), "rev-parse", sha + ":static/js/a.js"], capture_output=True, text=True).stdout.strip()
+    blob = subprocess.run(["git", "-C", str(repo), "rev-parse", sha + ":static/js/a.js"], capture_output=True, text=True, encoding="utf-8").stdout.strip()
     with testmap.TestMap(out) as tm:
         assert tm.sources()["static/js/a.js"] == (blob, 20)
         assert tm.sources()["annzarro/s.py"][1] == 10

@@ -16,6 +16,7 @@ import { sleep, abortError, asCancelled } from './utils/load-scope.js';
 import { CacheManager } from './cache-manager.js';
 import { BINARY_FORMAT, categoricalValues, decodeVector, isBinaryResponse, toJSONShape } from './utils/wire.js';
 import { PackedNames, categoryCodesFromJSON, namesReplyPlan } from './utils/packed-names.js';
+import { isGuest } from './utils/guest.js';
 import { RemoteNames } from './utils/remote-names.js';
 import { prewarmWhenCurrent } from './utils/prewarm-delay.js';
 // A /cells body above this size is read as a stream into PackedNames
@@ -446,6 +447,7 @@ const DataManager = (function() {
      * @returns {Promise<Array>} - List of datasets
      */
     async function loadDatasets(signal = null) {
+        if (isGuest()) return [];           // there is one, and it is open
         try {
             const data = await _fetchWithCache(Config.API.DATASETS, {}, signal);
             return data;
@@ -1253,7 +1255,8 @@ const DataManager = (function() {
      * @param {string[]} names
      */
     function cellRowHints(names) {
-        const known = _currentDataset ? _rowsFor(_currentDataset).rows : new Map();
+        // only read: the rows of a dataset stay while another one is open for a moment (one that does not open)
+        const known = _currentDataset && _cellRows.datasetPath === _currentDataset ? _cellRows.rows : new Map();
         const out = {};
         for (const name of names) {
             if (typeof name === 'string' && known.has(name)) out[name] = known.get(name);

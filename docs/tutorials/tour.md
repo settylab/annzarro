@@ -65,7 +65,7 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 3. In the Welcome tile, under "Create new panel", click **Cell Plot** (the tile lists nine panel types; this
    tour uses the first three). A new panel opens with its controls showing, and **Equal aspect** on. Set:
    - **X** `obsm` · `X_umap` · `0`; **Y** `obsm` · `X_umap` · `1`.
-   - **Color** `obsp` · `diffusion_distance`. The third dropdown now reads "Focused cell
+   - **Color by** `obsp` · `diffusion_distance`. The third dropdown now reads "Focused cell
      HSPC_Old_1#…": the colour is that cell's row.
    - **Map** `Blues`, and leave **Reverse** off. Blues runs from dark to light, so the cells
      near the focused cell are dark blue, and the far ones are light grey and keep the
@@ -82,7 +82,7 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
    :alt: Cell plot controls. X obsm X_umap 0, Y obsm X_umap 1, Color obsp diffusion_distance "Focused cell HSPC_Old_1#", Map Blues with Reverse and Strong on top off, Min 0, Max 10 and Lock range active.
    :width: 70%
 
-   The open padlock beside the third Color dropdown means the panel follows the focused cell.
+   The open padlock beside the third **Color by** dropdown means the panel follows the focused cell.
    ```
 
 4. Click the title in the tile header and rename the panel "Diffusion distance from the
@@ -130,7 +130,7 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 To see where each click lands, put a cell-type map beside the distance panel.
 
 5. Click **Split side by side** (the first of the two split icons in the tile header). In the
-   new "Add new panel" tile choose **Cell Plot**: UMAP axes as before, **Color** `obs` ·
+   new "Add new panel" tile choose **Cell Plot**: UMAP axes as before, **Color by** `obs` ·
    `highres_celltype`, **Palette** "Dataset colors" (or "Default colors" when the dataset stores none). Close its
    controls.
 6. Hover over cells in the distance panel: the label shows the cell ID and `highres_celltype`.
@@ -208,15 +208,15 @@ driven by the focused cell and the bottom row by the focused gene.
 9. Close the cell-type panel (× in its header), then focus the HSC again (step 2).
 10. **Top right: the focused cell's row of a layer.** Click **Split side by side** on the distance
     tile and choose **Gene Plot**. Set **X** `var` · `kompot_de_Young_to_Old_mean_lfc`
-    and **Y** `var` · `kompot_de_Young_to_Old_mahalanobis` (a volcano), **Color**
+    and **Y** `var` · `kompot_de_Young_to_Old_mahalanobis` (a volcano), **Color by**
     `layer` · `kompot_de_Young_to_Old_fold_change`. The third dropdown reads "Focused cell …".
     Choose **Map** `RdBu` and click **Center at 0**.
 11. **Bottom left: the focused gene's column of the same layer.** Click **Split top and bottom**
-    (the second split icon) on the distance tile, choose **Cell Plot**, UMAP axes, **Color**
+    (the second split icon) on the distance tile, choose **Cell Plot**, UMAP axes, **Color by**
     `layer` · `kompot_de_Young_to_Old_fold_change` (third dropdown "Focused gene H2-Q7"),
     **Map** `RdBu`, **Center at 0**.
 12. **Bottom right: the focused gene's row of varp.** Click **Split top and bottom** on the gene
-    plot, choose **Gene Plot**, volcano axes, **Color** `varp` · `spearman_fold_change` (third
+    plot, choose **Gene Plot**, volcano axes, **Color by** `varp` · `spearman_fold_change` (third
     dropdown "Focused gene H2-Q7"). Choose **Map** `RdBu`, type `-1` in **Min** and `1`
     in **Max**, and click **Lock range**, so that a colour means the same ρ for every gene you
     focus.
@@ -289,12 +289,12 @@ A lock pins one panel's slice to the cell or gene it shows now, while the other 
 following the focus. This is how you compare two cells or two genes side by side
 ({doc}`cells-and-genes` compares two cells gene by gene this way).
 
-16. Open the top-left panel's controls and click the padlock right of the third **Color**
+16. Open the top-left panel's controls and click the padlock right of the third **Color by**
     dropdown. It turns blue and its tooltip reads "Unlock (follow focused element)".
 
     ```{figure} ../_static/screens/paper/fig1-4-lock-button.png
     :class: screenshot
-    :alt: The Color selector of the distance panel with the padlock closed and blue.
+    :alt: The Color by selector of the distance panel with the padlock closed and blue.
     :width: 70%
     ```
 
@@ -330,7 +330,7 @@ The paper's overview screenshot combines a cells × cells row (there the walk, h
 distance), a volcano, a fold-change map and a cell table. From the grid of section 4:
 
 18. Unlock the distance panel, and focus `H2-Q7` and the HSC again.
-19. In the top-right gene plot (the cell's row of the layer), change **Color** to `varp` ·
+19. In the top-right gene plot (the cell's row of the layer), change **Color by** to `varp` ·
     `spearman_fold_change` with **Map** `RdBu`, **Min** `-1`, **Max** `1` and **Lock
     range**, as in step 12. Close the bottom-right volcano with × in its header; the top-right
     one now holds the same view.
@@ -384,7 +384,7 @@ needs no new data from the server, because the plot already holds every cell.
     The table with its controls open and the two conditions.
     ```
 
-25. Click **Split side by side** on the table and add a **Cell Plot**: UMAP axes, **Color**
+25. Click **Split side by side** on the table and add a **Cell Plot**: UMAP axes, **Color by**
     `obs` · `kompot_da_Young_to_Old_lfc_zscore`, **Map** `RdBu`, **Center at 0**.
 26. In the plot's controls set **Table** to the table (it is listed by its title).
     Cells the filter removes turn grey; the eye button beside it ("Toggle between colouring

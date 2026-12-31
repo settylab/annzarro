@@ -1,0 +1,2132 @@
+{
+ "_comment": "Written by annzarro/tests/js/count-value-vectors.test.mjs from the page's own shareValues and measureValues; do not edit.",
+ "share_bases": [
+  "all",
+  "x",
+  "split",
+  "row",
+  "column",
+  "total"
+ ],
+ "measure_stats": [
+  "mean",
+  "fraction_of_cells",
+  "mean_expressing",
+  "sum",
+  "sd",
+  "fraction_of_total",
+  "zscore"
+ ],
+ "shares": [
+  {
+   "kind": "share",
+   "case": "bar x by split, an x level and a split level with no cell",
+   "base": "all",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 3
+    },
+    {
+     "input": "split",
+     "levels": 2
+    }
+   ],
+   "counts": [
+    3,
+    0,
+    0,
+    0,
+    5,
+    0
+   ],
+   "values": [
+    0.375,
+    0,
+    0,
+    0,
+    0.625,
+    0
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x by split, an x level and a split level with no cell",
+   "base": "x",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 3
+    },
+    {
+     "input": "split",
+     "levels": 2
+    }
+   ],
+   "counts": [
+    3,
+    0,
+    0,
+    0,
+    5,
+    0
+   ],
+   "values": [
+    1,
+    0,
+    null,
+    null,
+    1,
+    0
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x by split, an x level and a split level with no cell",
+   "base": "split",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 3
+    },
+    {
+     "input": "split",
+     "levels": 2
+    }
+   ],
+   "counts": [
+    3,
+    0,
+    0,
+    0,
+    5,
+    0
+   ],
+   "values": [
+    0.375,
+    null,
+    0,
+    null,
+    0.625,
+    null
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x by split, an x level and a split level with no cell",
+   "base": "row",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 3
+    },
+    {
+     "input": "split",
+     "levels": 2
+    }
+   ],
+   "counts": [
+    3,
+    0,
+    0,
+    0,
+    5,
+    0
+   ],
+   "values": [
+    0.375,
+    0,
+    0,
+    0,
+    0.625,
+    0
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x by split, an x level and a split level with no cell",
+   "base": "column",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 3
+    },
+    {
+     "input": "split",
+     "levels": 2
+    }
+   ],
+   "counts": [
+    3,
+    0,
+    0,
+    0,
+    5,
+    0
+   ],
+   "values": [
+    1,
+    0,
+    null,
+    null,
+    1,
+    0
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x by split, an x level and a split level with no cell",
+   "base": "total",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 3
+    },
+    {
+     "input": "split",
+     "levels": 2
+    }
+   ],
+   "counts": [
+    3,
+    0,
+    0,
+    0,
+    5,
+    0
+   ],
+   "values": [
+    0.375,
+    0,
+    0,
+    0,
+    0.625,
+    0
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "heatmap x by y, a y level with no cell",
+   "base": "all",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 2
+    },
+    {
+     "input": "y",
+     "levels": 3
+    }
+   ],
+   "counts": [
+    4,
+    0,
+    2,
+    1,
+    0,
+    6
+   ],
+   "values": [
+    0.3076923076923077,
+    0,
+    0.15384615384615385,
+    0.07692307692307693,
+    0,
+    0.46153846153846156
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "heatmap x by y, a y level with no cell",
+   "base": "x",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 2
+    },
+    {
+     "input": "y",
+     "levels": 3
+    }
+   ],
+   "counts": [
+    4,
+    0,
+    2,
+    1,
+    0,
+    6
+   ],
+   "values": [
+    0.6666666666666666,
+    0,
+    0.3333333333333333,
+    0.14285714285714285,
+    0,
+    0.8571428571428571
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "heatmap x by y, a y level with no cell",
+   "base": "split",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 2
+    },
+    {
+     "input": "y",
+     "levels": 3
+    }
+   ],
+   "counts": [
+    4,
+    0,
+    2,
+    1,
+    0,
+    6
+   ],
+   "values": [
+    0.3076923076923077,
+    0,
+    0.15384615384615385,
+    0.07692307692307693,
+    0,
+    0.46153846153846156
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "heatmap x by y, a y level with no cell",
+   "base": "row",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 2
+    },
+    {
+     "input": "y",
+     "levels": 3
+    }
+   ],
+   "counts": [
+    4,
+    0,
+    2,
+    1,
+    0,
+    6
+   ],
+   "values": [
+    0.8,
+    null,
+    0.25,
+    0.2,
+    null,
+    0.75
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "heatmap x by y, a y level with no cell",
+   "base": "column",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 2
+    },
+    {
+     "input": "y",
+     "levels": 3
+    }
+   ],
+   "counts": [
+    4,
+    0,
+    2,
+    1,
+    0,
+    6
+   ],
+   "values": [
+    0.6666666666666666,
+    0,
+    0.3333333333333333,
+    0.14285714285714285,
+    0,
+    0.8571428571428571
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "heatmap x by y, a y level with no cell",
+   "base": "total",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 2
+    },
+    {
+     "input": "y",
+     "levels": 3
+    }
+   ],
+   "counts": [
+    4,
+    0,
+    2,
+    1,
+    0,
+    6
+   ],
+   "values": [
+    0.3076923076923077,
+    0,
+    0.15384615384615385,
+    0.07692307692307693,
+    0,
+    0.46153846153846156
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x alone: a base on an input the table lacks is the total",
+   "base": "all",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 4
+    }
+   ],
+   "counts": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "values": [
+    0.1,
+    0.2,
+    0.3,
+    0.4
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x alone: a base on an input the table lacks is the total",
+   "base": "x",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 4
+    }
+   ],
+   "counts": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "values": [
+    1,
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x alone: a base on an input the table lacks is the total",
+   "base": "split",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 4
+    }
+   ],
+   "counts": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "values": [
+    0.1,
+    0.2,
+    0.3,
+    0.4
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x alone: a base on an input the table lacks is the total",
+   "base": "row",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 4
+    }
+   ],
+   "counts": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "values": [
+    0.1,
+    0.2,
+    0.3,
+    0.4
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x alone: a base on an input the table lacks is the total",
+   "base": "column",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 4
+    }
+   ],
+   "counts": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "values": [
+    1,
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x alone: a base on an input the table lacks is the total",
+   "base": "total",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 4
+    }
+   ],
+   "counts": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "values": [
+    0.1,
+    0.2,
+    0.3,
+    0.4
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x alone with no cell counted",
+   "base": "all",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 2
+    }
+   ],
+   "counts": [
+    0,
+    0
+   ],
+   "values": [
+    null,
+    null
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x alone with no cell counted",
+   "base": "x",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 2
+    }
+   ],
+   "counts": [
+    0,
+    0
+   ],
+   "values": [
+    null,
+    null
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x alone with no cell counted",
+   "base": "split",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 2
+    }
+   ],
+   "counts": [
+    0,
+    0
+   ],
+   "values": [
+    null,
+    null
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x alone with no cell counted",
+   "base": "row",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 2
+    }
+   ],
+   "counts": [
+    0,
+    0
+   ],
+   "values": [
+    null,
+    null
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x alone with no cell counted",
+   "base": "column",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 2
+    }
+   ],
+   "counts": [
+    0,
+    0
+   ],
+   "values": [
+    null,
+    null
+   ]
+  },
+  {
+   "kind": "share",
+   "case": "bar x alone with no cell counted",
+   "base": "total",
+   "axes": [
+    {
+     "input": "x",
+     "levels": 2
+    }
+   ],
+   "counts": [
+    0,
+    0
+   ],
+   "values": [
+    null,
+    null
+   ]
+  }
+ ],
+ "measures": [
+  {
+   "kind": "measure",
+   "case": "an empty row, one cell, a constant row, a negative mean, nothing above, a large offset",
+   "stat": "mean",
+   "moments": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    3,
+    9,
+    1,
+    3,
+    4,
+    8,
+    16,
+    0,
+    0,
+    5,
+    10,
+    30,
+    2,
+    7,
+    3,
+    -6,
+    14,
+    0,
+    0,
+    2,
+    1,
+    1.5,
+    0,
+    0,
+    3,
+    3000003,
+    3000006000005,
+    3,
+    3000003
+   ],
+   "pooled": {
+    "n": 18,
+    "sum": 3000019,
+    "sumsq": 3000006000075.5
+   },
+   "values": [
+    null,
+    3,
+    2,
+    2,
+    -2,
+    0.5,
+    1000001
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "an empty row, one cell, a constant row, a negative mean, nothing above, a large offset",
+   "stat": "fraction_of_cells",
+   "moments": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    3,
+    9,
+    1,
+    3,
+    4,
+    8,
+    16,
+    0,
+    0,
+    5,
+    10,
+    30,
+    2,
+    7,
+    3,
+    -6,
+    14,
+    0,
+    0,
+    2,
+    1,
+    1.5,
+    0,
+    0,
+    3,
+    3000003,
+    3000006000005,
+    3,
+    3000003
+   ],
+   "pooled": {
+    "n": 18,
+    "sum": 3000019,
+    "sumsq": 3000006000075.5
+   },
+   "values": [
+    null,
+    1,
+    0,
+    0.4,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "an empty row, one cell, a constant row, a negative mean, nothing above, a large offset",
+   "stat": "mean_expressing",
+   "moments": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    3,
+    9,
+    1,
+    3,
+    4,
+    8,
+    16,
+    0,
+    0,
+    5,
+    10,
+    30,
+    2,
+    7,
+    3,
+    -6,
+    14,
+    0,
+    0,
+    2,
+    1,
+    1.5,
+    0,
+    0,
+    3,
+    3000003,
+    3000006000005,
+    3,
+    3000003
+   ],
+   "pooled": {
+    "n": 18,
+    "sum": 3000019,
+    "sumsq": 3000006000075.5
+   },
+   "values": [
+    null,
+    3,
+    0,
+    3.5,
+    0,
+    0,
+    1000001
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "an empty row, one cell, a constant row, a negative mean, nothing above, a large offset",
+   "stat": "sum",
+   "moments": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    3,
+    9,
+    1,
+    3,
+    4,
+    8,
+    16,
+    0,
+    0,
+    5,
+    10,
+    30,
+    2,
+    7,
+    3,
+    -6,
+    14,
+    0,
+    0,
+    2,
+    1,
+    1.5,
+    0,
+    0,
+    3,
+    3000003,
+    3000006000005,
+    3,
+    3000003
+   ],
+   "pooled": {
+    "n": 18,
+    "sum": 3000019,
+    "sumsq": 3000006000075.5
+   },
+   "values": [
+    null,
+    3,
+    8,
+    10,
+    -6,
+    1,
+    3000003
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "an empty row, one cell, a constant row, a negative mean, nothing above, a large offset",
+   "stat": "sd",
+   "moments": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    3,
+    9,
+    1,
+    3,
+    4,
+    8,
+    16,
+    0,
+    0,
+    5,
+    10,
+    30,
+    2,
+    7,
+    3,
+    -6,
+    14,
+    0,
+    0,
+    2,
+    1,
+    1.5,
+    0,
+    0,
+    3,
+    3000003,
+    3000006000005,
+    3,
+    3000003
+   ],
+   "pooled": {
+    "n": 18,
+    "sum": 3000019,
+    "sumsq": 3000006000075.5
+   },
+   "values": [
+    null,
+    0,
+    0,
+    1.4142135623730951,
+    0.8164965809277263,
+    0.7071067811865476,
+    0.8164716630493063
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "an empty row, one cell, a constant row, a negative mean, nothing above, a large offset",
+   "stat": "fraction_of_total",
+   "moments": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    3,
+    9,
+    1,
+    3,
+    4,
+    8,
+    16,
+    0,
+    0,
+    5,
+    10,
+    30,
+    2,
+    7,
+    3,
+    -6,
+    14,
+    0,
+    0,
+    2,
+    1,
+    1.5,
+    0,
+    0,
+    3,
+    3000003,
+    3000006000005,
+    3,
+    3000003
+   ],
+   "pooled": {
+    "n": 18,
+    "sum": 3000019,
+    "sumsq": 3000006000075.5
+   },
+   "values": [
+    null,
+    0.00009999936667067775,
+    0.000266664977788474,
+    0.00033333122223559253,
+    -0.0001999987333413555,
+    0.00003333312222355925,
+    99.99946667004443
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "an empty row, one cell, a constant row, a negative mean, nothing above, a large offset",
+   "stat": "zscore",
+   "moments": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    3,
+    9,
+    1,
+    3,
+    4,
+    8,
+    16,
+    0,
+    0,
+    5,
+    10,
+    30,
+    2,
+    7,
+    3,
+    -6,
+    14,
+    0,
+    0,
+    2,
+    1,
+    1.5,
+    0,
+    0,
+    3,
+    3000003,
+    3000006000005,
+    3,
+    3000003
+   ],
+   "pooled": {
+    "n": 18,
+    "sum": 3000019,
+    "sumsq": 3000006000075.5
+   },
+   "values": [
+    null,
+    -0.4472084078169462,
+    -0.44721109109869805,
+    -0.44721109109869805,
+    -0.4472218242257055,
+    -0.44721511602132585,
+    2.236067977474999
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a constant pool: every cell has one value, so the SD is 0",
+   "stat": "mean",
+   "moments": [
+    2,
+    4,
+    8,
+    1,
+    2,
+    3,
+    6,
+    12,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 5,
+    "sum": 10,
+    "sumsq": 20
+   },
+   "values": [
+    2,
+    2
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a constant pool: every cell has one value, so the SD is 0",
+   "stat": "fraction_of_cells",
+   "moments": [
+    2,
+    4,
+    8,
+    1,
+    2,
+    3,
+    6,
+    12,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 5,
+    "sum": 10,
+    "sumsq": 20
+   },
+   "values": [
+    0.5,
+    0
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a constant pool: every cell has one value, so the SD is 0",
+   "stat": "mean_expressing",
+   "moments": [
+    2,
+    4,
+    8,
+    1,
+    2,
+    3,
+    6,
+    12,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 5,
+    "sum": 10,
+    "sumsq": 20
+   },
+   "values": [
+    2,
+    0
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a constant pool: every cell has one value, so the SD is 0",
+   "stat": "sum",
+   "moments": [
+    2,
+    4,
+    8,
+    1,
+    2,
+    3,
+    6,
+    12,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 5,
+    "sum": 10,
+    "sumsq": 20
+   },
+   "values": [
+    4,
+    6
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a constant pool: every cell has one value, so the SD is 0",
+   "stat": "sd",
+   "moments": [
+    2,
+    4,
+    8,
+    1,
+    2,
+    3,
+    6,
+    12,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 5,
+    "sum": 10,
+    "sumsq": 20
+   },
+   "values": [
+    0,
+    0
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a constant pool: every cell has one value, so the SD is 0",
+   "stat": "fraction_of_total",
+   "moments": [
+    2,
+    4,
+    8,
+    1,
+    2,
+    3,
+    6,
+    12,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 5,
+    "sum": 10,
+    "sumsq": 20
+   },
+   "values": [
+    40,
+    60
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a constant pool: every cell has one value, so the SD is 0",
+   "stat": "zscore",
+   "moments": [
+    2,
+    4,
+    8,
+    1,
+    2,
+    3,
+    6,
+    12,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 5,
+    "sum": 10,
+    "sumsq": 20
+   },
+   "values": [
+    0,
+    0
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a pool that sums to 0",
+   "stat": "mean",
+   "moments": [
+    2,
+    1,
+    5,
+    1,
+    1,
+    2,
+    -1,
+    5,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 4,
+    "sum": 0,
+    "sumsq": 10
+   },
+   "values": [
+    0.5,
+    -0.5
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a pool that sums to 0",
+   "stat": "fraction_of_cells",
+   "moments": [
+    2,
+    1,
+    5,
+    1,
+    1,
+    2,
+    -1,
+    5,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 4,
+    "sum": 0,
+    "sumsq": 10
+   },
+   "values": [
+    0.5,
+    0
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a pool that sums to 0",
+   "stat": "mean_expressing",
+   "moments": [
+    2,
+    1,
+    5,
+    1,
+    1,
+    2,
+    -1,
+    5,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 4,
+    "sum": 0,
+    "sumsq": 10
+   },
+   "values": [
+    1,
+    0
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a pool that sums to 0",
+   "stat": "sum",
+   "moments": [
+    2,
+    1,
+    5,
+    1,
+    1,
+    2,
+    -1,
+    5,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 4,
+    "sum": 0,
+    "sumsq": 10
+   },
+   "values": [
+    1,
+    -1
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a pool that sums to 0",
+   "stat": "sd",
+   "moments": [
+    2,
+    1,
+    5,
+    1,
+    1,
+    2,
+    -1,
+    5,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 4,
+    "sum": 0,
+    "sumsq": 10
+   },
+   "values": [
+    1.5,
+    1.5
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a pool that sums to 0",
+   "stat": "fraction_of_total",
+   "moments": [
+    2,
+    1,
+    5,
+    1,
+    1,
+    2,
+    -1,
+    5,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 4,
+    "sum": 0,
+    "sumsq": 10
+   },
+   "values": [
+    null,
+    null
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a pool that sums to 0",
+   "stat": "zscore",
+   "moments": [
+    2,
+    1,
+    5,
+    1,
+    1,
+    2,
+    -1,
+    5,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 4,
+    "sum": 0,
+    "sumsq": 10
+   },
+   "values": [
+    0.31622776601683794,
+    -0.31622776601683794
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a level turned off leaves the pool",
+   "stat": "mean",
+   "moments": [
+    2,
+    4,
+    10,
+    1,
+    3,
+    4,
+    8,
+    20,
+    1,
+    3
+   ],
+   "pooled": {
+    "n": 6,
+    "sum": 12,
+    "sumsq": 30
+   },
+   "values": [
+    2,
+    2
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a level turned off leaves the pool",
+   "stat": "fraction_of_cells",
+   "moments": [
+    2,
+    4,
+    10,
+    1,
+    3,
+    4,
+    8,
+    20,
+    1,
+    3
+   ],
+   "pooled": {
+    "n": 6,
+    "sum": 12,
+    "sumsq": 30
+   },
+   "values": [
+    0.5,
+    0.25
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a level turned off leaves the pool",
+   "stat": "mean_expressing",
+   "moments": [
+    2,
+    4,
+    10,
+    1,
+    3,
+    4,
+    8,
+    20,
+    1,
+    3
+   ],
+   "pooled": {
+    "n": 6,
+    "sum": 12,
+    "sumsq": 30
+   },
+   "values": [
+    3,
+    3
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a level turned off leaves the pool",
+   "stat": "sum",
+   "moments": [
+    2,
+    4,
+    10,
+    1,
+    3,
+    4,
+    8,
+    20,
+    1,
+    3
+   ],
+   "pooled": {
+    "n": 6,
+    "sum": 12,
+    "sumsq": 30
+   },
+   "values": [
+    4,
+    8
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a level turned off leaves the pool",
+   "stat": "sd",
+   "moments": [
+    2,
+    4,
+    10,
+    1,
+    3,
+    4,
+    8,
+    20,
+    1,
+    3
+   ],
+   "pooled": {
+    "n": 6,
+    "sum": 12,
+    "sumsq": 30
+   },
+   "values": [
+    1,
+    1
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a level turned off leaves the pool",
+   "stat": "fraction_of_total",
+   "moments": [
+    2,
+    4,
+    10,
+    1,
+    3,
+    4,
+    8,
+    20,
+    1,
+    3
+   ],
+   "pooled": {
+    "n": 6,
+    "sum": 12,
+    "sumsq": 30
+   },
+   "values": [
+    33.333333333333336,
+    66.66666666666667
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a level turned off leaves the pool",
+   "stat": "zscore",
+   "moments": [
+    2,
+    4,
+    10,
+    1,
+    3,
+    4,
+    8,
+    20,
+    1,
+    3
+   ],
+   "pooled": {
+    "n": 6,
+    "sum": 12,
+    "sumsq": 30
+   },
+   "values": [
+    0,
+    0
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "the cells with no value stay in the pool and in no bar",
+   "stat": "mean",
+   "moments": [
+    2,
+    10,
+    60,
+    0,
+    0,
+    3,
+    20,
+    150,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 9,
+    "sum": 60,
+    "sumsq": 440
+   },
+   "values": [
+    5,
+    6.666666666666667
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "the cells with no value stay in the pool and in no bar",
+   "stat": "fraction_of_cells",
+   "moments": [
+    2,
+    10,
+    60,
+    0,
+    0,
+    3,
+    20,
+    150,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 9,
+    "sum": 60,
+    "sumsq": 440
+   },
+   "values": [
+    0,
+    0
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "the cells with no value stay in the pool and in no bar",
+   "stat": "mean_expressing",
+   "moments": [
+    2,
+    10,
+    60,
+    0,
+    0,
+    3,
+    20,
+    150,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 9,
+    "sum": 60,
+    "sumsq": 440
+   },
+   "values": [
+    0,
+    0
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "the cells with no value stay in the pool and in no bar",
+   "stat": "sum",
+   "moments": [
+    2,
+    10,
+    60,
+    0,
+    0,
+    3,
+    20,
+    150,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 9,
+    "sum": 60,
+    "sumsq": 440
+   },
+   "values": [
+    10,
+    20
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "the cells with no value stay in the pool and in no bar",
+   "stat": "sd",
+   "moments": [
+    2,
+    10,
+    60,
+    0,
+    0,
+    3,
+    20,
+    150,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 9,
+    "sum": 60,
+    "sumsq": 440
+   },
+   "values": [
+    2.23606797749979,
+    2.357022603955157
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "the cells with no value stay in the pool and in no bar",
+   "stat": "fraction_of_total",
+   "moments": [
+    2,
+    10,
+    60,
+    0,
+    0,
+    3,
+    20,
+    150,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 9,
+    "sum": 60,
+    "sumsq": 440
+   },
+   "values": [
+    16.666666666666668,
+    33.333333333333336
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "the cells with no value stay in the pool and in no bar",
+   "stat": "zscore",
+   "moments": [
+    2,
+    10,
+    60,
+    0,
+    0,
+    3,
+    20,
+    150,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 9,
+    "sum": 60,
+    "sumsq": 440
+   },
+   "values": [
+    -0.7905694150420958,
+    0
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a pool that is a spread at an offset: its SD is 1, not 0",
+   "stat": "mean",
+   "moments": [
+    1,
+    1000000,
+    1000000000000,
+    1,
+    1000000,
+    1,
+    1000001,
+    1000002000001,
+    1,
+    1000001
+   ],
+   "pooled": {
+    "n": 2,
+    "sum": 2000001,
+    "sumsq": 2000002000001
+   },
+   "values": [
+    1000000,
+    1000001
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a pool that is a spread at an offset: its SD is 1, not 0",
+   "stat": "fraction_of_cells",
+   "moments": [
+    1,
+    1000000,
+    1000000000000,
+    1,
+    1000000,
+    1,
+    1000001,
+    1000002000001,
+    1,
+    1000001
+   ],
+   "pooled": {
+    "n": 2,
+    "sum": 2000001,
+    "sumsq": 2000002000001
+   },
+   "values": [
+    1,
+    1
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a pool that is a spread at an offset: its SD is 1, not 0",
+   "stat": "mean_expressing",
+   "moments": [
+    1,
+    1000000,
+    1000000000000,
+    1,
+    1000000,
+    1,
+    1000001,
+    1000002000001,
+    1,
+    1000001
+   ],
+   "pooled": {
+    "n": 2,
+    "sum": 2000001,
+    "sumsq": 2000002000001
+   },
+   "values": [
+    1000000,
+    1000001
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a pool that is a spread at an offset: its SD is 1, not 0",
+   "stat": "sum",
+   "moments": [
+    1,
+    1000000,
+    1000000000000,
+    1,
+    1000000,
+    1,
+    1000001,
+    1000002000001,
+    1,
+    1000001
+   ],
+   "pooled": {
+    "n": 2,
+    "sum": 2000001,
+    "sumsq": 2000002000001
+   },
+   "values": [
+    1000000,
+    1000001
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a pool that is a spread at an offset: its SD is 1, not 0",
+   "stat": "sd",
+   "moments": [
+    1,
+    1000000,
+    1000000000000,
+    1,
+    1000000,
+    1,
+    1000001,
+    1000002000001,
+    1,
+    1000001
+   ],
+   "pooled": {
+    "n": 2,
+    "sum": 2000001,
+    "sumsq": 2000002000001
+   },
+   "values": [
+    0,
+    0
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a pool that is a spread at an offset: its SD is 1, not 0",
+   "stat": "fraction_of_total",
+   "moments": [
+    1,
+    1000000,
+    1000000000000,
+    1,
+    1000000,
+    1,
+    1000001,
+    1000002000001,
+    1,
+    1000001
+   ],
+   "pooled": {
+    "n": 2,
+    "sum": 2000001,
+    "sumsq": 2000002000001
+   },
+   "values": [
+    49.9999750000125,
+    50.0000249999875
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "a pool that is a spread at an offset: its SD is 1, not 0",
+   "stat": "zscore",
+   "moments": [
+    1,
+    1000000,
+    1000000000000,
+    1,
+    1000000,
+    1,
+    1000001,
+    1000002000001,
+    1,
+    1000001
+   ],
+   "pooled": {
+    "n": 2,
+    "sum": 2000001,
+    "sumsq": 2000002000001
+   },
+   "values": [
+    -1,
+    1
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "no row has a cell with a value",
+   "stat": "mean",
+   "moments": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 0,
+    "sum": 0,
+    "sumsq": 0
+   },
+   "values": [
+    null,
+    null
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "no row has a cell with a value",
+   "stat": "fraction_of_cells",
+   "moments": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 0,
+    "sum": 0,
+    "sumsq": 0
+   },
+   "values": [
+    null,
+    null
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "no row has a cell with a value",
+   "stat": "mean_expressing",
+   "moments": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 0,
+    "sum": 0,
+    "sumsq": 0
+   },
+   "values": [
+    null,
+    null
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "no row has a cell with a value",
+   "stat": "sum",
+   "moments": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 0,
+    "sum": 0,
+    "sumsq": 0
+   },
+   "values": [
+    null,
+    null
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "no row has a cell with a value",
+   "stat": "sd",
+   "moments": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 0,
+    "sum": 0,
+    "sumsq": 0
+   },
+   "values": [
+    null,
+    null
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "no row has a cell with a value",
+   "stat": "fraction_of_total",
+   "moments": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 0,
+    "sum": 0,
+    "sumsq": 0
+   },
+   "values": [
+    null,
+    null
+   ]
+  },
+  {
+   "kind": "measure",
+   "case": "no row has a cell with a value",
+   "stat": "zscore",
+   "moments": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "pooled": {
+    "n": 0,
+    "sum": 0,
+    "sumsq": 0
+   },
+   "values": [
+    null,
+    null
+   ]
+  }
+ ]
+}

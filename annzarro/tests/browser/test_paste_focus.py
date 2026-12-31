@@ -133,6 +133,7 @@ def _sign_in(page, url):
     page.fill("input[name=username]", ADMIN)
     page.fill("input[name=password]", PASSWORD)
     page.click("button[type=submit], input[type=submit]")
+    page.wait_for_url(lambda u: "/login" not in u, timeout=30000)
     page.wait_for_load_state("networkidle")
 
 

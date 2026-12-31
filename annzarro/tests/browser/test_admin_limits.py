@@ -52,7 +52,7 @@ def server(tmp_path_factory):
     port = _free_port()
     env = dict(os.environ, ANNZARRO_HOME=str(root / "home"), PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
     proc = subprocess.Popen([sys.executable, "-c", SERVE, str(root), str(port)], env=env, cwd=REPO,
-                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
     url = f"http://127.0.0.1:{port}"
     line = proc.stdout.readline()                  # "ready", or "" when the process ended without listening
     if line.strip() != "ready":
@@ -78,6 +78,7 @@ def _sign_in(page, url, user):
     page.fill("input[name=username]", user)
     page.fill("input[name=password]", PASSWORD)
     page.click("button[type=submit], input[type=submit]")
+    page.wait_for_url(lambda u: "/login" not in u, timeout=30000)
     page.wait_for_load_state("networkidle")
 
 

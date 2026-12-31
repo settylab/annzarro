@@ -1,0 +1,704 @@
+[
+ {
+  "name": "one tile",
+  "hierarchy": [
+   {
+    "type": "tile",
+    "id": "cell-plot-a"
+   }
+  ],
+  "saved": [
+   {
+    "type": "tile",
+    "id": "cell-plot-a"
+   }
+  ],
+  "version": 1
+ },
+ {
+  "name": "two rows",
+  "hierarchy": [
+   {
+    "type": "tile",
+    "id": "cell-plot-a",
+    "height": 400
+   },
+   {
+    "type": "tile",
+    "id": "gene-plot-b",
+    "height": 300
+   }
+  ],
+  "saved": [
+   {
+    "type": "tile",
+    "id": "cell-plot-a",
+    "height": 400
+   },
+   {
+    "type": "tile",
+    "id": "gene-plot-b",
+    "height": 300
+   }
+  ],
+  "version": 1
+ },
+ {
+  "name": "a plain pair",
+  "hierarchy": [
+   {
+    "type": "split",
+    "direction": "horizontal",
+    "children": [
+     {
+      "type": "tile",
+      "id": "cell-plot-a"
+     },
+     {
+      "type": "tile",
+      "id": "gene-plot-b"
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 30
+     },
+     {
+      "percentage": 70
+     }
+    ]
+   }
+  ],
+  "saved": [
+   {
+    "type": "split",
+    "direction": "horizontal",
+    "children": [
+     {
+      "type": "tile",
+      "id": "cell-plot-a"
+     },
+     {
+      "type": "tile",
+      "id": "gene-plot-b"
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 30
+     },
+     {
+      "percentage": 70
+     }
+    ]
+   }
+  ],
+  "version": 1
+ },
+ {
+  "name": "a split inside a split of its own direction",
+  "hierarchy": [
+   {
+    "type": "split",
+    "direction": "horizontal",
+    "children": [
+     {
+      "type": "tile",
+      "id": "cell-plot-a"
+     },
+     {
+      "type": "split",
+      "direction": "horizontal",
+      "children": [
+       {
+        "type": "tile",
+        "id": "cell-plot-b"
+       },
+       {
+        "type": "tile",
+        "id": "cell-plot-c"
+       }
+      ],
+      "panes": [
+       {
+        "percentage": 50
+       },
+       {
+        "percentage": 50
+       }
+      ]
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 34
+     },
+     {
+      "percentage": 66
+     }
+    ]
+   }
+  ],
+  "saved": [
+   {
+    "type": "split",
+    "direction": "horizontal",
+    "children": [
+     {
+      "type": "tile",
+      "id": "cell-plot-a"
+     },
+     {
+      "type": "tile",
+      "id": "cell-plot-b"
+     },
+     {
+      "type": "tile",
+      "id": "cell-plot-c"
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 34
+     },
+     {
+      "percentage": 33
+     },
+     {
+      "percentage": 33
+     }
+    ]
+   }
+  ],
+  "version": 1
+ },
+ {
+  "name": "three children (v 2)",
+  "hierarchy": [
+   {
+    "type": "split",
+    "direction": "horizontal",
+    "children": [
+     {
+      "type": "tile",
+      "id": "cell-plot-a"
+     },
+     {
+      "type": "tile",
+      "id": "cell-plot-b"
+     },
+     {
+      "type": "tile",
+      "id": "cell-plot-c"
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 20
+     },
+     {
+      "percentage": 30
+     },
+     {
+      "percentage": 50
+     }
+    ]
+   }
+  ],
+  "saved": [
+   {
+    "type": "split",
+    "direction": "horizontal",
+    "children": [
+     {
+      "type": "tile",
+      "id": "cell-plot-a"
+     },
+     {
+      "type": "tile",
+      "id": "cell-plot-b"
+     },
+     {
+      "type": "tile",
+      "id": "cell-plot-c"
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 20
+     },
+     {
+      "percentage": 30
+     },
+     {
+      "percentage": 50
+     }
+    ]
+   }
+  ],
+  "version": 2
+ },
+ {
+  "name": "a stacked split as a row, with a height",
+  "hierarchy": [
+   {
+    "type": "split",
+    "direction": "vertical",
+    "children": [
+     {
+      "type": "tile",
+      "id": "gene-table-g"
+     },
+     {
+      "type": "split",
+      "direction": "horizontal",
+      "children": [
+       {
+        "type": "tile",
+        "id": "gene-plot-g"
+       },
+       {
+        "type": "tile",
+        "id": "gene-set-g"
+       }
+      ],
+      "panes": [
+       {
+        "percentage": 50
+       },
+       {
+        "percentage": 50
+       }
+      ]
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 40
+     },
+     {
+      "percentage": 60
+     }
+    ],
+    "height": 2400
+   }
+  ],
+  "saved": [
+   {
+    "type": "tile",
+    "id": "gene-table-g",
+    "height": 960
+   },
+   {
+    "type": "split",
+    "direction": "horizontal",
+    "children": [
+     {
+      "type": "tile",
+      "id": "gene-plot-g"
+     },
+     {
+      "type": "tile",
+      "id": "gene-set-g"
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 50
+     },
+     {
+      "percentage": 50
+     }
+    ],
+    "height": 1440
+   }
+  ],
+  "version": 1
+ },
+ {
+  "name": "a stacked split with no height",
+  "hierarchy": [
+   {
+    "type": "split",
+    "direction": "vertical",
+    "children": [
+     {
+      "type": "tile",
+      "id": "cell-plot-a"
+     },
+     {
+      "type": "tile",
+      "id": "cell-plot-b"
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 25
+     },
+     {
+      "percentage": 75
+     }
+    ]
+   }
+  ],
+  "saved": [
+   {
+    "type": "tile",
+    "id": "cell-plot-a"
+   },
+   {
+    "type": "tile",
+    "id": "cell-plot-b"
+   }
+  ],
+  "version": 1
+ },
+ {
+  "name": "panes that do not sum to 100",
+  "hierarchy": [
+   {
+    "type": "split",
+    "direction": "horizontal",
+    "children": [
+     {
+      "type": "tile",
+      "id": "cell-plot-a"
+     },
+     {
+      "type": "tile",
+      "id": "cell-plot-b"
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 1
+     },
+     {
+      "percentage": 3
+     }
+    ]
+   }
+  ],
+  "saved": [
+   {
+    "type": "split",
+    "direction": "horizontal",
+    "children": [
+     {
+      "type": "tile",
+      "id": "cell-plot-a"
+     },
+     {
+      "type": "tile",
+      "id": "cell-plot-b"
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 25
+     },
+     {
+      "percentage": 75
+     }
+    ]
+   }
+  ],
+  "version": 1
+ },
+ {
+  "name": "a split of one child",
+  "hierarchy": [
+   {
+    "type": "split",
+    "direction": "horizontal",
+    "children": [
+     {
+      "type": "tile",
+      "id": "cell-plot-a"
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 100
+     }
+    ]
+   }
+  ],
+  "saved": [
+   {
+    "type": "tile",
+    "id": "cell-plot-a"
+   }
+  ],
+  "version": 1
+ },
+ {
+  "name": "a chooser in the middle",
+  "hierarchy": [
+   {
+    "type": "tile",
+    "id": "cell-plot-a"
+   },
+   {
+    "type": "selector"
+   },
+   {
+    "type": "tile",
+    "id": "cell-plot-b"
+   }
+  ],
+  "saved": [
+   {
+    "type": "tile",
+    "id": "cell-plot-a"
+   },
+   {
+    "type": "tile",
+    "id": "cell-plot-b"
+   }
+  ],
+  "version": 1
+ },
+ {
+  "name": "a trailing chooser",
+  "hierarchy": [
+   {
+    "type": "tile",
+    "id": "cell-plot-a"
+   },
+   {
+    "type": "selector"
+   }
+  ],
+  "saved": [
+   {
+    "type": "tile",
+    "id": "cell-plot-a"
+   },
+   {
+    "type": "selector"
+   }
+  ],
+  "version": 1
+ },
+ {
+  "name": "a pane without a share",
+  "hierarchy": [
+   {
+    "type": "split",
+    "direction": "horizontal",
+    "children": [
+     {
+      "type": "tile",
+      "id": "cell-plot-a"
+     },
+     {
+      "type": "tile",
+      "id": "cell-plot-b"
+     }
+    ],
+    "panes": [
+     {},
+     {}
+    ]
+   }
+  ],
+  "saved": [
+   {
+    "type": "split",
+    "direction": "horizontal",
+    "children": [
+     {
+      "type": "tile",
+      "id": "cell-plot-a"
+     },
+     {
+      "type": "tile",
+      "id": "cell-plot-b"
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 50
+     },
+     {
+      "percentage": 50
+     }
+    ]
+   }
+  ],
+  "version": 1
+ },
+ {
+  "name": "controls flags on panes",
+  "hierarchy": [
+   {
+    "type": "split",
+    "direction": "horizontal",
+    "children": [
+     {
+      "type": "tile",
+      "id": "cell-plot-a"
+     },
+     {
+      "type": "tile",
+      "id": "cell-plot-b"
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 50,
+      "controlsVisible": false
+     },
+     {
+      "percentage": 50,
+      "controlsVisible": true
+     }
+    ]
+   }
+  ],
+  "saved": [
+   {
+    "type": "split",
+    "direction": "horizontal",
+    "children": [
+     {
+      "type": "tile",
+      "id": "cell-plot-a"
+     },
+     {
+      "type": "tile",
+      "id": "cell-plot-b"
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 50,
+      "controlsVisible": false
+     },
+     {
+      "percentage": 50,
+      "controlsVisible": true
+     }
+    ]
+   }
+  ],
+  "version": 1
+ },
+ {
+  "name": "deep nesting",
+  "hierarchy": [
+   {
+    "type": "split",
+    "direction": "vertical",
+    "children": [
+     {
+      "type": "split",
+      "direction": "horizontal",
+      "children": [
+       {
+        "type": "tile",
+        "id": "a-1"
+       },
+       {
+        "type": "split",
+        "direction": "vertical",
+        "children": [
+         {
+          "type": "tile",
+          "id": "b-1"
+         },
+         {
+          "type": "tile",
+          "id": "c-1"
+         }
+        ],
+        "panes": [
+         {
+          "percentage": 50
+         },
+         {
+          "percentage": 50
+         }
+        ]
+       }
+      ],
+      "panes": [
+       {
+        "percentage": 50
+       },
+       {
+        "percentage": 50
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "id": "d-1"
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 60
+     },
+     {
+      "percentage": 40
+     }
+    ]
+   }
+  ],
+  "saved": [
+   {
+    "type": "split",
+    "direction": "horizontal",
+    "children": [
+     {
+      "type": "tile",
+      "id": "a-1"
+     },
+     {
+      "type": "split",
+      "direction": "vertical",
+      "children": [
+       {
+        "type": "tile",
+        "id": "b-1"
+       },
+       {
+        "type": "tile",
+        "id": "c-1"
+       }
+      ],
+      "panes": [
+       {
+        "percentage": 50
+       },
+       {
+        "percentage": 50
+       }
+      ]
+     }
+    ],
+    "panes": [
+     {
+      "percentage": 50
+     },
+     {
+      "percentage": 50
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "id": "d-1"
+   }
+  ],
+  "version": 1
+ },
+ {
+  "name": "empty",
+  "hierarchy": [],
+  "saved": [],
+  "version": 1
+ }
+]

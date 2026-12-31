@@ -1,0 +1,2132 @@
+[
+ {
+  "name": "legacy 0.8.2 entry off",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "groupOverrides": [
+    {
+     "name": "t1",
+     "key": [
+      "c:t1"
+     ],
+     "off": true
+    }
+   ]
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:t0\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]"
+   ],
+   "off": [
+    "g:[\"c:t1\"]"
+   ],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "legacy entry off plus visible except",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "visible": {
+    "mode": "except",
+    "keys": [
+     [
+      "c:t3"
+     ]
+    ]
+   },
+   "groupOverrides": [
+    {
+     "name": "t1",
+     "key": [
+      "c:t1"
+     ],
+     "off": true
+    }
+   ]
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:t0\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]"
+   ],
+   "off": [
+    "g:[\"c:t1\"]",
+    "g:[\"c:t3\"]"
+   ],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "only with no keys field",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "visible": {
+    "mode": "only"
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:t0\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]"
+   ],
+   "off": [
+    "g:[\"c:t0\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]"
+   ],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "only with keys not a list",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "visible": {
+    "mode": "only",
+    "keys": "x"
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:t0\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]"
+   ],
+   "off": [
+    "g:[\"c:t0\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]"
+   ],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "only with a numeric key and a good key",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "visible": {
+    "mode": "only",
+    "keys": [
+     [
+      1
+     ],
+     [
+      "c:t2"
+     ]
+    ]
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:t0\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]"
+   ],
+   "off": [
+    "g:[\"c:t0\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]"
+   ],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "except with numeric keys only",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "visible": {
+    "mode": "except",
+    "keys": [
+     [
+      3
+     ],
+     [
+      ""
+     ]
+    ]
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:t0\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]"
+   ],
+   "off": [],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "unknown by with reverse",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "order": {
+    "by": "count",
+    "reverse": true
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:t0\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]"
+   ],
+   "off": [],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "capitalised Size with reverse",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "order": {
+    "by": "Size",
+    "reverse": true
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:t0\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]"
+   ],
+   "off": [],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "reverse as a string",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "order": {
+    "reverse": "true"
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:t0\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]"
+   ],
+   "off": [],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "by size ties, reply order not level order",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "order": {
+    "by": "size"
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:t1\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]",
+    "g:[\"c:t0\"]"
+   ],
+   "off": [],
+   "groups": [
+    1,
+    0,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "by size reversed ties",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "order": {
+    "by": "size",
+    "reverse": true
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"@na\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t0\"]"
+   ],
+   "off": [],
+   "groups": [
+    3,
+    0,
+    2,
+    1
+   ]
+  }
+ },
+ {
+  "name": "default with empty in middle",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ]
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:t0\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]"
+   ],
+   "off": [],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "reverse with empty in middle",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "order": {
+    "reverse": true
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"@na\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t0\"]"
+   ],
+   "off": [],
+   "groups": [
+    3,
+    2,
+    1,
+    0
+   ]
+  }
+ },
+ {
+  "name": "anchors without manual mode",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "order": {
+    "by": "size",
+    "anchors": [
+     {
+      "key": [
+       "c:t3"
+      ],
+      "after": null
+     }
+    ]
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:t1\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]",
+    "g:[\"c:t0\"]"
+   ],
+   "off": [],
+   "groups": [
+    1,
+    0,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "small group, only on u",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "small": {
+    "threshold": 5
+   },
+   "visible": {
+    "mode": "only",
+    "keys": [
+     [
+      "c:u"
+     ]
+    ]
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:u",
+       "n": 50
+      },
+      {
+       "id": "c:v",
+       "n": 4
+      },
+      {
+       "id": "c:w",
+       "n": 3
+      },
+      {
+       "id": "c:x",
+       "n": 0
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:u"
+     ],
+     "n": 50
+    },
+    {
+     "key": [
+      "@small"
+     ],
+     "n": 7
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:u\"]",
+    "g:[\"c:x\"]",
+    "g:[\"@small\"]"
+   ],
+   "off": [
+    "g:[\"c:x\"]"
+   ],
+   "groups": [
+    0,
+    1
+   ]
+  }
+ },
+ {
+  "name": "small group named in except",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "small": {
+    "threshold": 5
+   },
+   "visible": {
+    "mode": "except",
+    "keys": [
+     [
+      "@small"
+     ],
+     [
+      "c:x"
+     ]
+    ]
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:u",
+       "n": 50
+      },
+      {
+       "id": "c:v",
+       "n": 4
+      },
+      {
+       "id": "c:w",
+       "n": 3
+      },
+      {
+       "id": "c:x",
+       "n": 0
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:u"
+     ],
+     "n": 50
+    },
+    {
+     "key": [
+      "@small"
+     ],
+     "n": 7
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:u\"]",
+    "g:[\"c:x\"]",
+    "g:[\"@small\"]"
+   ],
+   "off": [
+    "g:[\"c:x\"]"
+   ],
+   "groups": [
+    0,
+    1
+   ]
+  }
+ },
+ {
+  "name": "two factors by size ties reply order shuffled",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    },
+    {
+     "source": {
+      "type": "obs",
+      "key": "q"
+     }
+    }
+   ],
+   "order": {
+    "by": "size"
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:p",
+       "n": 6
+      },
+      {
+       "id": "c:q",
+       "n": 6
+      }
+     ]
+    },
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "y",
+       "n": 6
+      },
+      {
+       "id": "z",
+       "n": 6
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:q",
+      "z"
+     ],
+     "n": 3
+    },
+    {
+     "key": [
+      "c:p",
+      "y"
+     ],
+     "n": 3
+    },
+    {
+     "key": [
+      "c:q",
+      "y"
+     ],
+     "n": 3
+    },
+    {
+     "key": [
+      "c:p",
+      "z"
+     ],
+     "n": 3
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:q\",\"z\"]",
+    "g:[\"c:p\",\"y\"]",
+    "g:[\"c:q\",\"y\"]",
+    "g:[\"c:p\",\"z\"]"
+   ],
+   "off": [],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "two factors reversed, one off",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    },
+    {
+     "source": {
+      "type": "obs",
+      "key": "q"
+     }
+    }
+   ],
+   "order": {
+    "reverse": true
+   },
+   "visible": {
+    "mode": "except",
+    "keys": [
+     [
+      "c:p",
+      "z"
+     ]
+    ]
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:p",
+       "n": 6
+      },
+      {
+       "id": "c:q",
+       "n": 6
+      }
+     ]
+    },
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "y",
+       "n": 6
+      },
+      {
+       "id": "z",
+       "n": 6
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:q",
+      "z"
+     ],
+     "n": 3
+    },
+    {
+     "key": [
+      "c:p",
+      "y"
+     ],
+     "n": 3
+    },
+    {
+     "key": [
+      "c:q",
+      "y"
+     ],
+     "n": 3
+    },
+    {
+     "key": [
+      "c:p",
+      "z"
+     ],
+     "n": 3
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:p\",\"z\"]",
+    "g:[\"c:q\",\"y\"]",
+    "g:[\"c:p\",\"y\"]",
+    "g:[\"c:q\",\"z\"]"
+   ],
+   "off": [
+    "g:[\"c:p\",\"z\"]"
+   ],
+   "groups": [
+    3,
+    2,
+    1,
+    0
+   ]
+  }
+ },
+ {
+  "name": "unicode keys default",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ]
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:é",
+       "n": 3
+      },
+      {
+       "id": "c:Z",
+       "n": 3
+      },
+      {
+       "id": "c:a\u0001",
+       "n": 3
+      },
+      {
+       "id": "c:😀",
+       "n": 3
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:😀"
+     ],
+     "n": 3
+    },
+    {
+     "key": [
+      "c:é"
+     ],
+     "n": 3
+    },
+    {
+     "key": [
+      "c:Z"
+     ],
+     "n": 3
+    },
+    {
+     "key": [
+      "c:a\u0001"
+     ],
+     "n": 3
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:😀\"]",
+    "g:[\"c:é\"]",
+    "g:[\"c:Z\"]",
+    "g:[\"c:a\\u0001\"]"
+   ],
+   "off": [],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "unicode keys except emoji",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "visible": {
+    "mode": "except",
+    "keys": [
+     [
+      "c:😀"
+     ],
+     [
+      "c:a\u0001"
+     ]
+    ]
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:é",
+       "n": 3
+      },
+      {
+       "id": "c:Z",
+       "n": 3
+      },
+      {
+       "id": "c:a\u0001",
+       "n": 3
+      },
+      {
+       "id": "c:😀",
+       "n": 3
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:😀"
+     ],
+     "n": 3
+    },
+    {
+     "key": [
+      "c:é"
+     ],
+     "n": 3
+    },
+    {
+     "key": [
+      "c:Z"
+     ],
+     "n": 3
+    },
+    {
+     "key": [
+      "c:a\u0001"
+     ],
+     "n": 3
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:😀\"]",
+    "g:[\"c:é\"]",
+    "g:[\"c:Z\"]",
+    "g:[\"c:a\\u0001\"]"
+   ],
+   "off": [
+    "g:[\"c:😀\"]",
+    "g:[\"c:a\\u0001\"]"
+   ],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "a key list in the order, alone",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "order": {
+    "keys": [
+     [
+      "c:t3"
+     ],
+     [
+      "c:t2"
+     ],
+     [
+      "c:t1"
+     ]
+    ]
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:t0\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]"
+   ],
+   "off": [],
+   "groups": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ },
+ {
+  "name": "a key list in the order beside a rule",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "order": {
+    "keys": [
+     [
+      "c:t3"
+     ],
+     [
+      "c:t2"
+     ]
+    ],
+    "by": "size",
+    "reverse": true
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"@na\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"c:t1\"]",
+    "g:[\"c:t0\"]"
+   ],
+   "off": [],
+   "groups": [
+    3,
+    0,
+    2,
+    1
+   ]
+  }
+ },
+ {
+  "name": "manual mode, only invalid anchors",
+  "raw": {
+   "version": 1,
+   "partitionings": [
+    {
+     "source": {
+      "type": "obs",
+      "key": "p"
+     }
+    }
+   ],
+   "order": {
+    "mode": "manual",
+    "by": "size",
+    "anchors": [
+     {
+      "key": [
+       "c:t3"
+      ]
+     }
+    ]
+   }
+  },
+  "reply": {
+   "partitionings": [
+    {
+     "kind": "categorical",
+     "levels": [
+      {
+       "id": "c:t3",
+       "n": 7
+      },
+      {
+       "id": "c:t1",
+       "n": 9
+      },
+      {
+       "id": "c:t0",
+       "n": 0
+      },
+      {
+       "id": "c:t2",
+       "n": 7
+      },
+      {
+       "id": "@na",
+       "n": 2
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "key": [
+      "c:t2"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "c:t1"
+     ],
+     "n": 9
+    },
+    {
+     "key": [
+      "c:t3"
+     ],
+     "n": 7
+    },
+    {
+     "key": [
+      "@na"
+     ],
+     "n": 2
+    }
+   ]
+  },
+  "expected": {
+   "order": [
+    "g:[\"c:t1\"]",
+    "g:[\"c:t2\"]",
+    "g:[\"c:t3\"]",
+    "g:[\"@na\"]",
+    "g:[\"c:t0\"]"
+   ],
+   "off": [],
+   "groups": [
+    1,
+    0,
+    2,
+    3
+   ]
+  }
+ }
+]

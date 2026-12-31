@@ -23,9 +23,9 @@ const { legendPlacement, getPositioningByLocation } = await import('../../../sta
 const { createLayout } = await import('../../../static/js/panels/plot-utilities/plot-make-helper.js');
 const right = getPositioningByLocation('right');
 
-const notInTable = { name: 'Not in table', marker: { color: 'rgba(180,180,180,1)' }, showlegend: true };
+const notInTable = { name: 'Not in table', meta: 'az-grey', marker: { color: 'rgba(180,180,180,1)' }, showlegend: true };
 const inTable = { name: 'kompot_da', marker: { colorscale: 'RdBu', showscale: true }, showlegend: false };
-const focused = { name: 'Focused cell', marker: { color: 'red' }, showlegend: false };
+const focused = { name: 'Focused cell', meta: 'az-focus', marker: { color: 'red' }, showlegend: false };
 
 test('legend entries beside a colour bar move above the plot', () => {
     const place = legendPlacement([notInTable, inTable, focused], right);

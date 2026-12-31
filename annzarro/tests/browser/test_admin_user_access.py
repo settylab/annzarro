@@ -15,12 +15,14 @@ import socket
 import threading
 
 import pytest
+from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.ui_helpers import open_browser
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402
 else:
     playwright = pytest.importorskip("playwright.sync_api")
+expect = playwright.expect
 
 from werkzeug.serving import make_server  # noqa: E402
 
@@ -85,6 +87,7 @@ def listing(page):
 
 
 def user_row(page, name):
+    """The user's row in the table. After a change it is drawn when the table's own request is answered, later than the panel: wait for its text."""
     return page.locator("#admin-main tbody tr").filter(has=page.locator("td", has_text=name)).first
 
 
@@ -118,7 +121,7 @@ def test_grant_a_collaborator_see_only_the_grants_then_revoke(served):
             admin.wait_for_function("() => document.getElementById('access-note')?.innerText.includes('reads nothing')")
             assert len(sent) == 1
             assert info_status(bob, os.path.join(data, "in.zarr")) == 404
-            assert "reads nothing" in user_row(admin, "bob").inner_text()
+            expect(user_row(admin, "bob")).to_contain_text("reads nothing", timeout=20000)
 
             # grant one store by typing its path
             admin.check("#access-mode-store")
@@ -136,7 +139,7 @@ def test_grant_a_collaborator_see_only_the_grants_then_revoke(served):
                 or admin.input_value("#access-grant-path").endswith("/pub")
             admin.click("#access-grant-button")
             admin.wait_for_selector('#access-grants tr:has-text("pub")')
-            assert "restricted: 2 grants" in user_row(admin, "bob").inner_text()
+            expect(user_row(admin, "bob")).to_contain_text("restricted: 2 grants", timeout=20000)
 
             # what he now reads, and nothing else
             assert info_status(bob, os.path.join(data, "in.zarr")) == 200
@@ -200,7 +203,7 @@ def test_grant_a_collaborator_see_only_the_grants_then_revoke(served):
             admin.click('button[data-action="confirm-access"]')
             admin.wait_for_function("() => document.getElementById('access-note')?.innerText.includes('reads every dataset')")
             assert info_status(bob, os.path.join(data, "out.zarr")) == 200
-            assert "all" in user_row(admin, "bob").inner_text()
+            expect(user_row(admin, "bob")).to_contain_text("all", timeout=20000)
 
             # the audit log has the trail
             admin.click('a[href="#audit"]')
@@ -228,6 +231,65 @@ def test_an_administrator_has_no_restriction_to_switch_on(served):
             assert admin.is_disabled("#access-restricted")
             assert "cannot be restricted" in admin.inner_text("#access-note")
             assert admin.locator("#access-grants").count() == 0
+            assert errors == [], errors
+        finally:
+            browser.close()
+
+
+#: the next answer from an address that ends as `path` says is kept back once it is there, until `letGo()`
+KEEP_BACK = """(path) => {
+  const real = window.fetch;
+  window.kept = false;
+  window.fetch = async (...asked) => {
+    const answer = await real(...asked);
+    if (!window.kept && (asked[1]?.method || 'GET') === 'GET' && new URL(asked[0]?.url || asked[0], location.href).pathname.endsWith(path)) {
+      window.kept = true;
+      await new Promise((go) => { window.letGo = go; });
+      window.fetch = real;
+    }
+    return answer;
+  };
+}"""
+SEND = """async ([method, path, body]) => (await fetch('/api/v1/admin/users/bob/' + path, {method, body: JSON.stringify(body), headers: {
+  'Content-Type': 'application/json', 'X-AnnZarro-CSRF': document.querySelector('meta[name="annzarro-csrf"]').content}})).status"""
+
+
+@pytest.mark.parametrize("where, path", [("row", "/admin/access"), ("panel", "/users/bob/access")])
+def test_an_answer_overtaken_by_a_newer_one_is_not_shown(served, where, path):
+    """Two changes, and the answer to the first comes last: what is shown stays that of the second."""
+    base, data = served
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            admin, errors = sign_in(browser, base, "alice", "/admin#users")
+            admin.wait_for_selector("#admin-main tbody tr")
+            for method, to, body in (("PUT", "access", {"restricted": True}), ("POST", "grants", {"kind": "store", "path": os.path.join(data, "in.zarr")}),
+                                     ("POST", "grants", {"kind": "store", "path": os.path.join(data, "out.zarr")})):
+                assert admin.evaluate(SEND, [method, to, body]) in (200, 201)
+            admin.reload()
+            user_row(admin, "bob").locator('button[data-action="access"]').click()
+            shown = user_row(admin, "bob") if where == "row" else admin.locator("#user-access")
+
+            def revoke(name):
+                admin.locator("#access-grants tr", has_text=name).locator("button[data-action=revoke]").click()
+
+            def lift():
+                admin.click("#access-restricted")
+                admin.click('button[data-action="confirm-access"]')
+
+            def overtaken(first, second, newer):
+                admin.evaluate(KEEP_BACK, path)
+                first()
+                admin.wait_for_function("() => window.kept")
+                second()
+                expect(shown).to_contain_text(newer)
+                admin.evaluate("() => window.letGo()")
+                expect_stays(lambda: newer in shown.inner_text(), "an overtaken answer is dropped without a sign", page=admin)
+            overtaken(lambda: revoke("in.zarr"), lambda: revoke("out.zarr"), "reads nothing")
+            assert admin.evaluate(SEND, ["POST", "grants", {"kind": "store", "path": os.path.join(data, "in.zarr")}]) in (200, 201)
+            admin.reload()
+            user_row(admin, "bob").locator('button[data-action="access"]').click()
+            overtaken(lambda: revoke("in.zarr"), lift, "all" if where == "row" else "reads every dataset")
             assert errors == [], errors
         finally:
             browser.close()

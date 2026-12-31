@@ -12,7 +12,7 @@
     animation: none;
     mix-blend-mode: normal;
 }
-/* a second click during the motion reaches the page */
+/* the moving pictures take no press themselves; what a press reaches meanwhile is the browser's to say (utils/view-motion.js) */
 ::view-transition {
     pointer-events: none;
 }

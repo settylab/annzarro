@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="annzarro-root" content="{{ request.script_root }}">
+    <meta name="annzarro-csrf" content="">
+    {%- if import_map %}
+    <script type="importmap">{{ import_map|safe }}</script>
+    {%- endif %}
+    <title>AnnZarro drawing</title>
+    <!-- The desktop app's hidden window (server/agent/desktop.py, M3-CONTRACT 10.3): the drawing lane and nothing else. -->
+</head>
+<body>
+    <script type="module" src="{{ static_url('js/agents/lane-host.js', module=True) }}"></script>
+</body>
+</html>

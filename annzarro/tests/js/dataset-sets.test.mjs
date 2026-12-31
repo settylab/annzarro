@@ -306,6 +306,8 @@ test('Copy to this server posts the set recorded against the open dataset, under
     assert.deepEqual(await S.copyDatasetSet(stored(), 'X', { datasetPath: '/d/x', sessionManager, post: refused, url: 'u' }),
         { status: 'error', message: 'That name belongs to an autosave.' });
     assert.equal((await S.copyDatasetSet(stored(), '', { datasetPath: '/d/x', sessionManager, post, url: 'u' })).status, 'error');
+    const cut = async () => { throw new Error('gone'); };
+    assert.equal((await S.copyDatasetSet(stored(), 'X', { datasetPath: '/d/x', sessionManager, post: cut, url: 'u' })).unanswered, true, 'sent, and nobody has said what became of it');
 });
 
 // ---- the Save dialog ---------------------------------------------------------------------------------------------------

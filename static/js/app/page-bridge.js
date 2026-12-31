@@ -8,7 +8,7 @@
  * executeJavaScript(..., true), which makes a click a user gesture (clipboard, dialogs).
  *
  * `leave()` (a window about to close: the final autosave and the pending address write, resolves
- * with the address, at most a second) and `viewUrl()` (the view as a share link, a promise) serve the main process too.
+ * with the address, at most a second) and `viewUrl()` (the view as a share link, a promise; null where it may not be shared) serve the main process too.
  *
  * The page also shows a menu button on desktop Windows and Linux, where the window has no
  * menu bar the user can see: it asks the main process for the native application menu as a
@@ -69,10 +69,11 @@ export const LEAVE_MS = 1000;
  * @param {function(): Promise<string>} p.shareUrl - the link Copy Share Link would copy (no local path)
  * @param {function(): {writeNow: function(): void}} p.history - the address that follows the view
  * @param {{href: string}} [p.location]
+ * @param {function(): string} [p.address] - the address the user's view is opened again by
  * @param {Document} [p.doc]
  * @param {Window} [p.win]
  */
-export function pageEntries({ shortcuts, panels, policy, sessions, autosave, history, shareUrl, doc, win, location: where = window.location }) {
+export function pageEntries({ shortcuts, panels, policy, sessions, autosave, history, shareUrl, doc, win, location: where = window.location, address = () => where.href }) {
     const flushAddress = () => history().writeNow();
     installMenuButton({ doc, win });
     return {
@@ -86,7 +87,7 @@ export function pageEntries({ shortcuts, panels, policy, sessions, autosave, his
                 clearTimeout(timer);
             }
             flushAddress();
-            return where.href;
+            return address();
         },
         viewUrl: async () => { flushAddress(); return shareUrl ? shareUrl() : where.href; }
     };

@@ -464,12 +464,10 @@ def test_exceeds():
 
 # --- a remote store through a real HTTP server ------------------------------
 
-pytest.importorskip("fsspec")
-pytest.importorskip("aiohttp")
-
-
 @pytest.fixture
 def http_base(tmp_path):
+    pytest.importorskip("fsspec")
+    pytest.importorskip("aiohttp")
     handler = type("Quiet", (http.server.SimpleHTTPRequestHandler,), {"log_message": lambda *a: None})
     server = http.server.ThreadingHTTPServer(
         ("127.0.0.1", 0), functools.partial(handler, directory=str(tmp_path)))

@@ -105,7 +105,7 @@ def describe(path, parts):
 
 def register_dataset_info_routes(app_, api_version):
     @app_.route(f"/api/{api_version}/datasets/info", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def dataset_info():
         from . import data_routes
         from ...core import dataset_info as core_info

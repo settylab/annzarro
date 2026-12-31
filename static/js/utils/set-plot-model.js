@@ -24,6 +24,7 @@ import { GROUP_SOURCE, PANEL_SOURCES } from '../panels/cell-grouping/factors.js'
 import { setColours } from './set-colours.js';
 import { displayOrder, lettersOf } from './set-order.js';
 import { limit } from './limits.js';
+import { columnInWords } from './cell-in-words.js';
 
 const W = VOCABULARY.countSets;
 const P = VOCABULARY.phrase;
@@ -34,8 +35,9 @@ const setsMax = () => limit('grid_sets');
 /** The kinds Add set offers (UX 4.6), in its order. */
 export const SET_KINDS = Object.freeze(['table', 'boolean', 'levels', 'condition', 'group', 'neighbors']);
 /** An UpSet's own options when the config stores none (CNT-12). */
-const UPSET = Object.freeze({ sort: 'size', top: 40, minSize: 0, reverse: false });
-const TOP_MAX = 65535;
+export const UPSET = Object.freeze({ sort: 'size', top: 40, minSize: 0, reverse: false });
+export const TOP_MAX = 65535;
+export const UPSET_SORTS = Object.freeze(['size', 'degree', 'sets']);
 // the set colours live in their own pure module, which the figure reads too (utils/set-colours.js)
 export { setColours } from './set-colours.js';
 
@@ -148,7 +150,7 @@ export function setText(set, ctx = {}) {
             if (source.type === 'layer') return W.condition(gene, op, figure(set.member.value), source.key);
             return W.condition(sourceName(source, ctx.titleOf), op, figure(set.member.value));
         }
-        case 'neighbors': return W.neighbors.text(source.column || '', source.key);
+        case 'neighbors': return W.neighbors.text(columnInWords(source) || '', source.key);
         default: {
             const separator = ctx.separatorOf ? ctx.separatorOf(source.key) : ' | ';
             return W.group(title || source.key, set.member.groupWas.join(separator));
@@ -218,7 +220,7 @@ export const upsetLabel = (config) => (UPSET_LABELS.includes(config.labels) ? co
 export function upsetOptions(config) {
     const top = Number.isInteger(config.top) && config.top >= 1 && config.top <= TOP_MAX ? config.top : UPSET.top;
     const minSize = Number.isInteger(config.minSize) && config.minSize >= 0 ? config.minSize : UPSET.minSize;
-    return { sort: config.sort === 'degree' || config.sort === 'sets' ? config.sort : UPSET.sort, top, minSize, reverse: config.sortReverse === true };
+    return { sort: UPSET_SORTS.includes(config.sort) ? config.sort : UPSET.sort, top, minSize, reverse: config.sortReverse === true };
 }
 
 /**

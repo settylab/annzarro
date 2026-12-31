@@ -6,6 +6,7 @@ of one axis. A level is its own name in the pop-over, the ticks and the legend; 
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import copy
 import os
 
 import pandas as pd
@@ -23,7 +24,7 @@ AB = {"source": {"type": "obs", "key": "ab"}}
 
 
 def _make_store(path):
-    data = gstore.make_data()
+    data = copy.copy(gstore.make_data())      # the fixture is one object for the whole process: its obs is another test's too
     n = gstore.N_OBS
     obs = data.obs.copy()
     obs["leiden"] = pd.Categorical([str(i % 5) for i in range(n)], categories=["0", "1", "2", "3", "4"])

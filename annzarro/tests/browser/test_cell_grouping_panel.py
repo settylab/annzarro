@@ -623,12 +623,17 @@ def test_a_cancelled_recompute_clears_the_busy_state(page, served):
 
 
 def _replay_recomputes(page):
-    """Ask the server each groups request once, then answer the same request from that reply, at once however busy the server is."""
+    """
+    Ask the server each groups request once, then answer the same request from that reply, at once however busy the server is.
+    Returned: for each request of the picked method, whether its reply was at hand. Opening the editor asks for the method before, and
+    the pick ends that request; how far it has come by then is not the same twice.
+    """
     replies, asked = {}, []
 
     def handler(route):
         body = route.request.post_data
-        asked.append(body in replies)
+        if '"equal_width"' in body:
+            asked.append(body in replies)
         if body not in replies:
             reply = route.fetch()
             headers = {k: v for k, v in reply.headers.items() if k not in ("content-encoding", "content-length")}
@@ -656,19 +661,25 @@ def test_a_fast_recompute_does_not_flash_the_loading_line(page, served):
             break
         recompute()
     del asked[:]
-    # is the line ever visible? as it enters the page, and on every frame (the CSS holds it back for a quarter second)
-    page.evaluate("""(s) => { window.__line = false; window.__flash = false;
-        const look = () => { const w = document.querySelector(s + ' .az-wait');
-            if (!w) return;
-            window.__line = true;
-            if (getComputedStyle(w).visibility === 'visible') window.__flash = true; };
+    # how long did each line stand before it was visible? The CSS holds it back for a quarter second, counted from the beginning of a
+    # frame, so both times are the frames' own (document.timeline); a reply that takes longer on a busy machine shows its line rightly
+    page.evaluate("""(s) => { const lines = window.__lines = [], known = new Map(), now = () => document.timeline.currentTime;
+        const look = () => {
+            const here = new Set(document.querySelectorAll(s + ' .az-wait'));
+            for (const w of known.keys()) if (!here.has(w)) known.delete(w);       // put in again, it is held back again
+            for (const w of here) {
+                if (!known.has(w)) { const line = { came: now(), seen: null }; known.set(w, line); lines.push(line); }
+                const line = known.get(w);
+                if (line.seen === null && getComputedStyle(w).visibility === 'visible') line.seen = now();
+            } };
         new MutationObserver(look).observe(document.querySelector(s), { childList: true, subtree: true });
         const tick = () => { look(); requestAnimationFrame(tick); };
         tick(); }""", A)
     recompute()
     assert asked and all(asked), "every reply of the watched recompute was at hand"
-    assert page.evaluate("() => window.__line"), "a loading line was there to be shown"
-    assert page.evaluate("() => window.__flash") is False
+    lines = page.evaluate("() => window.__lines")
+    assert lines, "a loading line was there to be shown"
+    assert [line for line in lines if line["seen"] is not None and line["seen"] - line["came"] < 250] == []
 
 
 # ------------------------------------------------------------------ 8. states from rewritten replies
@@ -903,6 +914,24 @@ def test_the_add_factor_menu_is_in_front_and_whole_in_a_short_window(page, serve
         const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         return r.top >= 0 && r.bottom <= innerHeight && !!at && (at === b || b.contains(at)); })""")
     assert len(got) == 5 and all(got), got
+
+
+def test_a_grouping_below_the_window_says_that_it_has_not_started_and_nothing_waits_for_it(page, served):
+    """Nothing runs for a panel nobody sees, so it shows no wait and no Cancel, and the page counts it as it stands."""
+    ids = [TA, "cell-table-U", "cell-table-V", GA]
+    configs = {i: {**_table(i), "id": i} for i in ids[:3]} | {GA: _grouping(partitionings=[CELL_TYPE])}
+    view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": i, "controlsVisible": True} for i in ids],
+                               "controlState": {i: True for i in ids}, "panelConfigs": configs}}
+    enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+    root, store = served
+    _goto_fresh(page, f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={enc}")
+    until(page, "(s) => { const e = document.querySelector(s + ' .cgrp-status__text'); return e && e.textContent.includes('on screen'); }", A)
+    assert page.evaluate("(s) => document.querySelector(s).getBoundingClientRect().top >= innerHeight", A), "precondition: below the window"
+    assert page.locator(f"{A} .az-wait").count() == 0 and _status(page)["actions"] == [] and not _requests(page)
+    done = page.evaluate("([i]) => window.annzarroHeadless.settled(i, {timeoutMs: 10000})", [[GA]])
+    assert done["ok"] is True, done
+    page.locator(A).scroll_into_view_if_needed()
+    _ready(page, text=f"6 groups · {N:,} of {N:,} cells in a group")
 
 
 @pytest.mark.parametrize("how", ["mouse", "key"])

@@ -76,6 +76,12 @@ small dialog with the AnnZarro logo, the version, links to the documentation, th
 to cite AnnZarro (the paper and the software's DOI), who develops it (the Setty Lab at Fred
 Hutch Cancer Center, with the Fred Hutch logo in the desktop app), and the funding statement. Escape or the close button closes it and puts focus back on the name.
 
+(interface-agents)=
+## Agents
+
+With agent connections on, the header also has an **Agents** button. It opens the panel where you
+connect an AI agent and decide what it may do: {doc}`agents`.
+
 (colour-theme)=
 ## Light and dark theme
 
@@ -534,7 +540,7 @@ still being read (a panel's axis and colour pickers) are off until it arrives.
 
 While a panel reads its data or builds its plot, one line along the top of the plot says what
 it is doing, with the amount ("Reading 95.6M cells…", "Drawing 95.6M cells…", "Recoloring 95.6M cells…"), a bar and a **Cancel**
-button. A table says the same ("Reading 8,090 rows…"). The line comes a quarter of a second after the load starts, so a quick load shows
+button. Large plots are drawn one at a time; one that has to wait says "Waiting for another drawing to finish…". A table says the same ("Reading 8,090 rows…"). The line comes a quarter of a second after the load starts, so a quick load shows
 nothing. An old plot or table stays as it is, with a badge **Updating…** in its bottom bar (click it for the sentence and **Cancel**).
 
 **Cancel** stops that panel's requests and the work on them, and leaves only that panel changed:

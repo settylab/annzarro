@@ -4,6 +4,7 @@
  */
 import { axisTitle } from './plot-make-helper.js';
 import { colourTitle } from '../../utils/plot-titles.js';
+import { isGreyTrace } from '../../utils/trace-marks.js';
 
 export function formatHoverValue(v) {
   if (v === null || v === undefined) return 'NA';
@@ -25,7 +26,7 @@ export function hoverSaysIt(source, settings, trace, data) {
   if ([settings.x, settings.y, settings.z].some(same)) return true;
   if (!same(settings.color)) return false;
   if (trace.marker && Array.isArray(trace.marker.color) && trace.marker.colorscale !== undefined) return !data.colorLog;   // log10 is another value
-  return !!trace._azLabels || (data.colorType === 'categorical' && !!trace.name && trace.name !== 'Not in table');
+  return !!trace._azLabels || (data.colorType === 'categorical' && !!trace.name && !isGreyTrace(trace));
 }
 
 export function hoverTemplateFor(trace, settings, data) {
@@ -39,7 +40,7 @@ export function hoverTemplateFor(trace, settings, data) {
   } else if (Array.isArray(trace._azLabels)) {
     // a colour group's trace (many categories): each point's category is in hovertext
     return t + '%{hovertext}<extra></extra>';
-  } else if (data.colorType === 'categorical' && trace.name && trace.name !== 'Not in table') {
+  } else if (data.colorType === 'categorical' && trace.name && !isGreyTrace(trace)) {
     t += `<br>${colour ? `${colour}: ` : ''}${trace.name}`;
   }
   if (data.hoverExtra && data.hoverExtra.length) t += '%{hovertext}';

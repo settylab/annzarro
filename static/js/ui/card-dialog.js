@@ -23,34 +23,51 @@ export function dialogNote(host, text) {
     note.textContent = text;
 }
 
+// card -> cancels the question open in it
+const openQuestions = new WeakMap();
+
+/** Every open question below `root` is left, as by its Cancel. */
+export function leaveQuestions(root) {
+    for (const bar of root.querySelectorAll('.session-card-ask')) openQuestions.get(bar.parentElement)?.();
+}
+
 /**
  * Ask in a card, before something that cannot be undone: the card's
  * footer is replaced by the question and two buttons until answered.
  * (A notice would sit outside the dialog's focus trap.)
+ * A card holds one question: a new one cancels the one that is open.
  * @param {HTMLElement} card
- * @param {string} question
+ * @param {string|Array<string|Node>} question
  * @param {string} yes - label of the confirming button
+ * @param {string} [kind] - of the confirming button
+ * @param {boolean} [stops] - the yes takes something away from an agent, so a press of it counts at once (agents/press-guard.js), as Cancel's always does
  * @returns {Promise<boolean>}
  */
-export function askInCard(card, question, yes) {
+export function askInCard(card, question, yes, kind = 'danger', stops = false) {
     return new Promise(resolve => {
+        openQuestions.get(card)?.();
         dialogNote(card, '');
         const bar = document.createElement('div');
         bar.className = 'session-card-ask d-flex align-items-center gap-2 flex-wrap mt-2 small';
         bar.setAttribute('role', 'group');
-        bar.setAttribute('aria-label', question);
+        // `question` is a string, or a list of strings and nodes (a framed agent name inside the question)
+        const parts = [].concat(question);
+        bar.setAttribute('aria-label', parts.map((p) => (typeof p === 'string' ? p : p.textContent)).join(''));
         const text = document.createElement('span');
-        text.textContent = question;
-        const answer = (value) => { bar.remove(); resolve(value); };
+        text.append(...parts);
+        const answer = (value) => { bar.remove(); openQuestions.delete(card); resolve(value); };
+        openQuestions.set(card, () => answer(false));
         const confirmBtn = document.createElement('button');
         confirmBtn.type = 'button';
-        confirmBtn.className = 'btn btn-sm btn-danger';
+        confirmBtn.className = `btn btn-sm btn-${kind}`;
         confirmBtn.textContent = yes;
+        if (stops) { confirmBtn.dataset.stops = ''; bar.dataset.takes = ''; }
         confirmBtn.addEventListener('click', (e) => { e.stopPropagation(); answer(true); });
         const cancelBtn = document.createElement('button');
         cancelBtn.type = 'button';
         cancelBtn.className = 'btn btn-sm btn-outline-secondary';
         cancelBtn.textContent = 'Cancel';
+        cancelBtn.dataset.stops = '';
         cancelBtn.addEventListener('click', (e) => { e.stopPropagation(); answer(false); });
         bar.append(text, confirmBtn, cancelBtn);
         card.appendChild(bar);

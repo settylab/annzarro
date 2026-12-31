@@ -12,7 +12,7 @@ Open a panel's controls with the chevron in its tile header.
 
 ```{figure} ../_static/screens/user-guide/plots-cell-controls.png
 :class: screenshot
-:alt: Cell plot controls with numbered parts: the X, Y and Color rows with their type, key and column drop-downs; Palette; Hide NaN; Opacity; Table; Hover; and, in the toolbar row under them, 3D, Equal aspect, Highlight focused cell, Undo and Plot options.
+:alt: Cell plot controls with numbered parts: the X, Y and Color by rows with their type, key and column drop-downs; Palette; Hide NaN; Opacity; Table; Hover; and, in the toolbar row under them, 3D, Equal aspect, Highlight focused cell, Undo and Plot options.
 
 Cell plot controls, coloured by a categorical obs column.
 ```
@@ -21,7 +21,7 @@ Cell plot controls, coloured by a categorical obs column.
 2. **Key**: the column or matrix in that slot.
 3. **Column**: which column of the matrix, or which focused row or column (see the tables below).
    obs and var columns have none, and the drop-down is not shown.
-4. **Color**: the same three drop-downs for the colour, plus **None (constant)**.
+4. **Color by**: the same three drop-downs for the colour, plus **None (constant)**.
 5. **Palette** (categorical colour) or **Map** and range controls (numerical colour, {doc}`colour-scales`).
 6. **Hide NaN** removes the points whose colour value is missing (for a categorical colour, the
    points of the **NA** legend entry). Numerical colours have more buttons next to it

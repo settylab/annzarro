@@ -6,7 +6,7 @@
  * sets whether the server may read s3://, gs:// and http(s):// stores.
  */
 
-import { h, setChildren, badge, table } from './dom.js';
+import { h, setChildren, badge, table, newestOnly } from './dom.js';
 import { formatTimestamp, formatCount } from './admin-format.js';
 import { grantedToText } from './access.js';
 import { controlHelp } from './help-catalog.js';
@@ -14,7 +14,7 @@ import { KEY as REMOTE_KEY, renderRemoteDatasets } from './remote-datasets.js';
 
 /** Shown while `server.follow_symlinks_outside` is on (the default). */
 export const FOLLOW_LINKS_NOTICE = 'Links (symlinks) inside the data folders are followed wherever they point, so anyone who can write '
-    + 'into a data folder can make the server read any file the server\'s account can read. Set server.follow_symlinks_outside to false '
+    + 'into a data folder can make the server read any file the server\'s account can read, apart from AnnZarro\'s own. Set server.follow_symlinks_outside to false '
     + 'to keep reads inside the data folders.';
 
 const SOURCE_TEXT = { data_dir: 'data_dir', config: 'config', admin: 'admin' };
@@ -273,20 +273,27 @@ function remoteCard() {
     return h('div', { class: 'card mb-3', id: 'remote-datasets', data: { source: remoteKey && remoteKey.source || '', setting: REMOTE_KEY } }, body);
 }
 
+async function readAll() {
+    const all = { listing: await apiRef.dataRoots.list(), granted: null };
+    try {
+        all.granted = (await apiRef.access.overview()).roots;
+    } catch { /* the table stays useful without the column */ }
+    try {
+        const policy = await apiRef.policy.get();
+        all.remoteKey = (policy.keys || []).find((k) => k.name === REMOTE_KEY) || { error: 'This server does not offer the remote datasets setting.' };
+    } catch (e) {
+        all.remoteKey = { error: (e && e.message) || 'The remote datasets setting could not be read.' };
+    }
+    return all;
+}
+
+const ask = newestOnly();
+
 async function load(fetchRoots = true) {
     if (fetchRoots || !listing || !remoteKey) {
-        listing = await apiRef.dataRoots.list();
-        try {
-            granted = (await apiRef.access.overview()).roots;
-        } catch {
-            granted = null;     // the table stays useful without the column
-        }
-        try {
-            const policy = await apiRef.policy.get();
-            remoteKey = (policy.keys || []).find((k) => k.name === REMOTE_KEY) || { error: 'This server does not offer the remote datasets setting.' };
-        } catch (e) {
-            remoteKey = { error: (e && e.message) || 'The remote datasets setting could not be read.' };
-        }
+        const got = await ask(readAll);
+        if (!got) return;
+        ({ listing, granted, remoteKey } = got.answer);
     }
     const data = listing;
     const parents = data.parents || [];

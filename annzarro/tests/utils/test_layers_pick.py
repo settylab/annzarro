@@ -287,7 +287,7 @@ print(P.dumps(P.manifest({"browser": r})))
     outs = set()
     for seed in ("0", "1", "123", "999"):
         env = dict(os.environ, PYTHONHASHSEED=seed)
-        outs.add(subprocess.check_output([sys.executable, "-c", code], env=env, text=True))
+        outs.add(subprocess.check_output([sys.executable, "-c", code], env=env, text=True, encoding="utf-8"))
     assert len(outs) == 1
 
 

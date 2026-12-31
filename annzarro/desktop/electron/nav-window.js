@@ -13,7 +13,7 @@
 
 const logic = require('./nav-logic');
 
-const SETTLE_MS = 300;
+const SETTLE_MS = 300; // contract-value-ok: milliseconds to wait for a history entry, not limits.unlockKeyS
 
 function createNav({ registry, getServerUrl, log, onChange }) {
     const history = (entry) => (entry && entry.webContents && !entry.webContents.isDestroyed() ? entry.webContents.navigationHistory : null);

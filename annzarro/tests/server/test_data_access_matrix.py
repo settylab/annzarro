@@ -162,6 +162,11 @@ class Harness:
         return (self.folders if rule.endpoint in FOLDER_ARG else self.stores)[target]
 
 
+#: Refused by a right of the account, not of the dataset: the users of a matrix differ there (test_share_routes.py). What it says of a
+#: dataset that is not theirs is compared as everywhere.
+RIGHT_OF_THE_ACCOUNT = {"share_make"}
+
+
 def same_reply(rule, a, b):
     """Whether two replies of ``rule`` are the same (status only for the stateful routes)."""
     if rule.endpoint in STATEFUL:
@@ -237,6 +242,8 @@ def test_allow_all_stub_gives_a_restricted_name_the_same_replies_as_admin(app, l
     admin, bob = _client(app, "alice"), _client(app, RESTRICTED)
     for rule, method in harness.rules():
         for target in ("in", "out", "nope"):
+            if rule.endpoint in RIGHT_OF_THE_ACCOUNT:
+                continue
             a = harness.request(admin, rule, method, target)
             b = harness.request(bob, rule, method, target)
             assert same_reply(rule, a, b), (rule.rule, method, target)
@@ -285,6 +292,9 @@ def test_in_grant_reply_is_the_admin_reply_on_every_route(app, restricted):
         if access.gate_of(app, rule.endpoint) == "remote" or \
                 (access.gate_of(app, rule.endpoint) == "listing" and rule.endpoint not in FOLDER_ARG):
             continue   # a remote URL and the listings that name no path are checked on their own
+        if rule.endpoint in RIGHT_OF_THE_ACCOUNT:
+            assert restricted.request(bob, rule, method, "in").get_json()["reason"] == "may_not_share"
+            continue
         a = restricted.request(admin, rule, method, "in")
         b = restricted.request(bob, rule, method, "in")
         assert same_but_not_told(rule, a, b), (rule.rule, method)

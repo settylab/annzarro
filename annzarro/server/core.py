@@ -54,6 +54,7 @@ DEFAULT_CONFIG = {
     "log_format": "text",  # "json" = one JSON object per line on stderr (jsonlog.py)
     "metrics_enabled": False,  # True = Prometheus /metrics for the networks in metrics_allow (metrics.py)
     "abandon_on_disconnect": True,  # False = reads run to the end after the browser has gone (client_gone.py)
+    "idle_stop_min": 0,  # minutes without a request after which `annzarro start` stops the server; 0 = never (idle_stop.py)
     "update_check": True,  # True = the admin Health page may ask PyPI for a newer version (update_check.py)
     "auth_enabled": False,
     "user_file": "users.json",
@@ -97,6 +98,7 @@ DEFAULT_CONFIG = {
     "max_sessions_mb": 256,               # MB all panel sets may take together; 0 = no limit
     "lock_timeout_s": 10,                 # seconds a request waits for the users file / admin state lock before a 503 busy
     "follow_symlinks_outside": True,      # false: reads for a dataset must resolve inside the data folders (core/store_confine.py)
+    "follow_h5ad_external_files": False,  # true: an .h5ad with external links, virtual datasets or external storage is read, its links followed (core/store_confine.py)
     "admin_data_roots": [],               # directories under which admins may add data directories in the browser (empty = adding is off)
     "admin_reauth_minutes": 30,           # minutes an admin's password entry lets them change things; 0 = never asked
     "admin_rate_per_minute": 30,          # admin changes per minute per admin and worker (reads get 8x)
@@ -266,7 +268,8 @@ def login_required_response():
     The redirect carries the page asked for (path and query) as ``next``, so
     a shared link survives signing in. Its ``#view=`` fragment never reaches
     the server; the browser keeps it across this redirect and the login page
-    posts it back (see templates/login.html).
+    posts it back (see templates/login.html). A browser whose share link does
+    not open now gets the page that says so instead.
     """
     if request.path.startswith("/api/"):
         # reason lets the frontend tell an expired login from other 401s
@@ -274,9 +277,13 @@ def login_required_response():
         return jsonify({"error": "Authentication required", "reason": "login_required"}), 401
     root = request.script_root
     target = root + (request.full_path.rstrip("?") if request.query_string else request.path)
-    if safe_next(target, root) == root + "/":
-        return redirect(root + "/login")
-    return redirect(root + "/login?next=" + quote(target, safe="/"))
+    login = root + "/login" + ("" if safe_next(target, root) == root + "/" else "?next=" + quote(target, safe="/"))
+    if request.path in ("/", "/index.html"):
+        from .share_routes import over
+        page = over(login)
+        if page:
+            return page
+    return redirect(login)
 
 
 def require_auth(f):
@@ -299,12 +306,13 @@ def require_auth(f):
             return f(*args, **kwargs)
             
         # Check if user is logged in (in session)
-        if not is_logged_in():
+        from annzarro.server import access
+        if not is_logged_in() and access.guest() is None:
             logger.warning(f"Unauthenticated access attempt to {request.path}")
             return login_required_response()
             
         # User is authenticated, proceed with the original function
-        logger.debug(f"Authenticated access to {request.path} by {session['user_id']}")
+        logger.debug(f"Authenticated access to {request.path} by {session.get('user_id')}")
         return f(*args, **kwargs)
     return decorated_function
 
@@ -366,7 +374,13 @@ def require_dataset_segment():
 def create_app(config: Dict[str, Any] = None) -> Flask:
     """
     Create and configure the Flask application.
-    
+
+    Besides the app this configures, once for the process, the checks of ``core/store_confine.py``: the server's own files are
+    never dataset content, and for the files the server's readers open or reach (an ``.h5ad`` and the files its links lead to) every
+    h5py dataset made is judged by where its external-storage and virtual-source names lead. h5py used for anything else in the
+    same interpreter is untouched, for files opened with a driver that shows a descriptor (h5py's default); a file that cannot be told
+    is judged.
+
     Args:
         config: Optional configuration dictionary to override defaults
         
@@ -410,8 +424,10 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
         app.config.update(DEFAULT_CONFIG)
     if not app.config.get("data_dir"):
         app.config["data_dir"] = default_data_dir()
+    # a server without sign-in answers only to its own names: before every other check, on every route (host_rule.py). Installed
+    # before configure_app(), whose hooks would otherwise read the body of a request that is about to be refused
     from annzarro.server import host_rule
-    host_rule.install(app)       # the names a server without sign-in answers to: before every other check
+    host_rule.install(app)
     from annzarro.server import panel_sets
     panel_sets.log_startup(app.config)
     
@@ -457,7 +473,11 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     confinement.warn_about_escaping_links(app.config)
     from annzarro.core import store_confine
     store_confine.configure(confinement.follows_symlinks_outside(app.config),
-                            lambda: confinement.allowed_roots(app.config))
+                            lambda: confinement.allowed_roots(app.config),
+                            lambda: confinement.own_places(app.config),
+                            follow_h5ad_external_files=confinement.follows_h5ad_external_files(app.config))
+    confinement.note_data_in_own_folders(app.config)
+    confinement.note_hdf5_environment()
     # /datasets/<path> segments resolve against data_dir (#45); a relative
     # ?dataset_path= does too when it is not a path from the working directory
     app.url_value_preprocessor(resolve_dataset_segment)
@@ -467,6 +487,9 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     # a data request whose client has gone is not started (client_gone.py)
     from annzarro.server import client_gone
     client_gone.install(app)
+    # whoever came by a share link reaches the marked addresses only: before any hook that says something of a path (access.py)
+    from annzarro.server import access
+    app.before_request(access.close_to_guests)
     app.before_request(confinement.resolve_relative_dataset_paths)
     app.before_request(confinement.enforce)
     # who may read which dataset: right after confinement, so it sees the final path (access.py)
@@ -522,6 +545,8 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
         
         # Store auth manager in app for access in routes
         app.auth_manager = auth_manager
+        auth_manager.agent_config = app.config
+        app.config["AUTH_MANAGER"] = auth_manager    # not a setting; agent/tokens.py reads it without a request
     
     # Set up routes
     register_routes(app)
@@ -687,6 +712,8 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
         return response
 
     app.register_error_handler(atomic_store.LockTimeout, _busy)
+    from annzarro.server.share_rights import HoldOwed
+    app.register_error_handler(HoldOwed, lambda exc: (jsonify({"error": str(exc), "reason": "hold_owed"}), 503))
 
     # Cross-origin API access only when configured. Never with credentials:
     # the login cookie must not authorize requests from other sites.
@@ -694,7 +721,15 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
         CORS(app, resources={r"/api/*": {"origins": config.get("cors_origins", "*")}},
              supports_credentials=False)
     
+    # Agents that sign what they send over the page's own port: inside the two below, so that a signed path has no mount point in it
+    from annzarro.server.policy import agents as agent_switch
+    if agent_switch.enabled(config):
+        from annzarro.server.agent.signed_way import SignedWay
+        from annzarro.server.agent.switch import Gate
+        app.wsgi_app = Gate(app, SignedWay(app, app.wsgi_app))
+
     # A fixed mount point (server.url_prefix), e.g. /explore behind nginx
+    inside = app.wsgi_app
     prefix = normalize_url_prefix(config.get("url_prefix"))
     if prefix:
         app.wsgi_app = PrefixMiddleware(app.wsgi_app, prefix)
@@ -712,10 +747,16 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
         )
         app.wsgi_app = _PlainForwarded(app.wsgi_app)
 
+    # Neither is for a request that came to the entrance for agents: no proxy is in front of it and it has no mount point
+    if app.wsgi_app is not inside:
+        from annzarro.server.listeners import on_entrance
+        page_side = app.wsgi_app
+        app.wsgi_app = lambda environ, start_response: (inside if on_entrance(environ) else page_side)(environ, start_response)
+
 #: Folders of the state directory that only AnnZarro writes; closing one closes what an earlier install left in it
 _STATE_FOLDERS = ("logs", "auth", "cache", "panel-sets", "fingerprints", "freshness", "dataset-locks",
-                  "dataset-writes", "write-flag-undo")
-_CACHE_FOLDERS = ("moments", "name_repeats", "text-index", "export")
+                  "dataset-writes", "write-flag-undo", "agent-proposals", "agent-guides", "agent-renders", "agent-identity", "agents", "run", "figures", "hand-off")
+_CACHE_FOLDERS = ("moments", "name_repeats", "text-index", "export", "listing-probes")
 
 
 def _close_old_files(config: Dict[str, Any], log_file: str) -> None:
@@ -826,7 +867,22 @@ def register_routes(app: Flask) -> None:
     # Register authentication routes if auth is enabled
     if app.config.get("auth_enabled", False):
         register_auth_routes(app, api_version)
+        from annzarro.server import share_routes
+        share_routes.add_to(app, api_version)
+    from annzarro.server.share_routes import at_start
+    at_start(app)
     
+    # the agent interface, only when switched on (policy/agents.py); after the login wrapper above, which must not wrap it:
+    # its routes authenticate themselves (agent/guard.py)
+    from annzarro.server.policy import agents as agent_switch
+    for warning in agent_switch.unknown_keys(app.config):     # here the server's log file is attached
+        logger.warning(warning)
+    if agent_switch.enabled(app.config):
+        from annzarro.server import agent
+        agent.register(app, app.config)
+    from annzarro.server import agent_text
+    agent_text.add_to(app)          # on or off: it says which
+
     logger.info(f"Registered all routes for API version {api_version}")
     
 def register_auth_routes(app: Flask, api_version: str) -> None:
@@ -837,7 +893,7 @@ def register_auth_routes(app: Flask, api_version: str) -> None:
         app: Flask application instance
         api_version: API version string
     """
-    from annzarro.server import access, csrf
+    from annzarro.server import access, csrf, share_links
     from annzarro.server.account import register_account_routes
 
     # before the wrapper loop at the end, which puts require_auth on them
@@ -860,14 +916,14 @@ def register_auth_routes(app: Flask, api_version: str) -> None:
         return csrf.set_login_cookie(response, nonce)
 
     @app.route("/login", methods=["GET"])
-    @access.gate("public")
+    @access.gate("public", guest=True)
     def login_page():
         """Login page"""
         return render_login(next_url=safe_next(request.args.get("next"), request.script_root),
                             fragment="")
     
     @app.route("/login", methods=["POST"])
-    @access.gate("public")
+    @access.gate("public", guest=True)
     @csrf.exempt
     def login():
         """Handle login POST request"""
@@ -902,7 +958,7 @@ def register_auth_routes(app: Flask, api_version: str) -> None:
             start_admin_session()
 
             # Back to the page that asked for login, view included
-            return redirect(next_url + fragment)
+            return share_links.forget(redirect(next_url + fragment))
         else:
             # Return login page with error, keeping where to go afterwards
             return render_login(
@@ -912,7 +968,7 @@ def register_auth_routes(app: Flask, api_version: str) -> None:
             )
     
     @app.route("/logout", methods=["GET", "POST"])
-    @access.gate("public")
+    @access.gate("public", guest=True)
     def logout():
         """Sign out. POST only (csrf.enforce asks the token of a logged-in
         requester): a link or an image on another page must not do it. GET

@@ -379,14 +379,14 @@ def _stale_consolidated(path):
 def _noncontiguous(path):
     _write_zarr(path, 2, "csr")
     meta_path = os.path.join(path, ".zmetadata")
-    with open(meta_path) as fh:
+    with open(meta_path, encoding="utf-8") as fh:
         doc = json.load(fh)
     entries = list(doc["metadata"].items())
     # move one child of the root to the end of the listing, after the descendants of its siblings
     first = next(i for i, (k, _) in enumerate(entries) if k.count("/") == 1 and k.startswith("obsp/"))
     entries.append(entries.pop(first))
     doc["metadata"] = dict(entries)
-    with open(meta_path, "w") as fh:
+    with open(meta_path, "w", encoding="utf-8") as fh:
         json.dump(doc, fh)
     return _content(), None
 
@@ -395,7 +395,7 @@ def _noncontiguous(path):
 def _empty_child_listing(path):
     _write_zarr(path, 2, "csr")
     for child in ("obs", "var"):
-        with open(os.path.join(path, child, ".zmetadata"), "w") as fh:
+        with open(os.path.join(path, child, ".zmetadata"), "w", encoding="utf-8") as fh:
             json.dump({"metadata": {".zgroup": {"zarr_format": 2}}, "zarr_consolidated_format": 1}, fh)
     return _content(), None
 

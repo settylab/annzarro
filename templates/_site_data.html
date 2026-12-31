@@ -20,6 +20,7 @@
 <tbody><tr><td><code>session</code></td><td>You sign in</td><td>Your signed login: user name, admin flag, sign-in time, last activity, a request token</td><td>Until the browser closes; the server ends it after a period without activity</td></tr>
 <tr><td><code>annzarro_login_csrf</code></td><td>The sign-in form is shown</td><td>A random token that protects the form</td><td>10 minutes</td></tr></tbody>
 </table></div>
+<p>If you open a share link without signing in, the site sets <code>annzarro_guest_&hellip;</code> instead: a random secret of that link, until the link ends.</p>
 {% else %}<p>This site sets no cookies.</p>
 {% endif %}
 <h2>Outside services</h2>

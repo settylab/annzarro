@@ -29,7 +29,10 @@ import hashlib
 import json
 from datetime import datetime
 
-from flask import current_app, jsonify, session
+from flask import current_app, jsonify, request, session
+
+#: Where a request keeps who asks (:func:`current_user`).
+ASKED_BY = "annzarro.asked_by"
 
 #: Fields owned by the server. A client-supplied value is always discarded.
 #: ``texts_by``: ``[the user who sent the texts of the set while restricted, the digest of those texts]``, absent for everyone
@@ -52,19 +55,24 @@ def current_user():
     Admin status is read from the user store rather than trusted from the
     session cookie, so removing a user or revoking admin takes effect for an
     existing session; the cookie value is only a fallback when no store is
-    attached.
+    attached. Who asks is settled once for a request: also where the session or
+    the account ends while it runs. What they may do is asked each time.
     """
     if not auth_enabled():
         return None, False
     username = session.get("user_id")
-    if not username:
-        return None, False
+    if not username:                    # nobody, or whose session ended since: they ask still, and no longer as an admin
+        if request.environ.get(ASKED_BY) is None:        # or who came by a share link
+            from . import share_links
+            request.environ[ASKED_BY] = share_links.requester(current_app.config)
+        return request.environ[ASKED_BY], False
     manager = getattr(current_app, "auth_manager", None)
     if manager is None:
         return username, bool(session.get("is_admin", False))
     user = manager.get_user(username)
-    if user is None:
-        return None, False
+    if user is None:        # one that was there when this request began is still who asks; access.py gives it nothing
+        return (username, False) if request.environ.get(ASKED_BY) == username else (None, False)
+    request.environ[ASKED_BY] = username
     return username, bool(user.is_admin)
 
 

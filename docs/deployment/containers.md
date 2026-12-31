@@ -76,6 +76,28 @@ add `-e ANNZARRO_SERVER_PROXY_COUNT=1`. Further settings (`ANNZARRO_SERVER_WORKE
 docker run -d ... -v "$PWD/site.yaml:/etc/annzarro/container.yaml:ro" annzarro:local
 ```
 
+(containers-agents)=
+### Agents: publish the second port
+
+Agent connections are off in the image. With them on, AnnZarro opens a second, encrypted port for agents ({ref}`admin-agent-connections`), and a container
+shows only the ports you publish. Choose the port, and publish it **under the same number**: the prompt tells agents the number
+AnnZarro has inside the container.
+
+```bash
+docker run -d --name annzarro -p 8000:8000 -p 8001:8001 \
+  -e ANNZARRO_AGENT_CONNECTIONS=true -e ANNZARRO_AGENT_PORT=8001 \
+  --read-only --tmpfs /tmp \
+  -v /srv/atlases:/data:ro \
+  -v "$PWD/state:/state" \
+  annzarro:local
+```
+
+`docker logs annzarro` then shows the line `Agents connect to https://127.0.0.1:8001  key AZS1-...`; the address in it is the container's own. If you do not publish the
+port, agents still connect through the page's port, and over plain HTTP others on the network can read what they send. AnnZarro's key lies in `/state/agent-identity`, so it
+survives a new container as long as `/state` does.
+
+An agent on your computer is outside the container, so `annzarro agent connect --local` does not find this AnnZarro. Use the prompt from the page.
+
 Keep `data_dir: /data` and `state_dir: /state` in that file, as in
 `packaging/container/container.yaml`. `/data` is only read; users, grants and panel sets
 (`/state/panel-sets`) survive `docker restart` and `docker rm` as long as `/state` does.
@@ -109,6 +131,18 @@ ports (the redirect assumes the standard ones). The state lives in the named vol
 `annzarro-state`; `docker compose down` keeps it and `docker compose down -v` deletes it. The
 Compose file sets `ANNZARRO_SERVER_PROXY_COUNT=1`, so the login cookie is marked `Secure` and failed
 logins are counted per client address; see {doc}`authentication`.
+
+For agents, add the same two settings to `environment` and publish the port on the `annzarro` service itself, not through nginx, because its TLS ends in AnnZarro:
+
+```yaml
+services:
+  annzarro:
+    environment:
+      ANNZARRO_AGENT_CONNECTIONS: "true"
+      ANNZARRO_AGENT_PORT: "8001"
+    ports:
+      - "8001:8001"
+```
 
 The nginx configuration of this example is a minimal TLS terminator. It has no `upstream` with `keepalive` and no
 HTTP/2, which the checklist asks for ({doc}`hosting-checklist`); add them as in {doc}`lab-server` for a busy site.
@@ -148,6 +182,8 @@ Notes for a shared node:
   on, but the traffic between the nodes is not encrypted.
 - **Port.** Apptainer shares the host's network, so a port taken by another user's server makes
   gunicorn fail with "Address already in use". Pick one per user as above.
+- **Agents.** With `APPTAINERENV_ANNZARRO_AGENT_CONNECTIONS=true` AnnZarro takes a second port on the host, the next free one after its own; there is nothing to publish.
+  It listens where the page does, so from your laptop it needs a tunnel of its own, with the same number at both ends. Without one, agents use the page's port.
 - **State.** `/state` must be a directory you can write; the run script refuses to start without one.
   Users, panel sets and logs are written there as your account.
 - **Workers.** gunicorn starts up to four worker processes, each with its own dataset cache. Ask for

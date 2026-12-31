@@ -23,9 +23,9 @@ test('the Boxes section holds Whiskers, Points, width, opacity, color and, in Vi
     const ids = sectionsOf(CG).map((s) => s.id);
     assert.ok(ids.indexOf('panel:box') === ids.indexOf('panel:dots') + 1);
     const fields = fieldsOf(CG).filter((f) => f.section === 'panel:box');
-    assert.deepEqual(fields.map((f) => f.id), ['swarmLayout', 'swarmPointSize', 'swarmPointOpacity', 'swarmMedian', 'boxWhiskers', 'boxPoints', 'boxWidth', 'boxOpacity', 'boxColor', 'boxMean', 'boxInner']);
-    assert.deepEqual(fields.map((f) => f.path), ['box.swarm', 'box.pointSize', 'box.pointOpacity', 'box.median', 'box.whiskers', 'box.points', 'box.width', 'box.opacity', 'box.color', 'box.mean', 'box.inner']);
-    assert.deepEqual(fields.map((f) => f.label), ['Layout', 'Point size', 'Point opacity', 'Median line', 'Whiskers', 'Points', 'Box width (fraction of the cell)', 'Fill opacity', 'Box color', 'Mean marker', 'Inner box']);
+    assert.deepEqual(fields.map((f) => f.id), ['swarmLayout', 'swarmPointSize', 'swarmPointOpacity', 'swarmMedian', 'boxWhiskers', 'boxPoints', 'violinPoints', 'boxWidth', 'boxOpacity', 'boxColor', 'boxMean', 'boxInner']);
+    assert.deepEqual(fields.map((f) => f.path), ['box.swarm', 'box.pointSize', 'box.pointOpacity', 'box.median', 'box.whiskers', 'box.points', 'box.violinPoints', 'box.width', 'box.opacity', 'box.color', 'box.mean', 'box.inner']);
+    assert.deepEqual(fields.map((f) => f.label), ['Layout', 'Point size', 'Point opacity', 'Median line', 'Whiskers', 'Points', 'Points', 'Box width (fraction of the cell)', 'Fill opacity', 'Box color', 'Mean marker', 'Inner box']);
     assert.deepEqual(fieldOf(CG, 'boxWhiskers').choices, [['tukey', '1.5 × IQR'], ['range', 'Min to max']]);
     assert.deepEqual(fieldOf(CG, 'boxPoints').choices.map((c) => c[1]), ['Outliers', 'All values', 'None']);
     assert.equal(fieldOf(CG, 'valueTitle').label, 'Value axis title');
@@ -34,8 +34,8 @@ test('the Boxes section holds Whiskers, Points, width, opacity, color and, in Vi
     assert.equal(fieldOf(CG, 'groupLegend').path, 'legend.groups');
 });
 
-test('the Boxes fields are shown in Box and Violin only, the inner box in Violin only, and write the stored keys', () => {
-    for (const id of ['boxWhiskers', 'boxPoints', 'boxWidth', 'boxOpacity', 'boxColor', 'valueTitle', 'groupLegend']) {
+test('the Boxes fields are shown in Box and Violin only, the inner box in Violin only, Points a field for each, and write the stored keys', () => {
+    for (const id of ['boxWhiskers', 'boxWidth', 'boxOpacity', 'boxColor', 'valueTitle', 'groupLegend']) {
         const f = fieldOf(CG, id);
         assert.equal(f.when({ mode: 'box' }), true, id);
         assert.equal(f.when({ mode: 'violin' }), true, id);
@@ -43,6 +43,9 @@ test('the Boxes fields are shown in Box and Violin only, the inner box in Violin
         assert.equal(f.when({ mode: 'heatmap' }), false, id);
     }
     assert.deepEqual([fieldOf(CG, 'boxInner').when({ mode: 'box' }), fieldOf(CG, 'boxInner').when({ mode: 'violin' })], [false, true]);
+    for (const [id, on] of [['boxPoints', 'box'], ['violinPoints', 'violin']]) {
+        assert.deepEqual(['box', 'violin', 'swarm', 'dots', 'heatmap'].filter((mode) => fieldOf(CG, id).when({ mode })), [on], id);
+    }
     // a Swarm has its own fields and shows none of the fields that draw a box
     for (const id of ['swarmLayout', 'swarmPointSize', 'swarmPointOpacity', 'swarmMedian']) assert.deepEqual([fieldOf(CG, id).when({ mode: 'swarm' }), fieldOf(CG, id).when({ mode: 'box' })], [true, false], id);
     for (const id of ['boxWhiskers', 'boxPoints', 'boxOpacity']) assert.equal(fieldOf(CG, id).when({ mode: 'swarm' }), false, id);
@@ -74,7 +77,7 @@ test('the controls a box cannot act on say why: not drawn, one color, each box h
     assert.equal(why('groupLegend', { mode: 'swarm', boxes: 'group_genes' }), 'The Gene legend is shown.');
     assert.equal(why('groupLegend', { mode: 'swarm', boxes: 'group_genes', box: { geneColors: false } }), '');
     assert.equal(why('groupLegend', { mode: 'violin', boxes: 'group_genes' }), '');
-    assert.equal(why('boxPoints', { mode: 'violin' }), 'A violin draws no points.');
+    assert.equal(why('violinPoints', { mode: 'violin' }), '');
     assert.equal(why('boxPoints', { mode: 'box' }), '');
     // the legend column's layout acts only when the Group legend is drawn
     for (const id of ['legendSpace', 'legendColumns', 'legendMax']) {
@@ -188,11 +191,28 @@ test('the capped-outliers note says how many and why', () => {
     assert.equal(VOCABULARY.cellGene.box.cappedTag, 'Outliers capped');
 });
 
-test('under Gene, over cells All values is greyed in the Points select with its reason, and nothing else is', () => {
-    const f = fieldOf(CG, 'boxPoints');
-    assert.deepEqual(f.choiceOff({ mode: 'box', boxes: 'gene_cells' }), { all: 'Single cells are not loaded; outliers are drawn.' });
-    assert.deepEqual(f.choiceOff({ mode: 'box' }), {});
-    assert.deepEqual(f.choiceOff({ mode: 'box', boxes: 'group_genes' }), {});
+test('All values is greyed with its reason in a Violin and in a Box of single cells: too many points, a sample, nothing loaded', () => {
+    const held = (points, over = {}) => ({ allValues: { points, loaded: true, whole: true, ok: points <= 5000, ...over } });
+    const many = { all: 'All values draws up to 5,000 points in a plot; this one has 5,001. A swarm draws more.' };
+    for (const [id, config] of [['violinPoints', { mode: 'violin' }], ['violinPoints', { mode: 'violin', boxes: 'group_cells' }],
+        ['boxPoints', { mode: 'box', boxes: 'gene_cells' }], ['boxPoints', { mode: 'box', boxes: 'group_cells' }]]) {
+        const off = (env) => fieldOf(CG, id).choiceOff(config, env);
+        assert.deepEqual(off(held(5000)), {}, id);
+        assert.deepEqual(off(held(5001)), many, id);
+        assert.deepEqual(off(held(4000, { whole: false, ok: false })), { all: 'Not all cells are loaded.' });
+        assert.deepEqual(off(held(4000, { loaded: false, whole: false, ok: false })), { all: 'The values are not loaded.' });
+        assert.deepEqual(off({}), {}, 'nothing drawn yet: nothing is known against it');
+    }
+    // the group values of a Box are drawn whatever their number, as before
+    for (const boxes of ['gene_groups', 'group_genes']) assert.deepEqual(fieldOf(CG, 'boxPoints').choiceOff({ mode: 'box', boxes }, held(9000)), {});
+});
+
+test('the number of All values is one constant: the schema and the guide say it', async () => {
+    const { readFileSync } = await import('node:fs');
+    const root = new URL('../../../', import.meta.url);
+    const { ALL_VALUES_MAX } = await import('../../../static/js/utils/box-summary.js');
+    assert.equal(JSON.parse(readFileSync(new URL('static/js/panels/panel-schema.json', root))).document.limits.allValuesPoints, ALL_VALUES_MAX);
+    assert.ok(readFileSync(new URL('docs/user-guide/cell-gene-plot.md', root), 'utf8').includes(`at most ${ALL_VALUES_MAX.toLocaleString('en-US')} points in the whole plot`));
 });
 
 test('Values ▾ log scale (a box only): a log axis, its range in log10 units, linear when a value is not above 0, and a violin never', () => {

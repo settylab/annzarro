@@ -253,7 +253,7 @@ export function createControls({ D, model, on, sections, addGenes, levels }) {
     const axisKey = el('select', { class: 'form-select form-select-sm cgene-axis-key', aria: { label: `Groups: column or ${VOCABULARY.word.grouping}` },
         on: { change: onKey } });
 
-    const mode = el('select', { class: 'form-select form-select-sm cgene-mode', aria: { label: 'Mode' }, on: { change: () => on.mode(mode.value) } });
+    const mode = el('select', { class: 'form-select form-select-sm cgene-mode', data: { guide: 'cellgene.mode' }, aria: { label: 'Mode' }, on: { change: () => on.mode(mode.value) } });
     options(D, mode, MODE_INFO.map((m) => ({ value: m.value, label: m.label })));
 
     // One box per (Box and Violin, design A.3): what a box holds; shown in those two modes only, right after Mode
@@ -302,6 +302,7 @@ export function createControls({ D, model, on, sections, addGenes, levels }) {
         el('div', { class: 'cgene-row' }, groupsField, field('Mode', mode), arrangementField,
             color.element, size.element, field('Scale', scaleMenu.button), height.element, addGenes));
     const genes = el('div', { class: 'cgene-genes' }, sections);
+    for (const [part, name] of [[groupsField, 'cellgene.groups'], [color.element, 'cellgene.color'], [size.element, 'cellgene.size'], [scaleMenu.button, 'cellgene.scale']]) part.dataset.guide = name;
     // Swap axes is a panel action of the shared plot toolbar (panels/cell-gene.js puts it there, after 3D; operator,
     // 2026-11-23: in a group of its own it was often pushed onto a line by itself); the slot is options.js's fallback
     const element = el('div', { class: 'cgene-controls ctl-bar', 'data-panel-controls': '' }, head, genes, layoutSlot);
@@ -392,7 +393,7 @@ export function createControls({ D, model, on, sections, addGenes, levels }) {
  */
 export function createAddGenes({ D, sources, focused, canAdd, on }) {
     const { el } = D;
-    const button = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgene-add' }, 'Add genes ▾');
+    const button = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgene-add', data: { guide: 'cellgene.add-genes' } }, 'Add genes ▾');
     const element = el('div', { class: 'cgene-add-wrap' }, button);
 
     // a body-level pop-over (ui/popover.js), as the other menus are: the panel's scrolling controls cannot clip it

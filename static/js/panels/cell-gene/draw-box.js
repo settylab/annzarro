@@ -13,7 +13,7 @@
  * ```
  * { mode: 'box' | 'violin', boxes: 'gene_groups' | 'gene_cells' | 'group_genes', swap?: boolean,
  *   items: [{ label, section?: { index, title }, record, count, unit?: 'groups'|'genes'|'cells', colour?, values?, names? }],
- *   box: { whiskers?: 'tukey'|'range', points?: 'outliers'|'all'|'none', width?: number, opacity?: number, color?: string, inner?: boolean },
+ *   box: { whiskers?: 'tukey'|'range', points?: 'outliers'|'all'|'none', width?: number, opacity?: number, color?: string, inner?: boolean, violinPoints?: 'all' },
  *   valueTitle?: string, plotTitle?: string, groupLegend?: { title, entries: [{label, colour}] },
  *   labels?: boolean            the category axis's tick labels (Plot options' Gene or Group labels), true when absent
  *   sectionTitles?: boolean     the sections' titles over their runs, true when absent
@@ -24,7 +24,7 @@
  *   legendLayout?, pixels?: {width, height}, gap?: number }
  * ```
  * `colour` is the box's own color (Group, over genes: its group's); without one the box takes `box.color`. `values` (with `names`)
- * are the box's values, drawn under `points: 'all'`. The category axis (the genes, or the groups) keeps the order of `items`, with
+ * are the box's values, drawn under `points: 'all'`, and in a violin under `violinPoints: 'all'` when they are all there and few enough (`allValuesOf`). The category axis (the genes, or the groups) keeps the order of `items`, with
  * `gap` empty positions between sections; Swap only exchanges the axes.
  */
 import { DEFAULT_FONT } from '../../utils/fonts.js';
@@ -33,7 +33,8 @@ import { PLOT_PALETTES, MODEBAR_REMOVE } from '../../utils/plot-theme.js';
 import { esc, fmt } from '../../utils/scene-3d.js';
 import { paletteColours } from '../../utils/palettes.js';
 import { asHex } from '../../utils/grouping-colours.js';
-import { capOutliers, densityOf, OUTLIER_CAP } from '../../utils/box-summary.js';
+import { allValuesOf, capOutliers, densityOf, OUTLIER_CAP } from '../../utils/box-summary.js';
+import { jitterOffsets } from '../../utils/swarm-layout.js';
 import { boxLegendParts } from './draw.js';
 import { swarmTraces } from './draw-swarm.js';
 import { methodShort } from '../../utils/signature-options.js';
@@ -168,6 +169,28 @@ function violinOf(r) {
     return { x: d.x, half: Array.from(d.y, (y) => (top > 0 ? 0.5 * (y / top) : 0)) };
 }
 
+/** Every value of the violins as a dot inside its outline: a fixed sequence by the value's place, times the outline's half width at the value. */
+function violinPoints(items, pos, wd, put, th) {
+    const along = [];
+    const across = [];
+    const texts = [];
+    items.forEach((item, i) => {
+        const v = violinOf(item.record);
+        if (!v) return;
+        const offsets = jitterOffsets(item.values, wd[i] / 2, v.line ? null : { x: v.x, y: v.half });
+        for (let k = 0; k < item.values.length; k++) {
+            const value = item.values[k];
+            if (!Number.isFinite(value)) continue;
+            const name = item.pointName ? item.pointName(k) : item.names && item.names[k];
+            along.push(pos[i] + offsets[k]);
+            across.push(value);
+            texts.push(esc(`${name !== undefined && name !== null ? `${name} · ` : ''}${item.label} · ${fmt(value)}`));
+        }
+    });
+    return { type: 'scatter', mode: 'markers', name: 'points', ...put(along, across), marker: { size: 4, color: th.textColor, opacity: 0.7 },
+        hovertext: texts, hoverinfo: 'text', showlegend: false };
+}
+
 /**
  * @param {object} model - see the top of this file
  * @param {{bgColor: string, gridColor: string, axisColor: string, textColor: string, fontFamily?: string, fontSize?: number}} [theme]
@@ -180,6 +203,7 @@ export function boxFigure(model, theme) {
     const violin = model.mode === 'violin';
     const swarm = model.mode === 'swarm';
     let swarmInfo = null;
+    let valuesNotDrawn = null;
     const swap = !!model.swap;
     const options = model.box || {};
     const width = Number.isFinite(options.width) ? options.width : DEFAULT_WIDTH;
@@ -225,6 +249,10 @@ export function boxFigure(model, theme) {
         for (const [colour, o] of byColour) {
             data.push({ type: 'scatter', mode: 'lines', name: 'violins', ...put(o.along, o.across), fill: 'toself', fillcolor: rgba(colour, opacity),
                 line: { color: th.axisColor, width: 1 }, hoverinfo: 'skip', showlegend: false });
+        }
+        if (options.violinPoints === 'all') {
+            valuesNotDrawn = allValuesOf(items);
+            if (valuesNotDrawn.ok) { valuesNotDrawn = null; data.push(violinPoints(items, pos, wd, put, th)); }
         }
         if (options.inner !== false) {
             const ok = items.map((_, i) => valid(records[i]));
@@ -357,7 +385,7 @@ export function boxFigure(model, theme) {
         layout.annotations.push(parts.title);
     }
     const config = { responsive: true, displaylogo: false, modeBarButtonsToRemove: [...MODEBAR_REMOVE] };
-    return { data, layout, config, outliersNotDrawn: capped ? capped.notDrawn : 0, hidden: [], ...(swarm ? { swarm: swarmInfo, swarmTotal: items.length, swarmNoValues: items.length > 0 && items.every((item) => !item.values), sampled: sampledOf(items) } : {}) };
+    return { data, layout, config, outliersNotDrawn: capped ? capped.notDrawn : 0, hidden: [], ...(valuesNotDrawn ? { valuesNotDrawn } : {}), ...(swarm ? { swarm: swarmInfo, swarmTotal: items.length, swarmNoValues: items.length > 0 && items.every((item) => !item.values), sampled: sampledOf(items) } : {}) };
 }
 
 /**

@@ -16,7 +16,7 @@ const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => typeof v === 'string' && v !== '';
 
 /**
- * `whiskers` 'range', `points` 'all' or 'none', `width` 0.1 to 1, `opacity` 0 to 1, `color` a color, `inner` false, `mean` true (a
+ * `whiskers` 'range', `points` 'all' or 'none' (a Box), `violinPoints` 'all' (a Violin; absent is none, whatever `points` says), `width` 0.1 to 1, `opacity` 0 to 1, `color` a color, `inner` false, `mean` true (a
  * marker at each mean); of a Swarm: `swarm` 'jitter' (absent is Auto: a beeswarm where it fits), `pointSize` 2 to 10 (4),
  * `pointOpacity` 0.1 to 1 (0.8), `median` false (the median line is on), `palette` the id of the Gene colors palette, `groupColors` (Gene, over groups: the dots in their groups' colors) and `geneColors` false (Group, over genes: the dots in their groups' color).
  * Anything else is dropped, with a problem line for a value that is not allowed.
@@ -33,6 +33,7 @@ export function cleanBox(raw, problems) {
     const drop = (key, why) => problems.push(`box.${key}: ${why}, the default used`);
     if ('whiskers' in raw) { if (raw.whiskers === 'range') out.whiskers = 'range'; else if (raw.whiskers !== 'tukey') drop('whiskers', 'not tukey or range'); }
     if ('points' in raw) { if (raw.points === 'all' || raw.points === 'none') out.points = raw.points; else if (raw.points !== 'outliers') drop('points', 'not outliers, all or none'); }
+    if ('violinPoints' in raw) { if (raw.violinPoints === 'all') out.violinPoints = 'all'; else if (raw.violinPoints !== 'none') drop('violinPoints', 'not all or none'); }
     if ('swarm' in raw) { if (raw.swarm === 'jitter') out.swarm = 'jitter'; else if (raw.swarm !== 'auto') drop('swarm', 'not auto or jitter'); }
     const unit = (key, lo, hi, dflt) => {
         if (!(key in raw)) return;

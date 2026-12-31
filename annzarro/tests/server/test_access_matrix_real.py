@@ -20,6 +20,7 @@ from annzarro.server import access
 from annzarro.tests.server.rich_store import make_rich_store
 # the fixtures the matrix module builds (the data layout, the hosted app) and its harness
 from annzarro.tests.server.test_data_access_matrix import (  # noqa: F401
+    RIGHT_OF_THE_ACCOUNT,
     FOLDER_ARG, RESTRICTED, Harness, _client, _rule, app, layout, outside, same_but_not_told, same_reply, spelling_variants,
     # the checks that hold for any gate, run here against the real one
     test_a_cached_reply_is_never_served_before_the_gate,
@@ -126,6 +127,9 @@ def test_every_gated_route_for_each_kind_of_requester(app, restricted):
                  for who, client in clients.items() for target in ("in", "out")}
         assert reply["anonymous", "out"].status_code == 401, rule.rule
         assert reply["anonymous", "in"].status_code == 401, rule.rule
+        if rule.endpoint in RIGHT_OF_THE_ACCOUNT:
+            assert [reply[who, "in"].status_code for who in ("unrestricted", "restricted")] == [403, 403] and reply["restricted", "out"].status_code == 404
+            continue
         for target in ("in", "out"):
             assert same_reply(rule, reply["admin", target], reply["unrestricted", target]), (rule.rule, target)
         if access.gate_of(app, rule.endpoint) == "listing" and rule.endpoint not in FOLDER_ARG:

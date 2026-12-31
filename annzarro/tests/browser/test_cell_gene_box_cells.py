@@ -133,7 +133,7 @@ def test_a_one_row_section_says_what_each_cell_holds_and_its_box_names_the_metho
     until(page, "(s) => (document.querySelector(s + ' .cgene-section .az-card__head').title || '').startsWith('Value: ')", TP, timeout=30)
 
 
-def test_cluster_and_all_values_say_why_they_do_not_apply(page, served):
+def test_cluster_says_why_they_do_not_apply(page, served):
     _open_cells(page, served)
     page.click(f"{TP} .cgene-cluster-btn")
     page.wait_for_selector("[data-popover='cluster']")
@@ -142,13 +142,49 @@ def test_cluster_and_all_values_say_why_they_do_not_apply(page, served):
     for i in range(radios.count()):
         assert radios.nth(i).is_disabled()
         assert radios.nth(i).get_attribute("title") == "Clustering needs the values per group."
-    page.keyboard.press("Escape")
+
+
+def _points_field(page, field):
     page.click(f"{TP} .cgene-options-btn")
     page.wait_for_selector("[data-popover='plot-options']")
     page.evaluate("() => { const d = document.querySelector(\"[data-popover='plot-options'] details[data-section='panel:box']\"); if (d && !d.open) d.querySelector('summary').click(); }")
-    option = page.locator("[data-popover='plot-options'] [data-option='boxPoints'] option[value='all']")
-    assert option.is_disabled()
-    assert option.get_attribute("title") == "Single cells are not loaded; outliers are drawn."
+    return page.locator(f"[data-popover='plot-options'] [data-option='{field}']")
+
+
+def _dots(page):
+    return page.evaluate("(s) => { const t = document.querySelector(s + ' .cgene-plot').data.find((d) => d.name === 'points'); return t ? t.y.length : 0; }", TP)
+
+
+@pytest.mark.parametrize("mode, field, before", [("violin", "violinPoints", "none"), ("box", "boxPoints", "outliers")])
+def test_all_values_of_single_cells_are_drawn_and_greyed_above_the_number(page, served, mode, field, before):
+    _open_cells(page, served, mode)                                 # three genes of 1,200 cells
+    asked = len(page.calls)
+    select = _points_field(page, field)
+    assert select.input_value() == before
+    assert select.locator("option[value='all']").is_enabled()
+    select.select_option("all")
+    until(page, "(s) => { const t = document.querySelector(s + ' .cgene-plot').data.find((d) => d.name === 'points'); return !!t && t.y.length === 3600; }", TP)
+    assert len(page.calls) == asked, "the cells were there already"
+    page.keyboard.press("Escape")
+
+
+def test_a_stored_all_values_above_the_number_stays_chosen_and_the_plot_says_why_it_draws_none(page, served):
+    config = _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}], mode="violin", boxes="gene_cells", box={"violinPoints": "all"})
+    _open(page, served, {P: config, S1: _sig(S1, "Markers", GENES[:5])}, open_ids=(P, S1))
+    _drawn(page)
+    until(page, "(s) => { const p = document.querySelector(s + ' .cgene-plot'); return !!p && !!p.data && p.data.some((t) => t.name === 'violins'); }", TP, timeout=60)
+    assert _dots(page) == 0
+    why = "All values draws up to 5,000 points in a plot; this one has 6,000. A swarm draws more."
+    until(page, "([s, why]) => [...document.querySelectorAll(s + ' [title]')].some((e) => e.title.includes(why))", [TP, why])
+    select = _points_field(page, "violinPoints")
+    assert select.input_value() == "all"
+    option = select.locator("option[value='all']")
+    assert option.is_disabled() and option.get_attribute("title") == why
+
+
+def test_a_violin_stored_with_the_all_values_of_a_box_draws_no_dots(page, served):
+    _open_cells(page, served, "violin", box={"points": "all"})
+    assert _dots(page) == 0
 
 
 def _serve_limits(tmp_path_factory, config):

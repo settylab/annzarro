@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 
 from . import nested_columns
 
-__all__ = ["MAX_NAMES", "describe_store", "counts_from_root", "StoreDetailsError"]
+__all__ = ["MAX_NAMES", "NUMERIC_KINDS", "describe_store", "counts_from_root", "StoreDetailsError"]
 
 #: Most names listed per group (obs columns, var columns, obsm keys, layers, ...) and most ``uns`` paths.
 MAX_NAMES = 500
@@ -23,6 +23,8 @@ UNS_DEPTH = 3
 MAX_UNS_VISITED = 5000
 #: Top-level ``uns`` nodes that are not field names: the dataset's attribution and README, indexed as text.
 UNS_RESERVED = ("annzarro", "README")
+#: The column ``kind`` values (see ``_kind_of``) that are numbers; ``numeric`` and ``number`` are written by nothing (``check`` reads this).
+NUMERIC_KINDS = ("integer", "float")
 
 _NULLABLE = {"nullable-integer": "integer", "nullable-boolean": "bool", "nullable-string-array": "string"}
 
@@ -134,7 +136,7 @@ def _describe_group(root) -> Dict[str, Any]:
         found = _keys(root, slot)
         out[f"{key}_keys"] = found["keys"]
         out[f"{key}_total"] = found["total"]
-    out["uns_count"] = len(_names(root["uns"])) if "uns" in root else 0
+    out["uns_count"] = sum(name not in UNS_RESERVED for name in _names(root["uns"])) if "uns" in root else 0
     found = _uns_paths(root)
     out["uns_paths"] = found["paths"]
     out["uns_paths_total"] = found["total"]

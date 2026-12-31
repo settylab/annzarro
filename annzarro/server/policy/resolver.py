@@ -86,12 +86,14 @@ def _walk(tree: Any, path: str) -> Tuple[bool, Any]:
 
 def _from_package_defaults(origins: Optional[Mapping[str, str]], path: str) -> bool:
     """Whether the config manager recorded the package's own defaults
-    (``defaults:base``, ``defaults:production``) as where ``path`` came from."""
+    (``defaults:base``, ``defaults:production``) as where ``path`` came from.
+    ``defaults:desktop`` is not one of them: it is what the desktop app chooses
+    for its own server (config_manager.py), so it has to be read."""
     parts = path.split(".")
     for end in range(len(parts), 0, -1):
         origin = (origins or {}).get(".".join(parts[:end]))
         if origin is not None:
-            return str(origin).startswith("defaults:")
+            return str(origin).startswith("defaults:") and origin != "defaults:desktop"
     return False
 
 
@@ -221,6 +223,8 @@ class PolicyEngine:
         return values, issues
 
     def default(self, key: Key) -> Any:
+        if key.name in ("agent.values", "agent.every_dataset"):          # it follows the accounts and the requests seen, so it is asked each time
+            return key.default_value(self.config)
         if key.name not in self._defaults:
             self._defaults[key.name] = key.default_value(self.config)
         return self._defaults[key.name]

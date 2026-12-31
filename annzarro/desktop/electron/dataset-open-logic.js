@@ -13,7 +13,7 @@
  */
 'use strict';
 
-const RECENT_CAP = 10;
+const RECENT_CAP = 10; // contract-value-ok: how many recent datasets the menu keeps, not the heartbeat
 const NOT_A_DATASET = 'AnnZarro opens .zarr folders and .h5ad files.';
 
 /** The last segment of a path, whatever its separators. */

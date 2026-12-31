@@ -25,7 +25,7 @@ def _outcome(call):
 def test_the_repair_follows_the_setting(folders, follow):
     data, other = folders
     path = _make(data / "a.h5ad", "raw", other, "one")
-    store_confine.configure(follow, lambda: [str(data)])
+    store_confine.configure(follow, lambda: [str(data)], follow_h5ad_external_files=True)
     before = open(path, "rb").read()
     out = _outcome(lambda: hp.repair(path)["message"])
     assert out.startswith("Nothing to repair") if follow else out == store_confine.REFUSAL
@@ -39,7 +39,7 @@ def test_the_writer_follows_the_setting(folders, monkeypatch, follow, clones):
     path = _make(data / "a.h5ad", "raw", other, "one")
     monkeypatch.setattr(hp, "CLONE_ENABLED", clones)
     monkeypatch.setattr(hp, "_clone_file", fake_clone())
-    store_confine.configure(follow, lambda: [str(data)])
+    store_confine.configure(follow, lambda: [str(data)], follow_h5ad_external_files=True)
     writer = hp.H5Backend(path, "free")
     out = _outcome(lambda: type(writer._file()).__name__)
     assert out == ("File" if follow else store_confine.REFUSAL)
@@ -50,7 +50,7 @@ def test_the_writer_follows_the_setting(folders, monkeypatch, follow, clones):
 @pytest.mark.parametrize("follow", [True, False])
 def test_an_ordinary_file_is_saved_into_and_repaired_whatever_the_setting(tmp_path, follow):
     path = make_store("h5ad", tmp_path, {"A": sample_set("A")}, default="A")
-    store_confine.configure(follow, lambda: [str(tmp_path)])
+    store_confine.configure(follow, lambda: [str(tmp_path)], follow_h5ad_external_files=True)
     ps.save_set(path, "B", sample_set("B"))
     assert [s["key"] for s in ps.read_listing(path)["sets"]] == ["A", "B"]
     assert hp.repair(path)["message"].startswith("Nothing to repair")
@@ -68,7 +68,7 @@ def test_a_damaged_file_is_repaired_within_itself(tmp_path):
         del f["uns/annzarro"]
         f["uns/annzarro"] = h5py.ExternalLink(elsewhere, "/uns/annzarro")
     damage(path, "var")
-    store_confine.configure(False, lambda: [str(tmp_path)])
+    store_confine.configure(False, lambda: [str(tmp_path)], follow_h5ad_external_files=True)
     before = open(elsewhere, "rb").read()
     assert _outcome(lambda: hp.repair(path)["message"]) == store_confine.REFUSAL
     assert open(elsewhere, "rb").read() == before

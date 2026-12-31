@@ -264,10 +264,13 @@ and nothing else it writes lands under it. The **configuration** is read from th
 | PID file of `annzarro start --detach` | `<state_dir>/server.pid` |
 | Users file and login key (only when login is enabled) | `<state_dir>/auth/users.json`, `<state_dir>/auth/annzarro_secret_key` (`auth.user_file`) |
 | Admin settings, audit log and health snapshots | `annzarro_admin/` beside the users file |
+| AnnZarro's key for agents (only with agent connections on; back it up, and make a new backup after `annzarro agent new-key`) | `<state_dir>/agent-identity/` |
 | Caches (safe to delete, leave out of backups) | `<state_dir>/cache/` (`server.cache_dir`), plus `fingerprints/` and `freshness/` in the state directory |
 
 What AnnZarro writes there is its owner's alone, whatever the umask: folders are made 0700 and files 0600, and folders an
 earlier version left open are closed at the next start. The state directory's own mode is yours to set and is never changed.
+On Windows a file takes the access list of its folder: where other accounts may read the state directory, they can read the files
+directly in it too, so keep it inside your user profile, as the default is.
 Panel sets in a folder a group shares (`server.panel_sets_dir`) and those written into a dataset keep what the umask gives.
 
 `annzarro paths` prints every one of these for the configuration you give it, and says where each

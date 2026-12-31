@@ -143,7 +143,7 @@ def test_changelog_md_has_no_entries_under_unreleased():
 
 def _git(root, *args):
     import subprocess
-    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8")
     return done.stdout if done.returncode == 0 else None
 
 

@@ -1,0 +1,1 @@
+**A Cell Count Plot's bars, histogram and heatmap can be saved as a short matplotlib script** (**Save plain Python** and **Copy plain Python** under Export): counts and shares, computed by the script from your data.

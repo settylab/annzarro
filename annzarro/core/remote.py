@@ -31,6 +31,7 @@ import zarr
 
 from . import zarr_open
 from annzarro.utils.host_words import hw
+from annzarro.utils.site_certificates import shared_site_context
 from .user_error import own
 
 logger = logging.getLogger(__name__)
@@ -446,9 +447,9 @@ class RemotePolicy:
             client_kwargs = {"timeout": self._aiohttp_timeout()}
             if self.restricted:
                 client_kwargs["raise_for_status"] = _http_status_restricted
-                return {"allow_redirects": False, "client_kwargs": client_kwargs}
+                return {"allow_redirects": False, "ssl": shared_site_context(), "client_kwargs": client_kwargs}
             client_kwargs["raise_for_status"] = _http_status
-            return {"client_kwargs": client_kwargs}
+            return {"ssl": shared_site_context(), "client_kwargs": client_kwargs}
         return {}
 
     def _aiohttp_timeout(self):

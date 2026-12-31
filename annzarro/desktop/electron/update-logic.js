@@ -19,7 +19,7 @@ function parseVersion(text) {
     const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(String(text || '').trim());
     if (!m) return null;
     const pre = m[4] ? m[4].split('.').map((p) => (/^\d+$/.test(p) ? Number(p) : p)) : [];
-    return { core: [Number(m[1]), Number(m[2]), Number(m[3])], pre };
+    return { core: [Number(m[1]), Number(m[2]), Number(m[3])], pre }; // contract-value-ok: the three parts of a version number, not limits.undosMax
 }
 
 /** -1, 0 or 1 by semantic versioning; null if either is not a version. */
@@ -27,7 +27,7 @@ function compareVersions(a, b) {
     const x = parseVersion(a);
     const y = parseVersion(b);
     if (!x || !y) return null;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 3; i++) { // contract-value-ok: the three parts of a version number, not limits.undosMax
         if (x.core[i] !== y.core[i]) return x.core[i] < y.core[i] ? -1 : 1;
     }
     // A release is newer than any of its pre-releases.

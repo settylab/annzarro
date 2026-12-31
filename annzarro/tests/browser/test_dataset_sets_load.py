@@ -108,8 +108,13 @@ def _api(path, route="", body=None, method=None):
 
 def _mine(page, name):
     """A saved set of the user, as the server holds it (waited for: the save returns before the page notices)."""
-    page.wait_for_function("n => fetch(`/api/v1/sessions/load?name=${n}`).then(r => r.ok)", arg=name, timeout=30000)
-    return page.evaluate("n => fetch(`/api/v1/sessions/load?name=${n}`).then(r => r.json())", name)
+    return page.evaluate("""async n => {
+        for (const end = Date.now() + 30000; Date.now() < end; await new Promise(r => setTimeout(r, 100))) {
+            const reply = await fetch(`/api/v1/sessions/load?name=${n}`);
+            if (reply.ok) return reply.json();
+        }
+        throw new Error(`no saved set ${n}`);
+    }""", name)
 
 
 def _built(page):
@@ -230,6 +235,54 @@ def test_delete_asks_in_the_card_and_changes_the_dataset(server, page):
     assert "Temp" not in [s["key"] for s in _api("")["sets"]]
 
 
+def _copied(server, page, name):
+    """A set in the dataset and the user's own copy of it, made with the dialog open: the cards of both."""
+    _api("", "/save", {"name": name, "set": sample_set(name), "default": False})
+    _open(page, server)
+    card = _ready(_card(_dialog(page), name))
+    card.locator(".session-load-copy").click()
+    mine = page.locator(f"#session-grid .session-card[data-session-name='{name}']")
+    mine.wait_for(timeout=30000)
+    return card, mine
+
+
+def _left(page, name):
+    """Whether the set is still in the dataset, and still among the user's own."""
+    own = page.evaluate("() => fetch('/api/v1/sessions/list').then(r => r.text())")
+    return {"dataset": name in [s["key"] for s in _api("")["sets"]], "own": f'"{name}"' in own}
+
+
+@pytest.mark.parametrize("pressed", ["dataset", "own"])
+def test_after_a_copy_delete_asks_about_the_card_it_is_on_and_deletes_only_that_one(server, page, pressed):
+    name = f"Twice-{pressed}"
+    card, mine = _copied(server, page, name)
+    assert _left(page, name) == {"dataset": True, "own": True}
+    target, other = (card, mine) if pressed == "dataset" else (mine, card)
+    question = f'Delete "{name}" from the dataset?' if pressed == "dataset" else f'Delete panel set "{name}"?'
+    target.locator(".session-delete").click()
+    ask = target.locator(".session-card-ask")
+    said = [one.inner_text() for one in ask.all()]
+    ask.locator("button", has_text="Delete").first.click()
+    target.wait_for(state="detached")
+    left = _left(page, name)
+    assert (len(said), said[0].startswith(question), left) == (1, True, {"dataset": pressed != "dataset", "own": pressed != "own"}), said
+    assert other.count() == 1
+    if pressed == "own":
+        _api("", "/delete", {"key": name})
+
+
+def test_delete_takes_the_place_of_an_open_overwrite_question(server, page):
+    card, _ = _copied(server, page, "Asked")
+    card.locator(".session-load-copy:not([disabled])").click()
+    ask = card.locator(".session-card-ask")
+    ask.get_by_text("already exists").wait_for()
+    card.locator(".session-delete").click()
+    assert [one.inner_text().split("?")[0] for one in ask.all()] == ['Delete "Asked" from the dataset']
+    ask.locator("button", has_text="Cancel").click()
+    assert _left(page, "Asked") == {"dataset": True, "own": True}
+    _api("", "/delete", {"key": "Asked"})
+
+
 def test_where_saving_is_off_there_is_no_delete_but_the_sets_still_load(read_only_server, page):
     _open(page, read_only_server)
     section = _dialog(page)
@@ -261,3 +314,33 @@ def test_a_dataset_whose_offer_was_declined_shows_the_checkbox_that_undoes_it(se
     section.locator(".dataset-sets-offer .form-check-label").click()
     assert section.locator(".dataset-sets-offer").count() == 0
     assert page.evaluate("() => JSON.parse(localStorage.getItem('annzarro.defaultSetOffer') || '{}')") == {}
+
+
+# --- the welcome tile: what a set's filter replaces of the kept one (review M1-fim1-3 L2) --------------------
+
+@pytest.fixture(scope="module")
+def filtered_server(tmp_path_factory):
+    filtered = sample_set("Filtered")
+    filtered["view"] = {**filtered["view"], "subset": {"n": 5, "where": [{"col": "grp", "op": "in", "values": ["a"]}]}}
+    proc, root, store = _serve(tmp_path_factory, False, {"Filtered": filtered})
+    yield f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}", root
+    proc.terminate()
+    proc.wait(10)
+
+
+def test_the_welcome_tiles_set_says_what_its_filter_replaces_of_the_kept_one(filtered_server, page):
+    """The "In this dataset" list of the welcome tile hands the kept filter to the pop-over of its sets' panels (selection-tile.js, setDatasetSetApplier)."""
+    url, root = filtered_server
+    _open(page, url)
+    page.evaluate("""async (origin) => {
+        const c = await import('/static/js/utils/subset-carry.js');
+        c.saveSubsetIntent(window.sessionStorage, origin, 'local', { where: [{ col: 'batch_elsewhere', op: 'in', values: ['x'] }] });
+    }""", root)
+    card = page.locator(".welcome-dataset-sets .dataset-set-card[data-set-key='Filtered']")
+    card.wait_for(timeout=30000)
+    card.locator("[data-panel-index]").first.click()
+    page.wait_for_selector("[data-popover='set-panels'] .change-card", timeout=20000)
+    row = page.locator("[data-popover='set-panels'] .change-card li", has_text="Kept for other datasets")
+    row.wait_for(timeout=20000)
+    assert "replaced by this view" in row.inner_text(), row.inner_text()
+    assert not page.seen["errors"], page.seen["errors"]

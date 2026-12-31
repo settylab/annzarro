@@ -20,6 +20,7 @@ import { COLOUR_ENTRY_WORDS } from '../../utils/vocabulary-colour-entries.js';
 import { LEGEND_LENGTH_WORDS } from '../../utils/vocabulary-legend-length.js';
 import { LEGEND_ALL, LEGEND_MAX_LEAST, LEGEND_MAX_MOST } from '../../utils/legend-length.js';
 import { plotColour } from '../../utils/plot-theme.js';
+import { isGreyTrace } from '../../utils/trace-marks.js';
 import { FONT_CHOICES, DEFAULT_FONT } from '../../utils/fonts.js';
 
 /** The kinds, as their panel types. */
@@ -69,7 +70,7 @@ const scaleBarOff = (c) => (c.z ? 'The scale bar is for 2D plots.'
  */
 function drawnGreyOpacity(id) {
     const gd = typeof document !== 'undefined' && document.getElementById(`plot-container-${id}`);
-    const t = gd && gd.data && gd.data.find((tr) => tr && tr.name === 'Not in table' && tr.x);
+    const t = gd && gd.data && gd.data.find((tr) => isGreyTrace(tr) && tr.x);
     const o = t && t.marker && t.marker.opacity;
     return typeof o === 'number' && o > 0 && o <= 1 ? String(Math.round(o * 100) / 100) : '';
 }

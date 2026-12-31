@@ -44,6 +44,7 @@
  * fails to classify lands there and is displayed as such.
  */
 import { hw } from './host-words.js';
+import { entityInWords } from './cell-in-words.js';
 import { isOutOfMemory, OUT_OF_MEMORY_ADVICE } from './memory-guard.js';
 import { KIND_LABEL, KIND_CHIP, KIND_ORDER } from './coverage-kinds.js';
 import { countOrText as fmt } from './count.js';
@@ -687,9 +688,8 @@ export function classifyColumn({ column, response, expected = null, unit = 'valu
  * Both surfaces reach this state -- an `obsp`/`varp` column keyed on a cell, a
  * `layer` column keyed on a gene -- and both used to describe it differently:
  * the table filled the column with nulls and reported "every entry is blank"
- * (legitimately absent data), while the plot threw a bare Error carrying no
- * classification at all. Same condition, two wrong answers, neither of them
- * "the thing you named is not here". One sentence, one reason, both surfaces.
+ * (legitimately absent data), while the plot threw a bare Error without a
+ * classification. One sentence, one reason, both surfaces.
  *
  * @param {string} kind  'cell' | 'gene'.
  * @param {string} name  The entity named by the column, if any.
@@ -713,7 +713,7 @@ export function missingEntity(kind, name, { source = '', unit = 'values', total 
     }
     return Coverage.missing(
         GAP.UNAVAILABLE,
-        `the ${kind} "${name}" is not in this dataset`,
+        `${entityInWords(kind, name)} is not in this dataset`,
         { source, unit, total, role }
     );
 }
@@ -735,7 +735,7 @@ export function unreadableCell(cell, opts = {}) {
         const { source = '', unit = 'values', total = null, role = ROLE.RESTRICTS } = opts;
         return Coverage.missing(
             GAP.UNAVAILABLE,
-            `the cell "${cell.name}" is not among the cells shown, and ${hw.cannotReadCell} `
+            `${entityInWords('cell', cell.name)} is not among the cells shown, and ${hw.cannotReadCell} `
             + 'read a cell outside the subset',
             { source, unit, total, role }
         );

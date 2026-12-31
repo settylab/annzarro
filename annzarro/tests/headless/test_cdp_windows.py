@@ -48,7 +48,7 @@ while True:
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows handles")
 def test_a_stand_in_browser_answers_over_inherited_handles(tmp_path):
     script = tmp_path / "stand_in.py"
-    script.write_text(STAND_IN)
+    script.write_text(STAND_IN, encoding="utf-8")
     browser = cdp.launch(sys.executable, [str(script), "--remote-debugging-pipe"], deadline=60)
     try:
         assert browser.version()["product"] == "FakeChrome/999.0.0.0"

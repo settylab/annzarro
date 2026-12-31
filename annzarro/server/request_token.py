@@ -20,6 +20,7 @@ the window and "Open in Browser" can both reach it and nothing else can:
   ``HttpOnly`` ``SameSite=Strict`` cookie holding a second per-run secret (never the header's token), and answers 303
   to ``next``. The header or the cookie opens every other route; a page request without either gets a short page
   that says to use Open in Browser, any other request a plain 403.
+* ``GET /agent``, a fixed text for agents (``agent_text.py``), needs neither; the host rule holds for it too.
 * The header (never the cookie) is also what ``desktop_owner.py`` accepts in place of a login for five admin routes of
   the Settings window, when login is off and the server is loopback only; every other admin route stays refused. The
   cookie opens none of the five (documented in ``docs/reference/http-api.md``, "Owner mode").
@@ -35,6 +36,8 @@ import re
 import secrets
 import threading
 import time
+
+from .listeners import by_key
 
 HEADER = "X-AnnZarro-Token"
 ENV = "ANNZARRO_REQUIRE_TOKEN"
@@ -108,6 +111,7 @@ def install(app) -> bool:
         return False
     expected = token.encode("utf-8")
     desktop = _desktop()
+    from .agent_text import SPELLINGS as agent_text
     # for desktop_owner: whether a request carries the header token (the cookie is not offered, on purpose)
     app.extensions[EXTENSION] = {"desktop": desktop, "header_ok": lambda value: _equal(value, expected)}
     cookie_secret = secrets.token_urlsafe(32).encode("utf-8")
@@ -129,10 +133,14 @@ def install(app) -> bool:
     @app.before_request
     def _require_token():
         from flask import request
+        if by_key(request.environ):
+            return None               # its routes ask for their own proof, and the token is not an agent's to have
         if desktop and request.environ.get("HTTP_HOST", "") != f"127.0.0.1:{port_of(request)}":   # the raw header, not a proxy-fixed one
             return refuse(request)
         if desktop and request.path == ENTER_ROUTE:
             return None               # trades a ticket, not a secret, for the cookie (below)
+        if desktop and request.path in agent_text and request.method in ("GET", "HEAD"):
+            return None               # the same few lines for everybody; an agent has no token to read them with
         if _equal(request.headers.get(HEADER, ""), expected):
             return None
         if desktop and _equal(request.cookies.get(cookie_name(request), ""), cookie_secret):

@@ -2,9 +2,9 @@ import { DataManager } from '../../data-manager.js';
 import { plotlyText } from '../../utils/escape-html.js';
 import { RemoteNames } from '../../utils/remote-names.js';
 import { trackHover } from '../../utils/hover-copy.js';
-import { recordCameraOnRelease } from '../../utils/scene-camera.js';
+import { recordCameraOnRelease, storedCamera } from '../../utils/scene-camera.js';
 import { captureSceneDrags } from '../../utils/scene-drag-capture.js';
-import { roundedRange, roundCamera } from '../../utils/view-rounding.js';
+import { roundedRange } from '../../utils/view-rounding.js';
 import { greyMarker, styleArea } from '../../utils/point-style.js';
 import { plotArea, startFollowing } from '../../utils/view-point-style.js';
 import { scaleBar, replaceScaleBar, SCALE_BAR } from './plot-options.js';
@@ -13,12 +13,16 @@ import { proxyMarkerSize, proxiesInOrder } from '../../utils/legend-options.js';
 import { axisName } from '../../utils/plot-titles.js';
 import { axisOrder } from './grouping-look.js';
 import { pointerPaused } from './resize-stretch.js';
+import { equalAspectZoom, rangesForSize, askForSize, drawnForSize, noteZoom, zoomAsDrawn, zoomAsMade } from './zoom-for-size.js';
+export { equalAspectZoom, rangesForSize, askForSize, zoomAsDrawn, zoomAsMade };
 import { axisKind, fitKeys, fitExtents, sceneExtents, drawnSceneExtents, sceneFlatKeys, sceneAspectKeys, sceneAnchors, applySceneFlat, pendingBounds, loneRangeKeys, exportBounds } from './axis-fit.js';
 export { axisKind };
 import { grouped, frequencyRanks } from '../../utils/categories.js';
 import { entryTableFor, entriesStatusTag } from '../../utils/colour-entries-table.js';
 import { entryTraces } from './colour-entry-traces.js';
 import { takeAt, isList } from '../../utils/take-at.js';
+import { GREY, isFocusTrace, isGreyTrace } from '../../utils/trace-marks.js';
+import { NO_VALUE, noValueLine, noteBoth } from '../../utils/hidden-levels.js';
 /**
  * Generates a Plotly layout configuration based on the provided settings.
  *
@@ -337,12 +341,9 @@ export function createLayout(settings) {
     delete layout.yaxis;
   } else if (viewportFitsAxes(settings)) {
     // Restore 2D axis ranges if available (only for the fields they were made on)
-    if (settings.viewport2D.xrange) {
-      layout.xaxis.range = orientRange(settings.viewport2D.xrange, isFlipped(settings, 'x'));
-    }
-    if (settings.viewport2D.yrange) {
-      layout.yaxis.range = orientRange(settings.viewport2D.yrange, isFlipped(settings, 'y'));
-    }
+    const { xrange, yrange } = zoomAsDrawn(settings);
+    if (xrange) layout.xaxis.range = orientRange(xrange, isFlipped(settings, 'x'));
+    if (yrange) layout.yaxis.range = orientRange(yrange, isFlipped(settings, 'y'));
   }
 
   return layout;
@@ -375,7 +376,7 @@ export function nextOverlappingEntity(gd, point, clicked, current, mouse = null,
   const mx = mouse ? mouse.x : xa.c2p(point.x), my = mouse ? mouse.y : ya.c2p(point.y);
   const found = new Map();
   for (const t of gd.data) {
-    if (!t || !isList(t.x) || (typeof t.name === 'string' && t.name.includes('Focused'))) continue;
+    if (!t || !isList(t.x) || isFocusTrace(t)) continue;
     const names = Array.isArray(t.customdata) ? t.customdata : t.text;
     if (!Array.isArray(names)) continue;
     for (let i = 0; i < t.x.length; i++) {
@@ -582,7 +583,7 @@ export function pointNear(gd, mouse, radiusPx) {
   let best = null, bestD = radiusPx * radiusPx;
   for (const t of gd.data) {
     if (!t || t.type === 'scatter3d' || t.visible === false || t.visible === 'legendonly'
-        || t.hoverinfo === 'skip' || (typeof t.name === 'string' && t.name.includes('Focused'))) continue;
+        || t.hoverinfo === 'skip' || isFocusTrace(t)) continue;
     const names = Array.isArray(t.customdata) ? t.customdata : t.text;
     if (!Array.isArray(names) || !t.x || !t.y) continue;
     for (let i = 0; i < t.x.length; i++) {
@@ -821,10 +822,6 @@ export function attachViewportTracking(plotContainer, settings) {
     plotContainer.removeListener('plotly_afterplot', plotContainer.__azAreaHandler);
   }
   const followView = () => { if (typeof plotContainer.__azFollowView === 'function') plotContainer.__azFollowView(); };
-  // The zoom as drawn under Equal aspect: its centre and data units per pixel
-  const noteZoom = () => {
-    plotContainer.__azZoom = settings.viewport2D && !settings.z ? equalAspectZoom(plotContainer._fullLayout) : null;
-  };
   let fixing = false;       // a range set alone under Equal aspect is being completed (axis-fit.js loneRangeKeys)
   const onRelayout = (eventData) => {
     if (!eventData) return;
@@ -837,22 +834,23 @@ export function attachViewportTracking(plotContainer, settings) {
     // The plot was resized (its pane opened, closed or moved): Plotly widens one
     // axis of a zoom to keep the aspect, and never narrows it back (a fit that sets both ranges itself has kept the zoom: resize-zoom.js)
     if ((eventData.autosize !== undefined || eventData.width !== undefined || eventData.height !== undefined) && !(eventData['xaxis.range'] && eventData['yaxis.range'])) {
-      const kept = rangesForSize(plotContainer.__azZoom, plotContainer._fullLayout);
+      const kept = askForSize(plotContainer, rangesForSize(plotContainer.__azZoom, plotContainer._fullLayout));
       if (kept) Plotly.relayout(plotContainer, kept).catch(() => {});
       // automatic point size and opacity for the new plot area (plot-make.js)
       followView();
       return;
     }
+    if (drawnForSize(plotContainer, settings, eventData)) { followView(); return; }      // the page's own ranges for a new size: no zoom of the user's
     // automatic point size and opacity for the points now in view (listeners.js)
     if (trackView(eventData) && !settings.z) {
-      noteZoom();
+      noteZoom(plotContainer, settings, true);
       followView();
     }
   };
   const trackView = (eventData) => {
     if (settings.z) {
       const camera = eventData['scene.camera'];
-      if (camera) settings.viewport3D = roundCamera(camera);
+      if (camera) settings.viewport3D = storedCamera(camera);
       return !!camera;
     }
     // Reset axes / double click: back to the axes Plotly fits
@@ -867,13 +865,14 @@ export function attachViewportTracking(plotContainer, settings) {
     if (!xrange && !yrange) return false;
     // A zoom along one axis (a drag on its edge) keeps the other as drawn
     const fl = plotContainer._fullLayout || {};
+    const kept = settings.viewport2D ? zoomAsDrawn(settings) : {};
     const shown = (axis) => (fl[axis] && Array.isArray(fl[axis].range) ? [...fl[axis].range] : null);
     // rounded to 4 digits of the span: the same view is always the same value, so float noise
     // is no new history entry and no new link
     settings.viewport2D = {
       axes: axesSignature(settings),
-      xrange: roundedRange(xrange ? [...xrange] : (settings.viewport2D && settings.viewport2D.xrange) || shown('xaxis')),
-      yrange: roundedRange(yrange ? [...yrange] : (settings.viewport2D && settings.viewport2D.yrange) || shown('yaxis'))
+      xrange: roundedRange(xrange ? [...xrange] : kept.xrange || shown('xaxis')),
+      yrange: roundedRange(yrange ? [...yrange] : kept.yrange || shown('yaxis'))
     };
     return true;
   };
@@ -888,48 +887,13 @@ export function attachViewportTracking(plotContainer, settings) {
   };
   plotContainer.__azAreaHandler = onAfterPlot;
   plotContainer.on('plotly_afterplot', onAfterPlot);
-  noteZoom();
+  const asMade = noteZoom(plotContainer, settings);     // drawn at another size than its zoom was: at that centre and scale
+  if (asMade) drawKeys(plotContainer, asMade);
   refreshScaleBar(plotContainer, settings);
   // the graph drawn: its plot area is known now (the legend's width with
   // it), and a redraw that keeps a zoomed view was drawn with the style for
   // every point. Restyles the markers only if a value changes.
   startFollowing(plotContainer, settings, followView);     // and a 3D scene the browser cannot blend by depth gets opacity 1
-}
-
-/**
- * The zoom drawn on a 2D graph with Equal aspect (y anchored to x): the
- * centre and the data units per pixel of each axis, at the size it has.
- * Null when Equal aspect is off, an axis is fitted, or an axis holds text.
- * @param {Object} fl - the graph's _fullLayout
- * @returns {{centre: number[], perPixel: number[], size: number[]}|null}
- */
-export function equalAspectZoom(fl) {
-  const x = fl && fl.xaxis, y = fl && fl.yaxis;
-  if (!x || !y || y.scaleanchor !== 'x' || x.autorange || y.autorange) return null;
-  if (x.type !== 'linear' || y.type !== 'linear' || !x._length || !y._length) return null;
-  if (!Array.isArray(x.range) || !Array.isArray(y.range)) return null;
-  return {
-    centre: [(x.range[0] + x.range[1]) / 2, (y.range[0] + y.range[1]) / 2],
-    perPixel: [(x.range[1] - x.range[0]) / x._length, (y.range[1] - y.range[0]) / y._length],
-    size: [x._length, y._length]
-  };
-}
-
-/**
- * The ranges that show `zoom` at the size the graph has now: the same centre
- * and units per pixel, so only the extent shown grows or shrinks with the plot,
- * and the size it had gives back the ranges it had. Null when nothing changed.
- * @param {Object|null} zoom - from equalAspectZoom, before the resize
- * @param {Object} fl - the graph's _fullLayout, after it
- * @returns {Object|null} relayout keys
- */
-export function rangesForSize(zoom, fl) {
-  const x = fl && fl.xaxis, y = fl && fl.yaxis;
-  if (!zoom || !x || !y || y.scaleanchor !== 'x' || !x._length || !y._length) return null;
-  if (Math.abs(x._length - zoom.size[0]) < 1 && Math.abs(y._length - zoom.size[1]) < 1) return null;
-  // perPixel is negative on a flipped axis, so the span keeps running the same way
-  const span = (i, length) => [zoom.centre[i] - zoom.perPixel[i] * length / 2, zoom.centre[i] + zoom.perPixel[i] * length / 2];
-  return { 'xaxis.range': span(0, x._length), 'yaxis.range': span(1, y._length) };
 }
 
 /**
@@ -957,17 +921,15 @@ function forgetInitialRanges(gd) {
  * @returns {Object|null}
  */
 export function keptViewRanges(settings) {
-  const v = !settings.z && viewportFitsAxes(settings) && settings.viewport2D;
-  if (!v) return null;
-  const out = {};
+  if (settings.z || !viewportFitsAxes(settings)) return null;
+  const v = zoomAsDrawn(settings), out = {};
   if (Array.isArray(v.xrange)) out['xaxis.range'] = orientRange(v.xrange, isFlipped(settings, 'x'));
   if (Array.isArray(v.yrange)) out['yaxis.range'] = orientRange(v.yrange, isFlipped(settings, 'y'));
   return Object.keys(out).length ? out : null;
 }
   
 
-  /** Legend name of the trace holding points with no colour value. */
-  export const NO_VALUE_CATEGORY = 'NA';
+  export { NO_VALUE as NO_VALUE_CATEGORY };
 
   /**
    * A categorical colour value that names no category: null, undefined, NaN,
@@ -1060,11 +1022,11 @@ export function keptViewRanges(settings) {
       else bySlot[slotOf[idx]].push(idx);
     }
 
-    const makeTrace = (indices, name, markerColor, hoverLabel) => {
+    const makeTrace = (indices, name, markerColor, hoverLabel, grey = false) => {
       const trace = {
         type: settings.z ? 'scatter3d' : 'scattergl',
         mode: 'markers',
-        name: plotlyText(name),
+        name: plotlyText(name), _azName: name, _azJoined: many,     // the group's own name, for the plain Python file
         text: DataManager.cellLabels(indices.map(idx => data[entityKey][idx])),
         customdata: indices.map(idx => data[entityKey][idx]), // Store entity names for click handling
         hovertemplate: `%{text}<br>x: %{x}<br>y: %{y}` + (settings.z ? `<br>z: %{z}` : '')
@@ -1072,11 +1034,12 @@ export function keptViewRanges(settings) {
         x: takeAt(data.x.values, indices),
         y: takeAt(data.y.values, indices),
         marker: {
-          ...(name === NOT_IN_TABLE ? greyMarker(settings, indices.length)
+          ...(grey ? greyMarker(settings, indices.length)
             : { size: settings.pointSize, opacity: settings.pointOpacity, color: markerColor })
         },
         // the greyed-out points, like the highlighted cell, get no legend entry
-        showlegend: name !== NOT_IN_TABLE
+        showlegend: !grey,
+        ...(grey ? { meta: GREY } : {})
       };
       // Add z-axis values for 3D plots if applicable.
       if (settings.z && data.z) {
@@ -1087,19 +1050,20 @@ export function keptViewRanges(settings) {
 
     const ids = Array.isArray(data.colorIds) && data.colorIds.length === categories.length ? data.colorIds : null;
     const legendRank = Array.isArray(data.colorLegendRank) && data.colorLegendRank.length === categories.length ? data.colorLegendRank : null;
+    const noValue = noValueLine(ids ? [] : categories);
     const traces = [];
 
     // One trace for all non-table entities, drawn first so it sits at the bottom.
     if (nonTableIndices.length > 0) {
-      traces.push(makeTrace(nonTableIndices, NOT_IN_TABLE, null, null));
+      traces.push(makeTrace(nonTableIndices, NOT_IN_TABLE, null, null, true));
     }
 
     // Points with no value, under the categories and last in the legend.
     if (blankIndices.length > 0) {
-      // a provider may name them ('Not in any group' for a grouping); a column's are 'NA' and 'no value'
+      // a provider may name them ('Not in any group' for a grouping); a column's are 'NA' (hidden-levels.js) and 'no value'
       const missing = data.colorMissingLabel || null;
-      const naTrace = makeTrace(blankIndices, missing || NO_VALUE_CATEGORY, 'rgba(200, 200, 200, 1.)', missing || 'no value');
-      naTrace.legendrank = 1001;
+      const naTrace = makeTrace(blankIndices, missing || noValue.label, 'rgba(200, 200, 200, 1.)', missing || 'no value');
+      naTrace.legendrank = 1001; naTrace._azMissing = true;
       traces.push(naTrace);
     }
 
@@ -1120,7 +1084,7 @@ export function keptViewRanges(settings) {
       const table = entryTableFor(info, categories.length, { past: settings.colorsPast, palette: settings.categoryPalette, stored: customColors });
       traces.push(...entryTraces({ table, labels: info && info.labels, categories, slotOf, bySlot, rankOfSlot, ranked,
         groupNames: data.colorGroupNames, makeTrace }));
-      const out = withLegendProxies(traces, settings, true);
+      const out = noteBoth(withLegendProxies(traces, settings, true), noValue.both);
       const drawn = categoricalColours({ palette: settings.categoryPalette, n: table.nCategories, stored: customColors, many, entries: table });
       out.categoryCount = table.nCategories;   // the stored colours' note counts the column's categories
       out.paletteSource = drawn.source;
@@ -1142,10 +1106,11 @@ export function keptViewRanges(settings) {
       if (legendRank && legendRank[i] !== undefined) trace.legendrank = legendRank[i] + 1;
       // a group is known by its id, a name is a label that may change (grouping-look.js)
       if (ids) { trace.azKey = ids[i]; trace.legendgroup = ids[i]; }
+      else if (category === NO_VALUE) trace.legendgroup = noValue.both[0];
       traces.push(trace);
     });
 
-    const out = withLegendProxies(traces, settings);
+    const out = noteBoth(withLegendProxies(traces, settings), noValue.both);
     out.categoryCount = categories.length;   // for the note when the stored colours were not used
     out.paletteSource = resolved.source;     // 'stored' says Dataset colors in the palette menu (ui/palette-select.js)
     out.paletteColours = resolved.available;     // the stored colors that fit, whichever palette is chosen: the menu keeps offering them, its strip shows them
@@ -1173,7 +1138,7 @@ export function keptViewRanges(settings) {
 
   /** True for a trace the point size and opacity leave alone: a legend proxy, a colour bar's point or the greyed-out points. */
   export function keepsOwnMarker(trace) {
-    return isLegendProxy(trace) || (!!trace && (trace.meta === COLOUR_BAR || trace.name === NOT_IN_TABLE));
+    return isLegendProxy(trace) || (!!trace && (trace.meta === COLOUR_BAR || isGreyTrace(trace)));
   }
 
   /**

@@ -41,3 +41,10 @@ test('the address beats the setting; a value nobody knows is auto', () => {
     assert.equal(chooseMotion({ configured: 'basic', override: 'nonsense', ...api }), 'basic');
     assert.equal(chooseMotion({ ...api }), 'view-transitions');
 });
+
+test('with the Agents interface in the page it is basic, whatever the setting and the address say', () => {
+    for (const configured of ['auto', 'view-transitions', 'basic']) {
+        assert.equal(chooseMotion({ configured, override: 'view-transitions', agents: true, ...api }), 'basic');
+        assert.equal(chooseMotion({ configured, override: 'view-transitions', agents: false, ...api }), 'view-transitions');
+    }
+});

@@ -238,3 +238,22 @@ test('panelsToAdd leaves the plan alone and gives every panel an id', () => {
     assert.deepEqual(flat.map(p => p.config.id), ['cell-plot-new1', 'cell-plot-new2']);
     assert.deepEqual(panelsToAdd(null, () => false, counter()), []);
 });
+
+// A proposal is applied through panelSetToView. Its document holds no top-level panelConfigs beside a view (proposal_form.prepare
+// drops the copy), and this is what makes dropping it safe: with a view the page opens nothing from that copy (M3, review of round 2).
+test('with a view, a top-level panelConfigs that names an extra panel opens nothing', () => {
+    const layout = { v: 1, hierarchy: [{ type: 'tile', id: 'cell-plot-a' }], controlState: {},
+        panelConfigs: { 'cell-plot-a': { id: 'cell-plot-a' }, 'cell-table-closed': { id: 'cell-table-closed' } } };
+    const extra = { 'gene-set-z': { id: 'gene-set-z', type: 'gene-set', config: { id: 'gene-set-z' } } };
+    for (const view of [{ v: 1, layout }, { v: 1 }]) {
+        const stored = { name: 't', view };
+        const sent = { ...stored, panelConfigs: extra };
+        for (const doc of [sent, stored]) {
+            const plan = panelSetToView(doc);
+            const expected = view.layout ? ['cell-plot-a', 'cell-table-closed'] : [];
+            assert.deepEqual(panelsToAdd(plan, () => false, () => 'fresh').map((p) => p.config.id), expected);
+            assert.deepEqual(view.layout ? collectTileIds(plan.view.layout.hierarchy) : [], expected.slice(0, 1));
+            assert.equal(JSON.stringify(plan).includes('gene-set-z'), false);
+        }
+    }
+});

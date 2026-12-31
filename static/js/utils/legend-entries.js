@@ -14,6 +14,7 @@
  * is handed to Plotly (panel-surface.js drawPlot, plotly-batch.js): a trace
  * without a name gets no entry, and a figure with no entry has no legend.
  */
+import { ownIds } from './hidden-levels.js';
 
 const DEFAULT_NAME = /^trace \d+$/;
 
@@ -158,9 +159,10 @@ export function applyHidden(traces, hidden) {
 
 /** Hide the level entries of `traces` whose key is in `hidden`, and show the others. Traces that are no level are left as they are. */
 export function applyLevels(traces, hidden) {
+    const own = Array.isArray(traces) ? new Set(ownIds([...hidden], traces)) : hidden;
     for (const t of Array.isArray(traces) ? traces : []) {
         if (!t || t.visible === false || (t.meta !== 'az-legend' && t.meta !== 'az-points')) continue;
-        if (hidden.has(legendKey(t))) t.visible = 'legendonly';
+        if (own.has(legendKey(t))) t.visible = 'legendonly';
         else if (t.visible === 'legendonly') delete t.visible;
     }
     return traces;

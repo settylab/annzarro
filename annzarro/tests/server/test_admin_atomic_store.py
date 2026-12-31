@@ -56,7 +56,7 @@ def _join(procs):
 def test_write_is_atomic_and_private(tmp_path):
     path = str(tmp_path / "x.json")
     atomic_store.write_json(path, {"a": 1})
-    assert json.load(open(path)) == {"a": 1}
+    assert json.load(open(path, encoding="utf-8")) == {"a": 1}
     assert os.stat(path).st_mode & 0o777 == 0o600
     os.chmod(path, 0o666)
     atomic_store.write_json(path, {"a": 2})
@@ -69,19 +69,19 @@ def test_a_failed_write_leaves_the_old_file_and_no_temp(tmp_path):
     atomic_store.write_json(path, {"a": 1})
     with pytest.raises(TypeError):
         atomic_store.write_json(path, {"a": object()})
-    assert json.load(open(path)) == {"a": 1}
+    assert json.load(open(path, encoding="utf-8")) == {"a": 1}
     assert [f for f in os.listdir(tmp_path) if f.endswith(".tmp")] == []
 
 
 def test_a_corrupt_file_raises_instead_of_reading_as_empty(tmp_path):
     path = str(tmp_path / "x.json")
     for content in ("", "{not json"):
-        open(path, "w").write(content)
+        open(path, "w", encoding="utf-8").write(content)
         with pytest.raises(ValueError):
             atomic_store.read_json(path, {})
         with pytest.raises(ValueError):
             atomic_store.update_json(path, lambda d: d.update(a=1), {})
-        assert open(path).read() == content, "a corrupt file is never overwritten"
+        assert open(path, encoding="utf-8").read() == content, "a corrupt file is never overwritten"
     assert atomic_store.read_json(str(tmp_path / "missing.json"), {"d": 1}) == {"d": 1}
 
 
@@ -96,7 +96,7 @@ def test_a_refusing_mutator_writes_nothing(tmp_path):
 
     with pytest.raises(PermissionError):
         atomic_store.update_json(path, refuse, {})
-    assert json.load(open(path)) == {"a": 1} and atomic_store.stamp(path) == before
+    assert json.load(open(path, encoding="utf-8")) == {"a": 1} and atomic_store.stamp(path) == before
 
 
 def test_the_lock_is_not_reentrant(tmp_path):
@@ -117,7 +117,7 @@ def test_threads_do_not_lose_updates(tmp_path):
         t.start()
     for t in threads:
         t.join()
-    assert json.load(open(path))["n"] == 200
+    assert json.load(open(path, encoding="utf-8"))["n"] == 200
 
 
 def test_processes_do_not_lose_updates(tmp_path):
@@ -126,7 +126,7 @@ def test_processes_do_not_lose_updates(tmp_path):
     procs = _run(ctx, _count_worker, [(path, 40, start) for _ in range(4)])
     start.set()
     _join(procs)
-    assert json.load(open(path))["n"] == 160
+    assert json.load(open(path, encoding="utf-8"))["n"] == 160
 
 
 def test_stamp_sees_two_writes_in_one_mtime_tick(tmp_path, monkeypatch):
@@ -162,7 +162,7 @@ def test_watched_rereads_only_when_the_stamp_moves(tmp_path):
 
 def test_watched_treats_a_corrupt_file_as_the_default_and_says_so(tmp_path):
     path = str(tmp_path / "w.json")
-    open(path, "w").write("{oops")
+    open(path, "w", encoding="utf-8").write("{oops")
     watcher = atomic_store.Watched(path, {"v": 0})
     assert watcher.get() == {"v": 0} and watcher.error
     atomic_store.write_json(path, {"v": 3})
@@ -231,6 +231,14 @@ def test_two_admins_demoting_each_other_leave_one(tmp_path):
 
 
 HOLDER = """
+import sys, time
+from annzarro.server import atomic_store
+with atomic_store.locked(sys.argv[1]):
+    print('held', flush=True)
+    time.sleep(float(sys.argv[2]))
+"""
+#: another program, which knows nothing of ours
+FLOCK = """
 import fcntl, sys, time
 fd = open(sys.argv[1] + '.lock', 'a')
 fcntl.flock(fd, fcntl.LOCK_EX)
@@ -239,15 +247,17 @@ time.sleep(float(sys.argv[2]))
 """
 
 
-def _hold(path, seconds):
-    proc = subprocess.Popen([sys.executable, "-c", HOLDER, path, str(seconds)], stdout=subprocess.PIPE, text=True)
+def _hold(path, seconds, holder=HOLDER):
+    proc = subprocess.Popen([sys.executable, "-c", holder, path, str(seconds)], stdout=subprocess.PIPE, text=True, encoding="utf-8")
     assert proc.stdout.readline().strip() == "held"
     return proc
 
 
-def test_a_lock_held_by_another_process_times_out(tmp_path):
+@pytest.mark.parametrize("program", [HOLDER, pytest.param(FLOCK, marks=pytest.mark.skipif(os.name == "nt", reason="flock is not on Windows"))],
+                         ids=["annzarro", "flock"])
+def test_a_lock_held_by_another_process_times_out(tmp_path, program):
     path = str(tmp_path / "x.json")
-    holder = _hold(path, 30)
+    holder = _hold(path, 30, program)
     try:
         started = time.monotonic()
         with pytest.raises(atomic_store.LockTimeout):
@@ -320,14 +330,14 @@ def test_a_symlinked_users_file_stays_a_symlink(tmp_path):
     manager.set_password("a", "new")
     manager.create_user("b", "pw")
     assert link.is_symlink() and os.readlink(link) == str(target)
-    assert set(json.load(open(target))) == {"a", "b"}
+    assert set(json.load(open(target, encoding="utf-8"))) == {"a", "b"}
     assert os.stat(target).st_mode & 0o777 == 0o600
     assert os.path.exists(str(target) + ".lock") and not os.path.exists(str(link) + ".lock")
 
 
 def test_a_planted_lock_symlink_is_refused(tmp_path):
     path = str(tmp_path / "x.json")
-    (tmp_path / "elsewhere").write_text("")
+    (tmp_path / "elsewhere").write_text("", encoding="utf-8")
     os.symlink(tmp_path / "elsewhere", path + ".lock")
     with pytest.raises(OSError):
         with atomic_store.locked(path):

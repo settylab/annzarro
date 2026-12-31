@@ -41,7 +41,7 @@ def _is_consolidated(path: str, fmt: int) -> bool:
     if fmt == 2:
         return os.path.exists(os.path.join(path, ".zmetadata"))
     try:
-        with open(os.path.join(path, "zarr.json"), encoding="utf-8") as fh:
+        with store_confine.open_checked(os.path.join(path, "zarr.json"), "r", encoding="utf-8") as fh:
             return bool(json.load(fh).get("consolidated_metadata"))
     except (OSError, ValueError):
         return False

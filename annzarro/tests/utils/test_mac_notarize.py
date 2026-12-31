@@ -45,7 +45,7 @@ exit 1
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
            "APPLE_API_KEY": "unused.p8", "APPLE_API_KEY_ID": "unused", "APPLE_API_ISSUER": "unused",
            "ANNZARRO_STAPLE_PAUSE_S": "0"}
-    done = subprocess.run(["bash", str(script), str(dmg)], env=env, capture_output=True, text=True)
+    done = subprocess.run(["bash", str(script), str(dmg)], env=env, capture_output=True, text=True, encoding="utf-8")
     return done, int(count.read_text())
 
 
@@ -78,7 +78,7 @@ def test_it_needs_credentials(tmp_path):
     env = {k: v for k, v in os.environ.items() if not k.startswith("APPLE_")}
     dmg = tmp_path / "AnnZarro.dmg"
     dmg.write_bytes(b"dmg")
-    done = subprocess.run(["bash", str(SCRIPT), str(dmg)], env=env, capture_output=True, text=True)
+    done = subprocess.run(["bash", str(SCRIPT), str(dmg)], env=env, capture_output=True, text=True, encoding="utf-8")
     assert done.returncode == 2 and "APPLE_KEYCHAIN_PROFILE" in done.stderr
 
 

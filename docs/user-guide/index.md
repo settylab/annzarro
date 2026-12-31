@@ -5,6 +5,7 @@
 :caption: The interface
 
 interface
+agents
 search
 focus-and-lock
 ```

@@ -26,12 +26,13 @@ def main(argv):
     # Own data directory and profile (settings, log, single-instance lock):
     # the test never meets an AnnZarro the user is running.
     env = dict(os.environ, ANNZARRO_DESKTOP_SMOKE="1", ANNZARRO_DESKTOP_DATA_DIR=data_dir,
-               ANNZARRO_DESKTOP_USER_DATA=tempfile.mkdtemp(prefix="annzarro-app-profile-"))
+               ANNZARRO_DESKTOP_USER_DATA=tempfile.mkdtemp(prefix="annzarro-app-profile-"),
+               ANNZARRO_AGENT_CONNECTIONS="true")        # main.js then also asks the bundled command for an unlock key
     cmd = [os.path.abspath(argv[0])] + argv[1:]
     print("+", " ".join(cmd), flush=True)
     started = time.time()
     proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, errors="replace")
+                            text=True, encoding="utf-8", errors="replace")
     verdict = None
     try:
         for line in proc.stdout:

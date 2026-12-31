@@ -10,7 +10,7 @@
  */
 import { legendKey } from '../../utils/legend-entries.js';
 import { isMoreLine } from '../../utils/legend-shorten.js';
-import { hiddenOf, toggledLevel, isolatedLevel } from '../../utils/hidden-levels.js';
+import { hiddenOf, ownIds, toggledLevel, isolatedLevel } from '../../utils/hidden-levels.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { restateLevelsGap } from '../../utils/panel-surface.js';
 import { setGlVisible } from '../../utils/gl-scene.js';
@@ -27,6 +27,9 @@ function levelEntries(gd) {
     for (const t of (gd && gd.data) || []) if (t && t.meta === PROXY && t.azMore !== true) seen.add(legendKey(t));
     return [...seen];
 }
+
+/** The ids `color` hides, in the ids of the entries of `gd`. */
+const hiddenIn = (gd, color) => ownIds(hiddenOf(color), gd && gd.data);
 
 /** Restyle `visible` of every level trace of `gd` to what `hidden` says (in the regl scene where it can: utils/gl-scene.js). */
 function showLevels(gd, hidden) {
@@ -66,7 +69,7 @@ function levelsGapOf(gd, panelId) {
     return () => {
         const panel = panelOf(panelId);
         const color = panel && setting(panel);
-        const hidden = new Set(color ? hiddenOf(color) : []);
+        const hidden = new Set(color ? hiddenIn(gd, color) : []);
         const count = hidden.size ? hiddenCells(gd, hidden) : 0;
         return count > 0 ? { count, detail: VOCABULARY.legendHide.notDrawn(color.label || '') } : null;
     };
@@ -113,7 +116,7 @@ export function watchLegendLevels(gd, panelId) {
             pending = setTimeout(() => {
                 pending = null;
                 const panel = panelOf(panelId);
-                if (panel && setting(panel)) write(gd, panel, toggledLevel(hiddenOf(setting(panel)), key));
+                if (panel && setting(panel)) write(gd, panel, toggledLevel(hiddenIn(gd, setting(panel)), key));
             }, delay());
             return false;
         },
@@ -123,7 +126,7 @@ export function watchLegendLevels(gd, panelId) {
             if (!got) return true;
             clearTimeout(pending);
             pending = null;
-            const list = isolatedLevel(hiddenOf(setting(got.panel)), levelEntries(gd), legendKey(got.clicked));
+            const list = isolatedLevel(hiddenIn(gd, setting(got.panel)), levelEntries(gd), legendKey(got.clicked));
             return write(gd, got.panel, list) ? false : true;
         }
     };

@@ -24,7 +24,7 @@ def _run(args, env, cwd=REPO):
     full = dict(os.environ, PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""), PYTEST_ADDOPTS="", **env)
     full.pop("PYTEST_XDIST_WORKER", None)
     proc = subprocess.run([sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q"] + args, cwd=cwd, env=full,
-                          capture_output=True, text=True, timeout=500)
+                          capture_output=True, text=True, encoding="utf-8", timeout=500)
     assert proc.returncode == 0, proc.stdout[-3000:] + proc.stderr[-1500:]
 
 

@@ -66,6 +66,10 @@ Only step 6 touches the data, and only one chunk column of it.
 The server is stateless per request apart from caches: any process can answer any request,
 which is what makes several gunicorn workers behind one proxy work
 ({doc}`../deployment/lab-server`).
+What agents leave behind (grants, unlocks, proposals, images and the activity record) persists in the
+state directory and survives a restart; every worker reads and writes the same files under a file lock,
+so the workers share it rather than each keeping its own. They must therefore run on one machine, or on
+machines that see the same state directory with working file locks.
 
 ### Caches, from browser to disk
 

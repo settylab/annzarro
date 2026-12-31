@@ -21,30 +21,41 @@ def register_static_routes(app, api_version):
         api_version: API version string
     """
     
-    def render_index():
+    def render_index(stage=False):
         """index.html with the Content-Security-Policy this requester's policy allows (policy/csp.py),
         carrying the requester's CSRF token when login is on (csrf.py). The CSP makes the page
         no-store and Vary: Cookie, as it must be for a page that is the requester's own."""
         from ..policy import csp
-        from .. import csrf, permissions
+        from .. import csrf, permissions, share_links
         from ..core import is_logged_in
+        from ..policy import agents
         from .. import static_versions
-        token = csrf.csrf_token() if app.config.get("auth_enabled", False) and is_logged_in() else ""
+        guest = access.guest() is not None
+        token = share_links.csrf_token() if guest else csrf.csrf_token() if app.config.get("auth_enabled", False) and is_logged_in() else ""
         import_map = static_versions.import_map_text()   # None with static_cache: revalidate
+        map_hash = static_versions.csp_hash(import_map) if import_map else None
         page = render_template(
             "index.html",
             app_name=app.config.get("app_name", "AnnZarro"),
             project_description=app.config.get("project_description", "Zarr-based AnnData Visualization"),
             csrf_token=token,
+            stage=stage,
+            stage_csp=csp.stage_policy(map_hash),
+            guest=guest,
+            agents_on=not guest and "annzarro_agent" in app.extensions and not agents.turned_off(app.config),      # not merely configured: they can be off at start
+            agents_blocked=not guest and "annzarro_agent_problem" in app.extensions and not agents.turned_off(app.config),
             import_map=import_map,
         )
         user = permissions.current_user()[0]
-        return csp.apply(app.make_response(page), app.extensions.get("annzarro_policy"), user, app_page=True,
-                         inline_script_hash=static_versions.csp_hash(import_map) if import_map else None)
+        return csp.apply(app.make_response(page), app.extensions.get("annzarro_policy"), user, app_page=True, framed_by_self=stage,
+                         inline_script_hash=map_hash)
+
+    # the agent blueprint's stage document is this page with the stage flag (server/agent/stage.py)
+    app.extensions["annzarro_render_index"] = render_index
 
     @app.route("/", defaults={"path": ""})
     @app.route("/<path:path>")
-    @access.gate("public")
+    @access.gate("public", guest=True)
     def serve_static(path: str):
         """
         Serve static files for the web UI.
@@ -60,6 +71,7 @@ def register_static_routes(app, api_version):
         Returns:
             Flask response
         """
+        from annzarro.server import share_usage
         from annzarro.server.core import require_auth
         
         # Skip API routes - they will be handled by the API endpoints
@@ -70,7 +82,7 @@ def register_static_routes(app, api_version):
         if path != "login" and app.config.get("auth_enabled", False):
             # Import functions rather than decorating to avoid circular import
             from annzarro.server.core import is_logged_in, login_required_response
-            if not is_logged_in():
+            if not is_logged_in() and access.guest() is None:
                 logger.warning(f"Unauthenticated access attempt to /{path}")
                 return login_required_response()
         
@@ -97,6 +109,7 @@ def register_static_routes(app, api_version):
         full_path = os.path.join(static_dir, path)
         if not path or (os.path.exists(full_path) and os.path.isdir(full_path)):
             logger.debug(f"Rendering index.html template")
+            share_usage.page_opened()
             return render_index()
         
         # Check if the file exists and isn't in a protected location

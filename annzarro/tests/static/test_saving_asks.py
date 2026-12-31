@@ -36,14 +36,21 @@ ASKS = {
     "panels/gene-set.js": 8,                                # also an image shown in the panel and the ids the person typed
     "panels/plot-utilities/plot-aesthetics-menu.js": 10,
     "panels/table-utilities/table-data.js": 2,              # the CSV button of DataTables, pressed by the page
+    "utils/python-script.js": 4,                            # Copy/Save Python of a plot; the short file also draws the export's
+                                                            # copy off screen (fullImage) for its point size, and saves no image
 }
 OTHER = {
+    "share-dialog.js": (2, "the address of a share link"),
     "admin/users.js": (3, "a password"),
+    "agents/drawn-section.js": (2, "an image that was drawn for an agent and is kept on the server"),
+    "agents/panel-connect.js": (2, "the text that connects an agent"),
+    "agents/panel-give.js": (2, "a text for an agent"),
+    "agents/proposal-card.js": (1, "a picture shown on a card, not saved"),
     "dataset-sets-section.js": (2, "a panel set"),
     "session-manager.js": (2, "a panel set"),
     "panels/cell-gene.js": (1, "calls the plot menu's export, which asks"),
     "panels/plot-utilities/options-popover.js": (2, "calls the plot menu's export, which asks"),
-    "utils/clipboard.js": (6, "the helper"),
+    "utils/clipboard.js": (10, "the helper"),
     "utils/dataset-info.js": (2, "the citation of the dataset"),
     "utils/download-file.js": (3, "the helper"),
     "utils/gene-paste-preview.js": (2, "the names that were pasted and not found"),

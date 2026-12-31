@@ -1,5 +1,6 @@
 // Back and Forward as an undo of the view: when a settled change starts a
 // history entry, and what a step changes on screen (utils/url-history.js).
+import "../../../static/js/panels/registrations.js";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHistoryPolicy, diffViews, layoutStep, viewOf, viewDiffers, viewsMatch, unrecordedChange, openingEntry, stableStringify, comparable, MERGE_MS } from '../../../static/js/utils/url-history.js';
@@ -308,4 +309,24 @@ test('a size without a switch is the user\'s: Cell Count keeps its points\' size
     }
     assert.equal(comparable({ pointSize: 9, autoPointSize: true }).pointSize, undefined, "the switch is on: the size is the page's own");
     assert.equal(comparable({ pointSize: 9, autoPointSize: false }).pointSize, 9);
+});
+
+test('what the page sets right itself is no change to write; one of the user\'s stays one', async () => {
+    const { heldAfter, viewJson } = await import('../../../static/js/utils/url-history.js');
+    const key = (panels) => `a\n${viewJson({ layout: { panelConfigs: panels } })}`;
+    const held = key({ mine: { pointSize: 3 }, agents: {} });
+    const after = (was) => {
+        const screen = structuredClone(was);
+        const now = heldAfter(() => { delete screen.agents; }, held, () => key(screen));
+        return { now, screen: key(screen) };
+    };
+    const right = after({ mine: { pointSize: 3 }, agents: {} });
+    assert.equal(right.now, right.screen, 'the agent\'s plot is gone from it');
+    const settled = after({ mine: { pointSize: 3, controlsVisible: true }, agents: {} });
+    assert.equal(settled.now, settled.screen, 'also where the page had filled something in');
+    assert.equal(after({ mine: { pointSize: 5 }, agents: {} }).now, held, 'a size of the user\'s that no entry has is still to be written');
+    let done = 0;
+    assert.equal(heldAfter(() => { done += 1; }, null, () => key({})), null, 'nothing was held');
+    assert.equal(heldAfter(() => { done += 1; }, held, () => { throw new Error('no view'); }), held);
+    assert.equal(done, 2, 'it is done all the same');
 });

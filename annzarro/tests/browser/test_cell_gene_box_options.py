@@ -93,8 +93,10 @@ def test_a_violin_has_the_inner_box_field_and_it_acts(page, served):
     _open_box(page, served, "violin")
     _open_options(page)
     assert page.locator(_option("boxInner")).count() == 1
-    assert page.locator(_option("boxPoints")).is_disabled(), "a violin draws no points"
-    assert page.get_attribute(_option("boxPoints"), "title") == "A violin draws no points."
+    assert not page.locator(_option("boxPoints")).is_visible(), "a violin has its own Points"
+    assert page.input_value(_option("violinPoints")) == "none"
+    page.select_option(_option("violinPoints"), "all")
+    _redrawn(page, "(p) => (p.data.find((t) => t.name === 'points') || { x: [] }).x.length === %d" % (N_GENES * N_GROUPS))
     page.uncheck(_option("boxInner"))
     _redrawn(page, "(p) => p.data.find((t) => t.name === 'inner box').x.length === 0")
 

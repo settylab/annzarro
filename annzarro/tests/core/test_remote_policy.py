@@ -5,6 +5,7 @@ the opener. The HTTP round trip is covered by
 ``annzarro/tests/integration/test_remote_http_store.py``.
 """
 
+import ssl
 import sys
 
 import pytest
@@ -245,9 +246,11 @@ def test_storage_options_default_to_anonymous():
     p = _policy(**LOCAL)
     assert p.storage_options("s3://b/x.zarr")["anon"] is True
     assert p.storage_options("gs://b/x.zarr")["token"] == "anon"
-    # plain HTTP has no credentials; only the 403-as-missing hook and timeouts
+    # plain HTTP has no credentials; only the 403-as-missing hook, timeouts and the check of the site's certificate
     opts = p.storage_options("https://h/x.zarr")
-    assert set(opts) == {"client_kwargs"}
+    assert set(opts) == {"client_kwargs", "ssl"}
+    assert opts["ssl"].verify_mode == ssl.CERT_REQUIRED and opts["ssl"].check_hostname
+    assert p.storage_options("https://h/x.zarr")["ssl"] is opts["ssl"], "another one each time would make a new connection pool each time"
     assert opts["client_kwargs"]["raise_for_status"] is remote._http_status
 
 

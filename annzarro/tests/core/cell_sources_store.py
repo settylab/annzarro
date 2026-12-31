@@ -9,8 +9,9 @@ import shutil
 import numpy as np
 import scipy.sparse as sp
 
-from annzarro.tests import zarr_compat
-from annzarro.tests.core.gene_score_store import N_OBS, make_matrix, make_store
+from annzarro.tests import store_cache, zarr_compat
+from annzarro.tests.core import gene_score_store
+from annzarro.tests.core.gene_score_store import FIXTURE, N_OBS, make_matrix, make_store
 from annzarro.tests.core.h5ad_twin import h5ad_twin
 
 MANY_CATEGORIES = 70_000            # past core/categories.READ_ALL_MAX (65,536)
@@ -62,6 +63,15 @@ def _sparse(group, name, m, layout):
 
 def make_cell_store(path, layout="csc", backend="zarr"):
     """The store at ``path`` (a .zarr or .h5ad path), X written as ``layout``. Returns ``(path, expected())``."""
+    writer = gene_score_store.writer_key(gene_score_store._write_matrix)
+    if writer is None:
+        _write_cell_store(path, layout, backend)
+        return str(path), expected()
+    key = repr(("cell_sources", writer, layout, backend, zarr_compat.SHARDED, store_cache.fingerprint(FIXTURE)))
+    return store_cache.cached(path, key, lambda p: _write_cell_store(p, layout, backend)), expected()
+
+
+def _write_cell_store(path, layout, backend):
     path = str(path)
     zpath = path if backend == "zarr" else path + ".src.zarr"
     x = make_matrix()
@@ -96,8 +106,7 @@ def make_cell_store(path, layout="csc", backend="zarr"):
     _sparse(obsp, "knn_csc", e["knn"], "csc")
     zarr_compat.consolidate(zpath)
     if backend == "zarr":
-        return path, e
+        return
     h5ad_twin(zpath, path)
     shutil.rmtree(zpath, ignore_errors=True)
-    return path, e
 

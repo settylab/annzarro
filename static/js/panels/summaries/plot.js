@@ -1,5 +1,6 @@
 /** Cell Plot and Gene Plot: the axes, the color, and the settings that differ from the defaults. */
-import { axesText, changed, count, hiddenText, isObject, listText, sourceName } from './common.js';
+import { AUTO, TOLD_TOGETHER } from '../../utils/panel-summary.js';
+import { keyed, axesText, changed, count, hiddenText, isObject, listText, sourceName } from './common.js';
 
 export function summarizePlot(config, ctx) {
     const { x, y, z, color } = config;
@@ -22,7 +23,7 @@ export function summarizePlot(config, ctx) {
     changed(settings, 'Color map', config.colorScale, 'Portland');
     changed(settings, 'Color map reversed', config.colorReversed, false, () => 'yes');
     if (config.colorMin != null || config.colorMax != null) {
-        settings.push({ label: 'Color range', value: `${config.colorMin ?? 'auto'} to ${config.colorMax ?? 'auto'}` });
+        settings.push({ label: 'Color range', value: `${config.colorMin ?? AUTO} to ${config.colorMax ?? AUTO}` });
     }
     if (config.autoPointSize === false) settings.push({ label: 'Point size', value: String(config.pointSize) });
     if (config.autoPointOpacity === false) settings.push({ label: 'Point opacity', value: String(config.pointOpacity) });
@@ -40,5 +41,13 @@ export function summarizePlot(config, ctx) {
     const shown = config.subsettedCells || config.subsettedGenes;
     if (Array.isArray(shown)) settings.push({ label: 'Subset', value: count(shown.length, 'entry', 'entries') });
 
+    keyed(inputs, { X: ['x'], Y: ['y'], Z: ['z'], 'Color by': ['color'], 'Hover columns': ['hoverInfo'], 'Table filter': ['tableFilter'] });
+    keyed(settings, {
+        'Color map': ['colorScale'], 'Color map reversed': ['colorReversed'], 'Color range': TOLD_TOGETHER.config.range,
+        'Point size': TOLD_TOGETHER.config.size, 'Point opacity': TOLD_TOGETHER.config.opacity, 'Drawing mode': ['drawMode'],
+        'Flip X': ['flipX'], 'Flip Y': ['flipY'], 'Flip Z': ['flipZ'], Grid: ['showGrid'], 'Equal aspect': ['equalAspect'],
+        'Lock color range': ['lockColorRange'], 'Hide values not in the subset': ['hideNonSubset'], 'Category palette': ['categoryPalette'],
+        Subset: ['subsettedCells', 'subsettedGenes']
+    });
     return { short, inputs, settings, size: [{ label: 'Points', value: 'Known when the panel is open.' }] };
 }

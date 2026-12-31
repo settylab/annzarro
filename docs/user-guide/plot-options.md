@@ -244,7 +244,7 @@ and **Apply to other plots** copies it.
   one blank line) set the title's size and its distance to the first entry in true pixels. **Title align** puts the title's left edge at the legend's markers (**Markers**) or at its labels (**Labels**), or centres it (**Center**) or ends it at the right (**Right**) across all the columns; **Auto**, the default, is Center for a legend above or below the plot and Markers beside it, and a choice you make stays whatever the position. In an empty
   number box the arrows step from the default the box shows.
 
-- **Entries, at most** (under **Columns** and **Column gap**) sets how many entries the legend lists, with an **All** tick beside the number. Tick **All** to list every entry; the box is then switched off, with the reason "All entries are listed." Untick it to type a number from 1 to 500. The defaults are what each plot has always listed: 25 in a Cell Count Plot, 20 in the strip legends of a Cell-Gene Plot, and every entry in a Cell Plot and a Gene Plot. Past the number, the legend lists the first entries in its own order and ends in a line **+ 12 more** (the number of entries it does not list). Hover that line to see the names it hides (the first 30, then "and 14 more"); a click on it does nothing. A shorter legend is a view only: the plot still draws every cell, bar, slice and point, with the same colours, hover and CSV. An entry that is not listed keeps its state: a level hidden with the legend (or in the **Color** row's list) stays hidden, the status strip still counts the cells it leaves out, and a double click on a listed entry hides every other level, listed or not. In a pie of rings the number applies to each ring's section on its own, and the headings are not counted. In a Cell-Gene Plot set to **All**, a tile too small for every line ends in "+ N more" and its hover says there is no room: enlarge the plot, or give the legend more **Space**. An exported image holds the legend as **Plot options** show it, "+ N more" line included; tick **All** to export every entry. **Columns** deals the listed entries and the last line into the columns; with **All** the Cell-Gene Plot's legend may wrap into as many columns as **Columns** allows (8).
+- **Entries, at most** (under **Columns** and **Column gap**) sets how many entries the legend lists, with an **All** tick beside the number. Tick **All** to list every entry; the box is then switched off, with the reason "All entries are listed." Untick it to type a number from 1 to 500. The defaults are what each plot has always listed: 25 in a Cell Count Plot, 20 in the strip legends of a Cell-Gene Plot, and every entry in a Cell Plot and a Gene Plot. Past the number, the legend lists the first entries in its own order and ends in a line **+ 12 more** (the number of entries it does not list). Hover that line to see the names it hides (the first 30, then "and 14 more"); a click on it does nothing. A shorter legend is a view only: the plot still draws every cell, bar, slice and point, with the same colours, hover and CSV. An entry that is not listed keeps its state: a level hidden with the legend (or in the **Color by** row's list) stays hidden, the status strip still counts the cells it leaves out, and a double click on a listed entry hides every other level, listed or not. In a pie of rings the number applies to each ring's section on its own, and the headings are not counted. In a Cell-Gene Plot set to **All**, a tile too small for every line ends in "+ N more" and its hover says there is no room: enlarge the plot, or give the legend more **Space**. An exported image holds the legend as **Plot options** show it, "+ N more" line included; tick **All** to export every entry. **Columns** deals the listed entries and the last line into the columns; with **All** the Cell-Gene Plot's legend may wrap into as many columns as **Columns** allows (8).
 - A legend longer than the plot scrolls on screen; an exported image (SVG or PNG, as shown or full)
   always holds the whole legend, and is made taller when the legend needs it.
 - **Color bar**, for a numerical colour, has its own **Color bar position** (right, left, top, bottom, or
@@ -265,6 +265,72 @@ defaults.
 
 (plot-options-export)=
 ## Export
+
+**Copy Python** and **Save Python** give a Python file that draws this plot again:
+
+```python
+# AnnZarro 0.10.0. Needs: pip install "annzarro==0.10.0", and Chrome, Chromium or Edge.
+import json
+
+from annzarro import export_panels
+
+DATASET = '/data/pbmc3k.zarr'  # where the dataset is on the computer this runs on
+if not DATASET:
+    raise SystemExit('Put the path of the dataset on the computer this runs on.')
+VIEW = json.loads('…')  # this plot's view
+result = export_panels(DATASET, VIEW, panels=['cell-plot-1'], formats=('png',), width=1200, height=800, scale=2, background='transparent', out="figures", yes=True)
+```
+
+The file holds this plot's view and the panels it reads (a filtering table, a grouping, a gene signature), with the size set
+under Export, and the PNG it writes is the one the **PNG** button gives. The path of the dataset is written only where
+AnnZarro is yours alone: the desktop app, or a server you started for yourself on this computer, also with sign-in when it
+has one account and no proxy was ever seen. On a shared server, with more accounts or behind a proxy the file asks for it. Where visitors may connect agents, only the unlocked page of the
+owner gets it. A dataset at a web address cannot be read by the export yet; the file
+says so. The file holds the names your view holds (cells, genes, categories, titles), so share it as you would a share link.
+On a plain-http page (a server reached without https) a browser takes no copy once it had to wait for the file: **Copy
+Python** then says that the code is ready, and a second press copies it.
+
+### A short script with matplotlib
+
+A **Cell Plot**, a **Gene Plot**, the dots and heatmap of a **Cell-Gene Plot** and the bars, histogram and heatmap of a
+**Cell Count Plot** have a second pair, **Copy plain
+Python** and **Save plain Python**. The script draws
+the plot with matplotlib and needs no AnnZarro and no browser: `anndata`, `zarr` (`h5py` for an `.h5ad` file), `matplotlib`,
+`numpy` and `pandas`. It is short and meant to be edited: its colours, titles, size and point size are written at the top.
+It reads only what the plot uses.
+
+Fonts, frame and the place of the legend are matplotlib's; everything else is as in the plot, or the page says why it cannot
+write it. Long group names make the figure wider rather than the plot smaller. Groups you have hidden are left out, their
+number is noted. Where the figure shows a sample of the cells, the script takes the same ones and says of how many. When the
+data has changed a little, it draws what it can and warns: another number of cells or genes, a group or the focused cell or
+gene that is gone, other groups than before.
+
+The script holds the path of your dataset (its name alone where the path is not shown) in its first setting, `DATASET`, and
+the number of cells or genes. It names the columns it reads and the genes and groups of the plot, also where a
+legend, the labels or the titles are switched off, and the line beside the buttons says so; hidden groups are only
+counted. It names the cell whose values it reads and, where it draws the ring, the focused cell or gene. Somebody who came by a share link does not get
+it.
+
+It is not written, and the page says why, for a 3D plot, a plot a table filters, a sample that is filtered or balanced,
+values from a gene signature, a grouping, a table, group statistics or a cell-by-cell matrix, an axis that holds groups, more
+than 64 groups, a scale bar, cells outside the colour range left out, a shortened legend, a zoomed Cell-Gene or Cell Count Plot, a dataset read from a web address,
+and plots with very many points. Other plot types do not have it yet.
+
+For a **Cell-Gene Plot** the script computes each group's statistic from your data, with the genes and groups in the
+order shown (a clustered order too, without its trees). It is written for single genes as rows and one cell column as the
+groups. A group of few cells is marked “small” as in the plot. It is not written for boxes, violins or swarms, gene sets or gene panels as rows, a Cell Grouping panel's groups,
+z-score means, totals, dendrograms, extra colour strips, a row with a colour bar of its own, or a
+column of true/false or decimal numbers.
+
+For a **Cell Count Plot** the script counts the cells and computes the shares and the bins from your data. It is written
+for counts and shares of cell columns. It is not written for pies, densities, 2D histograms, Venn or UpSet plots, 3D,
+statistics of a column, log-spaced bins, or while a group is switched off in the legend. Where levels you have not
+ticked are gathered into “other”, the script counts there every value but the ones it names, and prints how many; it
+holds none of the hidden names. A value new to the data is counted there too.
+
+In a Cell-Gene Plot two things look different from the plot. The columns and rows fill the width and height set, so a few genes stand far
+apart, and long names make the picture larger than that size. The legend of the dot sizes names other values than the
+plot's, each drawn at its own size (reduced by one stated factor where the dots are large).
 
 The **JPEG**, **SVG**, **WEBP** and **PNG** buttons, and **Width (px)** and **Height (px)** (100
 to 5000, or to 8000 in the Cell-Gene and Cell Count Plots; 1200 by 800 by default), as in {doc}`export`. **2x resolution** is on by default: PNG, JPEG

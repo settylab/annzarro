@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { namesFor, useNames, withoutKeptNames, datasetMark } from '../../../static/js/utils/names-of-dataset.js';
+import { namesFor, useNames, withKeptNamesOf, withoutKeptNames, datasetMark } from '../../../static/js/utils/names-of-dataset.js';
 import { getColumnKey } from '../../../static/js/utils/column-key.js';
 
 const A = '/data/a.zarr', B = '/data/b.zarr', C = '/data/c.zarr';
@@ -86,6 +86,14 @@ test('a condition that finds its column by the title alone is tied to the column
     assert.equal(b.searchBuilderConfig.criteria[0].origData, getColumnKey(stat));
     const other = { ...cond(getColumnKey(stat)) };
     assert.deepEqual(namesFor({ columns: [{ ...stat, name: 'B cells' }], searchBuilderConfig: other }, A, B).searchBuilderConfig, other);
+});
+
+test('a view an agent sends back does not lose the names kept for sets and columns', () => {
+    const shown = { layout: { panelConfigs: { count: namesFor({ sets: [{ source: leiden, member: { levels: ['c:1'] }, name: 'on a' }] }, A, B),
+        table: namesFor({ columns: [{ ...stat, name: 'on a' }] }, A, B) } } };
+    const sent = { layout: { panelConfigs: { count: { sets: [] }, table: { columns: [] } } } };
+    const back = withKeptNamesOf(sent, shown).layout.panelConfigs;
+    assert.deepEqual([back.count.namesOf, back.table.namesOf], [shown.layout.panelConfigs.count.namesOf, shown.layout.panelConfigs.table.namesOf]);
 });
 
 /** Every object in `value`, itself too, closed to writing. */

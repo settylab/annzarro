@@ -16,14 +16,15 @@ import numpy as np
 
 from annzarro.tests.browser.test_legend_hidden_table_filter import (  # noqa: F401  (fixtures and helpers of the table-filter harness)
     GD, GREY, P, T, _search, page, server)
+from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.zarr_compat import open_group
 
 SORT_BUTTON = f"#sort-by-color-{P}"
 
 
-def _link(root, store):
+def _link(root, store, table=T):
     ax = lambda c: {"type": "obsm", "key": "X_umap", "column": c}  # noqa: E731
-    cfgs = {P: {"id": P, "x": ax("0"), "y": ax("1"), "z": None, "tableFilter": T, "removeNonTableEntries": False,
+    cfgs = {P: {"id": P, "x": ax("0"), "y": ax("1"), "z": None, "tableFilter": table, "removeNonTableEntries": False,
                 "color": {"type": "obs", "key": "total_counts", "column": ""}},
             T: {"id": T, "title": "Table", "columns": [{"type": "obs", "key": "cell_type", "column": ""}]}}
     hierarchy = [{"type": "split", "direction": "horizontal", "panes": [{"percentage": 60}, {"percentage": 40}],
@@ -81,3 +82,28 @@ def test_each_point_keeps_its_cells_colour_sorted_unsorted_and_sorted_again(page
     page.wait_for_function("""([sel, grey]) => { const gd = document.querySelector(sel);
         return !!gd && !!gd.data && gd.data.some((t) => t.name === grey && t.x && t.x.length); }""", arg=[GD, GREY], timeout=60000)
     _check(page, truth, sorted_expected=True)
+
+
+# the next reorder by colour is drawn, and its promise is kept back until __goOn()
+HOLD_THE_SORT = """() => { const real = Plotly.restyle; window.__held = false;
+    Plotly.restyle = function (gd, update, ...rest) {
+        const drawn = real.call(this, gd, update, ...rest);
+        if (window.__held || !update || !('x' in update) || !('marker.color' in update)) return drawn;
+        window.__held = true;
+        return Promise.resolve(drawn).then((v) => new Promise((go) => { window.__goOn = () => { Plotly.restyle = real; go(v); }; })); }; }"""
+
+
+def test_a_change_while_the_points_are_being_sorted_keeps_each_cells_colour(page, server):
+    """The order is noted with the points it was given to, not after the wait for their drawing: a change made in that wait undoes it."""
+    root, store = server
+    truth = _truth(store)
+    page.goto(_link(root, store, table="none"))
+    _check(page, truth, sorted_expected=True)
+    page.evaluate(HOLD_THE_SORT)
+    page.evaluate("(id) => { window.PanelManager.getPanel(id).refreshPlot(); }", P)
+    page.wait_for_function("() => window.__held && window.__goOn")
+    page.evaluate("(id) => document.getElementById(`reverse-colormap-${id}`).click()", P)
+    page.wait_for_function("(sel) => document.querySelector(sel)._fullData.some((t) => t.marker && t.marker.reversescale === true)", arg=GD)
+    _check(page, truth, sorted_expected=True)
+    page.evaluate("() => window.__goOn()")
+    expect_stays(lambda: _check(page, truth, sorted_expected=True), reason="the first draw goes on after its wait and must not touch the points again", page=page)

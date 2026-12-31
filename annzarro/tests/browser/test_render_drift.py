@@ -1357,6 +1357,38 @@ def test_cell_plot_grouping_look_in_place(browser, served, name):
     _run(_grouped_cell_plot(browser, served), GROUPING_LOOK[name], f"cell plot on a grouping, {name}")
 
 
+
+TABLE_ON = ("table filter", _menu_control(CP, "table-filter", "select", CT_TABLE))
+T_CELLS = ("table search 'T cell'", _table_search("T cell"))
+NO_COLOUR = ("colour none", _axis(CP, "color", NONE))
+UNDER_A_TABLE = {                        # name -> (the plot's first settings, the edits)
+    "filter-on": ({"color": NONE}, [TABLE_ON]),
+    "search": ({"color": NONE}, [TABLE_ON, T_CELLS]),
+    "search-nothing-and-back": ({"color": NONE}, [TABLE_ON, ("table search 'zzz'", _table_search("zzz")), T_CELLS]),
+    "search-all": ({"color": NONE}, [TABLE_ON, ("table search 'cell'", _table_search("cell"))]),
+    "search-all-and-back": ({"color": NONE}, [TABLE_ON, ("table search 'cell'", _table_search("cell")), T_CELLS]),
+    "remove": ({"color": NONE, "removeNonTableEntries": True}, [TABLE_ON, T_CELLS]),
+    "filter-off": ({"color": NONE}, [TABLE_ON, T_CELLS, ("table filter none", _menu_control(CP, "table-filter", "select", "none"))]),
+    "legend-off": ({"color": NONE, "showLegend": False}, [TABLE_ON, T_CELLS]),
+    "groups-to-none": ({}, [TABLE_ON, T_CELLS, NO_COLOUR]),
+    "number-to-none": ({"color": OBS("score")}, [TABLE_ON, T_CELLS, NO_COLOUR]),
+    "number": ({"color": OBS("score")}, [TABLE_ON, T_CELLS]),
+    "number-legend-off": ({"color": OBS("score"), "showLegend": False}, [TABLE_ON, T_CELLS]),
+}
+
+
+@pytest.mark.parametrize("name", list(UNDER_A_TABLE))
+def test_cell_plot_under_a_table_filter(browser, served, name):
+    first, edits = UNDER_A_TABLE[name]
+    h = _cell_plot(browser, served, **first)
+    try:
+        for step, act in edits:
+            assert h.step(step, act), f"not applied: {step}"
+        _verdict(h, f"cell plot under a table filter, {name}", True)
+    finally:
+        h.close()
+
+
 # ------------------------------------------------------------------ Gene Plot
 
 ROW = lambda layer: {"type": "layer", "key": layer, "column": ""}  # noqa: E731
@@ -1407,6 +1439,20 @@ GENE_PLOT_RISKY = {
 @pytest.mark.parametrize("name", sorted(GENE_PLOT_RISKY))
 def test_gene_plot_risky_sequence(browser, served, name):
     _run(_gene_plot(browser, served), GENE_PLOT_RISKY[name], f"gene plot, {name}")
+
+
+def test_gene_plot_under_a_table_filter(browser, served):
+    table, cell = "gene-table-D", CELLS[1]
+    plot = {"id": GP, "title": "Gene Plot 1", "x": {"type": "layer", "key": "logged", "column": cell}, "y": {"type": "layer", "key": "X", "column": cell},
+            "z": None, "color": NONE, "tableFilter": table}
+    h = Harness(browser, served, GP, "plot", {GP: plot, table: {"id": table, "title": "Genes", "columns": [], "searchText": GENES[3]}}, [GP, table],
+                constants={"focusedCell": cell})
+    try:
+        assert h.step("table search", lambda page: search(page, table, GENES[5][:-1]))
+        _verdict(h, "gene plot under a table filter", True)
+        assert h.page.evaluate("(s) => [...document.querySelectorAll(s)].map((e) => e.textContent)", TILE.format(GP) + " .legendtext") == ["In table"]
+    finally:
+        h.close()
 
 
 # ================================================================== the harness itself

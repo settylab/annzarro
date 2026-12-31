@@ -1,0 +1,178 @@
+/* The Agents interface (static/js/agents/): button, ring, panel, and the frame around text an agent wrote. Loaded only where the
+   server has agent connections on. Colours come from theme.css so the dark theme follows. */
+
+.agents-button { position: relative; }
+.agents-button[hidden] { display: none; }
+.agents-button .agents-ring { position: absolute; inset: 0; width: 100%; height: 100%; display: none; pointer-events: none; padding: 2px; }
+.agents-button[data-ring] .agents-ring { display: block; }
+.agents-ring-track { fill: none; stroke: var(--az-border-strong); stroke-width: 2; }
+.agents-ring-arc { fill: none; stroke: var(--az-link); stroke-width: 2.5; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset 0.3s; }
+.agents-dot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; display: none; }
+.agents-button[data-dot="grey"] .agents-dot { display: block; background: var(--az-faint); }
+.agents-button[data-dot="green"] .agents-dot { display: block; background: #2f9e44; }
+.agents-button[data-dot="bar"] .agents-dot { display: block; border-radius: 1px; width: 8px; height: 3px; background: var(--az-muted); top: 5px; }
+.agents-lock, .agents-acts { position: absolute; right: 2px; bottom: 3px; font-size: 0.55rem; }
+.agents-lock[hidden], .agents-acts[hidden] { display: none; }
+.agents-badge { position: absolute; top: -6px; right: -2px; min-width: 1.1rem; padding: 0 0.3rem; border-radius: 0.55rem; background: var(--az-link); color: #fff; font-size: 0.7rem; line-height: 1.1rem; text-align: center; }
+.agents-button[data-state="waiting"] { border-color: var(--az-link); color: var(--az-link); }
+.agents-button[data-state="locked"] { opacity: 0.85; }
+
+.agents-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(26rem, 100vw); z-index: 1045; overflow-y: auto; padding: 0.75rem 1rem 0;
+    background: var(--az-surface); color: var(--az-text); border-left: 1px solid var(--az-border-strong); box-shadow: -4px 0 16px rgba(0, 0, 0, 0.15); }
+.agents-panel[hidden] { display: none; }
+/* The page's notices stand beside the open panel, never over it: a stop is in its head. Where there is no room beside it they stand at the lower edge and it ends above them (panel-notices.js). */
+@media (min-width: 43rem) { body:has(#agents-panel:not([hidden])) #notification-container { right: calc(26rem + 10px); max-width: min(400px, calc(100vw - 26rem - 20px)); max-height: calc(100vh - 60px - var(--agents-notices-from, 0px)); overflow-y: auto; } }
+@media not all and (min-width: 43rem) {
+    body:has(#agents-panel:not([hidden])) #notification-container { top: auto; left: 10px; max-width: none; bottom: var(--agents-notices-from, 0px); max-height: var(--agents-notices-most, 40vh); overflow-y: auto; }
+}
+.agents-panel, .agents-panel .agents-below { bottom: var(--agents-ends, 0px); }      /* set by panel-notices.js, where something at the lower edge lies over it */
+/* In a wide window the view makes room for the panel, so that no plot lies under it; menus and pop-overs of the view and the header stand above it. */
+@media (min-width: 64rem) {
+    .agents-panel { z-index: 99; box-shadow: none; }
+    body[data-agents-room] .tile-container { margin-right: 26rem; }
+}
+.agents-panel[data-low] { z-index: 1045; }      /* over the header beside the view too (panel.js setTop); below the dialogs (1055) and a preview's bar (1080) */
+.agents-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin: -0.75rem -1rem 0.5rem; padding: 0.75rem 1rem 0.4rem; position: sticky; top: -0.75rem; z-index: 2; background: var(--az-surface); container: agents-head / inline-size; }
+.agents-title { position: relative; display: flex; align-items: center; gap: 0.5rem; flex: 1 1 0; min-width: 5rem; }      /* it asks for the title's room alone: with that of the words, a button beside it would go to a line of its own as they come */
+.agents-stopping { flex: 1 1 0; min-width: 0; font-size: 0.75rem; line-height: 1; text-align: right; }      /* two lines at the most, no higher than the title: the head never gets a line of its own for it */
+@container agents-head (max-width: 20em) {      /* no room beside the title: in its place while a stop is out, so that the button below stays where it is */
+    .agents-stopping:not(:empty) { position: absolute; inset: 0 0 -0.25rem; display: flex; align-items: flex-start; align-items: safe center; overflow: hidden; text-align: left; background: var(--az-surface); }
+    .agents-all > .btn { padding-inline: 0.2rem; white-space: nowrap; }      /* its longest words are one line at the largest letters */
+}
+.agents-not-yet, .agents-not-drawn { padding: 0.4rem 0.6rem; font-size: 0.85rem; font-weight: 600; background: var(--az-warn-bg); color: var(--az-warn-text); border: 1px solid var(--az-warn-border); border-radius: 0.25rem; }
+.agents-not-yet[hidden], .agents-not-drawn[hidden] { display: none; }
+.agents-warning { margin-bottom: 0.75rem; padding: 0.5rem 0.6rem; font-size: 0.85rem; background: var(--az-warn-bg); color: var(--az-warn-text); border: 1px solid var(--az-warn-border); border-radius: 0.25rem; }
+.agents-heading { font-size: 0.95rem; font-weight: 600; margin: 1rem 0 0.4rem; }
+.agents-row, .agents-card { padding: 0.5rem 0.6rem; margin-bottom: 0.5rem; border: 1px solid var(--az-border); border-radius: 0.25rem; background: var(--az-card-bg); }
+.agents-row-text { overflow-y: hidden; }      /* its height is held while the user's hand is at the list (panel-rows.js), and a wheel over it scrolls the list */
+.agents-row-text[data-cut] { box-shadow: inset 0 -0.6rem 0.5rem -0.5rem var(--az-border); }      /* there is more below */
+.agents-row-actions { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.25rem; }
+.agents-row-actions > .btn:first-child { min-width: 5rem; }      /* Pause, Pausing… and Resume are as wide, so Revoke stays too */
+.agents-all { flex: 0 0 100%; min-height: calc(1.8125rem + 2px); }      /* a line of its own, one small button high whatever it says, and also while that is drawn anew: WebKit would cut the place the user has scrolled to by it */
+.agents-all > .btn { min-width: min(9.5rem, 100%); }
+.agents-row-paused:empty::before { content: attr(data-words); visibility: hidden; }
+.agents-row-gone { margin-bottom: 0.5rem; }
+.agents-panel { scroll-padding-top: var(--agents-above, 9rem); }       /* what is scrolled to stands below the head and the parts' names with the count, which stay: as high as they are (panel-sight.js) */
+.agents-tabs { margin: 0.75rem 0 0.5rem; position: sticky; top: var(--agents-head, 4.75rem); z-index: 1; background: var(--az-surface); }
+.agents-tabs .nav-link { color: var(--az-text); padding: 0.4rem min(0.75rem, 2.5vw); }      /* fewer lines of them where the letters are large in a narrow window */
+.agents-tabs .nav-link.active { font-weight: 600; }
+.agents-waits { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; padding: 0.25rem 0.5rem; font-size: 0.875rem; line-height: 1.3; background: var(--az-info-bg); color: var(--az-info-text); border: 1px solid var(--az-info-border); border-radius: 0.25rem; }
+.agents-waits[hidden] { display: none; }
+.agents-waits > span { flex: 1 1 11rem; min-width: 0; overflow-wrap: anywhere; }      /* where the letters are large the button goes below the words */
+.agents-waits > .btn { margin-left: auto; }      /* at the right in both: at the left are the stops of the list */
+.agents-waits .agents-frame-inline { display: inline; }
+.agents-waits .agents-frame-tag { margin-right: 0.25rem; }
+@container agents-below (max-width: 10em) {      /* very large letters: the button first, for the words may have to be scrolled, and one line of the name, for the list has the whole */
+    .agents-waits > .btn { order: -1; }
+    .agents-waits .agents-frame-inline { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .agents-waits .agents-frame-text { white-space: inherit; }
+}
+.agents-panel .tab-pane > :first-child > .agents-heading:first-child, .agents-panel .tab-pane > :first-child > .agents-waiting-head > .agents-heading { margin-top: 0.25rem; }
+.agents-another { margin-top: 0.75rem; }
+.agents-another > summary { cursor: pointer; }
+.agents-another > summary > .agents-heading { margin: 0.25rem 0; }
+.agents-drawing { padding: 0.4rem 0.6rem; margin-bottom: 0.5rem; background: var(--az-info-bg); color: var(--az-info-text); border: 1px solid var(--az-info-border); border-radius: 0.25rem; }
+.agents-scope { font-size: 0.875rem; margin-top: 0.25rem; }
+.agents-scope-select { display: inline-block; width: auto; }
+.agents-glance { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 0.5rem; margin: 0.25rem 0; overflow-wrap: anywhere; }
+.agents-glance dt { font-weight: 600; }
+.agents-glance dd { margin: 0; }
+.agents-to-setting { display: inline; padding: 0; font-size: inherit; text-align: start; vertical-align: baseline; white-space: normal; }
+/* while the question of the choice is open, what holds today would read as a part of its answer */
+.agents-control:has(> .session-card-ask) ~ :is(.agents-reach, .agents-glance, .agents-level-elsewhere) { display: none; }
+.agents-may-question > div { margin-bottom: 0.25rem; }
+.agents-control:has(> .session-card-ask) { margin-bottom: 0.5rem; }
+.agents-one-dataset { margin-top: 0.25rem; }
+.agents-one-dataset > summary { cursor: pointer; overflow-wrap: anywhere; font-size: 0.875rem; }
+.agents-level { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.25rem 0; }
+.agents-level [aria-pressed="true"] { font-weight: 600; background: var(--az-info-bg); color: var(--az-info-text); border-color: var(--az-info-border); }
+.agents-prompt { white-space: pre-wrap; word-break: break-word; font-size: 0.78rem; padding: 0.5rem; background: var(--az-page-bg); border: 1px solid var(--az-border); border-radius: 0.25rem; max-height: 16rem; overflow: auto; }
+.agents-activity-list li { padding: 0.1rem 0; }
+
+/* Text an agent wrote: a frame no AnnZarro message uses (dashed on all four sides, tinted, tagged), with no links or markup inside. A name in a
+   sentence is quoted and tagged in the sentence's own type, so that a list of them stays readable. */
+.agents-frame { margin: 0.25rem 0; padding: 0.15rem 0.4rem; border: 1px dashed var(--az-purple-accent); border-radius: 0.25rem; background: var(--az-purple-bg); color: var(--az-purple-text); font-size: 0.85rem; }
+@media (forced-colors: active) { .agents-frame:not(.agents-frame-inline) { border-width: 2px; } }      /* no tint there: the dashes alone tell it */
+.agents-frame-label { font-size: 0.75rem; }
+.agents-panel .agents-frame-block > .agents-frame-label { position: sticky; top: var(--agents-tabs-end, 7rem); background: var(--az-purple-bg); }      /* stays below the parts' names while its text is in sight */
+.agents-frame-tag { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0 0.3rem; border-radius: 0.5rem; background: var(--az-purple-bg); color: var(--az-purple-text); border: 1px solid var(--az-purple-accent); }
+.agents-frame-text { white-space: pre-wrap; word-break: break-word; }
+.agents-frame-inline { display: inline-flex; gap: 0.25rem; align-items: baseline; margin: 0; padding: 0; border: 0; background: none; color: inherit; font-size: inherit; }
+.agents-dataset { font-weight: 600; overflow-wrap: anywhere; }
+.agents-calls, .agents-dialog .form-check-label { overflow-wrap: anywhere; }
+.agents-dialog { scroll-padding-bottom: 3rem; }      /* what the keyboard comes to stands above "More below" */
+.agents-more { position: sticky; bottom: 0; z-index: 1; height: 0; max-width: 500px; margin: 0 auto; padding: 0 0.5rem; }      /* takes no room: the question is as long as without it */
+.agents-end { position: absolute; bottom: 2rem; width: 1px; height: 1px; pointer-events: none; }      /* at the middle of the last row of buttons */
+.agents-more[hidden] { display: none; }
+.agents-more > span::before { content: "↓ "; }
+.agents-more > span { position: absolute; inset: auto 0.5rem 0; padding: 0.5rem 0 0.25rem; text-align: center; font-size: 0.875rem; font-weight: 600; background: linear-gradient(transparent, var(--az-surface) 0.5rem); }      /* what shows through is less than half a line: nobody aims at it */
+
+@media (prefers-reduced-motion: reduce) { .agents-ring-arc { transition: none; } }
+
+/* Proposals (M3): the longer framed text scrolls above 12 lines; the preview bar; the tiles a preview changes. */
+.agents-frame-block .agents-frame-text { max-height: 18em; overflow-y: auto; line-height: 1.5; }
+.agents-preview-bar { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 1080; display: flex; gap: 0.75rem; align-items: center; width: max-content; max-width: min(46rem, calc(100vw - 2rem)); padding: 0.6rem 0.9rem; border: 2px solid var(--az-purple-accent); border-radius: 0.35rem; background: var(--az-card-bg); box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.25); }
+.tile.agents-proposed { outline: 3px solid var(--az-purple-accent); outline-offset: -3px; }
+.agents-proposal-findings { margin: 0.25rem 0; padding-left: 1.1rem; }
+.agents-proposal-image { max-width: 100%; border: 1px solid var(--az-border); }
+
+/* The notices about agents: bottom left, so that they cover neither the toolbar nor the panel (top and right). They step aside while the
+   preview bar (bottom centre) shows, and, where the panel takes the whole width, while it is open; but never the one of an agent that has just
+   connected (data-stranger, waiting-notice.js): it stands above the bar, and the panel says the same at its foot. */
+#agents-notices { position: fixed; left: 0.6rem; bottom: 0.6rem; z-index: 1060; width: min(22rem, calc(100vw - 1.2rem)); max-height: 45vh; overflow-y: auto; }
+body:has(#agents-preview-bar) #agents-notices > :not([data-stranger]) { display: none; }
+@media (max-width: 48rem) { body:has(#agents-panel:not([hidden])) #agents-notices > :not([data-stranger]) { display: none; } }
+
+/* Connecting by a request code: the steps, the prompt, and the codes, which are long and must be readable character by character. */
+.agents-step-title { font-size: 0.88rem; font-weight: 600; margin: 0.75rem 0 0.3rem; }
+.agents-line, .agents-code, .agents-code-field { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.agents-line { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.78rem; padding: 0.5rem; margin: 0; background: var(--az-page-bg); border: 1px solid var(--az-border); border-radius: 0.25rem; }
+.agents-code { overflow-wrap: anywhere; margin: 0.15rem 0 0.35rem; }
+.agents-code-field { font-size: 0.8rem; resize: vertical; margin-top: 0.25rem; }
+.agents-older { margin-top: 0.75rem; }
+.agents-older > summary { cursor: pointer; }
+.agents-way { font-size: 0.85rem; }
+.agents-way-http { font-weight: 600; }
+.agents-page-line { margin: 0.25rem 0; }
+.agents-too-soon { position: fixed; z-index: 3; max-width: min(24rem, calc(100vw - 2rem)); padding: 0.35rem 0.55rem; font-size: 0.85rem; pointer-events: none; color: var(--az-page-bg); background: var(--az-text); border-radius: 0.25rem; }
+.agents-too-soon:empty { padding: 0; }
+.agents-panel .btn[aria-disabled="true"] { opacity: 0.65; }
+.agents-panel { scroll-padding-bottom: var(--agents-below, 0px); }
+.agents-panel > .tab-content { padding-bottom: calc(5rem + var(--agents-below, 0px)); }      /* not the panel's own: the head and the parts' names stick only within what is above that */
+.agents-below { container: agents-below / inline-size; position: fixed; right: 0; bottom: 0; width: calc(min(26rem, 100vw) - 1px); overflow-y: scroll; z-index: 2; padding: 0 1rem; background: var(--az-surface); }      /* over the panel's lower end (panel-below.js) */
+.agents-below > * { display: flow-root; }      /* its height is with the room around what stands in it */
+/* A drawing's Cancel is in sight, whatever else stands at the foot and however that is scrolled: longer or shorter words move it nowhere, they grow upwards. So does the whole as a drawing comes or ends, and it is scrolled from its lower end (column-reverse). */
+.agents-below > .agents-drawings { overflow-y: scroll; display: flex; flex-direction: column-reverse; position: sticky; bottom: 0; z-index: 1; background: var(--az-surface); }
+/* The room for both scroll bars is there from the start: a bar that comes would make the lines narrower, and what wraps by it higher. */
+.agents-below::-webkit-scrollbar-track, .agents-drawings::-webkit-scrollbar-track { background: transparent; }
+.agents-drawings > .agents-drawing { order: 1; }      /* above what is said of the app */
+.agents-drawings[data-several] { max-height: calc(var(--agents-foot, 100vh) - 3rem); overflow-anchor: none; }      /* several scroll within themselves: what stands above them can be reached. The empty place of one that has ended counts, or the others would move as it ends */
+.agents-below:has(.agents-drawing) { scroll-padding-bottom: 7.5rem; }      /* what has the focus there is not behind it */
+.agents-drawing .btn { align-self: flex-end; }
+.agents-below .agents-waits, .agents-below .agents-drawing, .agents-below .agents-not-yet, .agents-below .agents-not-drawn, .agents-aside .dialog-note { margin: 0.5rem 0; }
+/* Beside a sentence there is little room: the drawing says whose it is and no more. Its lower edge is the same, for the Cancel has just been pressed there. */
+.agents-below:has(.agents-not-yet:not([hidden]), .agents-not-drawn:not([hidden]), .agents-aside:not(:empty)) .agents-drawing { margin-top: 0; padding-top: 0.1rem; }
+.agents-below:has(.agents-not-yet:not([hidden]), .agents-not-drawn:not([hidden]), .agents-aside:not(:empty)) .agents-drawing .agents-frame-inline ~ span, .agents-below:has(.agents-not-yet:not([hidden]), .agents-not-drawn:not([hidden]), .agents-aside:not(:empty)) .agents-drawing span:has(+ .agents-frame-inline) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }      /* a screen reader has them all */
+.agents-below:has(.agents-not-yet:not([hidden]), .agents-not-drawn:not([hidden]), .agents-aside:not(:empty)) { scroll-padding-bottom: 4rem; }
+.agents-below:has(.agents-not-yet:not([hidden]), .agents-not-drawn:not([hidden]), .agents-aside:not(:empty)) .agents-drawings[data-several] { max-height: calc(var(--agents-foot, 100vh) / 2); }
+@container agents-below (max-width: 14em) {      /* very large letters: a line for the words, one for the name (the list has the whole) and the Cancel below them */
+    .agents-below .agents-drawing { margin-bottom: 0.2rem; }
+    .agents-drawing > div { flex-direction: column; gap: 0 !important; }
+    .agents-drawing > div > span { width: 100%; }
+    .agents-drawing > div > span, .agents-drawing span:has(+ .agents-frame-inline), .agents-drawing .agents-frame-inline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .agents-drawing span:has(+ .agents-frame-inline), .agents-drawing .agents-frame-inline { display: block; }
+    .agents-drawing .agents-frame-text { white-space: inherit; }
+    .agents-drawing .agents-frame-inline ~ span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+}
+.agents-waiting-head { position: relative; }
+.agents-waiting-head > .btn { position: absolute; right: 0; top: -0.25rem; }      /* it comes and goes without moving a card */
+.agents-over { overflow: hidden; border-style: dashed; }
+.agents-asks-again { display: flex; align-items: center; gap: 0.5rem; height: 2.75rem; padding: 0 0.6rem; margin-bottom: 0.5rem; border: 1px solid var(--az-border); border-radius: 0.25rem; }
+.agents-asks-again-words { flex: 1 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* two sentences with one place: which of them is read changes, and nothing below moves */
+.agents-one-of-two { display: grid; }
+.agents-one-of-two > * { grid-area: 1 / 1; }
+.agents-one-of-two[data-on='true'] > :first-child, .agents-one-of-two[data-on='false'] > :last-child { visibility: hidden; }
+.agents-room { display: grid; }
+.agents-room > *, .agents-room::after { grid-area: 1 / 1; }
+.agents-room::after { content: attr(data-longest); visibility: hidden; }

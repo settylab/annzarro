@@ -32,6 +32,9 @@ import { PAGE_ID } from './utils/page-id.js';
 import { windowId, rememberWindowId, createAutosaveSlot, lockedWindowId, windowIsGone, windowIsLive } from './utils/window-slots.js';
 import { autosaveDocument } from './utils/autosave-document.js';
 import { writeHistory as _writeHistory, dropMarkerWhenQuiet, drawingNote, markerStore, viewOnItsWay } from './utils/session-marker.js';
+import { onUndecidedPreview, KEEP_FIRST } from './app/preview-entry.js';
+import { isGuest } from './utils/guest.js';
+import { answerOf } from './utils/late-answer.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import { ledger, drawsInFlight, outOfMemoryPanels, crashedLastTime } from './utils/memory-guard-ui.js';
 
@@ -268,6 +271,7 @@ const SessionManager = (function() {
      * @returns {Promise<Array>}
      */
     async function listSessions(includeLast = Config.AUTOSAVE.SHOW_IN_LIST && Config.AUTOSAVE.ENABLED) {
+        if (isGuest()) return [];
         if (includeLast) await _slot.sweep().catch(() => {});      // a window that closed since is a last session now
         const last = includeLast ? lastSessions().map((entry, lastIndex) => ({
             name: `${LAST_PREFIX}${entry.key}`, isLastSession: true, isLocalOnly: true, entry, lastIndex,
@@ -276,9 +280,7 @@ const SessionManager = (function() {
         })) : [];
         try {
             const response = await fetch(Config.API.SESSIONS_LIST);
-            if (!response.ok) {
-                throw new Error(`API error: ${response.statusText}`);
-            }
+            if (!response.ok) throw new Error(`API error: ${response.statusText}`);
             return [...last, ...(await response.json())];
         } catch (error) {
             console.error('Error listing sessions:', error);
@@ -298,23 +300,22 @@ const SessionManager = (function() {
 
     /**
      * Save current panel set
-     * @param {string} name - Panel set name
-     * @returns {Promise<Object>} - Save result
+     * @param {string} name - Panel set name; `set`: made already (`buildPanelSet`), else the view as it is now
+     * @returns {Promise<Object>} - Save result; `unanswered` where nobody has said what became of it
      */
-    async function saveSession(name) {
+    async function saveSession(name, set = null) {
         _setCache.clear();
         if (!name) {
             console.error('Panel set name is required');
             return { status: 'error', message: 'Panel set name is required' };
         }
-        
         try {
-            const built = await _buildPanelSet(name);
+            const built = set || await _buildPanelSet(name);
             if (built.status === 'error') return built;
             return await _storePanelSet(name, built.sessionData, built.settled);
         } catch (error) {
             console.error('Error saving panel set:', error);
-            return { status: 'error', message: error.message };
+            return { status: 'error', message: error.message, unanswered: !!error.unanswered };
         }
     }
 
@@ -325,6 +326,7 @@ const SessionManager = (function() {
      * @private
      */
     async function _buildPanelSet(name) {
+        if (onUndecidedPreview()) return { status: 'error', message: KEEP_FIRST };
         // Create the panel set data structure
         const sessionData = {};
         sessionData.name = name;
@@ -350,6 +352,7 @@ const SessionManager = (function() {
         //    when the store is inside it, so the set opens on another
         //    server; the absolute path stays as a hint
         const settled = await settleStoreOfView();
+        if (onUndecidedPreview()) return { status: 'error', message: KEEP_FIRST };      // one that came while the store was read
         const store = storeOfView();
         sessionData.dataset = store ? store.path : DataManager.getCurrentDataset();
         if (store && store.abs) sessionData.datasetAbs = store.abs;
@@ -479,18 +482,18 @@ const SessionManager = (function() {
      * @private
      */
     async function _storePanelSet(name, sessionData, settled) {
-        const response = await csrfFetch(Config.API.SESSIONS_SAVE, {
+        const response = await answerOf(csrfFetch(Config.API.SESSIONS_SAVE, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(sessionData)
-        });
+        }));
 
         if (!response.ok) {
             // Keep the server's sentence (e.g. who owns the set) instead of "FORBIDDEN"
             return await errorFromResponse(response);
         }
 
-        const result = await response.json();
+        const result = await answerOf(response.json());
         _currentSession = { name, ...sessionData };
         if (!settled.complete) result.fingerprintPending = true;
 
@@ -701,21 +704,21 @@ const SessionManager = (function() {
             formData.append('file', file);
             formData.append('name', finalName); // Pass the sanitized name with counter if needed
             
-            const response = await csrfFetch(Config.API.SESSIONS_IMPORT, {
+            const response = await answerOf(csrfFetch(Config.API.SESSIONS_IMPORT, {
                 method: 'POST',
                 // no Content-Type: the browser sets the multipart boundary
                 body: formData
-            });
+            }));
             
             if (!response.ok) {
                 return await errorFromResponse(response);
             }
             
-            const result = await response.json();
+            const result = await answerOf(response.json());
             return { ...result, name: finalName }; // Include the final name in the result
         } catch (error) {
             console.error('Error importing session:', error);
-            return { status: 'error', message: error.message };
+            return { status: 'error', message: error.message, unanswered: !!error.unanswered };
         }
     }
     
@@ -792,6 +795,7 @@ const SessionManager = (function() {
      */
     async function saveToLocalStorage() {
         if (viewOnItsWay() || (_autosaveHeld && (_autosaveHeld !== 'room' || PanelManager.getActivePanels().length === 0))) return { status: 'skipped', message: 'Autosave is held' };     // a view on its way (its dataset being read, or none of its panels there yet): what is on screen is not to be kept
+        if (onUndecidedPreview()) return { status: 'skipped', message: 'A proposal is being previewed' };
         try {
             // Only autosave if we have panels to save
             const allPanels = PanelManager.getAllPanels ? PanelManager.getAllPanels() : PanelManager.getActivePanels();
@@ -1188,9 +1192,9 @@ const SessionManager = (function() {
         }
     }
     ledger.onChange(_scheduleSettle);
-    // a step back is no draw to hold back: its reload opens a view the tab has shown before
+    // a step back, and a preview nobody decided, are no draw to hold back: their reload opens a view the tab has shown before
     dropMarkerWhenQuiet(window, { quiet: () => !!_marker && !outOfMemoryPanels().length
-        && (!!_marker.known || viewOnItsWay() || (_hold === 0 && drawsInFlight() === 0)), drop: leaveOnPurpose, back: _takeMarkerBack });      // on its way: nothing of it is drawn yet
+        && (!!_marker.known || viewOnItsWay() || onUndecidedPreview() || (_hold === 0 && drawsInFlight() === 0)), drop: leaveOnPurpose, back: _takeMarkerBack });      // on its way: nothing of it is drawn yet
 
     /** The page is back from the back/forward cache: where it goes on restoring or drawing, the marker it left without (`left`) stands again. */
     function _takeMarkerBack(left) {

@@ -8,6 +8,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { cpuMsOnce } from './helpers/cpu-time.mjs';
+import { measureGrowth, say } from './helpers/scaling.mjs';
 
 const D = await import('../../../static/js/panels/cell-gene/draw.js');
 const { PLOT_PALETTES, GAP_COLOUR } = await import('../../../static/js/utils/plot-theme.js');
@@ -398,22 +400,21 @@ const bestCpu = (fn, reps, runs = 7) => {
     return t;
 };
 
-test('scaling: ten times the cells take at most fifteen times as long, heatmap and dots', () => {
-    // A ratio of wall-clock times of builds that last a few milliseconds is noise on a loaded machine: the
-    // scheduler's slice is as long as the build. The work is what grows with the cells, so CPU time is
-    // compared (the machine's load does not enter it), a sample is a batch of builds (the small size 10 times,
-    // the large one once, the same total cells, so neither sample is a fraction of a millisecond), and each is
-    // the quickest of seven samples after a warm-up. Sizes and the 15x bound are as before. The floor under the
-    // small build is 0.1 ms, not the 1 ms a single wall-clock reading needed: the small sample is a batch of ten,
-    // and a 1 ms floor let a heatmap build of 0.7 ms grow 21 times before the bound caught it.
+test('scaling: the time grows with the cells and not with their square, heatmap and dots', async () => {
+    // Two sizes and a ratio measured the collector: only the large build leaves garbage behind, and the CPU time of the process counts the
+    // collector's helper threads. So: this thread's CPU time, three sizes and the exponent of the growth (helpers/scaling.mjs). 1 is linear; it
+    // reads 0.8 to 1 here. The bound is under the shared 1.5, so that it is no looser than the fifteen times for ten times the cells before it.
+    const BOUND = 1.3;
     for (const mode of ['heatmap', 'dots']) {
-        const small = model({ rows: 20, groups: 200, mode });
-        const large = model({ rows: 200, groups: 200, mode });
-        D.buildFigure(small, LIGHT);
-        D.buildFigure(large, LIGHT);
-        const a = bestCpu(() => D.buildFigure(small, LIGHT), 10) / 10;
-        const b = bestCpu(() => D.buildFigure(large, LIGHT), 1);
-        assert.ok(b <= 15 * Math.max(a, 0.1), `${mode}: ${a.toFixed(2)} ms of CPU for 4,000, ${b.toFixed(2)} ms for 40,000`);
+        const models = new Map([20, 200, 600].map((rows) => [rows * 200, model({ rows, groups: 200, mode })]));
+        const build = (n) => D.buildFigure(models.get(n), LIGHT);
+        build(4000);
+        build(40000);
+        const grown = await measureGrowth([...models.keys()], (n) => {
+            const reps = Math.max(1, 40000 / n);           // the small size in a batch, so that no sample is a fraction of a millisecond
+            return cpuMsOnce(() => { for (let k = 0; k < reps; k++) build(n); }).ms / Math.ceil(reps);
+        }, 5);
+        assert.ok(grown.exponent < BOUND, `${mode}: ${say(grown)}; the bound of this test is ${BOUND}`);
     }
 });
 

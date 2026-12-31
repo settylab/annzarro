@@ -31,6 +31,24 @@ export const BINS = 256;
 // export-unused-ok: the figure (slice A2) and the Node test (box-summary.test.mjs) consume it
 export const OUTLIER_CAP = 20000;
 
+/**
+ * The most points All values draws in the whole plot (Violin, and offered for a Box of single cells). Measured 2026-12-26: in a 900 x 500 plot 83 % of
+ * 5,000 dots of 4 px can be told apart, 68 % of 10,000 and 40 % of 20,000; as SVG a zoom step takes 0.1 to 0.2 s at 5,000. The check and the guide name it too.
+ */
+export const ALL_VALUES_MAX = 5000;
+
+/**
+ * Whether every value of the boxes can be drawn as a point: `points` how many there are, `loaded` whether the boxes hold values, `whole` whether they
+ * hold all of them (single cells come as a sample when there are many), `ok` all of it and at most `ALL_VALUES_MAX`.
+ * @param {{record: {n: number}, count?: number, values?: ArrayLike<number>}[]} items
+ */
+export function allValuesOf(items) {
+    const points = items.reduce((sum, item) => sum + (item.record ? item.record.n : 0), 0);
+    const loaded = items.every((item) => !!item.values);
+    const whole = loaded && items.every((item) => !(item.values.length < item.count));
+    return { points, loaded, whole, ok: whole && points <= ALL_VALUES_MAX };
+}
+
 /** numpy's linear interpolation between a and b at t, in its two forms (`t >= 0.5` counts from b). */
 function lerp(a, b, t) {
     return t >= 0.5 ? b - (b - a) * (1 - t) : a + (b - a) * t;

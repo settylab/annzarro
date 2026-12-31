@@ -1,4 +1,5 @@
 // The name of the step between two views (utils/step-label.js): one case per rule, in the order the rules are tried.
+import "../../../static/js/panels/registrations.js";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { describeStep } from '../../../static/js/utils/step-label.js';

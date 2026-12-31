@@ -18,7 +18,7 @@ import re
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from ...core.dataset_panel_sets import shared_set
-from ...core import zarr_reader
+from ...core import store_confine, zarr_reader
 from ...core.user_error import client_text, is_own, public_message
 from annzarro.utils.host_words import hw
 from ...core.zarr_reader import ZarrFormatError, UnsupportedEncodingError
@@ -30,6 +30,7 @@ from ...core import read_guard
 from ...core.read_guard import ReadTooLargeError, ReadBusyError
 from ...core.h5ad_write_flag import StaleWriteFlagError
 from ...core import subset as cell_subset
+from ...core import dataset_panel_sets
 from .. import access, atomic_store, confinement, panel_sets, permissions, session_quota, session_store
 from .. import http_cache, listing_probes, path_display, request_body
 from . import compute_stream, dataset_folders, dataset_lookup
@@ -649,6 +650,9 @@ def register_data_routes(app, api_version):
     cell_groups_routes.register_cell_groups_routes(app, api_version)
 
     http_cache.install_gzip(app)
+    from . import export_script as export_script_routes
+    export_script_routes.register_export_script_routes(app, api_version)
+
     # after the compression is registered, so it runs before it: a restricted user is shown display paths only
     path_display.install(app)
 
@@ -656,7 +660,7 @@ def register_data_routes(app, api_version):
     app.register_error_handler(session_quota.QuotaRefused, _quota_refused_response)
 
     @app.route(f"/api/{api_version}/data/info", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def get_data_info():
         """
         Get information about a dataset.
@@ -716,7 +720,7 @@ def register_data_routes(app, api_version):
             return jsonify({"error": public_message("Failed to get dataset info", e)}), 500
     
     @app.route(f"/api/{api_version}/data/fingerprint", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def get_fingerprint():
         """
         The store's fingerprint (core/fingerprint.py), for a saved view.
@@ -777,7 +781,7 @@ def register_data_routes(app, api_version):
         return os.path.relpath(path, base).replace(os.sep, "/")
 
     @app.route(f"/api/{api_version}/data/dataset_structure", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     @http_cache.conditional
     def get_dataset_structure():
         """
@@ -795,12 +799,17 @@ def register_data_routes(app, api_version):
             return jsonify({"error": "dataset_path parameter is required"}), 400
         
         try:
-            return process_file.extract_metadata(dataset_path_str, _reader_for(dataset_path_str))
+            reply = process_file.extract_metadata(dataset_path_str, _reader_for(dataset_path_str))
+            if access.guest() is None or isinstance(reply, tuple):          # a tuple: an error and its status
+                return reply
+            told = reply.get_json()
+            told["uns"]["keys"] = access.shown_uns(told["uns"]["keys"])
+            return jsonify(told)
         except Exception as exc:
             return _reader_error_response(exc, dataset_path_str)
     
     @app.route(f"/api/{api_version}/data/X", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     @http_cache.conditional
     def get_data_X():
         """
@@ -852,7 +861,7 @@ def register_data_routes(app, api_version):
             return _reader_error_response(exc, dataset_path_str)
     
     @app.route(f"/api/{api_version}/data/layer/<path:layer_name>", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     @http_cache.conditional
     def get_layer(layer_name: str):
         """
@@ -907,7 +916,7 @@ def register_data_routes(app, api_version):
             return _reader_error_response(exc, dataset_path_str)
     
     @app.route(f"/api/{api_version}/data/obs", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     @http_cache.conditional
     def get_obs():
         """
@@ -980,7 +989,7 @@ def register_data_routes(app, api_version):
             return _reader_error_response(exc, dataset_path_str)
     
     @app.route(f"/api/{api_version}/data/var", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     @http_cache.conditional
     def get_var():
         """
@@ -1047,7 +1056,7 @@ def register_data_routes(app, api_version):
             return _reader_error_response(exc, dataset_path_str)
     
     @app.route(f"/api/{api_version}/data/obsm/<path:obsm_key>", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     @http_cache.conditional
     def get_obsm(obsm_key: str):
         """
@@ -1109,7 +1118,7 @@ def register_data_routes(app, api_version):
         
     
     @app.route(f"/api/{api_version}/data/varm/<path:varm_key>", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     @http_cache.conditional
     def get_varm(varm_key: str):
         """
@@ -1169,7 +1178,7 @@ def register_data_routes(app, api_version):
             return _reader_error_response(exc, dataset_path_str)
     
     @app.route(f"/api/{api_version}/data/obsp/<path:obsp_key>", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     @http_cache.conditional
     def get_obsp(obsp_key: str):
         """
@@ -1262,7 +1271,7 @@ def register_data_routes(app, api_version):
             return _reader_error_response(exc, dataset_path_str)
 
     @app.route(f"/api/{api_version}/data/varp/<path:varp_key>", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     @http_cache.conditional
     def get_varp(varp_key: str):
         """
@@ -1317,7 +1326,7 @@ def register_data_routes(app, api_version):
             return _reader_error_response(exc, dataset_path_str)
              
     @app.route(f"/api/{api_version}/data/uns/<path:uns_key>", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     @http_cache.conditional
     def get_uns(uns_key: str):
         """
@@ -1346,7 +1355,7 @@ def register_data_routes(app, api_version):
             return _reader_error_response(exc, dataset_path_str)
         
     @app.route(f"/api/{api_version}/data/paginated", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def get_paginated_data():
         """
         Get paginated data from any matrix type.
@@ -1491,7 +1500,7 @@ def register_data_routes(app, api_version):
             return jsonify({"error": public_message("Failed to get paginated data", e)}), 500
     
     @app.route(f"/api/{api_version}/data/genes", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     @http_cache.conditional
     def get_genes():
         """
@@ -1516,7 +1525,7 @@ def register_data_routes(app, api_version):
             return _reader_error_response(exc, dataset_path_str)
     
     @app.route(f"/api/{api_version}/data/cells", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     @http_cache.conditional
     def get_cells():
         """
@@ -1576,7 +1585,7 @@ def register_data_routes(app, api_version):
         return [str(x) for x in names], n
 
     @app.route(f"/api/{api_version}/data/names/status", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def names_index_status():
         """
         Whether a name search answers at once or waits for its index to be
@@ -1615,7 +1624,7 @@ def register_data_routes(app, api_version):
         return jsonify({"state": name_index.index_state(dataset_path_str, index_key, load_names)})
 
     @app.route(f"/api/{api_version}/data/names/duplicates", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def names_duplicates():
         """
         Whether the dataset's cell names repeat (an AnnData obs index may hold the same name twice). Lookups by name take the FIRST
@@ -1640,7 +1649,7 @@ def register_data_routes(app, api_version):
             return _reader_error_response(exc, dataset_path_str)
 
     @app.route(f"/api/{api_version}/data/names", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def search_names():
         """
         Search cell (obs) or gene (var) names; the typeahead behind the header
@@ -1768,7 +1777,7 @@ def register_data_routes(app, api_version):
         return None
 
     @app.route(f"/api/{api_version}/data/subset", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def get_subset_info():
         """
         Resolve a cell subset and describe it.
@@ -1836,7 +1845,7 @@ def register_data_routes(app, api_version):
             return _reader_error_response(exc, dataset_path_str)
 
     @app.route(f"/api/{api_version}/data/subset/locate", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def locate_subset_rows():
         """
         Translate cells between positions in a subset and dataset rows,
@@ -1883,7 +1892,7 @@ def register_data_routes(app, api_version):
             return _reader_error_response(exc, dataset_path_str)
 
     @app.route(f"/api/{api_version}/data/statistics", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def get_statistics():
         """
         Get statistical analysis of expression data.
@@ -1940,7 +1949,7 @@ def register_data_routes(app, api_version):
             return jsonify({"error": public_message("Failed to get statistics", e)}), 500
             
     @app.route(f"/api/{api_version}/data/obsm_dataframe_columns", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def get_obsm_dataframe_columns():
         """
         Get column names for a dataframe-encoded obsm matrix.
@@ -1985,7 +1994,7 @@ def register_data_routes(app, api_version):
             return jsonify({"error": public_message("Failed to get obsm dataframe columns", e)}), 500
             
     @app.route(f"/api/{api_version}/data/varm_dataframe_columns", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def get_varm_dataframe_columns():
         """
         Get column names for a dataframe-encoded varm matrix.
@@ -2030,7 +2039,7 @@ def register_data_routes(app, api_version):
             return jsonify({"error": public_message("Failed to get varm dataframe columns", e)}), 500
             
     @app.route(f"/api/{api_version}/data/by_path", methods=["GET"])
-    @access.gate("dataset")
+    @access.gate("dataset", guest=True)
     def get_data_by_path():
         """
         Get data using a path notation (e.g., "varm/matrix_name/column_name").
@@ -2153,6 +2162,10 @@ def register_data_routes(app, api_version):
             if not os.path.isabs(directory_path) and not directory_path.startswith(data_dir):
                 directory_path = os.path.join(data_dir, directory_path)
             
+            if store_confine.leads_to_own(directory_path):
+                logger.warning(f"Refused to list {directory_path!r}: it leads into AnnZarro's own files")
+                return jsonify({"error": store_confine.OWN_REFUSAL, "reason": "access_denied"}), 403
+
             # Check if the directory exists
             if not os.path.exists(directory_path) or not os.path.isdir(directory_path):
                 return jsonify({"error": f"Directory not found: {access.spelled(request.args.get('path'))}",
@@ -2490,6 +2503,13 @@ def register_data_routes(app, api_version):
         the set to this write. Raises session_quota.QuotaRefused, which the
         error handler answers 409.
         """
+        if isinstance(session_data, dict) and "description" in session_data:
+            # the set's words: text only, cut (design 0.10.0); nothing else of the document is touched here
+            kept = dataset_panel_sets.clean_description(session_data["description"])
+            if kept:
+                session_data["description"] = kept
+            else:
+                del session_data["description"]
         body = json.dumps(session_data, indent=2)
         owner, _ = permissions.current_user()
         session_quota.check(app.config, sessions_dir, file_path, owner, len(body.encode("utf-8")))
