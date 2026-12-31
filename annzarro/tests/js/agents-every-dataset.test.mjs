@@ -9,6 +9,7 @@ const { everyLines } = await import('../../../static/js/agents/every-dataset.js'
 const text = (nodes) => nodes.map((n) => n.textContent).join('|');
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const grant = (over = {}) => ({ id: 'a1', name: 'Agent', way: 'encrypted', datasets: [], version: '1', every: null, ...over });
+const later = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);      // another day than today, whenever this runs: of today the row says the time alone
 const lines = (over, policy = { every_dataset: true }) => text(everyLines(grant(over), { act() {}, policy, names: {} }, null));
 
 beforeEach(() => { install(); });
@@ -20,9 +21,9 @@ test('the row says until when, what stays out and what was used, and offers it t
     assert.match(lines({}), /Every dataset I can open/);
     assert.match(lines({}), /Keep datasets out/, 'also before the rule is set');
     const read = ['/d/x.zarr'];
-    const on = lines({ every: { until: '2026-12-31T10:00:00Z', begun: true, out: 2, used: 7, read } });
-    assert.match(on, /Can read every dataset you can open, until 31 Dec .*Renew for 7 days.*Only the ones I name.*Kept out: 2 datasets.*Used: x\.zarr.*Take away this dataset.*Show all 7 it used/);
-    const crossed = lines({ every: { until: '2026-12-31T10:00:00Z', begun: true, out: 0, used: 1, read }, agent_calls: { [read[0]]: 'lab/x.zarr' } });
+    const on = lines({ every: { until: later.toISOString(), begun: true, out: 2, used: 7, read } });
+    assert.match(on, new RegExp(`Can read every dataset you can open, until ${later.getDate()} ${later.toLocaleString('en-US', { month: 'short' })} .*Renew for 7 days.*Only the ones I name.*Kept out: 2 datasets.*Used: x\\.zarr.*Take away this dataset.*Show all 7 it used`));
+    const crossed = lines({ every: { until: later.toISOString(), begun: true, out: 0, used: 1, read }, agent_calls: { [read[0]]: 'lab/x.zarr' } });
     assert.match(crossed, /Used: x\.zarr.*The agent calls it .?lab\/x\.zarr.?\..*Take away/);
     const over = lines({ every: { until: null, begun: true, out: 1, used: 1, read } });
     assert.match(over, /No longer reads every dataset you can open\..*Kept out: 1 dataset/);
@@ -51,7 +52,7 @@ test('the question says that what the agent may do without asking counts there t
 
 test('while the rule holds, one choice of Images is there for all of them, within what the administrator allows', async () => {
     const sent = [];
-    const select = (images, policy, until = '2026-12-31T10:00:00Z') => {
+    const select = (images, policy, until = later.toISOString()) => {
         const ctx = { policy: { every_dataset: true, ...policy }, names: {}, act: (id, call) => call({ everyImages: (...a) => sent.push(a) }) };
         const nodes = everyLines(grant({ every: { until, begun: true, out: 0, used: 0, read: [], images } }), ctx, null);
         return [nodes[0].querySelector('select'), text(nodes), nodes];
@@ -71,7 +72,7 @@ test('while the rule holds, one choice of Images is there for all of them, withi
 });
 
 test('the way back says what it does while the rule holds', async () => {
-    for (const [until, words] of [['2026-12-31T10:00:00Z', 'Let the agent read it'], [null, 'No longer keep out']]) {
+    for (const [until, words] of [[later.toISOString(), 'Let the agent read it'], [null, 'No longer keep out']]) {
         const sent = [];
         const ctx = { policy: { every_dataset: true }, names: {}, everyLists: async () => ({ out: ['/d/y.zarr'], used: [], dataset_names: { '/d/y.zarr': 'lab/y.zarr' }, marks: { '/d/y.zarr': 'a1' } }),
             act: (id, call) => call({ letBack: (...a) => sent.push(a) }) };
