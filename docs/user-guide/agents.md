@@ -203,7 +203,9 @@ the table's rows, and so does a new signature, grouping or table whose title rea
 Each drawing asks you first, because the picture leaves AnnZarro for the agent, unless you [let the agent draw without asking](agents-without-asking). **Draw** on the card is for that drawing alone.
 The card says which cells it was asked for, such as "Only cells where age > 41.5", in AnnZarro's own words. Your browser tab
 draws it as soon as you press **Draw**; data that is loading comes first. Where you let it draw without asking, it waits for a moment in which you do nothing, half a minute at
-most while you work. A drawing goes on in a tab in the background; it may start a minute later. **Cancel** stops it.
+most while you work. A drawing goes on in a tab in the background; it may start a minute later. **Cancel** stops it. In a very small window
+with very large letters a waiting drawing's **Cancel** can lie out of sight:
+press **Pause all agents**, which ends it. It pauses the other agents too.
 
 The results are in the part **For you**, under **Drawn for you**. **Download** saves the picture. **Add to view** opens the plot beside what is
 there, with the panels it reads, and shows the cells you have in view; **Undo** takes it back.
