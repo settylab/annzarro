@@ -156,7 +156,6 @@ is-svg-path
 isarray
 lerp
 map-limit
-maplibre-gl
 mat4-decompose
 mat4-interpolate
 mat4-recompose

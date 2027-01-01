@@ -54,6 +54,10 @@ if [ -n "${1:-}" ]; then work=$1; keep=1; mkdir -p "$work"; else work=$(mktemp -
 src=$work/plotly.js
 if [ ! -d "$src" ]; then
   git clone --quiet --depth 100 --branch "$FORK_BRANCH" "$FORK" "$src"
+elif [ "$(git -C "$src" rev-parse HEAD)" != "$FORK_COMMIT" ]; then
+  # a WORKDIR of an earlier commit
+  git -C "$src" fetch --quiet origin "$FORK_BRANCH"
+  git -C "$src" checkout --quiet --detach "$FORK_COMMIT"
 fi
 [ "$(git -C "$src" rev-parse HEAD)" = "$FORK_COMMIT" ] || { echo "error: $FORK_BRANCH is not commit $FORK_COMMIT" >&2; exit 1; }
 git -C "$src" merge-base --is-ancestor "$COMMIT" HEAD || { echo "error: the fork commit is not on top of $TAG ($COMMIT)" >&2; exit 1; }

@@ -202,8 +202,8 @@
       "files": [
         {
           "path": "js/plotly-annzarro.min.js",
-          "sha256": "0d58729155febf5939d271aba11a892b1390e06b262bdd20c8437985e498dfa6",
-          "size": 2347230,
+          "sha256": "599844f92018894ed4277b8d27105bae1da8c528c90ae199848b5808c9459324",
+          "size": 2275526,
           "local": "scripts/plotly/plotly-annzarro.min.js"
         }
       ]
