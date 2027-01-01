@@ -87,13 +87,13 @@ ON_SCREEN = """(s) => { const p = document.querySelector(s + ' .cgene-plot');
   return { tiles: p.querySelectorAll('.cartesianlayer .subplot.xy .hm image').length,
            dots: p.querySelectorAll('.cartesianlayer .subplot.xy .scatterlayer .trace:first-child .point').length }; }"""
 
-# Plotly throwing part-way through a draw, as a color bar whose title outgrew its slot made it do: while armed, every
-# draw is given a color bar 1 px long under a three-line title (a redraw for a new size included)
+# Plotly throwing part-way through a draw: while armed, every draw (a redraw for a new size included) puts the first trace on
+# screen and throws. No figure known makes Plotly 4 do it (2.35 did for a color bar whose title outgrew its slot)
 BREAK_DRAWS = """() => { const real = Plotly.react; window.__breakDraws = true; Plotly.react = function (gd, data, layout, config) {
   if (!window.__breakDraws) return real.call(this, gd, data, layout, config);
-  const t = data.find(d => (d.marker && d.marker.colorbar) || d.colorbar); const cb = (t.marker && t.marker.colorbar) || t.colorbar;
-  cb.len = 1; cb.lenmode = 'pixels'; cb.title = { text: 'a<br>b<br>c', side: 'top' };
-  return real.call(this, gd, data, layout, config); }; }"""
+  // part-way: the first trace of the new figure is on screen, then the error
+  real.call(this, gd, data.slice(0, 1), layout, config);
+  throw new Error('broken part-way (test)'); }; }"""
 
 
 def test_a_draw_that_threw_does_not_leave_the_next_one_stale(page, served):

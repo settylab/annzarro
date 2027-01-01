@@ -130,6 +130,7 @@ def test_the_points_are_drawn_mirrored_by_a_reversed_scene_axis(page, server, ax
 
 FLIPPED = """async () => {
   const X = await import('/static/js/utils/plot-export.js');
+  const { withScenePoints } = await import('/static/js/utils/scene-points.js');      // the markers AnnZarro draws
   const div = document.createElement('div'); div.id = 'flipped3d';
   div.style.cssText = 'position:fixed;left:0;top:0;width:400px;height:300px;background:#fff;z-index:99999';
   document.body.appendChild(div);
@@ -137,9 +138,9 @@ FLIPPED = """async () => {
   // a red marker at x = +1 and a blue one at x = -1, seen from +z with x to the right: flipped, red is drawn on the left
   await Plotly.newPlot(div, [{ type: 'scatter3d', mode: 'markers', x: [1, -1], y: [0, 0], z: [0, 0], text: ['p0', 'p1'], hoverinfo: 'text',
       marker: { size: 40, color: ['rgb(255,0,0)', 'rgb(0,0,255)'] } }],
-    { width: 400, height: 300, margin: { l: 0, r: 0, t: 0, b: 0 },
+    withScenePoints({ width: 400, height: 300, margin: { l: 0, r: 0, t: 0, b: 0 },
       scene: { xaxis: { ...axis, autorange: 'reversed', range: undefined }, yaxis: axis, zaxis: axis, aspectmode: 'cube',
-               camera: { eye: { x: 0, y: 0, z: 2.2 }, up: { x: 0, y: 1, z: 0 }, projection: { type: 'orthographic' } } } }, { displayModeBar: false });
+               camera: { eye: { x: 0, y: 0, z: 2.2 }, up: { x: 0, y: 1, z: 0 }, projection: { type: 'orthographic' } } } }), { displayModeBar: false });
   window.__ev = { hover: 0, last: null };
   div.on('plotly_hover', (e) => { window.__ev.hover++; window.__ev.last = e.points[0].pointNumber; });
   const image = await X.exportImageData(div, 'full', { format: 'png', width: 400, height: 300, scale: 1, transparent: true });

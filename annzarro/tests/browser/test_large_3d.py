@@ -9,6 +9,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 import base64
 import json
 import os
+import re
 
 import pytest
 
@@ -154,7 +155,8 @@ def test_a_lost_webgl_context_ends_the_3d_plot_with_a_subset_and_redraw(page, se
     until(page, DRAWN, GD, timeout=60)
     assert page.locator(f"{TILE} .coverage-placeholder").count() == 0
     # the scene's own frame, already queued when its context was lost, reads a GL context that is gone: the fork's, not a draw of ours
-    page.errors[:] = [e for e in page.errors if "reading 'gl'" not in e and not e.startswith("e ")]
+    # (or compiles a shader there: gl-shader's GLError, whose class has a one-letter name in the bundle, and no message)
+    page.errors[:] = [e for e in page.errors if "reading 'gl'" not in e and not re.fullmatch("[a-z] ", e)]
 
 
 def test_the_regular_band_is_untouched_and_nothing_above_it_carries_names(page, regular_server, server):
