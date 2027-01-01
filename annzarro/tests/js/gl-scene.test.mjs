@@ -270,16 +270,16 @@ test('a single colour goes to the scene; a colour per point falls back', () => {
     assert.equal(setGlColors(gd, [0], ['#000']), false);
 });
 
-test('sceneColor: color-normalize\'s uint8 for the forms it reads, null for the others', () => {
+test('sceneColor: the bytes of Plotly\'s Color.normalize for the forms it reads, null for the others', () => {
     const u8 = (...v) => Uint8Array.from(v);
     assert.deepEqual(sceneColor('#123456'), u8(18, 52, 86, 255));
     assert.deepEqual(sceneColor('#abc'), u8(170, 187, 204, 255));
     assert.deepEqual(sceneColor('rgb(18, 52, 86)'), u8(18, 52, 86, 255));
-    assert.deepEqual(sceneColor('rgba(18,52,86,0.5)'), u8(18, 52, 86, 127), 'alpha floored, as color-normalize does');
+    assert.deepEqual(sceneColor('rgba(18,52,86,0.5)'), u8(18, 52, 86, 128), 'rounded, as Plotly 4 does');
     assert.deepEqual(sceneColor('rgba(0, 0, 0, 0)'), u8(0, 0, 0, 0));
     assert.deepEqual(sceneColor('rgb(0, 0, 0)'), u8(0, 0, 0, 255));
-    assert.deepEqual(sceneColor('hsl(0, 65%, 55%)'), u8(214, 65, 65, 255), 'the default category palette');
-    assert.deepEqual(sceneColor('hsl(120, 0%, 50%)'), u8(127, 127, 127, 255));
+    assert.deepEqual(sceneColor('hsl(0, 65%, 55%)'), u8(215, 66, 66, 255), 'the default category palette');
+    assert.deepEqual(sceneColor('hsl(120, 0%, 50%)'), u8(128, 128, 128, 255));
     for (const other of ['red', 'hsl(0deg, 50%, 50%)', 'rgb(10%, 0%, 0%)', 'rgba(1, 2, 3)', 'hsl(0, 50, 50)', '#12345678', '', null, 7]) {
         assert.equal(sceneColor(other), null, String(other));
     }

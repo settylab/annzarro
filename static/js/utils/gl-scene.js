@@ -392,8 +392,8 @@ const RGB = new RegExp(`^rgb(a?)\\(\\s*${NUM}\\s*,\\s*${NUM}\\s*,\\s*${NUM}\\s*(
 const HSL = new RegExp(`^hsl(a?)\\(\\s*${NUM}\\s*,\\s*${NUM}%\\s*,\\s*${NUM}%\\s*(?:,\\s*${NUM}\\s*)?\\)$`);
 
 /**
- * A CSS colour as the scene holds it after Plotly's scattergl convert and regl-scatter2d: each channel in 0..1 (Plotly's
- * Color.normalize), then floored to a byte (color-normalize's 'uint8' in regl-scatter2d). For the forms written here: #rgb, #rrggbb,
+ * A CSS colour as Plotly's scattergl convert gives the scene a trace's one colour: Color.normalize(colour, 'uint8'), each channel in
+ * 0..1 and then rounded to a byte. For the forms written here: #rgb, #rrggbb,
  * rgb(), rgba(), hsl() and hsla() with plain numbers and commas (and % for saturation and lightness; the default category palette is
  * hsl). A fourth number is the alpha with and without the `a`. Null for any other form (the caller restyles).
  */
@@ -417,7 +417,7 @@ export function sceneColor(css) {
     return null;
   }
   if (m[1] === 'a' && alpha === undefined) return null;
-  return Uint8Array.from([...c, alpha === undefined ? 1 : parseFloat(alpha)], (v) => Math.floor(unit(v) * 255));
+  return Uint8Array.from([...c, alpha === undefined ? 1 : parseFloat(alpha)], (v) => Math.round(unit(v) * 255));
 }
 
 /**

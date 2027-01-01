@@ -363,3 +363,14 @@ test('a gap that names its entities lists every one in the breakdown: scrolling,
     assert.equal((short.match(/<li>/g) || []).length, 2);
     assert.doesNotMatch(short, /ps-names-find/);
 });
+
+test('the camera button is the same for every draw: Plotly.react rebuilds a graph whose config changed', () => {
+    const before = globalThis.Plotly;
+    globalThis.Plotly = { ...before, Icons: { camera: {} } };
+    try {
+        const [a, b] = [1, 2].map(() => withCoverageExportButton({ displaylogo: false }).modeBarButtonsToAdd[0]);
+        assert.equal(a.click, b.click);
+    } finally {
+        globalThis.Plotly = before;
+    }
+});

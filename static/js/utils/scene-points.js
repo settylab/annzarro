@@ -5,7 +5,7 @@
  * - markerrender 'auto': a circle marker is one point sprite, not a mesh of about a hundred vertices (memory and speed of a large cloud).
  * - oit 'auto': translucent points blend by their depth, not in the order of the traces; utils/oit-status.js says when a browser cannot.
  */
-export const SCENE_POINTS = Object.freeze({ markerrender: 'auto', oit: 'auto' });
+const SCENE_POINTS = Object.freeze({ markerrender: 'auto', oit: 'auto' });
 
 /**
  * A layout whose 3D scene asks for them; what the scene sets itself is kept. A layout without a scene is returned as it is.

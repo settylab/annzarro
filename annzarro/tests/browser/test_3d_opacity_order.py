@@ -2,7 +2,7 @@
 
 Stock gl-plot3d draws a transparent scatter3d as triangles in index order with "over" blending and no depth sort, so
 a point in front is composited under the points drawn before it. The plotly.js fork the bundle is built from has
-order-independent transparency (``scene.oit``, on by default), so the nearer point wins. The scene is two single points at the same screen
+order-independent transparency (``scene.oit``), which AnnZarro asks for in every scene (utils/scene-points.js), so the nearer point wins. The scene is two single points at the same screen
 position, a red one at z=+0.5 and a blue one at z=-0.5, markers 60 px, opacity 0.5, orthographic, seen from +z
 and from -z, with the traces (and, in one trace, the points) in both orders. Whatever the order, the nearer point
 must be the one that dominates the pixel: from +z red over blue, from -z blue over red.
@@ -40,9 +40,10 @@ CENTRE = """async ([mode, order, eyeZ]) => {
     marker: { size: 60, opacity: 0.5, color: ps.map(p => p.colour) }, showlegend: false, hoverinfo: 'skip' });
   const ps = order === 'front-first' ? [front, back] : [back, front];
   const data = mode === 'two' ? ps.map(p => trace([p])) : [trace(ps)];
-  await Plotly.newPlot(div, data, { width: 400, height: 400, margin: { l: 0, r: 0, t: 0, b: 0 },
+  const { withScenePoints } = await import('/static/js/utils/scene-points.js');
+  await Plotly.newPlot(div, data, withScenePoints({ width: 400, height: 400, margin: { l: 0, r: 0, t: 0, b: 0 },
     scene: { xaxis: { visible: false, range: [-1, 1] }, yaxis: { visible: false, range: [-1, 1] }, zaxis: { visible: false, range: [-1, 1] },
-      aspectmode: 'cube', camera: { eye: { x: 0, y: 0, z: eyeZ }, up: { x: 0, y: 1, z: 0 }, projection: { type: 'orthographic' } } } },
+      aspectmode: 'cube', camera: { eye: { x: 0, y: 0, z: eyeZ }, up: { x: 0, y: 1, z: 0 }, projection: { type: 'orthographic' } } } }),
     { displayModeBar: false });
   const url = await Plotly.toImage(div, { format: 'png', width: 400, height: 400 });
   const img = new Image(); img.src = url; await img.decode();

@@ -673,15 +673,17 @@ export function withCoverageExportButton(config) {
     if (remove.has('toImage')) return cfg;
     remove.add('toImage');
     cfg.modeBarButtonsToRemove = [...remove];
-    const opts = cfg.toImageButtonOptions || { format: 'png' };
     cfg.modeBarButtonsToAdd = [...(cfg.modeBarButtonsToAdd || []), {
         name: 'toImageWithCoverage',
         title: 'Download plot as a png',
         icon: Plotly.Icons.camera,
-        click: (gd) => _cameraExport(gd, opts)
+        click: cameraClick
     }];
     return cfg;
 }
+
+/** One function for every draw: Plotly.react compares the configs, and rebuilds the whole graph (a new WebGL context, every point uploaded again) for a new one. */
+const cameraClick = (gd) => _cameraExport(gd, { format: 'png' });
 
 /** What the modebar camera does; the plot menu installs the memory-checked export (registerCameraExport). */
 let _cameraExport = (gd, opts) => exportWithCoverage(gd, () => Plotly.downloadImage(gd, opts));

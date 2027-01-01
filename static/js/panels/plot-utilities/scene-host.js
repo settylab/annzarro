@@ -69,7 +69,7 @@ export function mountSceneHost(gd, { cameraOf, storeView, labelSpec, words, tagK
         storeView({ camera: sameCamera(rounded, DEFAULT_CAMERA) ? undefined : rounded });
     }
 
-    /** Reset camera (the modebar): the default view, and no stored camera. */
+    /** Reset camera (the modebar): the default view, and no stored camera. Given to Plotly as it is: a new function on each draw rebuilds the graph (panel-surface.js cameraClick). */
     function reset(div) {
         if (cameraOf()) storeView({ camera: undefined });
         if (typeof window !== 'undefined' && window.Plotly) window.Plotly.relayout(div, { 'scene.camera': clone(DEFAULT_CAMERA) });
@@ -90,7 +90,7 @@ export function mountSceneHost(gd, { cameraOf, storeView, labelSpec, words, tagK
         modebar(config) {
             config.modeBarButtonsToRemove = [...new Set([...(config.modeBarButtonsToRemove || []), ...OWN_CAMERA_BUTTONS])];
             if (typeof window !== 'undefined' && window.Plotly && window.Plotly.Icons) {
-                config.modeBarButtonsToAdd = [{ name: 'resetCameraScene', title: words.resetCamera, icon: window.Plotly.Icons.home, click: (div) => reset(div) }];
+                config.modeBarButtonsToAdd = [{ name: 'resetCameraScene', title: words.resetCamera, icon: window.Plotly.Icons.home, click: reset }];
             }
             return config;
         },

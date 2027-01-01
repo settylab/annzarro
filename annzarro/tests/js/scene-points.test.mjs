@@ -3,7 +3,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SCENE_POINTS, withScenePoints } from '../../../static/js/utils/scene-points.js';
+import { withScenePoints } from '../../../static/js/utils/scene-points.js';
 
 test('a 3D layout asks for both, and keeps what it had', () => {
     const layout = { width: 10, scene: { aspectmode: 'cube' } };
@@ -14,7 +14,7 @@ test('a 3D layout asks for both, and keeps what it had', () => {
 
 test('a scene that sets one itself keeps it', () => {
     assert.equal(withScenePoints({ scene: { oit: 'off' } }).scene.oit, 'off');
-    assert.equal(withScenePoints({ scene: { oit: 'off' } }).scene.markerrender, SCENE_POINTS.markerrender);
+    assert.equal(withScenePoints({ scene: { oit: 'off' } }).scene.markerrender, 'auto');
 });
 
 test('a layout without a scene is returned as it is', () => {
