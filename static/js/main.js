@@ -2357,8 +2357,8 @@ const App = (function() {
             const plotlyConfig = {
                 responsive: false,
                 displayModeBar: true,
-                displaylogo: false,
-                modeBarButtonsToRemove: [...MODEBAR_REMOVE],
+                displaylogo: false, showSendToCloud: false, plotlyServerURL: '',      // no "Share chart...": it posts the plot's data to cloud.plotly.com
+                modeBarButtonsToRemove: [...MODEBAR_REMOVE], doubleClickDelay: 300,      // a click on the legend acts after this wait
                 toImageButtonOptions: {
                     format: 'png',
                     filename: 'annzarro_plot',

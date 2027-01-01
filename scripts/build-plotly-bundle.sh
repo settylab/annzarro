@@ -35,6 +35,8 @@
 # rebuild that depends on when it was made is the year in the banner; --check leaves the banner out.
 set -eu
 
+# After a new upstream release, compare the defaults in its src/plot_api/plot_config.js too: 4.x began to offer an upload of every
+# chart to Plotly's cloud by default (off in static/js/main.js, held by test_no_chart_upload.py).
 TAG=v4.4.0
 COMMIT=169195fcbad3f3fe6ba0e7907a5c48ad23cb600c
 FORK=https://github.com/settylab/plotly.js.git
