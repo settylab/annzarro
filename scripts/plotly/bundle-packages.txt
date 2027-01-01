@@ -259,7 +259,6 @@ vectorize-text
 weak-map
 weakmap-shim
 webgl-context
-world-calendars
 wrappy
 xtend
 zero-crossings

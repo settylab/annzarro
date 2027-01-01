@@ -682,11 +682,9 @@ export function withCoverageExportButton(config) {
     return cfg;
 }
 
-/** One function for every draw: Plotly.react compares the configs, and rebuilds the whole graph (a new WebGL context, every point uploaded again) for a new one. */
-const cameraClick = (gd) => _cameraExport(gd, { format: 'png' });
-
-/** What the modebar camera does; the plot menu installs the memory-checked export (registerCameraExport). */
+/** What the modebar camera does; the plot menu installs the memory-checked export (registerCameraExport). One cameraClick for every draw: Plotly.react rebuilds the whole graph (every point uploaded again) when the config has a new function. */
 let _cameraExport = (gd, opts) => exportWithCoverage(gd, () => Plotly.downloadImage(gd, opts));
+const cameraClick = (gd) => _cameraExport(gd, { format: 'png' });
 
 /** @param {(gd: HTMLElement, opts: Object) => *} fn */
 export function registerCameraExport(fn) {

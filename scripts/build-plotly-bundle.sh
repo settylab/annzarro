@@ -65,7 +65,10 @@ git -C "$src" merge-base --is-ancestor "$COMMIT" HEAD || { echo "error: the fork
 cd "$src"
 npm ci --ignore-scripts --no-audit --no-fund >/dev/null
 npm run --silent preprocess
-node tasks/custom_bundle.mjs --out annzarro --traces "$TRACES" --strict true >/dev/null
+# without the world calendars (75 KB), which the tool's command line always adds: no axis here has a calendar
+sed 's/opts.calendars = true;/opts.calendars = false;/' tasks/custom_bundle.mjs > tasks/annzarro_bundle.mjs
+grep -q 'opts.calendars = false;' tasks/annzarro_bundle.mjs || { echo "error: custom_bundle.mjs no longer sets opts.calendars" >&2; exit 1; }
+node tasks/annzarro_bundle.mjs --out annzarro --traces "$TRACES" --strict true >/dev/null
 # esbuild minifies less than webpack's terser did: one terser pass takes about 4 per cent off (7 s). It drops the banner, which goes back on top.
 esb=$src/dist/plotly-annzarro.min.js
 built=$work/$OUT_NAME
