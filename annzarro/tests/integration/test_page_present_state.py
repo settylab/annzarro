@@ -506,7 +506,7 @@ def test_the_record_has_a_plot_drawn_again_after_a_purge():
             pytest.skip(f"Chromium cannot start: {str(error)[:500]}")
         page = chromium.new_page()
         page.set_content("<div class='tile' data-tile-id='a'><div class='js-plotly-plot'></div></div>")
-        page.add_script_tag(path=os.path.join(ps.REPO, "scripts", "plotly", "plotly-2.35.3-annzarro.min.js"))
+        page.add_script_tag(path=os.path.join(ps.REPO, "scripts", "plotly", "plotly-annzarro.min.js"))
         page.evaluate(draw)
         page.evaluate(RECORD, "a")
         purged = page.evaluate("() => { window.Plotly.purge(document.querySelector('.js-plotly-plot')); return performance.now() / 1000; }")

@@ -42,7 +42,7 @@
  *    gesture-lod-host.js says what it shows. An app redraw of the scene (`redrawScene`) lets the fork take the frame on screen
  *    first, so an edit of a fully drawn plot holds it instead of showing a thinner one.
  *
- * It relies on Plotly's scattergl internals (vendored Plotly 2.35.3): the
+ * It relies on Plotly's scattergl internals (vendored Plotly 4.4.0): the
  * subplot's `_scene`, its marker options and regl components, and the calc
  * stash. Anything not as expected is left to Plotly as it is.
  */
@@ -375,28 +375,16 @@ export function setGlVisible(gd, traces, visible) {
   return true;
 }
 
-/** color-space 1.16 hsl.rgb: hue in degrees, saturation and lightness in percent, to channels 0..255 (not rounded). */
-function hslToRgb(hsl) {
-  const h = hsl[0] / 360, s = hsl[1] / 100, l = hsl[2] / 100;
-  if (s === 0) {
-    const v = l * 255;
-    return [v, v, v];
-  }
-  const t2 = l < 0.5 ? l * (1 + s) : l + s - l * s;
-  const t1 = 2 * l - t2;
-  const rgb = [0, 0, 0];
-  for (let i = 0; i < 3; i++) {
-    let t3 = h + 1 / 3 * -(i - 1);
-    if (t3 < 0) t3++;
-    else if (t3 > 1) t3--;
-    let val;
-    if (6 * t3 < 1) val = t1 + (t2 - t1) * 6 * t3;
-    else if (2 * t3 < 1) val = t2;
-    else if (3 * t3 < 2) val = t1 + (t2 - t1) * (2 / 3 - t3) * 6;
-    else val = t1;
-    rgb[i] = val * 255;
-  }
-  return rgb;
+/**
+ * Hue in degrees (any turn), saturation and lightness in 0..1, to channels in 0..1, in the steps of culori's convertHslToRgb (Plotly's
+ * colour library), so the last bit agrees and a channel rounds as Plotly's does.
+ */
+function hslToRgb(hue, s, l) {
+  const h = ((hue % 360) + 360) % 360;
+  const hi = l + s * (l < 0.5 ? l : 1 - l);
+  const mid = hi - (hi - l) * 2 * Math.abs(((h / 60) % 2) - 1);
+  const lo = 2 * l - hi;
+  return [[hi, mid, lo], [mid, hi, lo], [lo, hi, mid], [lo, mid, hi], [mid, lo, hi], [hi, lo, mid]][Math.floor(h / 60)];
 }
 
 const NUM = '([+-]?(?:\\d+\\.?\\d*|\\.\\d+))';
@@ -404,55 +392,32 @@ const RGB = new RegExp(`^rgb(a?)\\(\\s*${NUM}\\s*,\\s*${NUM}\\s*,\\s*${NUM}\\s*(
 const HSL = new RegExp(`^hsl(a?)\\(\\s*${NUM}\\s*,\\s*${NUM}%\\s*,\\s*${NUM}%\\s*(?:,\\s*${NUM}\\s*)?\\)$`);
 
 /**
- * A CSS colour as Plotly's scattergl convert gives it to the scene: color-normalize(colour, 'uint8') (regl-scatter2d
- * parses the same way), for the forms written here: #rgb, #rrggbb, rgb(), rgba(), hsl() and hsla() with plain
- * numbers (and % for saturation and lightness; the default category palette is hsl). Not a hue in `deg`: Plotly's
- * colour check (tinycolor) refuses it. The steps are those of
- * color-parse 1.4, color-rgba 2.1 and color-normalize 1.5 as Plotly 2.35.3 bundles them, quirks included (every
- * channel, the hue too, is clamped to 0..255 before an hsl conversion). Null for any other form (the caller restyles).
+ * A CSS colour as the scene holds it after Plotly's scattergl convert and regl-scatter2d: each channel in 0..1 (Plotly's
+ * Color.normalize), then floored to a byte (color-normalize's 'uint8' in regl-scatter2d). For the forms written here: #rgb, #rrggbb,
+ * rgb(), rgba(), hsl() and hsla() with plain numbers and commas (and % for saturation and lightness; the default category palette is
+ * hsl). A fourth number is the alpha with and without the `a`. Null for any other form (the caller restyles).
  */
 // export-unused-ok: unit-tested (gl-scene.test.mjs) and checked against Plotly's own scene colours (test_gl_scene.py)
 export function sceneColor(css) {
   if (typeof css !== 'string') return null;
   const s = css.trim().toLowerCase();
-  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
-  let parts, alpha = 1, hsl = false;
+  const unit = (v) => (v > 0 ? Math.min(v, 1) : 0);
+  let c, alpha;
   let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(s);
   if (m) {
-    const h = m[1].length === 3 ? m[1].split('').map((c) => c + c).join('') : m[1];
-    parts = [0, 2, 4].map((k) => parseInt(h.slice(k, k + 2), 16));
+    const h = m[1].length === 3 ? m[1].split('').map((x) => x + x).join('') : m[1];
+    c = [0, 2, 4].map((k) => parseInt(h.slice(k, k + 2), 16) / 255);
   } else if ((m = RGB.exec(s))) {
-    // color-parse: rgb() has alpha 1 whatever it lists; rgba() the fourth number
-    if (m[1] && m[5] === undefined) return null;
-    parts = [m[2], m[3], m[4]].map(parseFloat);
-    if (m[1]) alpha = parseFloat(m[5]);
+    c = [m[2], m[3], m[4]].map((v) => parseFloat(v) / 255);
+    alpha = m[5];
   } else if ((m = HSL.exec(s))) {
-    parts = [m[2], m[3], m[4]].map(parseFloat);
-    if (m[5] !== undefined) alpha = parseFloat(m[5]);
-    hsl = true;
+    c = hslToRgb(parseFloat(m[2]), unit(parseFloat(m[3]) / 100), unit(parseFloat(m[4]) / 100));
+    alpha = m[5];
   } else {
     return null;
   }
-  // color-rgba
-  let c = parts.map((v) => clamp(v, 0, 255));
-  if (hsl) c = hslToRgb(c);
-  c.push(clamp(alpha, 0, 1));
-  // color-normalize, 'uint8'
-  c[0] /= 255;
-  c[1] /= 255;
-  c[2] /= 255;
-  const out = new Uint8Array(4);
-  const isInt = (c[0] > 1 || c[0] === 0) && (c[1] > 1 || c[1] === 0) && (c[2] > 1 || c[2] === 0) && (!c[3] || c[3] > 1);
-  if (isInt) {
-    out[0] = c[0];
-    out[1] = c[1];
-    out[2] = c[2];
-    out[3] = c[3] != null ? c[3] : 255;
-    return out;
-  }
-  for (let k = 0; k < 3; k++) out[k] = clamp(Math.floor(c[k] * 255), 0, 255);
-  out[3] = c[3] == null ? 255 : clamp(Math.floor(c[3] * 255), 0, 255);
-  return out;
+  if (m[1] === 'a' && alpha === undefined) return null;
+  return Uint8Array.from([...c, alpha === undefined ? 1 : parseFloat(alpha)], (v) => Math.floor(unit(v) * 255));
 }
 
 /**

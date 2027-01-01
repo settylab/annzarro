@@ -1,5 +1,5 @@
 /**
- * Plotly's own colour stops for the named maps the Display pop-over offers (Plotly 2.35.3, as the bundle resolves them), so a
+ * Plotly's own colour stops for the named maps the Display pop-over offers (as the bundle resolves them), so a
  * figure that must colour things itself (a pie's slices take explicit colours, which Plotly does not map) reads the same map as
  * a trace's colour scale. Inferno, Magma and Plasma are in color-scales.js (EXTRA_SCALES). Generated once from the bundle;
  * test_colour_scale_stops.py compares every entry with the loaded Plotly.

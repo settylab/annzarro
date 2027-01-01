@@ -22,7 +22,7 @@ test('scale colours: the forms Plotly scales use; anything else is not read', ()
     assert.deepEqual(parseScaleColor('#440154'), [68, 1, 84, 1]);
     assert.deepEqual(parseScaleColor('rgb(5,10, 200)'), [5, 10, 200, 1]);
     assert.deepEqual(parseScaleColor('rgba(5, 10, 200, 0.5)'), [5, 10, 200, 0.5]);
-    assert.deepEqual(parseScaleColor('rgb(300, 1.4, 1.6)'), [255, 1, 2, 1]);
+    assert.deepEqual(parseScaleColor('rgb(300, 1.4, 1.6)'), [255, 1.4, 1.6, 1], 'clamped, not rounded: Plotly 4 rounds the interpolated colour only');
     for (const s of ['red', 'hsl(0, 50%, 50%)', 'rgb(1, 2)', 'rgba(1, 2, 3)', 'rgb(1, 2, 3, 0.5)', 7, null]) {
         assert.equal(parseScaleColor(s), null, String(s));
     }

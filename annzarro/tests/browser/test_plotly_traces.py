@@ -1,6 +1,6 @@
 """Every plot type AnnZarro draws is in the bundled Plotly build.
 
-static/vendor/js/plotly-2.35.3-annzarro.min.js holds only the scatter, scattergl,
+static/vendor/js/plotly-annzarro.min.js holds only the scatter, scattergl,
 scatter3d, mesh3d, heatmap, bar, pie and contour traces (scripts/build-plotly-bundle.sh). A trace type missing from
 it does not fail loudly: plotly.js warns "Unrecognized trace type" and draws
 nothing, or falls back to a scatter. This opens each kind of plot the app makes
@@ -188,7 +188,7 @@ def test_every_trace_type_the_app_draws_is_in_the_bundle(server, case):
 
 # ---- the traces added for the Cell-Gene and Cell Count plots (SHR-30, plan 1.7) -------------------------------------
 
-BUNDLE = os.path.join(REPO, "scripts", "plotly", "plotly-2.35.3-annzarro.min.js")
+BUNDLE = os.path.join(REPO, "scripts", "plotly", "plotly-annzarro.min.js")
 
 NEW_TRACES = {
     "heatmap": {"z": [[0, 1, 2], [3, 4, 5]], "x": ["a", "b", "c"], "y": ["r1", "r2"], "colorscale": "Viridis"},

@@ -24,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 
 PAGE = """<!doctype html><meta charset="utf-8"><body><div id="plot" style="width:900px;height:600px"></div>
-<script src="/static/vendor/js/plotly-2.35.3-annzarro.min.js"></script>"""
+<script src="/static/vendor/js/plotly-annzarro.min.js"></script>"""
 
 BUILD = """async ({ mode, k, themeName, width }) => {
   const { buildFigure } = await import('/static/js/panels/cell-count/draw-sets.js');

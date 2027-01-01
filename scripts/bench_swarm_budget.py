@@ -41,7 +41,7 @@ PAGE = """async ({n, repeats}) => {
 
 
 def main():
-    bundle = os.path.join(ROOT, "static", "vendor", "js", "plotly-2.35.3-annzarro.min.js")
+    bundle = os.path.join(ROOT, "static", "vendor", "js", "plotly-annzarro.min.js")
     best = 0
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader"])

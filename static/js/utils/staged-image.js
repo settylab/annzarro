@@ -8,6 +8,7 @@
  */
 import { settleGesturePreview } from './panel-surface.js';
 import { fontsReady } from './fonts.js';
+import { withScenePoints } from './scene-points.js';
 import { settleExportFigure } from './export-figure.js';
 import { finishFigure, encodeImage, transparentApplies, themeBackground, copyObjects, copyLayout } from './plot-export.js';
 import { opaquePaper, transparentLayout, hasScene } from './export-background.js';
@@ -73,7 +74,7 @@ export async function stagedImage(gd, { format = 'png', width, height, scale = 1
         if (typeof gd.removeAllListeners === 'function') gd.removeAllListeners('plotly_afterplot');
         const putBack = takeLegends(gd);
         // silent-gap-ok: export copy; the figure is the panel's export figure and already carries the coverage notice
-        await Plotly.react(gd, figure.data, layout);
+        await Plotly.react(gd, figure.data, withScenePoints(layout));
         putBack();
         if (settle) await settle();
         if (gd._fullLayout.width !== width || gd._fullLayout.height !== height) throw new StageGuard('the plot changed size while it was settled');

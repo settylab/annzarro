@@ -35,7 +35,7 @@ def over(data, max_bytes=MAX_BYTES, max_packed=MAX_PACKED):
 
 
 def test_bundle_within_budget():
-    paths = glob.glob(os.path.join(REPO, "scripts", "plotly", "plotly-*-annzarro.min.js"))
+    paths = glob.glob(os.path.join(REPO, "scripts", "plotly", "plotly*.min.js"))
     assert len(paths) == 1, f"expected one built bundle in scripts/plotly, found {paths}"
     with open(paths[0], "rb") as fh:
         bad = over(fh.read())

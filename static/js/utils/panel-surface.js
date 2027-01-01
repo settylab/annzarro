@@ -47,7 +47,7 @@ import { Coverage, GAP, breakdown, compactCount, exactCount } from './coverage.j
 import { keepTitlesFitted } from './plot-titles.js';
 import { releasePlot } from './release-plot.js';
 import { forget } from './memory-guard-ui.js';
-import { withShownCamera, withHomeCamera } from './scene-camera.js'; import { withClearedDepth } from './scene-clear.js';
+import { withShownCamera, withHomeCamera } from './scene-camera.js'; import { withClearedDepth } from './scene-clear.js'; import { withScenePoints } from './scene-points.js';
 import { hoverLabel } from './plot-theme.js';
 import { installGlColors } from './scattergl-calc.js';
 import { withLegendInvariant, withLegendState, traceUid } from './legend-entries.js';
@@ -513,7 +513,7 @@ wireStrips();
  * @returns {Promise<Object>}
  */
 export function drawScratchPlot(div, traces, layout) {
-    return Plotly.newPlot(div, traces, layout, { staticPlot: false });
+    return Plotly.newPlot(div, traces, withScenePoints(layout), { staticPlot: false });
 }
 
 /**
@@ -786,7 +786,7 @@ async function drawNow(plotContainer, traces, layout, config, coverage, unit, { 
     withLegendColumns(traces, layout);
     // a graph redrawn in place keeps the camera the user turned it to; the
     // camera saved in the settings is for a new graph
-    let drawnLayout = withHomeCamera({ ...withShownCamera(plotContainer, withCoverageAnnotation(layout, cov)), hoverlabel: hoverLabel() });
+    let drawnLayout = withScenePoints(withHomeCamera({ ...withShownCamera(plotContainer, withCoverageAnnotation(layout, cov)), hoverlabel: hoverLabel() }));
     if (legendFirst && drawnLayout.showlegend !== false) {
         // a large plot: the legend is drawn and placed first, on its own (its column's width and the plot's margin come from
         // the drawn legend: legend-options.js syncLegendColumns), so the points are drawn once, into the settled layout. Placed

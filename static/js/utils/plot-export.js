@@ -27,7 +27,7 @@
 import { embedFonts, fontsReady } from './fonts.js';
 import { exportWithCoverage, settleGesturePreview } from './panel-surface.js'; import { coverageMarginFor, fitNotice } from './notice-lines.js';
 import { releasePlot, askWebgl } from './release-plot.js';
-import { recordCamera } from './scene-camera.js'; import { withClearedDepth } from './scene-clear.js';
+import { recordCamera } from './scene-camera.js'; import { withClearedDepth } from './scene-clear.js'; import { withScenePoints } from './scene-points.js';
 import { unclipLegend, legendIsClipped } from './legend-export.js';
 import { shiftLegendTitles } from './legend-options.js';
 import { settleExportFigure } from './export-figure.js';
@@ -143,7 +143,7 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
         const config = { ...(gd._context || {}), _exportedPlot: true, staticPlot: true, setBackground: false, plotGlPixelRatio: glRatio };
         const canDraw = !wantsPoints(data) || (graphics ?? hasGraphics());
         // silent-gap-ok: export copy; the figure is the panel's export figure and already carries the coverage notice
-        await withClearedDepth(clone, Plotly.newPlot(clone, data, layout, config));
+        await withClearedDepth(clone, Plotly.newPlot(clone, data, withScenePoints(layout), config));
         await settleExportFigure(clone, gd, still);       // the fixed order of utils/export-figure.js: legends, bounds, scale bar, point style
         made = await finishFigure(clone, { format, scale, graphics: canDraw });
     } finally {

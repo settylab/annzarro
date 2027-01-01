@@ -11,7 +11,7 @@
  *    (`eligible`), calc runs with a placeholder single colour, so Plotly
  *    builds no per-point colours, and the scene then gets the colours
  *    computed here: the same scale, interpolation and rounding as Plotly's
- *    (d3 v3 linear scale, clamped, through tinycolor's integer RGB), equal
+ *    (d3 v3 linear scale, clamped, through an rgb() string of integers), equal
  *    colour for equal value, so a recolour draws what it drew before.
  *    `gd.data`, `gd._fullData` and hover read the numeric colour array, the
  *    colour bar is Plotly's, and the colour range is the one Plotly's own
@@ -33,7 +33,7 @@
  *    trace) has no calc positions at all; this is left for a regular plot
  *    with Show hover info off, whose traces are plain arrays.
  *
- * It relies on Plotly's scattergl internals (vendored Plotly 2.35.3): the
+ * It relies on Plotly's scattergl internals (vendored Plotly 4.4.0): the
  * calc step's stash and scene options. A trace it cannot handle goes
  * through Plotly unchanged.
  */
@@ -57,10 +57,11 @@ let positionsDisabled = false;
 const isTyped = (v) => ArrayBuffer.isView(v) && !(v instanceof DataView);
 const isArrayLike = (v) => Array.isArray(v) || isTyped(v);
 
+const within = (v, hi) => (v > 0 ? Math.min(v, hi) : 0);
+
 /**
- * Parse a colour scale entry as tinycolor would for the forms Plotly's
- * scales use: #rgb, #rrggbb, rgb(r, g, b), rgba(r, g, b, a). Returns
- * [r, g, b, a] with r, g, b rounded to integers (tinycolor toRgb), or null.
+ * Parse a colour scale entry as Plotly does, for the forms its scales use: #rgb, #rrggbb, rgb(r, g, b), rgba(r, g, b, a).
+ * Returns [r, g, b, a] with r, g, b in 0..255 (not rounded), or null.
  */
 export function parseScaleColor(s) {
   if (typeof s !== 'string') return null;
@@ -71,18 +72,11 @@ export function parseScaleColor(s) {
   if (m) return [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)).concat(1);
   m = /^rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*(?:,\s*([0-9.]+)\s*)?\)$/.exec(t);
   if (!m || (t.startsWith('rgba') !== (m[4] !== undefined))) return null;
-  const ch = (v) => Math.round(bound255(parseFloat(v)));
-  let a = m[4] === undefined ? 1 : parseFloat(m[4]);
-  if (Number.isNaN(a) || a < 0 || a > 1) a = 1;
-  return [ch(m[1]), ch(m[2]), ch(m[3]), a];
+  return [1, 2, 3].map(k => within(parseFloat(m[k]), 255)).concat(m[4] === undefined ? 1 : within(parseFloat(m[4]), 1));
 }
 
-/** tinycolor's bound01(n, 255) * 255 for a number. */
-function bound255(n) {
-  n = Math.min(255, Math.max(0, n));
-  if (Math.abs(n - 255) < 0.000001) return 255;
-  return ((n % 255) / 255) * 255;
-}
+/** A channel in 0..255 as Plotly writes it into a colour string: float noise taken off at six decimals, then rounded. */
+const byte = (v) => Math.round(within(Math.round((v / 255) * 255e6) / 255e6, 1) * 255);
 
 /**
  * The colour function Plotly builds for a trace (Colorscale
@@ -133,12 +127,10 @@ export function scaleColorFunction(colorscale, reverse, cmin, cmax) {
     }
     const t = Math.max(0, Math.min(1, (x - domain[j]) / spans[j]));
     const a0 = range[j], a1 = range[j + 1];
-    // d3 interpolateNumber: a * (1 - t) + b * t, then tinycolor's rounding
-    const r = Math.round(bound255(a0[0] * (1 - t) + a1[0] * t));
-    const g = Math.round(bound255(a0[1] * (1 - t) + a1[1] * t));
-    const b = Math.round(bound255(a0[2] * (1 - t) + a1[2] * t));
-    let a = a0[3] * (1 - t) + a1[3] * t;
-    if (Number.isNaN(a) || a < 0 || a > 1) a = 1;
+    // d3 interpolateNumber: a * (1 - t) + b * t
+    const mix = (k4) => a0[k4] * (1 - t) + a1[k4] * t;
+    const r = byte(mix(0)), g = byte(mix(1)), b = byte(mix(2));
+    let a = within(mix(3), 1);
     if (a !== 1) a = Math.round(100 * a) / 100;
     const key = ((r * 256 + g) * 256 + b) * 101 + Math.round(a * 100);
     let c = cache.get(key);
