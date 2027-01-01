@@ -66,6 +66,8 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan, zoom })
      */
     function boxesFigure(items, rows, { arrangement, valueTitle, labels, groupLegend }) {
         const look = config().box || {};
+        // the server's records are made for 1.5 x IQR; with Min to max a box ends at its own lowest and highest value and has no outliers, as `summarize` makes it
+        if (look.whiskers === 'range' && config().mode === 'box') items = items.map((item) => ({ ...item, record: { ...item.record, lower: item.record.min, upper: item.record.max, nBelow: 0, nAbove: 0 } }));
         const style = figureExtras(config());
         let lo = Infinity;
         let hi = -Infinity;
@@ -189,7 +191,7 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan, zoom })
         const items = boxesOf(matrix, rows.map((r) => ({ label: r.label, section: r.section, kind: r.kind })), model.groups, arrangement,
             // every value is kept as an extreme (a box holds at most one value per group or row, within the matrix limit), so the plot-wide
             // outlier cap, not the box, decides what is drawn
-            { whisker: look.whiskers === 'range' ? 'range' : 1.5, extremes: Math.max(rows.length, model.groups.length, 20) });
+            { whisker: look.whiskers === 'range' && config().mode === 'box' ? 'range' : 1.5, extremes: Math.max(rows.length, model.groups.length, 20) });
         const own = narrowGroups(coloured.groups, map);
         for (const item of items) {
             item.unit = arrangement === 'group_genes' ? 'genes' : 'groups';

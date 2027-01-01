@@ -4,7 +4,7 @@ Reported: on a top and bottom split the plot being compressed drew taller than i
 stretched) and snapped back at the end. The plot kept its old picture until its resize observer's turn, ~100 ms after the box had its
 new size. The layout change now fits the plots at once, in the same step as the change (layout-manager.js fitPlots), so each is drawn
 once, at the size it ends at. The count is Plotly's own `plotly_afterplot` per plot from the click until the page is still, and no
-later redraw comes. Both motion paths (view transitions and the page's own easing) are held to it.
+later redraw comes.
 With the fixed axis padding (design-090-axis-padding.md) the same holds for the DRAWING CALLS: each affected plot gets exactly one
 Plotly.relayout or Plotly.react from the click until the page is still (the axes need no second relayout for the markers' padding), also
 with Hide outliers on (its axes were pinned by a relayout of their own).
@@ -41,11 +41,9 @@ FITTED = """(ids) => ids.every((id) => { const gd = document.querySelector(`.til
     && !document.getAnimations().some((a) => a.effect && a.effect.pseudoElement)"""
 
 
-def drawn_page(browser, root, row, path):
+def drawn_page(browser, root, row):
     ids = ids_of(row)
     ctx = browser.new_context(viewport={"width": 1500, "height": 1200})
-    if path == "fallback":
-        ctx.add_init_script("delete Document.prototype.startViewTransition;")
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -68,13 +66,12 @@ CASES = {
 }
 
 
-@pytest.mark.parametrize("path", ["view-transition", "fallback"])
 @pytest.mark.parametrize("name", list(CASES))
-def test_each_plot_whose_box_changes_is_drawn_once(server, browser, name, path):
+def test_each_plot_whose_box_changes_is_drawn_once(server, browser, name):
     build, (_, target, button), affected = CASES[name]
     row = build()
     ids = ids_of(row)
-    ctx, page, errors = drawn_page(browser, server, row, path)
+    ctx, page, errors = drawn_page(browser, server, row)
     try:
         if button is None:
             # drag B's grip onto the lower half of A: A takes the whole row, B a row of its own
@@ -135,11 +132,10 @@ STEP = """() => { window.__fits = 0; window.__atChange = null;
   new MutationObserver(() => { if (window.__atChange === null) window.__atChange = window.__fits; }).observe(document.querySelector('.tile-container'), { childList: true, subtree: true }); }"""
 
 
-@pytest.mark.parametrize("path", ["view-transition", "fallback"])
 @pytest.mark.parametrize("name", ["split top and bottom, the plot in a stack", "close the neighbour"])
-def test_the_plot_is_fitted_in_the_step_that_changes_the_layout(server, browser, name, path):
+def test_the_plot_is_fitted_in_the_step_that_changes_the_layout(server, browser, name):
     build, (_, target, button), affected = CASES[name]
-    ctx, page, errors = drawn_page(browser, server, build(), path)
+    ctx, page, errors = drawn_page(browser, server, build())
     try:
         page.evaluate(STEP)
         page.locator(f".tile[data-tile-id='{target}'] .{button}").click()

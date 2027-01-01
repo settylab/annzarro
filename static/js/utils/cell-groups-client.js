@@ -18,6 +18,7 @@ import { hw } from './host-words.js';
 import { csrfFetch } from './csrf.js';
 import { readFrameStream } from './frame-stream-client.js';
 import { errorOf } from './gene-score-client.js';
+import { askedAs } from './held-dataset.js';
 import { VOCABULARY } from './vocabulary.js';
 
 const ITEM_BYTES = { uint8: 1, int8: 1, uint16: 2, int16: 2, uint32: 4, int32: 4, float32: 4, float64: 8 };
@@ -61,7 +62,7 @@ async function readGroupsStream(response, { onProgress = () => {} } = {}) {
  */
 // export-unused-ok: G8a gives the page's group store this api
 export function createGroupsApi({ url, fetchImpl = (u, init) => csrfFetch(u, init) }) {
-    const post = (dataset, body, signal) => fetchImpl(`${url}?${new URLSearchParams({ dataset_path: dataset })}`, {
+    const post = (dataset, body, signal) => fetchImpl(`${url}?${new URLSearchParams(askedAs(dataset, body.subset))}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal
     });
     return {

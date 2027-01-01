@@ -9,6 +9,7 @@ summary, and the refusals (no gunicorn, Windows, a bad configuration).
 import argparse
 import os
 import sys
+from unittest import mock
 
 import pytest
 
@@ -18,10 +19,8 @@ gunicorn_app = pytest.importorskip("gunicorn.app.wsgiapp")
 
 
 @pytest.fixture
-def site(tmp_path, monkeypatch):
-    for name in list(os.environ):
-        if name.startswith("ANNZARRO_"):
-            monkeypatch.delenv(name, raising=False)
+def site(tmp_path):
+    """A site file named by the environment. The command writes its flags into os.environ: all of it is given back afterwards."""
     (tmp_path / "data").mkdir()
     path = tmp_path / "site.yaml"
     path.write_text(
@@ -34,8 +33,12 @@ def site(tmp_path, monkeypatch):
         "auth:\n"
         f"  user_file: \"{tmp_path / 'users.json'}\"\n"
     )
-    monkeypatch.setenv("ANNZARRO_CONFIG", str(path))
-    return path
+    with mock.patch.dict(os.environ):
+        for name in list(os.environ):
+            if name.startswith("ANNZARRO_"):
+                del os.environ[name]
+        os.environ["ANNZARRO_CONFIG"] = str(path)
+        yield path
 
 
 def _parse(argv_list=(), **flags):
@@ -126,7 +129,7 @@ def test_serve_command_execs_gunicorn_and_prints_the_summary(site, capsys):
     assert serve.serve_command(_parse(), _exec=lambda path, argv: calls.append((path, argv))) == 0
     (path, argv), = calls
     assert path == sys.executable
-    assert argv[1:5] == ["-m", "gunicorn", "-c", serve.GUNICORN_CONFIG]
+    assert argv[1:5] == ["-P", serve.GUNICORN_START, "-c", serve.GUNICORN_CONFIG]
     assert argv[-1] == serve.WSGI_TARGET
     assert "AnnZarro production server" in capsys.readouterr().err
 

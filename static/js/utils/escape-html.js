@@ -93,15 +93,19 @@ export function layoutWithSafeIds(layout) {
  * name, a tick, a title, an annotation and a hover box, reads `&...;` entities, and fills `%{...}` in a legend
  * entry and a hover template. A name from a dataset, a link or a panel set must show as typed: `&` and `<`
  * are written as entities (a lone `>` is plain text to Plotly), and a `%{` gets a zero-width space between its characters so it is not a template.
+ * So does the `&` of a name that itself reads as an entity (`&amp;`): Plotly reads the entities of an image once more as it is saved.
  * The app's own markup (its `<br>` and `<b>`) is added around escaped names, never passed through this.
  * @param {*} value
  * @returns {string}
  */
 export function plotlyText(value) {
     return String(value ?? '')
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/&(?=#?\w+;)/g, '&\u200b').replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/%\{/g, '%\u200b{');
 }
+
+/** What plotlyText wrote, as the name it was. */
+export const fromPlotlyText = (text) => String(text ?? '').replace(/&lt;/g, '<').replace(/&amp;/g, '&').replace(/([&%])\u200b/g, '$1');
 
 /**
  * A list of names as Plotly text (plotlyText of each). The list itself comes back when no name needs it,
@@ -120,3 +124,6 @@ export function plotlyTexts(list) {
     for (let i = first; i < out.length; i++) if (typeof out[i] === 'string') out[i] = plotlyText(out[i]);
     return out;
 }
+
+/** Stands in a table's filter for the value of a refused condition (saved-names.js): its last sign, which is not seen, makes it no name and nothing typed. */
+export const CHOOSE_AGAIN = 'choose again\u2063';

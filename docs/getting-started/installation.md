@@ -13,7 +13,7 @@ The ways to install: [pip](#with-pip), [uv](#with-uv), the [desktop app](#deskto
 - Python 3.11 or later. The package has been installed and its server started on Python 3.11,
   3.12, 3.13 and 3.14 (macOS, arm64). Python 3.10 and older cannot install it: Python 3.10
   reached its end of life in October 2026, and AnnZarro 0.9.1 dropped it.
-- zarr 2.13 or later, or zarr 3.0.9 or later. `pip install annzarro` brings zarr 3; a store written
+- zarr 2.15 or later, or zarr 3.0.9 or later. `pip install annzarro` brings zarr 3; a store written
   in zarr format 2 still opens. A server that must stay on zarr 2 needs `pip install "zarr<3"`
   ({ref}`zarr-format`).
 - Login passwords: on a Python whose `hashlib` has no scrypt (one built against LibreSSL), they

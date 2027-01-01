@@ -10,7 +10,7 @@ import time
 import logging
 from typing import Dict, List, Tuple, Optional, Any, Union
 
-from . import nested_columns, zarr_open
+from . import axis_length, nested_columns, zarr_open
 
 logger = logging.getLogger(__name__)
 
@@ -133,6 +133,8 @@ def extract_metadata(path: Optional[str] = None, root: Optional[zarr.Group] = No
             n_vars = zs['var'][var_index_column].shape[0]  # Just reads metadata
             shape = (n_obs, n_vars)
             logger.info(f"Inferred shape from obs/var indices: {shape}")
+        else:                               # no names to count
+            shape = tuple(axis_length.length(zs, obj) or 0 for obj in ('obs', 'var'))
     
     # Method 4: Try from layers
     elif metadata['has_layers'] and list(zs['layers'].keys()):

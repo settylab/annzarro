@@ -5,7 +5,7 @@
 2. a 2,000 x 200 block is clustered while the page's own timer keeps ticking (the work is off the main thread);
 3. Ward with correlation distance is an error from the worker, not a hang.
 
-Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+Needs Playwright (Chromium, WebKit and Firefox); skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import os
 
@@ -28,10 +28,10 @@ def server(tmp_path_factory):
     proc.wait(10)
 
 
-@pytest.fixture
-def page(server):
+@pytest.fixture(params=["chromium", "webkit", "firefox"])
+def page(server, request):
     with playwright.sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = getattr(p, request.param).launch()
         try:
             page = browser.new_page()
             errors = []

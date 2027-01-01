@@ -179,7 +179,9 @@ X-Annzarro-Nnz: 9
 ```
 
 ```{note}
-The server caches what it read and assumes stores do not change while it runs. After
+The server caches what it read and assumes stores do not change while it runs. While a dataset is
+being written anew, a plot can show old and new values together: wait until the writing is done,
+then press **Refresh dataset** ({ref}`lab-server-updating`). After
 rewriting a store in place, press **Refresh dataset** in the header (by default any user may; it always
 makes every worker read the dataset again, even when its files look unchanged), or call
 `POST /api/v1/data/refresh`. `POST /api/v1/cache/reset` (admins only on a shared server) and a

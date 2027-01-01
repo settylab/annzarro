@@ -152,12 +152,13 @@ class _Page:
             line = self.page.locator(f'.tile[data-tile-id="{pid}"] .ps-pop[data-pop="wait"] [data-ps-action="cancel"]')
         line.click()
 
-    def refresh(self, pid):
-        self.page.evaluate("""async (id) => {
+    def refresh(self, *pids):
+        """Read again. Several panels in one call: the copies are dropped once, before all of them, so what they both need is one request."""
+        self.page.evaluate("""async (ids) => {
             const { DataManager } = await import('/static/js/data-manager.js');
             DataManager.clearDatasetCache();               // the browser's copies, or the load reads none
-            PanelManager.getPanel(id).refreshPlot();
-        }""", pid)
+            for (const id of ids) PanelManager.getPanel(id).refreshPlot();
+        }""", list(pids))
 
     def pick_colour(self, pid, key):
         self.page.select_option(f'.tile[data-tile-id="{pid}"] .axis-key-select[data-axis="color"]', key, force=True)
@@ -375,8 +376,7 @@ def test_closing_a_loading_panel_aborts_its_requests_and_the_other_goes_on(serve
         s = _Page(pw, base, dataset, {"cell-plot-A": "leiden", "cell-plot-B": "cell_type"})
         try:
             s.hold(4000)
-            s.refresh("cell-plot-A")
-            s.refresh("cell-plot-B")
+            s.refresh("cell-plot-A", "cell-plot-B")
             s.wait_held("leiden", "cell_type", "X_umap")
             s.page.evaluate("""() => document.querySelector('.tile[data-tile-id="cell-plot-A"] .tile-close').click()""")
             s.wait_answered()
@@ -386,7 +386,8 @@ def test_closing_a_loading_panel_aborts_its_requests_and_the_other_goes_on(serve
             shared = [r for r in net if "X_umap" in r["url"]]
             assert mine and all(r["aborted"] for r in mine), "the closed panel's request was not aborted"
             assert theirs and not any(r["aborted"] for r in theirs), "the other panel's request was aborted"
-            assert shared and not any(r["aborted"] for r in shared), "a request the other panel needs was aborted"
+            assert len(shared) == 1, f"the case: both panels wait for one request: {[(r['aborted'], r['settled']) for r in shared]}"
+            assert not shared[0]["aborted"], "a request the other panel needs was aborted"
             assert s.state("cell-plot-B")["drawn"]
         finally:
             s.close()

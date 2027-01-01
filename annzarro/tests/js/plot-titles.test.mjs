@@ -54,7 +54,8 @@ test('every colour bar and legend title goes through colourTitle', async () => {
     for (const f of ['plot-make.js', 'plot-update.js', 'large-plot.js']) {
         const src = readFileSync(new URL(f, dir), 'utf8');
         assert.doesNotMatch(src, /\$\{settings\.color\.type\}\.\$\{settings\.color\.key\}/, f);
-        assert.match(src, /colourTitle\(settings\.color\)/, f);
+        // a draw in place names the source that is drawn (utils/drawn-sources.js)
+        assert.match(src, f === 'plot-update.js' ? /colourTitle\(named\.color\)/ : /colourTitle\(settings\.color\)/, f);
     }
 });
 

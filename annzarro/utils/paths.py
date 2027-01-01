@@ -48,7 +48,7 @@ def systemd_dir(name: str):
     """The directory systemd hands a service in ``$STATE_DIRECTORY`` / ``$CACHE_DIRECTORY``
     (``StateDirectory=`` / ``CacheDirectory=``), or None. Several directories arrive colon
     separated; the first is the service's own."""
-    first = os.environ.get(name, "").split(":")[0].strip()
+    first = os.environ.get(name, "").split(":")[0]
     return first if first.startswith("/") else None
 
 

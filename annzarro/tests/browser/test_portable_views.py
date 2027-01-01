@@ -46,6 +46,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.test_export_window_free import _split  # noqa: E402
 from annzarro.tests.zarr_compat import consolidate, open_group, write_strings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -174,10 +175,6 @@ def _plot_config(page, tile="cell-plot-1"):
     return page.evaluate(f"() => PanelManager.getPanel('{tile}').getConfig()")
 
 
-def _strip_recipe(svg):
-    return re.sub(r'<metadata id="annzarro-recipe">.*?</metadata>', "", svg, flags=re.S)
-
-
 def _missing_marked(page, tile="cell-plot-1"):
     """The plot keeps the missing key, listed as not in this dataset."""
     return page.evaluate(f"""() => [...document.querySelectorAll('.tile[data-tile-id="{tile}"] option')]
@@ -258,7 +255,10 @@ def test_a_store_without_a_field_marks_it_and_switching_back_restores_it(browser
 
 
 def _share(page):
-    page.evaluate("document.execCommand = () => false")   # copying refused both ways: the field shows
+    page.evaluate("""() => {      // copying refused both ways: the field shows
+        document.execCommand = () => false;
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('refused')) }, configurable: true });
+    }""")
     page.click("#btn-share-link")
     page.wait_for_selector("#share-link-fallback:not([hidden])", timeout=15000)
     return page.input_value("#share-link-field")
@@ -428,11 +428,11 @@ def test_a_panel_set_from_A_opens_on_B_and_C_with_the_same_view_and_svg(browser,
             assert _state(page) == on_a, name
             svg = _svg(page)
             if name == "C":
-                # same name, same store: the very same file, recipe included
-                assert svg == svg_a, "the SVG on C differs from A's"
+                # same name, same store: the same picture, to the pixel, and the same recipe (Firefox writes a mark of its own into each image)
+                assert _split(svg) == _split(svg_a), "the SVG on C differs from A's"
             else:
                 # another name: the same drawing; the recipe names the store as B has it
-                assert _strip_recipe(svg) == _strip_recipe(svg_a), "the drawing on B differs from A's"
+                assert _split(svg)[0] == _split(svg_a)[0], "the drawing on B differs from A's"
                 assert '"dataset":"moved.zarr"' in svg and "datasets/moved.zarr" not in svg, "a figure names the file, no folder"
             text = " ".join(at_load + _notices(page))
             assert "Opened on another path" not in text, text

@@ -19,11 +19,15 @@ export const FOLLOW_LINKS_NOTICE = 'Links (symlinks) inside the data folders are
 
 const SOURCE_TEXT = { data_dir: 'data_dir', config: 'config', admin: 'admin' };
 
+/** Said above the list after one was taken off while others could not be compared with it. */
+export const MAY_BE_ANOTHER = 'Taken off. A data folder does not answer: another entry in this list may be the same folder. Look at the list.';
+
 /** What the server's `inactive_reason` codes mean; anything else is shown as sent. */
 const INACTIVE_TEXT = {
     outside_parents: 'outside every allowed parent',
     missing: 'the directory is missing',
     not_absolute: 'the stored path is not absolute',
+    folder_silent: 'not known now, a data folder does not answer',
 };
 
 export const inactiveText = (reason) => INACTIVE_TEXT[reason] || reason || '';
@@ -38,7 +42,7 @@ export function rootRow(root, actions, granted) {
     const reason = inactiveText(root.inactive_reason);
     const path = h('span', null, h('code', { text: root.path }),
         root.active === false ? h('span', { class: 'ms-2' }, badge('inactive', 'warning', reason)) : null,
-        root.active === false && reason ? h('div', { class: 'small text-muted', text: reason }) : null);
+        root.active !== true && reason ? h('div', { class: 'small text-muted', text: reason }) : null);
     const stores = root.stores === undefined || root.stores === null ? '-'
         : `${formatCount(root.stores)}${root.stores_capped ? '+' : ''}`;
     const added = root.added_by ? `${root.added_by}, ${formatTimestamp(root.added_at)}` : '-';
@@ -64,6 +68,7 @@ let viewing = null;         // {root, folder, entries, offset, more, total, erro
 let chooser = null;         // {path, dirs, capped, error}: the add dialog's browse state
 let typed = '';
 let notice = null;          // {level, text}
+const inDoubt = new Set();  // the paths of which a removal could not tell whether they are the same folder
 let listing = null;         // the last GET /admin/data-roots
 let granted = null;         // `roots` of the last GET /admin/access, or null
 let remoteKey = null;       // the remote datasets key of the last GET /admin/policy, or {error}
@@ -91,7 +96,9 @@ async function removeRoot(path) {
     try {
         const out = await apiRef.dataRoots.remove(path);
         const n = out && out.panel_sets_affected;
-        say('success', `Removed ${path}.` + (n ? ` ${n} saved panel set${n === 1 ? '' : 's'} named a dataset in it and will not open until it is added again.` : ''));
+        for (const one of (out && out.not_known) || []) inDoubt.add(one);
+        say(out && out.message ? 'warning' : 'success', (out && out.message ? out.message : `Removed ${path}.`) + (n ? ` ${n} saved panel set${n === 1 ? '' : 's'} named a dataset in it and will not open until it is added again.` : '')
+            + (n === null ? ' Its saved panel sets were not counted: the disks took too long to answer.' : ''));
         if (viewing && viewing.root === path) viewing = null;
         chooser = null;
     } catch (e) {
@@ -128,7 +135,7 @@ async function listDatasets(root, folder, more) {
 
 function actionsCell(root) {
     const buttons = [];
-    if (root.active !== false) {
+    if (root.active !== false && root.active !== null) {
         buttons.push(h('button', {
             type: 'button', class: 'btn btn-sm btn-outline-secondary me-1', data: { action: 'datasets', path: root.path },
             text: 'Datasets', onclick: () => listDatasets(root.path, '', false),
@@ -161,7 +168,7 @@ function chooserView(parents) {
         placeholder: '/absolute/path/to/a/directory', 'aria-label': 'Directory to add', autocomplete: 'off',
         oninput: (ev) => { typed = ev.target.value; },
     });
-    const submit = () => { if (typed.trim()) addRoot(typed.trim()); };
+    const submit = () => { if (typed.trim()) addRoot(typed); };
     input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); submit(); } });
     const here = chooser && chooser.path ? chooser.path : '';
     const up = here ? parentOf(here, parents) : null;
@@ -309,6 +316,8 @@ async function load(fetchRoots = true) {
                 ? h('div', null, parents.map((p) => h('span', { class: 'me-3' }, h('code', { text: p.path }),
                     p.ok === false ? h('span', { class: 'ms-1' }, badge('missing', 'warning')) : null)))
                 : h('p', { class: 'text-muted mb-0', text: 'Adding directories is off. Set server.admin_data_roots.' })),
+        roots.some((r) => inDoubt.has(r.path)) ? h('div', { class: 'alert alert-warning py-2 mb-2', role: 'status', id: 'data-root-may-be-another',
+            text: MAY_BE_ANOTHER }) : null,
         table(['Directory', 'Source', 'Stores', 'Added', ...(granted ? ['Granted to'] : []), ''], rows),
         datasetsView(),
         parents.length ? chooserView(parents) : null,

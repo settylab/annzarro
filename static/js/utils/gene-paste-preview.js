@@ -27,6 +27,7 @@ const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
  * @param {HTMLElement} container
  * @param {Object} o
  * @param {string[]} o.geneNames the dataset's gene names
+ * @param {() => string} [o.refused] why no list is taken now ('': it is)
  * @param {Iterable<string>|(() => Iterable<string>)} [o.currentGenes] genes already selected (or a function giving them)
  * @param {Map<string,string>} [o.idToName] gene id to name, when the dataset has an id column
  * @param {(kind: 'ensembl'|'entrez') => Promise<Map<string,string>|null>} [o.idLookup] loads that map on demand,
@@ -151,6 +152,8 @@ export function mountGenePaste(container, o) {
     }
 
     function begin(text, fileName) {
+        const refused = o.refused ? o.refused() : '';
+        if (refused) { showStage('input'); showError(refused); return; }
         epoch++;
         Object.assign(st, freshState(), { text, fileName });
         addAs = o.defaultDirection ? o.defaultDirection() : 'up';

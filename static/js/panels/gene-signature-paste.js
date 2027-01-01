@@ -11,6 +11,7 @@
  */
 import { hw } from '../utils/host-words.js';
 import { mountGenePaste } from '../utils/gene-paste-preview.js';
+import { goesByNumbers, NO_LIST } from '../utils/numbered-axes.js';
 
 const ID = 'paste-upload';
 const open = new WeakMap();      // panel api -> the mounted flow
@@ -29,6 +30,7 @@ function openPaste(panel) {
     };
     const flow = mountGenePaste(host, {
         geneNames: panel.getDatasetGenes(),
+        refused: () => (goesByNumbers('genes') ? NO_LIST : ''),
         currentGenes: () => panel.getSelectedGenes(),
         directions: () => panel.directionsOn(),
         currentDown: () => panel.getRecipe().down,

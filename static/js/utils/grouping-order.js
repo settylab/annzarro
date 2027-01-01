@@ -246,7 +246,7 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
         const by = isObject(recipe.colors) && Number.isInteger(recipe.colors.by) && recipe.colors.by < parts.length ? recipe.colors.by : null;
         let colour = entry && isColour(entry.color) ? entry.color : null;
         if (!colour && oneFactor) colour = factorColour(0, key[0]);
-        else if (!colour && by !== null) colour = factorColour(by, key[by]);
+        else if (!colour) colour = by !== null ? factorColour(by, key[by]) : colours && colours.shades ? colours.shades.of(key) : null;
         const saved = savedOf(key, entry, true);
         return { key, index: -1, n: 0, name: unique(label, taken), generated: unique(generatedOf(key), takenGenerated), colour,
             origin: originOf(entry, saved), saved, entry, small: false, ...offOf(key, false, offByOf(key)) };

@@ -110,6 +110,7 @@ class ConfigManager:
 
     # Keys whose environment value is a comma-separated list.
     LIST_ENV_KEYS = {("server", "allowed_dirs"), ("server", "allowed_hosts"), ("server", "remote_allowlist"), ("server", "metrics_allow")}
+    PATH_LISTS = {("server", "allowed_dirs"), ("server", "remote_allowlist")}
 
     # Variables whose names do not follow <SECTION>_<KEY>. The remote-store
     # policy (annzarro.core.remote) reads them itself; mapping them here makes
@@ -387,7 +388,9 @@ class ConfigManager:
                 continue
             raw = os.environ[env_var]
             if tuple(key_path) in self.LIST_ENV_KEYS:
-                value = [item.strip() for item in raw.split(",") if item.strip()]
+                # a blank at the end of a folder's name or an address belongs to it
+                cut = str.lstrip if tuple(key_path) in self.PATH_LISTS else str.strip
+                value = [cut(item) for item in raw.split(",") if item.strip()]
             elif key_path == ["auth", "secret_key"]:
                 value = raw  # a key that looks like a number is still a string
             else:

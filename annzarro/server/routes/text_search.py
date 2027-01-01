@@ -64,6 +64,12 @@ def _readable(config):
     return lambda entry: confinement.listable(config, entry["real"])
 
 
+def _answering():
+    """Asked of a hit before any other question: does the storage it lies on answer."""
+    stands = confinement.answering()
+    return lambda entry: stands(entry["real"]) and (entry["path"] == entry["real"] or stands(entry["path"]))
+
+
 def _row(hit, user):
     from . import dataset_folders as df
     entry = hit["entry"]
@@ -105,7 +111,7 @@ def register_text_search_routes(app_, api_version):
         folder = request.args.get("folder") or ""
         real_folder = None
         if folder:
-            refused = df._confined_refusal(config, folder)
+            refused = df._silent_refusal(config, folder) or df._confined_refusal(config, folder)
             if refused:
                 return refused
             resolved = df._resolve_folder(config, folder)
@@ -117,7 +123,7 @@ def register_text_search_routes(app_, api_version):
         results, more, partial = [], 0, False
         if terms and view["index"] is not None:
             hits, more, partial = text_index.search(view["index"], terms, _readable(config), real_folder, limit, offset=offset,
-                                                    current=request.args.get("current") or None)
+                                                    current=request.args.get("current") or None, answers=_answering())
             user = access.restricted_user()
             results = [_row(hit, user) for hit in hits]
         return jsonify({"results": results, "more": more, "partial": partial, "index": _summary(view)})

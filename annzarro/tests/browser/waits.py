@@ -11,6 +11,15 @@ import time
 MIN_REASON = 12
 
 
+def _wait(page, condition, what, timeout=30.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if condition():
+            return
+        page.evaluate("() => new Promise((r) => requestAnimationFrame(r))")      # lets the page and the route handlers run
+    raise AssertionError(what)
+
+
 def expect_stays(check, reason, *, page=None, seconds=0.5, interval=0.05):
     """Assert that ``check()`` holds now, at every ``interval`` seconds and at the end of ``seconds``.
 

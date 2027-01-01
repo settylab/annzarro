@@ -126,6 +126,8 @@ sudo -u annzarro env ANNZARRO_HOME=/var/lib/annzarro ANNZARRO_CONFIG=/etc/annzar
   "annzarro.server.wsgi:create_wsgi_app()"
 ```
 
+Start this command from a folder of its own.
+
 The bundled gunicorn configuration `annzarro.server.gunicorn_config` reads the same AnnZarro
 configuration as the app: it binds to `server.host:server.port`, starts `server.workers`
 workers (default: twice the CPUs plus one, at most 4) of the `gthread` class with `server.threads`
@@ -135,7 +137,7 @@ gunicorn's own logs, including the access log, to standard error. It leaves the 
 unlimited (`server.limit_request_line: 0`), because the web client names the cells and genes it
 asks for in the URL. Options given on the command line (after `--` for `annzarro serve`)
 override it; do not pass `--limit-request-line`, which caps the line at 8,190 bytes at most. In a
-source checkout, `annzarro/server/run_gunicorn.sh` runs this command, with `ANNZARRO_CONFIG`
+source checkout, `annzarro/server/run_gunicorn.sh` runs `annzarro serve` of that checkout, with `ANNZARRO_CONFIG`
 defaulting to `/etc/annzarro/site.yaml`, and stops if that file is missing.
 
 `create_wsgi_app()` loads the same layered configuration as `annzarro start` (built-in
@@ -152,6 +154,8 @@ default) for the scores, groupings and counts a worker computes ({ref}`compute-m
 `cache_memory_mb` is 4,000 MB; with four workers that allows 16 GB of cache, which is why the
 example sets 1,000. `server.workers` also sets the count; `ANNZARRO_SERVER_WORKERS` overrides it. Logins work across workers because
 the session cookie is signed with one key stored beside the users file.
+
+**Open files.** For many users at once, raise the open-file limit (`ulimit -n`) to 2048 or more.
 
 **Timeouts.** The gunicorn `timeout` (60 s in the bundled configuration) is the worker's heartbeat
 under the threaded worker class: a long request in a worker thread is not cut at that time. A remote
@@ -454,6 +458,10 @@ directory behind the same link), restart the service (`sudo systemctl restart an
 sure no worker keeps the old one open. Adding a new dataset (a new link in the data directory)
 needs no restart; it appears after **Refresh** in the dataset browser is clicked (not the header's
 **Refresh dataset**, which reads one dataset again).
+
+Do not open or refresh a dataset while it is still being copied or written anew: what is read in
+between can come partly from the old files and partly from the new ones. Wait until the copy is done,
+then press **Refresh dataset**.
 
 (lab-server-slow-fs)=
 ## Slow or network file systems

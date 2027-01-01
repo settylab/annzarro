@@ -8,7 +8,7 @@ user (anonymously with login off). ``scan_stores`` stops at a store, and at
 walk and the reply says when the walk was cut short.
 """
 import os
-from typing import List, Tuple
+from typing import Callable, List, Tuple
 
 #: Directory entries one scan reads before it gives up (server.dataset_scan_max_entries)
 DEFAULT_MAX_ENTRIES = 200_000
@@ -21,8 +21,13 @@ def is_store_root(path: str, name: str) -> bool:
             or os.path.exists(os.path.join(path, "zarr.json")))
 
 
+def _looked_at(entry, answers) -> bool:
+    """Whether the storage of a folder or link of a listing answers; what a plain file is, the listing itself has said."""
+    return not answers or entry.is_file(follow_symlinks=False) or answers(entry.path)
+
+
 def scan_stores(root: str, recursive: bool = True, follow_symlinks: bool = True,
-                max_entries: int = DEFAULT_MAX_ENTRIES) -> Tuple[List[str], bool]:
+                max_entries: int = DEFAULT_MAX_ENTRIES, answers: Callable[[str], bool] = None) -> Tuple[List[str], bool]:
     """(the paths of the ``*.zarr`` stores under ``root``, whether the scan
     stopped at ``max_entries`` entries before it had seen everything).
 
@@ -30,6 +35,7 @@ def scan_stores(root: str, recursive: bool = True, follow_symlinks: bool = True,
     searched inside, whatever it is called. With ``recursive`` false only
     ``root`` and its subdirectories are looked at. A directory link is
     followed when ``follow_symlinks`` is true, once per real directory.
+    ``answers(path)`` is asked of each folder and link before it is looked at: one that does not answer is left out.
     """
     found: List[str] = []
     seen = set()
@@ -50,7 +56,7 @@ def scan_stores(root: str, recursive: bool = True, follow_symlinks: bool = True,
             if budget < 0:
                 return found, True
             try:
-                if not entry.is_dir(follow_symlinks=follow_symlinks):
+                if not _looked_at(entry, answers) or not entry.is_dir(follow_symlinks=follow_symlinks):
                     continue
                 is_link = entry.is_symlink()
             except OSError:
@@ -62,12 +68,13 @@ def scan_stores(root: str, recursive: bool = True, follow_symlinks: bool = True,
     return found, False
 
 
-def count_stores_within(root: str, max_entries: int = DEFAULT_MAX_ENTRIES, within: str = None) -> Tuple[int, bool, int]:
+def count_stores_within(root: str, max_entries: int = DEFAULT_MAX_ENTRIES, within: str = None,
+                        answers: Callable[[str], bool] = None) -> Tuple[int, bool, int]:
     """(stores under ``root``, whether the scan was cut short, directory entries read).
 
     With ``within`` (a real path), a directory whose real path lies outside it
     is not entered: a link inside ``root`` that leads elsewhere is neither
-    walked nor counted. The entries read let a caller share one budget."""
+    walked nor counted. The entries read let a caller share one budget. ``answers`` as in :func:`scan_stores`."""
     count = used = 0
     seen = set()
     budget = int(max_entries) if max_entries else DEFAULT_MAX_ENTRIES
@@ -88,7 +95,7 @@ def count_stores_within(root: str, max_entries: int = DEFAULT_MAX_ENTRIES, withi
                 return count, True, used
             used += 1
             try:
-                if not entry.is_dir():
+                if not _looked_at(entry, answers) or not entry.is_dir():
                     continue
             except OSError:
                 continue
@@ -99,8 +106,8 @@ def count_stores_within(root: str, max_entries: int = DEFAULT_MAX_ENTRIES, withi
     return count, False, used
 
 
-def count_stores(root: str, max_entries: int = DEFAULT_MAX_ENTRIES) -> Tuple[int, bool]:
+def count_stores(root: str, max_entries: int = DEFAULT_MAX_ENTRIES, answers: Callable[[str], bool] = None) -> Tuple[int, bool]:
     """(how many zarr stores lie under ``root``, whether the scan was cut short).
     A store is a directory named ``*.zarr`` or holding ``.zgroup`` / ``zarr.json``."""
-    count, truncated, _ = count_stores_within(root, max_entries)
+    count, truncated, _ = count_stores_within(root, max_entries, answers=answers)
     return count, truncated

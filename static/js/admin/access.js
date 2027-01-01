@@ -33,6 +33,8 @@ const REASON_TEXT = {
     invalid_url: 'not a valid URL',
     not_absolute: 'the stored path is not absolute',
     malformed: 'malformed',
+    folder_silent: 'not known now, a data folder does not answer',
+    not_followed: 'the server cannot follow this path',
 };
 
 export const kindText = (kind) => KIND_TEXT[kind] || String(kind);
@@ -48,6 +50,7 @@ export function summaryText(entry) {
     if (entry.restricted === null || entry.restricted === undefined) return 'unknown';
     if (!entry.restricted) return 'all';
     const n = entry.grants || 0;
+    if (entry.active === null) return `restricted: ${n} ${n === 1 ? 'grant' : 'grants'}`;
     const idle = n - (entry.active || 0);
     const text = `restricted: ${n} ${n === 1 ? 'grant' : 'grants'}`;
     return idle > 0 ? `${text} (${idle} inactive)` : text;
@@ -60,7 +63,7 @@ export function summaryText(entry) {
 export function accessCell(entry) {
     const text = summaryText(entry);
     const extras = [];
-    if (entry && entry.restricted && !(entry.active > 0)) extras.push(badge('reads nothing', 'danger'));
+    if (entry && entry.restricted && entry.active !== null && !(entry.active > 0)) extras.push(badge('reads nothing', 'danger'));
     if (entry && entry.policy_overrides > 0) {
         extras.push(badge(`${entry.policy_overrides} ${entry.policy_overrides === 1 ? 'override' : 'overrides'}`, 'info',
             'This user has settings of their own.'));
@@ -87,8 +90,8 @@ export function grantedToText(roots, root) {
  */
 export function grantRequest(mode, path) {
     const spec = GRANT_MODES.find((m) => m.id === mode);
-    const text = String(path || '').trim();
-    return spec && text ? { kind: spec.kind, path: text } : null;
+    const text = String(path || '');        // as it was typed: without a blank at its end it is another path
+    return spec && text.trim() ? { kind: spec.kind, path: text } : null;
 }
 
 /** "14 stores" or "at least 5,000 stores" for the effective-access line. */
@@ -110,6 +113,13 @@ export function checkText(result) {
     if (!result) return '';
     return `${result.allowed ? 'Allowed' : 'Not allowed'}: ${result.reason || ''}`.trim();
 }
+
+/** Said in the list of folders to choose from where the server does not know now which of them count. */
+const NOT_LISTED = 'A data folder does not answer, so the folders cannot be listed now. Type the path, or try again later.';
+
+/** Said above the grants after one was removed while others could not be compared with it. */
+export const MAY_BE_ANOTHER = 'Removed. A data folder does not answer: another grant in this list may be for the same folder. '
+    + 'Look at the list, or restrict or remove the user.';
 
 /** "added 2 grants" and the stores that were skipped, for a toast. */
 export function grantedText(reply, path) {
@@ -142,6 +152,7 @@ export async function mountAccessPanel(target, api, username, ctx = {}) {
     let checkPath = '';
     let checked = null;       // {result|error}
     let error = '';
+    const inDoubt = new Set();        // the paths of which a removal could not tell whether they are the same folder
     let confirming = null;    // 'restrict' | 'unrestrict': the change awaiting its second click
     const policyHost = h('div', { id: 'access-policy' });
     const say = (message, level = 'success') => { if (ctx.toast) ctx.toast(message, level); };
@@ -184,7 +195,7 @@ export async function mountAccessPanel(target, api, username, ctx = {}) {
     // One click on the box never changes who can read what: widening always asks, and so does
     // restricting a user who has no active grant (they lose everything at once).
     function askBeforeChange(on) {
-        const noGrant = !(info.grants || []).some((g) => g.active);
+        const noGrant = !(info.grants || []).some((g) => g.active || info.folder_silent);       // which of them count is not known then
         if (!on || noGrant) {
             confirming = on ? 'restrict' : 'unrestrict';
             draw();
@@ -216,7 +227,8 @@ export async function mountAccessPanel(target, api, username, ctx = {}) {
     };
 
     const revoke = (path) => attempt(async () => {
-        await api.access.revoke(username, path);
+        const reply = await api.access.revoke(username, path);
+        for (const one of (reply && reply.not_known) || []) inDoubt.add(one);
         say(`Revoked ${path}.`);
         await changed();
     });
@@ -234,8 +246,8 @@ export async function mountAccessPanel(target, api, username, ctx = {}) {
     }
 
     async function runCheck() {
-        const path = checkPath.trim();
-        if (!path) return;
+        const path = checkPath;
+        if (!path.trim()) return;
         try {
             checked = { result: await api.access.check(username, path) };
         } catch (e) {
@@ -249,7 +261,8 @@ export async function mountAccessPanel(target, api, username, ctx = {}) {
         try {
             if (!rootReal) {
                 const listing = await api.dataRoots.list();
-                browse = { roots: (listing.roots || []).filter((r) => r.active), error: '' };
+                const roots = listing.roots || [];       // `active` is null for all of them where one does not answer
+                browse = { roots: roots.filter((r) => r.active), error: roots.some((r) => r.active === null) ? NOT_LISTED : '' };
             } else {
                 const page = await api.dataRoots.datasets({ root: rootReal, folder });
                 browse = { root: rootReal, folder: folder || rootReal, entries: page.entries || [], more: !!page.more, error: '' };
@@ -325,6 +338,7 @@ export async function mountAccessPanel(target, api, username, ctx = {}) {
     }
 
     function effective() {
+        if (info.folder_silent) return null;
         const stores = info.stores;
         const grants = info.grants || [];
         const live = grants.filter((g) => g.active).length;
@@ -380,18 +394,23 @@ export async function mountAccessPanel(target, api, username, ctx = {}) {
             button(confirming === 'restrict' ? 'Restrict now' : 'Allow everything', confirmChange,
                 { tone: 'warning', name: 'confirm-access' }),
             button('Cancel', () => { confirming = null; draw(); }, { name: 'cancel-access' })) : null;
+        const silent = info.folder_silent ? h('div', { class: 'alert alert-warning py-2 mb-2', role: 'status', id: 'access-folder-silent',
+            text: 'As stored: a data folder does not answer. Which grants count now is not known. You can still change them.' }) : null;
         const note = admin
             ? 'Administrators read every dataset the server serves. They cannot be restricted.'
                 + (info.stored_restricted ? ' Stored as restricted: that applies again if their admin right is revoked.' : '')
             : info.restricted
-                ? ((info.grants || []).some((g) => g.active) ? null : 'Restricted with no active grant: this user reads nothing.')
+                ? (info.folder_silent || (info.grants || []).some((g) => g.active) ? null : 'Restricted with no active grant: this user reads nothing.')
                 : 'Not restricted: this user reads every dataset in the data directories. Grants below apply once you restrict them.';
-        setChildren(target, head, failure,
+        setChildren(target, head, failure, silent,
             h('div', { class: 'form-check mb-2', data: { setting: 'access.restricted' } }, on,
                 h('label', { class: 'form-check-label', for: 'access-restricted', text: 'Restricted to these datasets' }),
                 controlHelp('access.restricted', { describes: [on] })),
             confirmBox,
             note ? h('div', { class: `small mb-2 ${info.restricted && !admin ? 'text-danger' : 'text-muted'}`, id: 'access-note', text: note }) : null,
+            // it stays while one of them is in the list: that the folder answers again does not say that somebody looked
+            (info.grants || []).some((g) => inDoubt.has(g.path)) ? h('div', { class: 'alert alert-warning py-2 mb-2', role: 'status', id: 'access-may-be-another',
+                text: MAY_BE_ANOTHER }) : null,
             admin ? null : [grantsTable(), grantForm(), effective()],
             checker(),
             h('div', { class: 'small fw-semibold mb-1', text: `Settings for ${username}` }),

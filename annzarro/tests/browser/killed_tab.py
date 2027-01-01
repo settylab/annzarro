@@ -29,6 +29,8 @@ HOLD_READS = """(() => { const real = window.fetch.bind(window);
 STOP_NEXT = """(() => { try { if (sessionStorage.getItem('test-stop') !== '1') return; sessionStorage.removeItem('test-stop'); } catch { return; }
   window.fetch = () => new Promise(() => {}); window.stopped = true; })()"""
 HOLD = "() => sessionStorage.setItem('test-hold', '1')"
+#: the page writes nothing from here on, not that it goes either: its reload is that of a tab that ended (in every engine; KilledTab ends one, in Chromium)
+ENDS = "() => { Storage.prototype.setItem = Storage.prototype.removeItem = () => {}; }"
 #: the page is drawing, its restore marker stands and its reads are held
 DRAWING = "() => window.heldReads > 0 && !!localStorage.getItem('annzarro_restoring')"
 #: the page is started, and nothing in it draws

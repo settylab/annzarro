@@ -12,7 +12,7 @@ import { DatasetState } from '../utils/dataset-state.js';
 import * as LayoutMotion from '../utils/layout-motion.js';
 import { sameSubset } from '../utils/subset.js';
 import { collectTileIds } from '../utils/deeplink.js';
-import { diffViews, layoutStep, viewMismatch, viewDiffers } from '../utils/url-history.js';
+import { diffViews, layoutStep, viewMismatch, viewDiffers, viewJson, changedOver } from '../utils/url-history.js';
 
 /**
  * @param {{parseLink: Function, applyLink: Function, adoptStyle: Function, reconcileClosed: Function,
@@ -20,6 +20,7 @@ import { diffViews, layoutStep, viewMismatch, viewDiffers } from '../utils/url-h
  *   isLoadingDataset: Function, endDatasetLoad: Function, again: Function}} host - what the main.js closure holds; again(): another step came meanwhile
  */
 export function createHistoryApplier(host) {
+    let _entry = null;       // {datasetPath, view} the address held at the last step: a copy, for the plots built from the entry write the user's changes into its objects
     /**
      * Whether the cells last shown are some of a dataset that opens on every cell (it has no more cells than the subset threshold).
      * Asked of those cells themselves, not of the open dataset: another dataset may have been on its way when the step came.
@@ -33,16 +34,18 @@ export function createHistoryApplier(host) {
      * differs (utils/url-history.js diffViews): another dataset or other cells
      * open it as a link does; another arrangement rebuilds the layout; the
      * same arrangement rebuilds just the panels whose settings changed.
+     * `anew`: the step cut off a view still being built: none of its panels is kept, for they have not drawn.
      * @private
      */
-    async function _applyHistoryEntry() {
+    async function _applyHistoryEntry(anew) {
         let link = await host.parseLink();
+        _entry = structuredClone(link);
         if (!link) return null;      // no dataset in the address: not a view of ours
         // From here the entry decides which cells are shown. What still loads is the view left: were it to go on, its cells would come in place
         // while the entry's store is looked for, and an entry that names no cells would keep them
         host.endDatasetLoad();
         let target = link.view;
-        const open = DatasetState.get().status === 'open' && !host.noDataView() && !host.isLoadingDataset();
+        const open = !anew && DatasetState.get().status === 'open' && !host.noDataView() && !host.isLoadingDataset();
         const current = open ? host.openPath() : null;
         const samePath = !!current && link.datasetPath === host.labelOf(current);
         let subset = target && 'subset' in target ? target.subset : undefined;
@@ -54,9 +57,11 @@ export function createHistoryApplier(host) {
             subset = null;
             target = { ...target, subset: null };
             link = { ...link, view: target };
+            _entry = structuredClone(link);
         }
         const sameCells = subset === undefined || sameSubset(shown ? shown.subset : null, subset);
-        const live = open ? SessionManager.captureView() : null;
+        // a view whose question was left or not answered with "Open anyway" (view-history.js asks) opens as a link does, which asks again
+        const live = open && !(history.state && history.state.azAsks) ? SessionManager.captureView() : null;
         const diff = target && live ? diffViews(live, target, { samePath, sameSubset: sameCells })
             : { kind: 'reload' };
 
@@ -159,10 +164,16 @@ export function createHistoryApplier(host) {
     /** The restore marker is the step's from the moment the address is the entry's: a reload at any point of it opens that entry.
      *  Resolves to the entry's link when the user opened something else before its view stood, to `{failed: true}` when
      *  its dataset did not open, else to null. */
-    async function apply() {
+    async function apply(anew = false) {
         SessionManager.beginRestore('history', { known: true });
-        try { return await _applyHistoryEntry(); } finally { SessionManager.endRestore(); }
+        try { return await _applyHistoryEntry(anew); } finally { SessionManager.endRestore(); }
     }
 
-    return { apply };
+    /** The key of the last step's entry, as the address holds it, where the user changed something in its view while it loaded; null where not.
+     *  `cells`: they chose other cells, which an entry that names none cannot tell from its own. */
+    function changed(cells = false) {
+        if (!_entry || !_entry.view || host.noDataView() || host.labelOf(host.openPath()) !== _entry.datasetPath) return null;
+        return cells || changedOver(SessionManager.captureView(), _entry.view, (id) => PanelManager.getPanel(id)?.openedWith) ? `${_entry.datasetPath}\n${viewJson(_entry.view)}` : null;
+    }
+    return { apply, changed };
 }

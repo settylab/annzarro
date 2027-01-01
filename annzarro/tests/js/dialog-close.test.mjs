@@ -71,3 +71,17 @@ test('a hide after such a show takes it back', () => {
     modal.show(); modal.faded(); modal.hide(); modal.show(); modal.hide(); modal.gone();
     assert.equal(modal.isShown, false);
 });
+
+test('while a dialog opens, a focus that goes from a field of it to the dialog itself goes back to the field', () => {
+    const back = [], field = { focus: () => back.push('field') }, outside = { focus: () => back.push('outside') };
+    const el = { contains: (one) => one === field }, modal = new Modal(el);
+    const focus = (from) => { const e = new Event('focusin'); Object.defineProperty(e, 'target', { value: el }); Object.defineProperty(e, 'relatedTarget', { value: from }); doc.dispatchEvent(e); };
+    modal.show();
+    focus(null); focus(outside);
+    assert.deepEqual(back, [], 'no field of it had the focus');
+    focus(field);
+    assert.deepEqual(back, ['field']);
+    modal.faded();
+    focus(field);
+    assert.deepEqual(back, ['field'], 'a press beside the fields of an open dialog takes the focus from them');
+});

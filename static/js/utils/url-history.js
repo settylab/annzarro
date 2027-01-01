@@ -25,6 +25,8 @@
 
 import { collectTileIds } from './deeplink.js';
 import { removeLeaf } from './layout-tree.js';
+import { storedCamera } from './scene-camera.js';
+import { sameSubset } from './subset.js';
 
 /** Settled changes closer than this are one action. */
 export const MERGE_MS = 1200;
@@ -117,28 +119,55 @@ export function openingEntry({ written, snap, path, view }) {
     if (snap.raw) return null;
     let recorded;
     try { recorded = JSON.parse(snap.json); } catch { return null; }
+    if (snap.held) return holdsView(view, recorded) ? null : snap;      // a link that was not opened names less than the page writes
     return unrecordedChange(view, recorded) ? snap : null;
 }
 
 /**
  * The text a view is kept and compared by (the address sync's key): an empty zoom or camera (`viewport2D` / `viewport3D`
  * null) is written as no key at all, as the panels' own readers see it (viewOf): the draw sets that null by itself, and a view
- * that differs from the written one only by it is not a change to write.
+ * that differs from the written one only by it is not a change to write. A 3D camera is written as
+ * the plot stores it (storedCamera): an older view holds the one it opened with, one written by hand other digits or another order.
  * @param {Object} view - a view as SessionManager.captureView returns it
  * @returns {string}
  */
 export function viewJson(view) {
-  return JSON.stringify(view, (key, value) => ((key === 'viewport2D' || key === 'viewport3D') && value === null ? undefined : value));
+  return JSON.stringify(view, (key, value) => {
+    if (key !== 'viewport2D' && key !== 'viewport3D') return value;
+    return (value && key === 'viewport3D' ? storedCamera(value) : value) ?? undefined;
+  });
 }
 
-/** Whether two keys of a view (`path\nviewJson`) differ in the store record only, which is filled in as its fingerprint arrives. */
-export function sameButStore(a, b) {
-  const without = (key) => {
-    const [path, json] = key.split('\n');
-    return `${path}\n${json ? JSON.stringify({ ...JSON.parse(json), store: undefined }) : ''}`;
+/** The settings whose value is the page's own while their switch is on. */
+const FOLLOWS = { pointSize: 'autoPointSize', pointOpacity: 'autoPointOpacity' };
+
+/**
+ * The keys of a panel's settings whose value is the page's own now: the switch they follow is there and on. A type that keeps a key of
+ * that name without a switch (a Cell Count Plot's point size) holds the user's choice in it.
+ */
+const pagesOwn = (config) => Object.entries(FOLLOWS).filter(([, on]) => on in config && config[on] !== false).map(([k]) => k);
+
+/**
+ * The key of a view (`path\nviewJson`) without what the page fills in itself, which is no step of the user's: the store record, whose
+ * fingerprint arrives late, a value that follows its switch (a point size worked out again once a plot has settled), and `controlsVisible`
+ * true, which a panel built again writes where it had no key: controls are shown then as well.
+ */
+function withoutFilledIn(key) {
+  const settings = (config) => {
+    if (!config || typeof config !== 'object') return config;
+    const own = pagesOwn(config);
+    return Object.fromEntries(Object.entries(config).filter(([k, value]) => !own.includes(k) && !(k === 'controlsVisible' && value === true)));
   };
-  return without(a) === without(b);
+  const [path, json] = key.split('\n');
+  if (!json) return `${path}\n`;
+  const view = JSON.parse(json);
+  const configs = view.layout && view.layout.panelConfigs;
+  if (configs) view.layout.panelConfigs = Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, settings(config)]));
+  return `${path}\n${JSON.stringify({ ...view, store: undefined })}`;
 }
+
+/** Whether two keys of a view differ only in what the page fills in itself. */
+export const sameButFilledIn = (a, b) => withoutFilledIn(a) === withoutFilledIn(b);
 
 /** JSON with the keys of every object sorted: equal values give equal text. */
 export function stableStringify(value) {
@@ -177,13 +206,13 @@ export function comparable(config) {
 
 /**
  * The zoom or camera of a panel's saved settings, as a step compares it: ranges and camera only
- * (the fields they were made on are the panel's settings). Null when the plot is fitted.
+ * (the fields they were made on are the panel's settings). Null when the plot is fitted, or its camera is the one it opened with.
  */
 export function viewOf(config) {
   if (!config || typeof config !== 'object') return null;
   if (config.z) {
-    const v = config.viewport3D;
-    return v && v.eye ? { camera: { eye: v.eye, up: v.up, center: v.center } } : null;
+    const camera = storedCamera(config.viewport3D);
+    return camera ? { camera } : null;
   }
   const v = config.viewport2D;
   return v && (v.xrange || v.yrange) ? { x: v.xrange || null, y: v.yrange || null } : null;
@@ -382,4 +411,77 @@ export function unrecordedChange(live, recorded) {
     const a = (live && live.constants) || {};
     const b = (recorded && recorded.constants) || {};
     return (a.focusedGene || '') !== (b.focusedGene || '') || (a.focusedCell || '') !== (b.focusedCell || '');
+}
+
+/** The data types of a panel's axes whose column follows the focused gene and the focused cell, unless it is locked. The same rule as headless/sources.py. */
+const followers = (id) => (id.startsWith('cell-plot') ? ['layer', 'obsp'] : id.startsWith('gene-plot') ? ['varp', 'layer'] : []);
+
+/**
+ * An axis without what the page writes into it by itself: its title, its memory of earlier picks, the column that follows the focus, a switch that is off, and
+ * a column or a layer that `held`, the axis of the entry, leaves open.
+ */
+function chosenAxis(id, axis, held) {
+    if (!axis || typeof axis !== 'object') return axis;
+    const own = ['label', 'labelFull', 'history', ...(!axis.locked && followers(id).includes(axis.type) ? ['column'] : []), ...['column', 'layer'].filter((key) => (held?.[key] ?? '') === '')];
+    return Object.fromEntries(Object.entries(axis).filter(([key, value]) => !own.includes(key) && value !== null && value !== false && value !== '').map(([key, value]) => [key, key === 'column' ? String(value) : value]));
+}
+
+/** The settings a plot takes from the dataset or from its place on the page where its view names none. */
+const FILLED = ['x', 'y', 'z', 'color', 'equalAspect', 'controlsVisible'];
+
+/**
+ * Whether the screen shows the view of an entry with a change of the user's in it. What the entry does not name counts only where the panel opened with
+ * a value for it (a zoom has none) and has another now, and what the page may have filled in counts for none: in doubt nothing was changed, and Redo stays. A screen that does not have the
+ * entry's panels is another view.
+ * @param {function(string): ?Object} openedWith - the settings a panel had as it was made, by its id
+ */
+export function changedOver(live, entry, openedWith) {
+    if (!live || !entry || !entry.layout || viewMismatch(live, entry) !== null) return false;
+    // a colour of null says no more than none (null for `z` says that the plot is flat)
+    const named = Object.fromEntries(Object.entries(entry.layout.panelConfigs || {}).map(([id, config]) => [id, Object.fromEntries(Object.entries(config || {}).filter(([key, value]) => value !== null || key === 'z'))]));
+    const focus = entry.constants || {};
+    const settings = (id, config) => {
+        const was = openedWith(id) || {}, own = named[id] || {}, filled = [...FILLED, ...pagesOwn(config || {})];
+        const counts = (key) => key in own || !(filled.includes(key) || (was[key] === undefined && !key.startsWith('viewport')) || stableStringify(was[key] ?? null) === stableStringify(config[key] ?? null));
+        return Object.fromEntries(Object.entries(config || {}).filter(([key]) => counts(key)));
+    };
+    const ids = collectTileIds(live.layout.hierarchy || []), configs = live.layout.panelConfigs || {};
+    const panels = (of) => Object.fromEntries(ids.map((id) => [id, Object.fromEntries(Object.entries(of(id)).map(([key, value]) => [key, ['x', 'y', 'z', 'color'].includes(key) ? chosenAxis(id, value, named[id]?.[key]) : value]))]));
+    const view = { ...live, constants: Object.fromEntries(Object.entries(live.constants || {}).filter(([key]) => focus[key])),
+        layout: { ...live.layout, panelConfigs: panels((id) => settings(id, configs[id])) } };
+    const recorded = { ...entry, layout: { ...entry.layout, panelConfigs: panels((id) => named[id] || {}) } };
+    return unrecordedChange(view, recorded) || ('subset' in entry && !sameSubset(live.subset ?? null, entry.subset ?? null))
+        || stableStringify(live.sessionStyles || {}) !== stableStringify(entry.sessionStyles || {});
+}
+
+
+/**
+ * Whether the view `kept` holds all that the view of a link on the same dataset names: its cells, its panels as they are arranged, their settings, zoom and
+ * focus. A link names less than a page writes (it fills in the rest), so what only `kept` has is no difference.
+ */
+export function holdsView(kept, link) {
+    if (!kept || !link || !sameSubset(kept.subset ?? null, link.subset ?? null) || viewMismatch(kept, link) !== null) return false;
+    const within = (part, whole) => Object.entries(part || {}).every(([k, v]) => stableStringify(v ?? null) === stableStringify((whole || {})[k] ?? null));
+    const has = (kept.layout || {}).panelConfigs || {}, named = (link.layout || {}).panelConfigs || {};
+    return within(link.constants, kept.constants) && collectTileIds((link.layout || {}).hierarchy || []).every(id => within(comparable(named[id]), comparable(has[id]))
+        && (!viewOf(named[id]) || !viewDiffers(has[id], named[id])));
+}
+
+/**
+ * A link that names no focused gene (or cell) focuses the first one that a plot's unlocked column names, so that the plot draws what the
+ * link says and not the page's own first gene. Panel sets are not links: they follow the focus.
+ * @param {Object|null} view
+ * @returns {Object|null}
+ */
+export function focusFromLink(view) {
+    const constants = { ...view?.constants };
+    for (const [id, config] of Object.entries(view?.layout?.panelConfigs || {})) {
+        const [gene, cell] = followers(id);
+        for (const spec of gene ? [config?.x, config?.y, config?.z, config?.color] : []) {
+            if (!spec?.column || spec.locked) continue;
+            if (spec.type === gene) constants.focusedGene ||= spec.column;
+            if (spec.type === cell) constants.focusedCell ||= spec.column;
+        }
+    }
+    return view && { ...view, constants };
 }

@@ -62,6 +62,14 @@ test("formatFraction: two decimals in legends, three in hover, zeros dropped unl
   assert.ok(![0.01, 0.25, 0.999].some((v) => formatFraction(v).includes("%")));
 });
 
+test("formatFraction: a fraction that is not 0 never reads 0; one that did not is written as before", () => {
+  const texts = (digits) => [1e-7, 0.0002, 0.0004, 0.00049].map((v) => formatFraction(v, digits));
+  assert.deepEqual(texts(3), ["1e-7", "0.0002", "0.0004", "0.00049"]);
+  assert.deepEqual([0.002, 0.004, 0.0049].map((v) => formatFraction(v)), ["0.002", "0.004", "0.0049"]);
+  // rounded up to the last decimal, as before
+  assert.deepEqual([formatFraction(0.0005, 3), formatFraction(0.0008, 3), formatFraction(0.005), formatFraction(0.0125)], ["0.001", "0.001", "0.01", "0.01"]);
+});
+
 test("a symbol carries a plus exactly when the measure reads Expressed above; no two ids of one table share a symbol", () => {
   for (const [list, symbols] of [[STATISTIC_INFO, STAT_SYMBOLS], [METHOD_INFO, SCORE_SYMBOLS]]) {
     const seen = new Map();

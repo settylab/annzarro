@@ -115,7 +115,7 @@ const cellGene = Object.freeze({
         zeros: (percent) => `0 in ${percent}% of cells`,
         valueTitle: 'Value',
         cappedTag: 'Outliers capped',
-        cappedNote: (n) => `${fmt(n)} outliers are beyond the whiskers and not drawn: a plot draws at most 20,000, the most extreme of each box first. The boxes and their hover count them all.`,
+        cappedNote: (n) => `${fmt(n)} outliers are beyond the whiskers and not drawn: a box of single cells, or of a plot past the matrix limit, draws at most its 20 lowest and 20 highest values, and a plot at most 20,000, the most extreme of each box first. The boxes and their hover count them all.`,
         /** The control that says what one box holds (A.3): the label follows the mode. */
         arrangement: Object.freeze({
             label: Object.freeze({ box: 'One box per', violin: 'One violin per', swarm: 'One swarm per' }),
@@ -158,7 +158,7 @@ const cellGene = Object.freeze({
             }),
             why: Object.freeze({
                 notDrawn: 'Not drawn in Box and Violin.',
-                violinPoints: 'A violin draws no points.',
+                violinPoints: 'A violin draws no points.', violinWhiskers: 'A violin draws no whiskers.',
                 allValuesCells: 'Single cells are not loaded; outliers are drawn.',
                 valuesNotLoaded: 'The values are not loaded; outliers are drawn.',
                 eachColor: "Each box has its group's color.",
@@ -786,7 +786,7 @@ const countSets = Object.freeze({
 const progress = Object.freeze({
     /** An off-screen plot asks for nothing: the page computes it when it is on screen. */
     offScreen: 'Computes when this plot is on screen.',
-    offScreenTag: 'Not on screen',
+    offScreenTag: 'Not on screen', offScreenWork: 'new values, which are computed once this plot is on screen',
     ahead: (n) => `${hw.waitingAhead} ${n.toLocaleString('en-US')} ${n === 1 ? 'computation' : 'computations'} ahead.`,
     sharing: (n) => `${hw.sharing} ${n.toLocaleString('en-US')} other ${n === 1 ? 'computation' : 'computations'}.`,
     left: (duration, sharing) => `${duration} left${sharing ? ' while sharing' : ''}`,
@@ -1264,16 +1264,16 @@ const palette = Object.freeze({
     /** The strip picker (design 10): the legend at the foot of the list, and the count column of a palette that has no length. */
     legend: 'Underlined colors are colorblind-checked.',
     any: 'any',
-    /** The count column: "13 +" (the default goes on with generated colors), "20", "30" (+10 hidden: "+10"). */
+    /** The count column: "64" (the default's own length), "20", "30" (+10 hidden: "+10"). */
     countText: (strip) => (strip.sampled ? 'any' : `${strip.count}${strip.plus ? ' +' : ''}`),
     moreText: (n) => `+${n}`,
-    /** An option's accessible name: "Default colors, 13 colors, the first 10 colorblind-checked, then generated". */
+    /** An option's accessible name: "Default colors, 64 colors, the first 24 colorblind-checked". */
     optionName: (name, strip) => {
         if (!strip || strip.unknown) return name;
         if (strip.sampled) return `${name}, any number of colors`;
         const parts = [name, `${strip.count} ${strip.count === 1 ? 'color' : 'colors'}`];
-        if (strip.checked && strip.checked >= strip.count && !strip.plus) parts.push('colorblind-checked');
-        else if (strip.checked) parts.push(`the first ${strip.checked} colorblind-checked`);
+        if (strip.checkedCount >= strip.count && !strip.plus) parts.push('colorblind-checked');       // checkedCount: can exceed the blocks shown
+        else if (strip.checkedCount) parts.push(`the first ${strip.checkedCount} colorblind-checked`);
         if (strip.plus) parts.push('then generated');
         return parts.join(', ');
     },
@@ -1293,7 +1293,7 @@ const palette = Object.freeze({
             const why = safe ? `, which ${one ? 'is' : 'are'} not colorblind-checked` : '';
             return `${name} has ${k} colors. ${who} ${what}${why}.`;
         },
-        checked: (things, n) => (n === 11 ? `The first 10 colors are colorblind-checked. ${things.replace(/s$/, '')} 11 is not.` : `The first 10 colors are colorblind-checked. ${things} 11 to ${n} are not.`),
+        checked: (things, n) => (n === 25 ? `The first 24 colors are colorblind-checked. ${things.replace(/s$/, '')} 25 is not.` : `The first 24 colors are colorblind-checked. ${things} 25 to ${n} are not.`),
         past64: (things) => `More than 64 ${things}: colors repeat every 64.`,
         saved: (n) => `${n} ${n === 1 ? 'group keeps its saved color' : 'groups keep their saved colors'}.`,
         unknown: (id) => `Palette '${id}' is not in this version. The default colors are used.`

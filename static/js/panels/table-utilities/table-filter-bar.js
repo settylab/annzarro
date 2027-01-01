@@ -9,13 +9,40 @@
 import { Config } from '../../config.js';
 import { createPopover } from '../../ui/popover.js';
 import { lineSelectButton } from './line-select-ui.js';
-import { filterSummary } from './table-filter-words.js';
+import { filterSummary, withoutColumn } from './table-filter-words.js';
+import { isUntold, namesIn } from '../../utils/saved-names.js';
 
 /** Table panel id → its bar. */
 const BARS = new Map();
 
 /** The bar of the table panel `id`, if it has one. */
 export const filterBarOf = (id) => BARS.get(id) || null;
+
+/** SearchBuilder takes what is typed only a moment after the last key: a table that ends in that moment takes it now, for the next one is built from its filter. */
+export function takeTyped(dataTable) {
+    const take = (group) => {
+        for (const { criteria: it } of group.s.criteria) {
+            if (it.s.criteria) { take(it); continue; }
+            const how = it.s.conditions?.[it.s.condition], fields = it.dom.value;
+            if (!how || !Array.isArray(fields) || !fields.some((f) => f?.is('input')) || fields.some((f) => f?.is('select'))) continue;      // "between" has a word between its two
+            const typed = how.inputValue(fields, it);
+            if (JSON.stringify(typed) === JSON.stringify(it.s.value)) continue;
+            it.s.value = typed;
+            it.s.filled = how.isInputValid(fields, it);
+        }
+    };
+    try { take(dataTable.settings()[0]._searchBuilder.s.topGroup); } catch { /* no filter, or taken down already */ }
+}
+
+/** The first key in a field that says a condition is to be chosen again takes that text away. */
+function onFirstKey(e) {
+    if (!isUntold(e.target.value) || !e.target.closest?.('.dtsb-searchBuilder')) return;
+    e.target.value = '';
+    if (!e.inputType?.startsWith('delete')) return;
+    e.preventDefault();               // nothing is left to be deleted, and so nothing would be told
+    e.target.dispatchEvent(new Event('input', { bubbles: true }));
+}
+if (typeof document !== 'undefined') document.addEventListener('beforeinput', onFirstKey);
 
 /** F: the filter of the table under the pointer, else of the one with the focus; not while typing, not under a dialog. */
 function onKey(e) {
@@ -45,9 +72,10 @@ export function createFilterBar(id, rows, { after, line }) {
     const lineButton = lineSelectButton(id, rows);
 
     const lineText = element('button', { type: 'button', className: 'az-filter-line__text' });
+    const lineBlank = element('button', { type: 'button', className: 'btn btn-sm btn-link az-filter-line__blank' });      // leads to the condition without a column, which Clear would take with all others
     const lineCount = element('span', { className: 'az-filter-line__count' });
     const clear = element('button', { type: 'button', className: 'btn btn-sm btn-link az-filter-line__clear', textContent: 'Clear' });
-    line.append(lineText, lineCount, clear);
+    line.append(lineText, lineBlank, lineCount, clear);
 
     const search = element('div', { className: 'az-filter-search' });
     search.innerHTML = '<input type="search" class="form-control form-control-sm" placeholder="Search every column" aria-label="Search every column">'
@@ -65,12 +93,20 @@ export function createFilterBar(id, rows, { after, line }) {
     let table = null;           // { dataTable, settings, smartFor }, while a table stands
     let builder = null;         // SearchBuilder's box and the place it is kept while the pop-over is closed
     let home = null;
-    let focusAt = -1;           // across a rebuild with the pop-over open: the control with the focus, and its caret
+    let focusAt = null;         // across a rebuild with the pop-over open: finds the control that had the focus (`placeOf`), and its caret
     let caret = null;
     let missed = false;         // typed into the search while no table stood
     let waiting = '';           // what the foot says instead of a count while a rebuild waits for the user
 
-    const controls = () => [...search.parentElement.querySelectorAll('input, select, button')];
+    /** A way to find the control again in a filter that was built anew. By its condition: another one can have a list more or less by then. */
+    const placeOf = (field) => {
+        const all = (box, what) => [...(box?.querySelectorAll(what) || [])];
+        if (search.contains(field)) return () => field;
+        const row = field.closest('.dtsb-criteria'), kind = ['dtsb-data', 'dtsb-condition', 'dtsb-value'].find((name) => field.classList.contains(name));
+        if (!builder?.contains(field) || !row || !kind) return null;           // a button is not pressed by the next key
+        const nth = all(builder, '.dtsb-criteria').indexOf(row), at = all(row, `.${kind}`).indexOf(field);
+        return () => { const now = all(builder, '.dtsb-criteria')[nth]; return all(now, `.${kind}`)[at] || all(now, 'select, input').pop(); };
+    };
     const takeBuilder = () => { if (builder) builderSlot.append(builder); };
     // SearchBuilder places each group's AND/OR button by measuring the box, which measures nothing while it is kept out of
     // sight; its top group places them all again when told (not by a window resize, which it throttles)
@@ -79,9 +115,14 @@ export function createFilterBar(id, rows, { after, line }) {
     const titleSelects = () => {
         for (const select of builder?.querySelectorAll('select') || []) select.title = select.selectedOptions[0]?.textContent.trim() || '';
     };
-    builderSlot.addEventListener('change', () => queueMicrotask(titleSelects));
+    const held = () => !!table?.dataTable.table().container().closest('.table-panel')?.querySelector('.az-score-held');
+    builderSlot.addEventListener('change', (e) => queueMicrotask(() => {
+        titleSelects();
+        // with another sign the value is asked for anew: a refused condition holds the rows no more, which SearchBuilder draws only once it has one
+        if (held() && e.target.matches('.dtsb-condition')) table.dataTable.draw();
+    }));
     const pop = createPopover({
-        anchor: button, name: 'table-filter', title: 'Filter', wide: true, stay: true, fit: true, trigger: 'manual',
+        anchor: button, name: 'table-filter', title: 'Filter', wide: true, stay: true, fit: true, trigger: 'manual', onClose: () => paint(),
         render(body, ctl) {
             ctl.surface.dataset.table = id;
             body.append(search, builderSlot, foot);
@@ -126,17 +167,17 @@ export function createFilterBar(id, rows, { after, line }) {
 
     /** What is in effect, from the settings (a saved filter whose rows are held is in effect too). */
     function paint() {
-        let text = '', count = 0, drawn = 0, counted = '';
+        let text = '', count = 0, drawn = 0, counted = '', blank = 0;
         if (table) {
             const { dataTable, settings } = table;
             const term = settings.searchText || '';
-                        const summary = filterSummary(settings.searchBuilderConfig, settings.columns);
+            const summary = filterSummary(settings.searchBuilderConfig, settings.columns, namesIn(dataTable.settings()[0].aoColumns));
             count = summary.count + (term ? 1 : 0);
+            blank = pop.isOpen() ? 0 : withoutColumn(settings.searchBuilderConfig);        // not under the hand of who is choosing it
             drawn = summary.drawn;
             text = [term && `search "${term}"${settings.searchRegex ? ' (regex)' : ''}`, summary.text].filter(Boolean).join(' \u00b7 ');
             const info = dataTable.page.info();
-            const held = !!dataTable.table().container().closest('.table-panel')?.querySelector('.az-score-held');
-            counted = held ? '' : `${info.recordsDisplay.toLocaleString('en-US')} of ${info.recordsTotal.toLocaleString('en-US')} ${rows}`;
+            counted = held() ? '' : `${info.recordsDisplay.toLocaleString('en-US')} of ${info.recordsTotal.toLocaleString('en-US')} ${rows}`;
             if (document.activeElement !== input) input.value = term;
         }
         button.querySelector('.az-filter-count').textContent = count || '';
@@ -145,7 +186,10 @@ export function createFilterBar(id, rows, { after, line }) {
         lineButton.classList.toggle('is-on', drawn > 0);
         lineButton.title = `Line filter: draw a line on a plot of ${rows}. The side to the right of the line is filtered out of this table.`
             + (drawn ? ` ${drawn} drawn line${drawn > 1 ? 's' : ''} in effect.` : '');
-        line.hidden = !count;
+        line.hidden = !count && !blank;
+        lineText.hidden = clear.hidden = !count;
+        lineBlank.hidden = !blank;
+        lineBlank.textContent = blank > 1 ? `${blank} conditions have no column: choose one for each, or remove them.` : 'One condition has no column: choose one, or remove it.';
         lineText.textContent = text ? `\u25bd ${text}` : '';
         lineText.title = text;
         lineText.setAttribute('aria-label', count ? `Filtered by ${text}: ${counted}. Edit the filter` : '');
@@ -163,20 +207,22 @@ export function createFilterBar(id, rows, { after, line }) {
         input.focus();
     }
     lineText.addEventListener('click', (e) => { e.stopPropagation(); open(); });
+    lineBlank.addEventListener('click', (e) => { e.stopPropagation(); open(); builder?.querySelector('select.dtsb-data.dtsb-italic')?.focus(); });
     // search and conditions go in one click, so one step takes them back
     clear.addEventListener('click', () => {
         if (!table) return;
         const all = builder?.querySelector('.dtsb-clearAll');
         input.value = '';
         applySearch();
-        all?.click();
+        if (all) all.click();
+        else table.settings.searchBuilderConfig = { criteria: [] };       // of a table that could not be built with its filter: built again without
     });
 
     /** The focus goes back into the same control of the table built again. A list keeps its keys, as the text field it replaced
      * did: the page has shortcuts on letters. */
     function giveFocusBack() {
-        const field = controls()[focusAt];
-        focusAt = -1;
+        const field = focusAt?.();
+        focusAt = null;
         if (!field) return;
         field.focus({ preventScroll: true });
         if (field.tagName === 'INPUT') { if (caret) field.setSelectionRange(...caret); return; }
@@ -196,7 +242,7 @@ export function createFilterBar(id, rows, { after, line }) {
         keepFocus() {
             if (!pop.isOpen()) return;
             const field = document.activeElement;
-            focusAt = controls().indexOf(field);
+            focusAt = placeOf(field);
             caret = field.tagName === 'INPUT' && field.selectionStart !== null ? [field.selectionStart, field.selectionEnd] : null;
             if (builder?.contains(field)) input.focus({ preventScroll: true });
         },
@@ -227,13 +273,14 @@ export function createFilterBar(id, rows, { after, line }) {
                 titleSelects();
                 giveFocusBack();
             }
-            focusAt = -1;
+            focusAt = null;
             dataTable.on('draw.dt.azFilterBar', paint);
             dataTable.one('destroy.dt', () => {
-                if (focusAt < 0) bar.keepFocus();
+                if (!focusAt) bar.keepFocus();
                 dataTable.off('.azFilterBar');
                 builder?.remove();
                 table = builder = home = null;
+                lineCount.textContent = foot.textContent = '';      // of rows that are gone: the next table counts its own, and there may be none
             });
             if (missed) { missed = false; applySearch(); }
             paint();

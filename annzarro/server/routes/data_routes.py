@@ -5,11 +5,14 @@ This module contains routes for accessing AnnData matrix data,
 including X, obs, var, obsm, varm, obsp, varp, etc.
 """
 
+import contextlib
 import errno
 import os
 import logging
 import time
 import numpy as np
+from annzarro.utils import json_bounds
+from functools import partial
 from pathlib import Path
 from flask import jsonify, request, current_app as app
 import json
@@ -22,6 +25,7 @@ from ...core import zarr_reader
 from ...core.user_error import client_text, is_own, public_message
 from annzarro.utils.host_words import hw
 from ...core.zarr_reader import ZarrFormatError, UnsupportedEncodingError
+from ...core import axis_marks
 from ...core import process_file
 from ...core import get_reader
 from ...core import name_index
@@ -30,8 +34,8 @@ from ...core import read_guard
 from ...core.read_guard import ReadTooLargeError, ReadBusyError
 from ...core.h5ad_write_flag import StaleWriteFlagError
 from ...core import subset as cell_subset
-from .. import access, atomic_store, confinement, panel_sets, permissions, session_quota, session_store
-from .. import http_cache, listing_probes, path_display, request_body
+from .. import access, atomic_store, axis_guard, confinement, panel_sets, permissions, session_quota, session_store
+from .. import disk_looks, http_cache, listing_probes, path_display, request_body, storage_look
 from . import compute_stream, dataset_folders, dataset_lookup
 from ...core.array_response import wants_binary, wants_codes, numeric_json_text
 from ...core import obsp_row
@@ -471,7 +475,7 @@ def _check_request(dataset_path, reader, slot, key=None, rows=None, cols=None, c
             raise DataRequestError(404, "key_not_found", f"No {field} key '{key}' in this dataset.")
     if columns and slot in ("obs", "var"):
         known = metadata.get(f"{slot}_columns")
-        missing = [c for c in columns if known is not None and c not in known]
+        missing = [c for c in columns if known is not None and c not in known and c != "_index"]        # the names, whatever their column is called
         if missing:
             # a group of columns asked for by its own name (an old link): say which names the dataset has
             hints = [", ".join(k for k in known if k.startswith(c + "/"))[:200] for c in missing]
@@ -608,6 +612,7 @@ def register_data_routes(app, api_version):
     read_guard.configure_pairwise(app.config.get("max_pairwise_response_elements"),
                                   app.config.get("max_response_elements"))
     compute_stream.configure(app.config.get("compute_budget_mb"), app.config.get("group_code_cache_mb"))
+    axis_marks.configure(app.config.get("watch_names", True))
     # Sharing and the subset places exist for a server other people use. On a
     # single-user server (the desktop app, `annzarro start` on loopback without
     # login) its one user is everyone: they get the whole budget and every thread.
@@ -1609,7 +1614,7 @@ def register_data_routes(app, api_version):
             return _reader_error_response(exc, dataset_path_str)
         subset = reader.subset if isinstance(reader, cell_subset.SubsetView) and entity == "cells" else None
         searched = subset if scope == "subset" else None
-        index_key = entity if searched is None else f"cells@{searched.spec.key()}"
+        index_key = entity if searched is None else f"cells@{cell_subset.kept_as(dataset_path_str, searched)}"
         load_names = _name_loader(reader.base if searched is None and isinstance(reader, cell_subset.SubsetView)
                                   else reader, dataset_path_str, entity, searched)
         return jsonify({"state": name_index.index_state(dataset_path_str, index_key, load_names)})
@@ -1705,7 +1710,7 @@ def register_data_routes(app, api_version):
             searched = subset if scope == "subset" else None
             if subset is not None and searched is None:
                 reader = reader.base
-            index_key = entity if searched is None else f"cells@{searched.spec.key()}"
+            index_key = entity if searched is None else f"cells@{cell_subset.kept_as(dataset_path_str, searched)}"
             load_names = _name_loader(reader, dataset_path_str, entity, searched)
 
             # The first names ask for no index: a picker lists them as soon as
@@ -1754,6 +1759,8 @@ def register_data_routes(app, api_version):
             match["index"], match["row"] = position, int(row)
         return jsonify(result)
 
+    axis_guard.install(app, f"/api/{api_version}/data/")
+
     @app.before_request
     def _refuse_unapplied_subset():
         if "subset" in request.args and request.endpoint in _SUBSET_UNAWARE_ENDPOINTS:
@@ -1792,7 +1799,9 @@ def register_data_routes(app, api_version):
             server's threshold/size/seed, "features": what the cell-axis
             routes understand beyond rows= (SUBSET_FEATURES)}. With no
             subset (all cells, or "auto" below the threshold) subset and
-            key are null and n is n_total.
+            key are null and n is n_total. "mark": what these cells and the
+            genes are known by; sent back as ``mark=`` with each request that
+            goes by their place (core/axis_marks.py).
         """
         dataset_path_str = request.args.get("dataset_path")
         if not dataset_path_str:
@@ -1811,9 +1820,11 @@ def register_data_routes(app, api_version):
                             pruned = carried.key()
                     except cell_subset.SubsetError as exc:
                         raise DataRequestError(exc.status, exc.reason, exc.message)
+            asked = axis_guard.begin(dataset_path_str)
             reader = _reader_for(dataset_path_str, subset_raw=pruned)
-            if isinstance(reader, cell_subset.SubsetView):
-                body = reader.subset.describe()
+            part = reader.subset if isinstance(reader, cell_subset.SubsetView) else None
+            if part is not None:
+                body = part.describe()
             else:
                 shape = (reader.get_metadata(dataset_path_str) or {}).get("shape") or (0,)
                 n_total = int(shape[0])
@@ -1821,6 +1832,9 @@ def register_data_routes(app, api_version):
                         "n_eligible": n_total}
             body["defaults"] = cell_subset.defaults(app.config)
             body["features"] = list(SUBSET_FEATURES)
+            if asked.now is not None:          # what the page sends with each number of these cells (core/axis_marks.py)
+                body["mark"] = f"{asked.names}.{axis_marks.rows(part)}"
+                axis_marks.reckon_soon(dataset_path_str, asked.now)
             if report is not None:
                 body["carry"] = report
             # the spec, its key and the report repeat the condition as it was sent
@@ -2175,11 +2189,12 @@ def register_data_routes(app, api_version):
                         break
                     names.append(found.name)
             skipped = panel_sets.state_folders_in(app.config, directory_path, names)
+            stands = confinement.answering()
             for entry in sorted(set(names).difference(skipped)):
                 entry_path = os.path.join(directory_path, entry)
                 
-                # Skip if not a directory
-                if not os.path.isdir(entry_path):
+                # Skip if its storage does not answer, or it is not a directory
+                if not stands(entry_path) or not os.path.isdir(entry_path):
                     continue
 
                 # A link a hosted server would refuse to open is not offered
@@ -2278,6 +2293,8 @@ def register_data_routes(app, api_version):
             # existed hid every store placed directly in the data directory.
             datasets_dir = os.path.join(data_dir, "datasets")
             restricted = access.restricted_user()
+            if not restricted and not disk_looks.stands(data_dir):
+                return storage_look.does_not_answer()
             if restricted:
                 # the first level of each granted folder, and each granted store: never the data directory
                 search = dataset_folders.granted_sources(restricted)
@@ -2296,6 +2313,10 @@ def register_data_routes(app, api_version):
                 # Skip hidden files and directories
                 if entry.startswith('.'):
                     return None
+
+                if not disk_looks.stands(entry_path):
+                    silent = dataset_folders.silent_entry(data_dir, parent, entry)
+                    return silent if silent and silent["kind"] == "store" else None
 
                 # A link a hosted server would refuse to open is not offered
                 if not confinement.listable(app.config, entry_path):
@@ -2384,7 +2405,7 @@ def register_data_routes(app, api_version):
             zarr_stores = access.filter_entries(zarr_stores)
             zarr_stores.sort(key=lambda x: x["name"])
             
-            return jsonify(zarr_stores)
+            return access.list_not_known(zarr_stores) or jsonify(zarr_stores)
         except Exception as e:
             logger.error(f"Error listing datasets: {e}")
             return jsonify({"error": "Failed to list datasets"}), 500
@@ -2438,16 +2459,16 @@ def register_data_routes(app, api_version):
         """
         Read a stored panel set for a permission check.
 
-        Returns None when the file does not exist. A file that exists but
+        Returns None when the file does not exist (and raises where the disk
+        does not say, session_store.is_there). A file that exists but
         cannot be parsed is returned as an empty dict: it has no recorded
         owner, so it is treated like a legacy set (admin-only), never as
         absent -- absent would let anyone overwrite it.
         """
-        if not os.path.exists(file_path):
+        if not session_store.is_there(file_path):
             return None
         try:
-            with open(file_path, 'r', encoding="utf-8") as f:
-                data = json.load(f)
+            data = json.loads(_bytes_of(file_path))
             return data if isinstance(data, dict) else {}
         except Exception as e:
             logger.warning(f"Unreadable session file {file_path}: {e}")
@@ -2465,10 +2486,47 @@ def register_data_routes(app, api_version):
         user = access.restricted_user()
         return bool(user) and data is not None and not access.panelset_visible(user, data)
 
-    def _unreadable_dataset_of(data, sent=False):
-        """The first dataset of ``data`` the (restricted) requester may not read, else None."""
+    def _bytes_of(file_path):
+        """What stands there, None where nothing does."""
+        if session_store.is_there(file_path):
+            with contextlib.suppress(FileNotFoundError), open(file_path, "rb") as f:       # it may go meanwhile
+                return f.read()
+        return None
+
+    def _is_anothers(data):
+        """Whether the stored panel set ``data`` is not the (restricted) requester's own. It asks no disk: what may be said of such a set is
+        looked up once the lock of the sets is left, so that nobody waits for it."""
         user = access.restricted_user()
-        return access.unreadable_dataset(user, data, sent=sent) if user else None
+        return bool(user) and data is not None and data.get("owner") != user
+
+    def _refused_for_its_datasets(data, sent=False, hidden=None):
+        """The reply where the (restricted) requester may not read every dataset of the panel set ``data``, else None. ``hidden``: the reply for a set
+        of another user, which is not there for them. That a disk does not answer is said only of what is given to them by its name."""
+        user = access.restricted_user()
+        if not user or data is None:
+            return None
+        unread = list(access.unreadable_datasets(user, data, sent=sent, answers=confinement.answering()))
+        if not unread:
+            return None
+        grants = access.grants_of(user)
+        if not any(known for _, _, known in unread) and all(grants.names(path) for _, path, _ in unread):
+            return storage_look.does_not_answer()
+        return hidden if hidden is not None and data.get("owner") != user else access.not_found(unread[0][0])
+
+    @contextlib.contextmanager
+    def _locked_as_looked_at(sessions_dir, file_path, look):
+        """The lock of the panel sets, with the set that stands at ``file_path`` (None where none does) and what ``look(stored)`` said of that very set:
+        it may wait for a disk, so it is asked before. The set is read again under the lock, and that is what is given; where it is another one by
+        then, the look is made anew, and after three it is "busy"."""
+        for _ in range(3):
+            seen = _bytes_of(file_path)
+            said = look(None if seen is None else json.loads(seen))
+            with session_store.locked(sessions_dir):
+                stored = _bytes_of(file_path)
+                if stored == seen:
+                    yield None if stored is None else json.loads(stored), said
+                    return
+        raise atomic_store.LockTimeout("this panel set is being changed")
 
     def _without_layout(payload):
         """``payload`` without the sessions directory's path when a restricted user asks."""
@@ -2483,6 +2541,9 @@ def register_data_routes(app, api_version):
         return jsonify({"error": "A panel set with that name already exists. Choose another name.",
                         "reason": "name_taken"}), 409
 
+    def _autosaves_name():
+        return jsonify({"error": "That name belongs to an autosave, which a save does not overwrite. Choose another name.", "reason": "autosave"}), 409
+
     def _write_session(file_path, session_data, sessions_dir):
         """Write a panel set, after the quotas (session_quota.py) allow it.
 
@@ -2490,10 +2551,30 @@ def register_data_routes(app, api_version):
         the set to this write. Raises session_quota.QuotaRefused, which the
         error handler answers 409.
         """
-        body = json.dumps(session_data, indent=2)
+        body = json.dumps(session_data, indent=json_bounds.layout(session_data, 2))          # as it is written
         owner, _ = permissions.current_user()
         session_quota.check(app.config, sessions_dir, file_path, owner, len(body.encode("utf-8")))
         session_store.write(file_path, session_data)
+
+    @app.errorhandler(session_store.Unsure)
+    def _unsure(error):
+        logger.error(f"Panel sets: {error} ({error.__cause__})")
+        return jsonify({"error": "The server could not read whether a panel set of this name exists, so nothing was saved. Try again.",
+                        "reason": "unsure"}), 503
+
+    @app.errorhandler(panel_sets.NotKnown)
+    def _sets_not_known(error):
+        logger.error(f"Panel sets: {error}")
+        return jsonify({"error": "The storage of the panel sets cannot be read now, so nothing was listed or changed. Try again.",
+                        "reason": "unsure"}), 503
+
+    def _text(value, otherwise=""):
+        """``value`` where it is text, else ``otherwise``: a stored file may hold anything."""
+        return value if isinstance(value, str) else otherwise
+
+    def _given(data):
+        """The fields of a sent panel set that the list shows as text, where it has them."""
+        return [field for field in ("timestamp", "dataset", "datasetName") if data.get(field) is not None]
 
     def _not_text(data, *fields):
         """The refusal (400) that names the first of ``fields`` which is not text, or None."""
@@ -2514,6 +2595,9 @@ def register_data_routes(app, api_version):
             "dataset": "Dataset path",
             ...
         }
+
+        A set of that name is replaced only when ``overwrite`` says so: the ``version`` a refusal named (that very
+        state of the set), or ``true`` (whatever is there). Else 409 with ``reason`` "exists" and ``taken``.
         
         Returns:
             JSON response with save status
@@ -2537,9 +2621,10 @@ def register_data_routes(app, api_version):
             
             # A saved set is never an autosave (those live in the browser and are not overwritten by a save)
             session_data.pop("isAutosave", None)
+            overwrite = session_data.pop("overwrite", None)
 
             # Add timestamp if not present
-            if "timestamp" not in session_data:
+            if session_data.get("timestamp") is None:
                 from datetime import datetime
                 session_data["timestamp"] = datetime.now().isoformat()
             
@@ -2555,27 +2640,41 @@ def register_data_routes(app, api_version):
             
             if access.is_restricted_requester():
                 path_display.scrub_panel_set(session_data)     # no hint of where this server keeps the store, and no answer to one
-            unreadable = _unreadable_dataset_of(session_data, sent=True)
-            if unreadable is not None:
-                return access.not_found(unreadable)
+            refusal = _refused_for_its_datasets(session_data, sent=True)
+            if refusal is not None:
+                return refusal
+            refusal = _not_text(session_data, *_given(session_data))
+            if refusal:
+                return refusal
             if access.is_restricted_requester():
                 path_display.stored_names(access.restricted_user(), session_data)
 
             with session_store.locked(sessions_dir):
                 # Saving over an existing set replaces it: same rule as delete
                 existing = _read_stored_session(session_file)
+                anothers = _is_anothers(existing)
+                if not anothers:
+                    if existing is not None and existing.get("isAutosave") is True:
+                        return _autosaves_name()
+                    if not permissions.can_modify(existing):
+                        return permissions.forbidden("overwrite", session_data["name"], existing)
+                    version = session_store.version_of(session_file) if existing is not None else None
+                    if version is not None and overwrite is not True and overwrite != version:
+                        return jsonify({"error": f"A panel set named '{session_data['name']}' already exists and was not replaced: choose another name, "
+                                                 "or reload the page and save again; a program that means to replace it sends the "
+                                                 "version given here as \"overwrite\".",
+                                        "reason": "exists",
+                                        "taken": {"name": _text(existing.get("name"), session_data["name"]), "owner": existing.get("owner"), "version": version}}), 409
+                    permissions.stamp_session(session_data, existing, texts_by=access.restricted_user())
+            
+                    # Save session file
+                    _write_session(session_file, session_data, sessions_dir)
+
+            if anothers:
                 if _hidden_from_requester(existing):
                     return _name_taken()
-                if isinstance(existing, dict) and existing.get("isAutosave") is True:
-                    return jsonify({"error": "That name belongs to an autosave, which a save does not overwrite. "
-                                             "Choose another name.", "reason": "autosave"}), 409
-                if not permissions.can_modify(existing):
-                    return permissions.forbidden("overwrite", session_data["name"], existing)
-                permissions.stamp_session(session_data, existing, texts_by=access.restricted_user())
-            
-                # Save session file
-                _write_session(session_file, session_data, sessions_dir)
-            
+                return _autosaves_name() if existing.get("isAutosave") is True else permissions.forbidden("overwrite", session_data["name"], existing)
+
             # Notice if sanitization changed the name
             message = f"Session saved as {session_data['name']}"
             if original_name != session_data["name"]:
@@ -2587,7 +2686,7 @@ def register_data_routes(app, api_version):
                 "file": session_file,
                 "sanitized_name": session_data["name"]
             }))
-        except (RequestEntityTooLarge, session_quota.QuotaRefused, atomic_store.LockTimeout, request_body.NestedTooDeeply):
+        except (RequestEntityTooLarge, session_quota.QuotaRefused, atomic_store.LockTimeout, request_body.NestedTooDeeply, session_store.Unsure):
             raise
         except OSError as e:
             logger.error(f"Error saving session: {e}")
@@ -2615,7 +2714,7 @@ def register_data_routes(app, api_version):
             
             # List session files (parsed again only when one changed)
             sessions = []
-            restricted = access.restricted_user()
+            restricted, answers = access.restricted_user(), confinement.answering()
             for entry in sorted(os.listdir(sessions_dir)):
                 if entry.endswith(".json"):
                     session_path = os.path.join(sessions_dir, entry)
@@ -2630,34 +2729,38 @@ def register_data_routes(app, api_version):
                         continue
                     session_data = stored.data
                     # A restricted user is listed their own sets and those on datasets they can read
-                    if restricted and not access.panelset_visible(restricted, session_data):
+                    unread = list(access.unreadable_datasets(restricted, session_data, answers=answers)) if restricted else ()
+                    if unread and session_data.get("owner") != restricted:
                         continue
                     # Include basic information
                     item = {
-                        "name": session_data.get("name", entry.replace(".json", "")),
-                        "dataset": session_data.get("dataset", ""),
-                        "timestamp": session_data.get("timestamp", ""),
-                        "datasetName": session_data.get("datasetName", ""),
+                        "name": _text(session_data.get("name"), entry[:-len(".json")]),
+                        "dataset": _text(session_data.get("dataset")),
+                        "timestamp": _text(session_data.get("timestamp")),
+                        "datasetName": _text(session_data.get("datasetName")),
                         "styleOnly": session_data.get("styleOnly") is True,
                         "file": session_path,
-                        "owner": session_data.get("owner"),
-                        "created_at": session_data.get("created_at"),
-                        "modified_at": session_data.get("modified_at"),
+                        "owner": _text(session_data.get("owner"), None),
+                        "created_at": _text(session_data.get("created_at"), None),
+                        "modified_at": _text(session_data.get("modified_at"), None),
                         "can_modify": permissions.can_modify(session_data)
                     }
                     if restricted:
-                        # their own set on a dataset they can no longer read stays listed, flagged
-                        item["dataset_available"] = access.panelset_available(restricted, session_data)
+                        # their own set on a dataset they can no longer read stays listed, flagged; nothing is said while a disk does not tell
+                        if not unread or any(known for _, _, known in unread):
+                            item["dataset_available"] = not unread
                         _without_layout(item)
                     sessions.append((item, restricted is not None and stored.texts_by == restricted))
             
             # Sort sessions by timestamp (newest first)
-            sessions.sort(key=lambda x: x[0].get("timestamp", ""), reverse=True)
+            sessions.sort(key=lambda x: x[0]["timestamp"], reverse=True)
             for item, mine in sessions:
                 if mine:
                     item.update({field: path_display.own(item[field]) for field in ("dataset", "timestamp", "datasetName")})
             
             return jsonify([item for item, _ in sessions])
+        except session_store.Unsure:
+            raise
         except Exception as e:
             logger.error(f"Error listing sessions: {e}")
             return jsonify({"error": "Failed to list sessions"}), 500
@@ -2707,6 +2810,8 @@ def register_data_routes(app, api_version):
             with open(file_path, 'r', encoding="utf-8") as f:
                 session_data = json.load(f)
             return jsonify(path_display.set_shown(session_data))
+        except session_store.Unsure:
+            raise
         except Exception as e:
             logger.error(f"Error loading session: {e}")
             return jsonify({"error": "Failed to load session"}), 500
@@ -2749,27 +2854,30 @@ def register_data_routes(app, api_version):
                 file_path = os.path.join(sessions_dir, f"{sanitized_name}.json")
             
             with session_store.locked(sessions_dir):
-                # Check if file exists (a set the requester may not see is the same 404)
-                if not os.path.exists(file_path) or _hidden_from_requester(_read_stored_session(file_path)):
-                    return jsonify({"error": f"Session file not found: {sanitized_name if 'sanitized_name' in locals() else os.path.basename(file_path)}"}), 404
-            
-                # Verify again that file is within sessions directory (belt and suspenders)
-                if not _is_safe_session_path(file_path, sessions_dir):
-                    return jsonify({"error": "Cannot delete file outside sessions directory"}), 403
-            
-                existing = _read_stored_session(file_path)
-                if not permissions.can_modify(existing):
-                    display_name = session_name or os.path.basename(file_path)[:-len(".json")]
-                    return permissions.forbidden("delete", display_name, existing)
-                
-                # Delete the file
-                os.remove(file_path)
-            
+                existing = _read_stored_session(file_path) if os.path.exists(file_path) else None
+                anothers = _is_anothers(existing)
+                if existing is not None and not anothers:
+                    # Verify again that file is within sessions directory (belt and suspenders)
+                    if not _is_safe_session_path(file_path, sessions_dir):
+                        return jsonify({"error": "Cannot delete file outside sessions directory"}), 403
+
+                    if not permissions.can_modify(existing):
+                        return permissions.forbidden("delete", session_name or os.path.basename(file_path)[:-len(".json")], existing)
+
+                    # Delete the file
+                    os.remove(file_path)
+
+            # A set the requester may not see is the same 404
+            if existing is None or anothers and _hidden_from_requester(existing):
+                return jsonify({"error": f"Session file not found: {sanitized_name if 'sanitized_name' in locals() else os.path.basename(file_path)}"}), 404
+            if anothers:
+                return permissions.forbidden("delete", session_name or os.path.basename(file_path)[:-len(".json")], existing)
+
             return jsonify({
                 "status": "success",
                 "message": f"Session {path_display.own(session_name) or os.path.basename(file_path)} deleted successfully"
             })
-        except atomic_store.LockTimeout:
+        except (atomic_store.LockTimeout, session_store.Unsure):
             raise
         except Exception as e:
             logger.error(f"Error deleting session: {e}")
@@ -2827,14 +2935,17 @@ def register_data_routes(app, api_version):
             
             # a file is handed on: no absolute path, no field names (core/dataset_panel_sets.py shared_set)
             shown = shared_set(session_data)
+            indent = json_bounds.layout(shown, 2)
             if access.is_restricted_requester():
                 # and the stored file names the server that saved it; a restricted user is given the set without that
-                shown = path_display.set_shown(shown, indent=2)
+                shown = path_display.set_shown(shown, indent=indent)
             from flask import Response
-            reply = Response(json.dumps(shown, indent=2), mimetype='application/json')
+            reply = Response(json.dumps(shown, indent=indent), mimetype='application/json')
             reply.headers.set("Content-Disposition", "attachment", filename=f"{download_name}.json")
             return reply
                 
+        except session_store.Unsure:
+            raise
         except Exception as e:
             logger.error(f"Error exporting session: {e}")
             return jsonify({"error": "Failed to export session"}), 500
@@ -2878,6 +2989,8 @@ def register_data_routes(app, api_version):
                 "owner": existing.get("owner") if exists else None,
                 "can_modify": permissions.can_modify(existing)
             })
+        except session_store.Unsure:
+            raise
         except Exception as e:
             logger.error(f"Error checking session existence: {e}")
             return jsonify({"error": "Failed to check session existence"}), 500
@@ -2927,22 +3040,16 @@ def register_data_routes(app, api_version):
             if not _is_safe_session_path(old_file_path, sessions_dir):
                 return jsonify({"error": "Invalid session file path"}), 400
             
-            with session_store.locked(sessions_dir):
+            unseen = jsonify({"error": f"Session not found: {old_name}"}), 404
+            with _locked_as_looked_at(sessions_dir, old_file_path, partial(_refused_for_its_datasets, hidden=unseen)) as (session_data, refusal):
                 # Check if old file exists
-                if not os.path.exists(old_file_path):
-                    return jsonify({"error": f"Session not found: {old_name}"}), 404
-            
-                # Load session data
-                with open(old_file_path, 'r', encoding="utf-8") as f:
-                    session_data = json.load(f)
+                if session_data is None:
+                    return unseen
                 author = permissions.texts_writer(session_data)
 
                 # A set the requester may not see is the same 404; one whose dataset they cannot read is not renamed
-                if _hidden_from_requester(session_data):
-                    return jsonify({"error": f"Session not found: {old_name}"}), 404
-                unreadable = _unreadable_dataset_of(session_data)
-                if unreadable is not None:
-                    return access.not_found(unreadable)
+                if refusal is not None:
+                    return refusal
                 if access.is_restricted_requester():
                     path_display.scrub_panel_set(session_data)
             
@@ -2963,7 +3070,7 @@ def register_data_routes(app, api_version):
                     return jsonify({"error": "Invalid new session name"}), 400
             
                 # Check if new file already exists
-                if os.path.lexists(new_file_path) and old_file_path != new_file_path:
+                if old_file_path != new_file_path and session_store.is_there(new_file_path):
                     return jsonify({
                         "status": "conflict",
                         "message": f"Session with name '{new_name}' already exists."
@@ -2988,7 +3095,7 @@ def register_data_routes(app, api_version):
                 "sanitized_old_name": sanitized_old_name,
                 "sanitized_new_name": sanitized_new_name
             }))
-        except (RequestEntityTooLarge, atomic_store.LockTimeout, request_body.NestedTooDeeply):
+        except (RequestEntityTooLarge, atomic_store.LockTimeout, request_body.NestedTooDeeply, session_store.Unsure):
             raise
         except Exception as e:
             logger.error(f"Error renaming session: {e}")
@@ -3060,7 +3167,7 @@ def register_data_routes(app, api_version):
                 "owner": owner,
                 "previous_owner": previous,
             })
-        except (RequestEntityTooLarge, atomic_store.LockTimeout):
+        except (RequestEntityTooLarge, atomic_store.LockTimeout, session_store.Unsure):
             raise
         except Exception as e:
             logger.error(f"Error assigning session owner: {e}")
@@ -3111,22 +3218,16 @@ def register_data_routes(app, api_version):
             if not _is_safe_session_path(source_file_path, sessions_dir):
                 return jsonify({"error": "Invalid source session file path"}), 400
             
-            with session_store.locked(sessions_dir):
+            unseen = jsonify({"error": f"Session not found: {source_name}"}), 404
+            with _locked_as_looked_at(sessions_dir, source_file_path, partial(_refused_for_its_datasets, hidden=unseen)) as (session_data, refusal):
                 # Check if source file exists
-                if not os.path.exists(source_file_path):
-                    return jsonify({"error": f"Session not found: {source_name}"}), 404
-            
-                # Load session data
-                with open(source_file_path, 'r', encoding="utf-8") as f:
-                    session_data = json.load(f)
+                if session_data is None:
+                    return unseen
                 author = permissions.texts_writer(session_data)
 
                 # A set the requester may not see is the same 404; a copy needs its datasets readable
-                if _hidden_from_requester(session_data):
-                    return jsonify({"error": f"Session not found: {source_name}"}), 404
-                unreadable = _unreadable_dataset_of(session_data)
-                if unreadable is not None:
-                    return access.not_found(unreadable)
+                if refusal is not None:
+                    return refusal
                 if access.is_restricted_requester():
                     path_display.scrub_panel_set(session_data)
             
@@ -3145,7 +3246,7 @@ def register_data_routes(app, api_version):
                     return jsonify({"error": "Invalid new session name"}), 400
             
                 # Check if new file already exists
-                if os.path.exists(new_file_path):
+                if session_store.is_there(new_file_path):
                     return jsonify({
                         "status": "conflict",
                         "message": f"Session with name '{new_name}' already exists."
@@ -3166,7 +3267,7 @@ def register_data_routes(app, api_version):
                 "sanitized_source_name": sanitized_source_name,
                 "sanitized_new_name": sanitized_new_name
             }))
-        except (RequestEntityTooLarge, session_quota.QuotaRefused, atomic_store.LockTimeout, request_body.NestedTooDeeply):
+        except (RequestEntityTooLarge, session_quota.QuotaRefused, atomic_store.LockTimeout, request_body.NestedTooDeeply, session_store.Unsure):
             raise
         except Exception as e:
             logger.error(f"Error duplicating session: {e}")
@@ -3210,6 +3311,8 @@ def register_data_routes(app, api_version):
             try:
                 session_data = json.loads(file.read())
                 file.seek(0)  # Reset file pointer after reading
+                if json_bounds.too_deep(session_data):
+                    raise RecursionError          # one answer with what Python itself does not read
             except (ValueError, RecursionError):    # broken JSON, bytes that are no text, or nested deeper than Python reads
                 return jsonify({"error": "Invalid session file: not a valid JSON file"}), 400
             
@@ -3220,6 +3323,9 @@ def register_data_routes(app, api_version):
                 return jsonify({"error": "Invalid session file: missing name property"}), 400
             if not isinstance(session_data["name"], str):
                 return jsonify({"error": "Invalid session file: name must be text"}), 400
+            for field in _given(session_data):
+                if not isinstance(session_data[field], str):
+                    return jsonify({"error": f"Invalid session file: {field} must be text"}), 400
             
             if access.is_restricted_requester():
                 path_display.scrub_panel_set(session_data)
@@ -3245,31 +3351,36 @@ def register_data_routes(app, api_version):
             if not _is_safe_session_path(file_path, sessions_dir):
                 return jsonify({"error": "Invalid session name in imported file"}), 400
             
-            with session_store.locked(sessions_dir):
-                # Check if session with this name already exists
-                existing = _read_stored_session(file_path)
-                if _hidden_from_requester(existing):
-                    return _name_taken()
+            def _not_to_import_over(existing):
+                """Importing over an existing set replaces it: same rule as delete. Any owner recorded INSIDE the uploaded file is discarded."""
                 if existing is not None and not overwrite:
                     return jsonify({
                         "status": "conflict",
                         "message": f"Session with name '{session_data['name']}' already exists.",
                         "exists": True
                     }), 409
+                return None if permissions.can_modify(existing) else permissions.forbidden("overwrite", session_data["name"], existing)
+
+            with session_store.locked(sessions_dir):
+                # Check if session with this name already exists
+                existing = _read_stored_session(file_path)
+                anothers = _is_anothers(existing)
+                if not anothers:
+                    refusal = _not_to_import_over(existing)
+                    if refusal is not None:
+                        return refusal
+                    # Add timestamp if not present
+                    if session_data.get("timestamp") is None:
+                        from datetime import datetime
+                        session_data["timestamp"] = datetime.now().isoformat()
+                    permissions.stamp_session(session_data, existing, texts_by=access.restricted_user())
             
-                # Importing over an existing set replaces it: same rule as delete.
-                # Any owner recorded INSIDE the uploaded file is discarded.
-                if not permissions.can_modify(existing):
-                    return permissions.forbidden("overwrite", session_data["name"], existing)
-                # Add timestamp if not present
-                if "timestamp" not in session_data:
-                    from datetime import datetime
-                    session_data["timestamp"] = datetime.now().isoformat()
-                permissions.stamp_session(session_data, existing, texts_by=access.restricted_user())
-            
-                # Write session data to file
-                _write_session(file_path, session_data, sessions_dir)
-            
+                    # Write session data to file
+                    _write_session(file_path, session_data, sessions_dir)
+
+            if anothers:
+                return (None if _hidden_from_requester(existing) else _not_to_import_over(existing)) or _name_taken()
+
             # Notice if sanitization changed the name
             message = f"Session imported as {session_data['name']}"
             if original_name != session_data["name"]:
@@ -3282,7 +3393,7 @@ def register_data_routes(app, api_version):
                 "session": path_display.set_shown(session_data),
                 "sanitized_name": session_data["name"]
             }))
-        except (RequestEntityTooLarge, session_quota.QuotaRefused, atomic_store.LockTimeout):
+        except (RequestEntityTooLarge, session_quota.QuotaRefused, atomic_store.LockTimeout, session_store.Unsure):
             raise
         except RecursionError:
             return jsonify({"error": "Invalid session file: nested too deeply"}), 400

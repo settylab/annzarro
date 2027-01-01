@@ -4,6 +4,7 @@
  */
 import { isOwnNavigation } from '../utils/own-navigation.js';
 import { parseDeepLinkLocation } from '../utils/deeplink.js';
+import { noteReloadForLink } from '../utils/session-marker.js';
 
 /**
  * @param {{behind: () => boolean, stop: () => void}} host - behind(): the screen holds a view the address does not name;
@@ -21,10 +22,12 @@ export function watchLinkNavigation({ behind, stop, leave }) {
     const reloadForLink = (url) => {
         const parts = parseDeepLinkLocation(url);
         if (!(parts && parts.payload)) return;
-        stop(); setTimeout(() => { leave(); window.location.reload(); }, 0);   // the address is the link's now: no write of the view on screen (pending, in flight, or flushed as the page goes) may cover it
+        stop(); setTimeout(() => { leave(); noteReloadForLink(); window.location.reload(); }, 0);   // the address is the link's now: no write of the view on screen (pending, in flight, or flushed as the page goes) may cover it
     };
+    let told = null;      // the address of the last navigation the Navigation API told of, whoever made it
     if (window.navigation && typeof window.navigation.addEventListener === 'function') {
         window.navigation.addEventListener('navigate', (event) => {
+            told = event.destination.url;
             // Back and Forward between our own entries are applied in place; our own writes are no link
             if (event.navigationType === 'traverse' || isOwnNavigation()) return;
             if (!event.destination.sameDocument) return;
@@ -35,13 +38,14 @@ export function watchLinkNavigation({ behind, stop, leave }) {
             if (same ? !behind() : !event.hashChange) return;
             reloadForLink(new URL(event.destination.url));
         });
-    } else {
-        window.addEventListener('hashchange', () => {
-            // Without the Navigation API: Back and Forward land on entries that carry the state this page
-            // wrote; a typed or pasted fragment has none. (A time window after the step is not safe: a
-            // busy page can deliver this event much later.)
-            if (history.state && history.state.azPage) return;
-            reloadForLink(window.location);
-        });
     }
+    // Without the Navigation API, and where it is not told of an address opened from outside the page (WebKit). Back and Forward land on
+    // entries that carry the state this page wrote; a typed or pasted fragment has none. (A time window after the step is not safe: a
+    // busy page can deliver this event much later.)
+    window.addEventListener('hashchange', () => {
+        const known = told === window.location.href;
+        told = window.location.href;      // never older than the address: a step back is not told of everywhere either
+        if (known || (history.state && history.state.azPage)) return;
+        reloadForLink(window.location);
+    });
 }

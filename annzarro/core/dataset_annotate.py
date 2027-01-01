@@ -147,8 +147,9 @@ def annotate_store(path: str, fields: Optional[Dict[str, object]] = None,
     if not fields and readme is None:
         raise AnnotateError("nothing to write: give a field or a README")
     fmt = _format_of(path)
+    store = store_confine.local_store(path, read_only=False)
     try:
-        root = zarr.open_group(store_confine.store_arg(path, read_only=False), mode="r+", **({"zarr_format": fmt} if _ZARR3 else {}),
+        root = zarr.open_group(store, mode="r+", **({"zarr_format": fmt} if _ZARR3 else {}),
                                **({"use_consolidated": False} if _ZARR3 else {}))
     except Exception as exc:
         raise AnnotateError(f"Cannot open {path} for writing: {exc}") from exc
@@ -166,5 +167,5 @@ def annotate_store(path: str, fields: Optional[Dict[str, object]] = None,
         _put_text(uns, "README", readme)
         written.append("uns/README")
     if _is_consolidated(path, fmt):
-        zarr.consolidate_metadata(path, **({"zarr_format": fmt} if _ZARR3 else {}))
+        zarr.consolidate_metadata(store, **({"zarr_format": fmt} if _ZARR3 else {}))
     return written

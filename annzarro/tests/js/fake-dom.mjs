@@ -31,6 +31,7 @@ class FakeElement {
       contains: (c) => self.classes().includes(c),
       add: (c) => self.setAttribute("class", [...new Set([...self.classes(), c])].join(" ")),
       remove: (c) => self.setAttribute("class", self.classes().filter((x) => x !== c).join(" ")),
+      toggle: (c, on = !self.classes().includes(c)) => { self.classList[on ? "add" : "remove"](c); return on; },
     };
   }
   classes() { return (this.attributes.get("class") || "").split(/\s+/).filter(Boolean); }

@@ -35,6 +35,8 @@ def test_save_lists_only_saved_sets_and_load_lists_both(server, browser):
         page.locator("#session-grid .session-card[data-session-name='user-kept-set']").wait_for(timeout=30000)
         assert page.locator(CARD).count() >= 1
         _close_dialog(page)
+        _build(page)      # this page has panels to save
+        _settled(page)
         # Save lists the saved set only, and typing its name arms Overwrite
         _open_save(page)
         names = page.locator(SUGGESTION).all_inner_texts()

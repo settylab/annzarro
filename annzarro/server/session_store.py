@@ -7,6 +7,7 @@ write itself is ``atomic_store.write_json``. Without that, an owner's save
 that read the set before an admin reassigned it would write the old owner
 back.
 """
+import hashlib
 import os
 from typing import Optional
 
@@ -42,6 +43,28 @@ def write(path: str, data, like: Optional[str] = None) -> None:
 
 class Unreadable(Exception):
     """The file exists but is not a JSON object; rewriting it would destroy it."""
+
+
+class Unsure(OSError):
+    """The disk did not say whether there is a set of that name; it is not taken for a free one."""
+
+
+def is_there(path: str) -> bool:
+    """Whether something stands at ``path``. Only "no such file" is a no: any other failure raises :class:`Unsure`, since a write
+    that follows would replace what is there once the disk answers again."""
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return False
+    except OSError as error:
+        raise Unsure(error.errno, "it cannot be told whether the set exists") from error
+    return True
+
+
+def version_of(path: str) -> str:
+    """The stored set as it is now, in a few letters: what a save that replaces it was asked about. Read under :func:`locked`."""
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()[:16]
 
 
 def locked(sessions_dir: str):

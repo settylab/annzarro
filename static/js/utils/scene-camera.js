@@ -27,6 +27,7 @@
  */
 
 import { CLOUD_CAMERA } from './scene-3d.js';
+import { roundCamera } from './view-rounding.js';
 
 /**
  * Make Plotly's record of a 3D graph's camera the camera on screen: point the
@@ -82,6 +83,48 @@ export function withHomeCamera(layout) {
     return layout && layout.scene ? { ...layout, template: { layout: { scene: { camera: JSON.parse(JSON.stringify(CLOUD_CAMERA)) } } } } : layout;
 }
 
+/** Save the camera of a drawn 3D graph if it moved since Plotly saved it, and say so: the panel keeps it in its settings. */
+export function recordCamera(gd) {
+    if (!gd._fullLayout || !gd._fullLayout.scene || !syncSceneCamera(gd)) return;
+    if (typeof gd.emit === 'function') gd.emit('plotly_relayout', { 'scene.camera': gd._fullLayout.scene.camera });
+}
+
+/** A point cloud is zoomed out to this many times the distance that shows it whole, by any hand: farther out it is drawn slower and shows less. */
+const FARTHEST = 2;
+const distance = ({ eye, center }) => Math.hypot(eye.x - center.x, eye.y - center.y, eye.z - center.z);
+const LIMITS = new WeakMap();   // a graph -> { limit: the one it has, camera: the farthest distance it was drawn with }
+
+/** The distance from which the whole box of a drawn scene is seen: a flat or long box, or a narrow window, needs more than the opening one. 0: not known, or a window too small to look at. */
+function wholeBoxDistance({ glplot }) {
+    if (!glplot || typeof glplot.getAspectratio !== 'function' || !glplot.shape) return 0;
+    const { x, y, z } = glplot.getAspectratio(), [width, height] = glplot.shape;
+    if (!(width >= 100 && height >= 100)) return 0;
+    const angle = Math.atan(Math.tan(Math.PI / 8) * Math.min(1, width / height));      // half of Plotly's 45 degrees upright, across by the window
+    return Math.hypot(x, y, z) / 2 / Math.sin(angle) || 0;
+}
+
+/**
+ * Give a drawn point cloud its farthest distance: FARTHEST times the opening one or the one that shows its whole box, or that of the camera it is
+ * drawn with when that is farther (a stored view opens where it was stored). Plotly's own camera keeps it, for the wheel and every drag, and nothing
+ * is drawn. It cuts a camera that is set as well, so one farther than the limit it met is set again. Nothing happens without a 3D scene, or where
+ * Plotly's camera has no such limit.
+ * @param {HTMLElement} gd
+ */
+export function limitDistance(gd) {
+    const box = gd && gd._fullLayout && gd._fullLayout.scene;
+    const scene = box && box._scene;
+    const view = scene && scene.camera && scene.camera.view;
+    if (!view || typeof view.setDistanceLimits !== 'function' || !box.camera) return;
+    const drawn = distance(wholeCamera(box.camera)), met = LIMITS.get(gd);
+    const whole = FARTHEST * Math.max(distance(CLOUD_CAMERA), wholeBoxDistance(scene)), kept = (met && met.camera) || 0;
+    // farther, not by a rounding: a limit that moved with each reading of a camera that stands at it would draw the scene again
+    const camera = drawn > Math.max(whole, kept) * 1.001 ? drawn : kept;
+    const limit = Math.min(100, Math.max(whole, camera));      // 100: Plotly's own
+    LIMITS.set(gd, { limit, camera });
+    view.setDistanceLimits(0.01, limit);
+    if (met && drawn > met.limit * 1.001) scene.setViewport(box);
+}
+
 let _listening = false;
 
 /** How long after the last input the camera has caught up with it (ms): the
@@ -99,8 +142,7 @@ export function recordCameraOnRelease() {
     _listening = true;
     const record = () => {
         for (const gd of document.querySelectorAll('.js-plotly-plot')) {
-            if (!gd._fullLayout || !gd._fullLayout.scene || !syncSceneCamera(gd)) continue;
-            if (typeof gd.emit === 'function') gd.emit('plotly_relayout', { 'scene.camera': gd._fullLayout.scene.camera });
+            recordCamera(gd);
         }
     };
     // and again once the camera has caught up with the input: a wheel zoom
@@ -124,6 +166,21 @@ const CAMERA_STORE_MS = 250;
 export function sameCamera(a, b) {
     return ['eye', 'center', 'up'].every((k) => ['x', 'y', 'z'].every((d) => Math.abs(((a[k] || {})[d] || 0) - ((b[k] || {})[d] || 0)) < 1e-3));
 }
+
+/** The camera of a point cloud, whole: none, and each number that is not named, is that of the camera a new one opens with. */
+const wholeCamera = (camera) => Object.fromEntries(Object.entries(CLOUD_CAMERA).map(([part, opening]) => [part, { ...opening, ...(camera || {})[part] }]));
+
+/**
+ * Whether two cameras of a point cloud (null: none stored) show the same view: the plot library reports the opening one by itself, at a redraw or
+ * the first release of a button anywhere, and a stored one comes back rounded, by its distance.
+ */
+function sameCloudView(a, b = null) {
+    const one = wholeCamera(a), two = wholeCamera(b), text = (camera) => JSON.stringify(roundCamera(camera));
+    return sameCamera(one, two) || text(one) === text(two);
+}
+
+/** A point cloud's camera as its plot stores it: whole and rounded, and null for the one it opens with. */
+export const storedCamera = (camera) => (sameCloudView(camera) ? null : roundCamera(wholeCamera(camera)));
 
 /** What makes two label lists differ on screen: where each stands, how it is anchored, shifted and turned. */
 const LABEL_FIELDS = Object.freeze(['x', 'y', 'xanchor', 'yanchor', 'xshift', 'yshift', 'textangle']);

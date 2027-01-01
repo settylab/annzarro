@@ -365,7 +365,7 @@ def test_changes_keep_the_users_policy_overrides_and_other_users(app, admin):
     revoke(admin, data / "pub")
     put_access(admin, False)
     principals = stored(app)["principals"]
-    assert principals["user:bob"] == {"policy": {"outbound.allow_external": False}}
+    assert principals["user:bob"] == {"policy": {"outbound.allow_external": False}, "former": [str(data / "pub")]}
     assert [g["path"] for g in principals["user:carol"]["grants"]] == [str(data / "pub")]
     assert view(admin).get_json()["policy_overrides"] == 1
 

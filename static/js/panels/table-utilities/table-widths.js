@@ -24,16 +24,17 @@ export function widestTexts(reader) {
         return [...labels, reader.missing || 'no value'];
     }
     const values = reader.vec;
-    let low = 0, high = 0, whole = true;
+    let low = 0, high = 0, whole = true, small = false;
     for (let i = 0; i < values.length; i++) {
         const v = values[i];
         if (v < low) low = v; else if (v > high) high = v;
+        if (v !== 0 && Math.abs(v) < 5e-5) small = true;
     }
     const some = spread(values.length).map((i) => values[i]).filter((v) => v === v);
     for (const v of some) if (!Number.isInteger(v)) whole = false;
     // any row may have all four decimals: the ends with them
     const ends = [low, high].map((v) => (whole ? String(Math.trunc(v)) : `${v < 0 ? '-' : ''}${Math.trunc(Math.abs(v))}.0000`));
-    return [...ends, ...some.map(displayNumber), 'no value'];
+    return [...ends, ...(small ? ['-0.0000012'] : []), ...some.map(displayNumber), 'no value'];      // the longest a small one is
 }
 
 /**

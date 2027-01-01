@@ -31,6 +31,7 @@ import { wait } from './wait.js';
 import { WAIT } from './wait-words.js';
 import { onSourceEdit, inPause, waitsForValue } from './derived-sources.js';
 import { dependsOn } from './panel-references.js';
+import { restsUnseen } from './rests-unseen.js';
 
 /** The axes a source can be an x, y or z of; their notice may block the plot (a placeholder instead of a drawing). */
 const AXIS_ROLES = Object.freeze(['x', 'y', 'z']);
@@ -256,6 +257,9 @@ export function sweepStaleRecords(host) {
 
 // a plot on screen drawn from values its source no longer has is drawn again: work under way until it is
 reportWork(() => ([...BINDINGS].some((b) => b.hosts().some((host) => isVisible(host) && b.drawnFromEarlier(host))) ? ['a plot to draw from new values'] : []));
+// one off screen computes nothing until it is seen, so nobody waits for it; asked for itself (its file, its copy), it says what it shows
+reportWork((host) => (host && !isVisible(host) && (waitsForValue(panelIdOf(host), true)
+    || [...BINDINGS].some((b) => b.drawnFromEarlier(host)) || [...chainOf(panelIdOf(host))].some(inPause)) ? [VOCABULARY.progress.offScreenWork] : []));
 
 /** From an edit to the badge of a plot it changes: the pause after an edit (350 ms) and the badge's own wait (250 ms). */
 const EDIT_BADGE_MS = 600;
@@ -337,10 +341,15 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
     function onSeen(host) {
         let fn = seenListeners.get(host);
         if (!fn) {
-            fn = () => { visibilityChanged(); schedulePaint(host); };
+            fn = () => { visibilityChanged(); restIfUnseen(host); schedulePaint(host); };
             seenListeners.set(host, fn);
         }
         return fn;
+    }
+
+    /** A load that waits here for a value out of sight: whoever told the panel does not wait with it. */
+    function restIfUnseen(host) {
+        if ([...recordsOf(host).values()].some((rec) => rec.waiters.length) && offScreen(host, onSeen(host))) restsUnseen(panelIdOf(host));
     }
 
     const roleWord = (role) => (role === 'color' ? 'colour' : (isHover(role) ? 'hover' : role));
@@ -493,7 +502,9 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
                 if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
                 // the record this attempt waits on, and nothing else: if it is let go while we wait the load is over (a
                 // generation: each reopening is an attempt's own, never a wake's)
-                if (await nextChange(host, role, signal)) throw new DOMException('Aborted', 'AbortError');
+                const change = nextChange(host, role, signal);
+                restIfUnseen(host);
+                if (await change) throw new DOMException('Aborted', 'AbortError');
             }
         }
     }

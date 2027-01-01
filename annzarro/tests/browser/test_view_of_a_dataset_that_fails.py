@@ -212,6 +212,45 @@ def test_back_and_forward_to_a_dataset_that_fails_go_back_where_they_were(page, 
     _arrived(page, TB)
 
 
+@pytest.mark.parametrize("forward", ["at once", "once the view before stands"])
+def test_back_and_forward_while_a_link_loads_whose_dataset_then_fails(page, server, forward):
+    """The user opens a link, presses Back and Forward while its dataset is read, and then the dataset cannot be read: the address names the view on
+    screen. Forward before that view stood leaves the link's entry, which holds the view on screen then."""
+    _open_a(page, server)
+    _open_link(page, _link(server, B, TB))
+    _arrived(page, TB)
+    page.wait_for_selector(".notification:has-text('Link opened')")
+    page.locator(".notification").evaluate_all("els => els.forEach(e => e.remove())")
+    until(page, "() => !document.querySelector('[data-axis-controls=\"loading\"]')")
+    on_b = _seen(page)
+    page.stores.forget()
+    page.stores.how[A] = "hold"
+    with page.expect_request(lambda r: A in r.url and "structure" in r.url):
+        _open_link(page, _link(server, A, "cell-table-960"))
+    at = "(at) => (history.state?.azIdx ?? 0) === at"
+    until(page, at, on_b["at"] + 1)
+    page.evaluate("() => history.back()")
+    until(page, at, on_b["at"])
+    if forward != "at once":
+        until(page, SETTLED)
+        page.stores.forget()
+    page.evaluate("() => history.forward()")
+    until(page, at, on_b["at"] + 1)
+    page.stores.how[A] = "fail"
+    page.stores.release(fail=True)
+    page.wait_for_selector(FAILED, timeout=30000)
+    until(page, SETTLED)
+    until(page, "(name) => location.search.includes(name)", on_b["address"])       # AT THE QUESTION: the address names what the page shows
+    if forward != "at once":
+        until(page, at, on_b["at"])
+    after, free = _seen(page), {"notices": [], "entries": 0, "at": 0}
+    print("AFTER", after, "BEFORE THE LINK", on_b)
+    assert {**after, **free} == {**on_b, **free}, "the view before the link stands"
+    page.stores.how.pop(A)
+    page.evaluate("() => history.back()")
+    until(page, "([at, name]) => (history.state?.azIdx ?? 0) === at && location.search.includes(name)", [after["at"] - 1, on_b["address"] if forward == "at once" else A])
+
+
 def test_a_second_link_during_the_load_is_the_only_one_applied(page, server):
     _open_a(page, server)
     page.stores.how[B] = "hold"
@@ -418,3 +457,54 @@ def test_the_dataset_open_before_a_view_without_its_own_can_be_chosen_again(page
     state = page.evaluate("() => window.annzarro.getDataset()")
     assert (state["status"], state["label"]) == ("open", A), state
     assert page.text_content("#cell-count").strip() == "200"
+
+
+HIDDEN = """() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange')); }"""
+TURNED = """(id) => { const shown = () => !!window.sessionManager.captureView().layout.controlState[id], was = shown();
+    window.PanelManager.showControls(id, !was); document.dispatchEvent(new Event('change', { bubbles: true })); return shown() !== was; }"""
+#: the page tells its address by itself until it is gone, for not every engine answers a question then; it is hidden once on the way, as when the user looks elsewhere
+TELLS_AND_GOES = """() => { const from = performance.now(), here = () => (new URLSearchParams(location.search).get('dataset_path') || '').split('/').pop();
+    setInterval(() => console.log('HERE ' + JSON.stringify([Math.round(performance.now() - from), here()])), 100);
+    setTimeout(HIDES, 1500); setTimeout(() => location.reload(), 0); }""".replace("HIDES", HIDDEN)
+HERE = "() => (new URLSearchParams(location.search).get('dataset_path') || '').split('/').pop()"
+
+
+@pytest.mark.parametrize("how", ["a link", "a link, and the controls shown or hidden meanwhile", "Back"])
+def test_the_address_stays_while_the_page_is_loaded_again(page, server, how):
+    """The user opens a view of another dataset and reloads the page while it loads: some browsers end the page's reads at once, long before the new page is there.
+    This comes about by itself with every reload that the server takes a moment to answer."""
+    _open_a(page, server)
+    if how == "Back":
+        _open_link(page, _link(server, B, TB))
+        _arrived(page, TB)
+        page.stores.forget()
+    store, table = (A, TA) if how == "Back" else (B, TB)
+    page.stores.how[store] = "hold"
+    with page.expect_request(lambda r: store in r.url and "structure" in r.url):
+        if how != "Back":
+            _open_link(page, _link(server, B, TB))
+        else:
+            page.evaluate("() => { setTimeout(() => history.back(), 0); }")
+    assert page.evaluate(HERE) == store, "the case: the address is the new view's"
+    if "controls" in how:      # on the view that still stands: a write of the address waits from now on
+        assert page.evaluate(TURNED, TA), "the case: the view on screen has changed"
+    held = []
+    page.route(lambda url: "dataset_path=" in url and "/api/" not in url, lambda route: held.append(route) if route.request.is_navigation_request() else route.fallback())
+    said = []
+
+    def told(message):
+        """The address went away, or stood past the autosave's next turn."""
+        if not message.text.startswith("HERE "):
+            return False
+        said.append(json.loads(message.text[5:]))
+        return said[-1][1] != store or said[-1][0] > 14000
+    with page.expect_console_message(told, timeout=60000):      # nothing is asked of the page meanwhile
+        page.evaluate(TELLS_AND_GOES)
+    assert said[-1][1] == store, f"AT THE QUESTION: the page that goes leaves its address as it is: {said[-1]} (ms after the reload, address)"
+    assert held and len(said) > 50, f"the case: the page was asked for again, and the old one went on for all that time: {len(held)}, {len(said)}"
+    page.stores.how.clear()
+    page.stores.waiting.clear()
+    held.pop().continue_()
+    _arrived(page, table)
+    assert page.evaluate(HERE) == store

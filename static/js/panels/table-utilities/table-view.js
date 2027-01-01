@@ -8,9 +8,10 @@ import { isAbort } from '../../utils/load-scope.js';
 import { createPopover } from '../../ui/popover.js';
 import { dropConditions, sameScoreColumn, isScoreColumn } from '../../utils/score-column.js';
 import { referencedKeys, isDerived, isFormula } from '../../utils/line-select.js';
-import { columnWays } from './table-score-ui.js';
+import { columnWays, retryColumns } from './table-score-ui.js';
 import { followNames } from './table-formula-ui.js';
 import { getColumnKey } from '../../utils/column-key.js';
+import { exchangeFilter } from '../../utils/search-builder.js';
 import { getColumnDisplayName } from './column-read.js';
 import { escapeAttr } from './table-definitions.js';
 import { TableColumns } from './table-columns.js';
@@ -84,17 +85,20 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
             start: dt.page.info().start,
             top: body ? body.scrollTop : 0,
             left: body ? body.scrollLeft : 0,
-            selected: dt.rows({ selected: true }).indexes().toArray()
+            selected: dt.rows({ selected: true }).data().toArray().map((row) => row._index)
         };
     }
 
     function giveViewBack(dt, was) {
         const st = dt.settings()[0];
         const order = was.order.map(([key, dir]) => [st.aoColumns.findIndex((c) => c.mData === key), dir]).filter(([i]) => i >= 0);
-        if (order.length) dt.order(order);
-        if (was.selected.length) dt.rows(was.selected).select();
-        st._iDisplayStart = was.start < dt.page.info().recordsDisplay ? was.start : 0;
-        dt.draw(false);
+        const sorted = order.length > 0 && String(order) !== String(dt.order().map(([i, dir]) => [i, dir]));
+        if (sorted) dt.order(order);
+        const selected = new Set(was.selected);
+        if (selected.size) dt.rows((i, row) => selected.has(row._index)).select();       // by name: a number is another cell's after a change of cells
+        const { recordsDisplay, length } = dt.page.info();
+        st._iDisplayStart = was.start < recordsDisplay ? was.start - (length > 0 ? was.start % length : 0) : 0;
+        dt.draw(sorted ? false : 'page');       // built in this order: the rows are not filtered a second time
         if (focusKey !== null) headerOf(dt, focusKey)?.focus({ preventScroll: true });
         focusKey = null;
         const body = dt.table().container().querySelector('.dataTables_scrollBody');
@@ -175,7 +179,7 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
                 const count = (node) => (node.criteria ? node.criteria.reduce((n, c) => n + count(c), 0) : 1);
                 const was = count(details);
                 for (const key of named) details = dropConditions(details, key);
-                dt.searchBuilder.rebuild(details);
+                exchangeFilter(dt, details);
                 const dropped = was - (details && details.criteria ? count(details) : 0);
                 notify(`Removed ${gone.map(getColumnDisplayName).join(', ')}`, `and ${dropped} ${dropped === 1 ? 'condition' : 'conditions'} on it. Undo brings them back.`, 'info');
             }
@@ -209,7 +213,7 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
         const details = dt.searchBuilder ? dt.searchBuilder.getDetails() : null;
         if (details && details.criteria && details.criteria.length) {
             const named = (node) => (node.criteria ? { ...node, criteria: node.criteria.map(named) } : node.origData === key ? { ...node, data: name } : node);
-            dt.searchBuilder.rebuild(named(details));
+            exchangeFilter(dt, named(details));
         }
         dt.columns.adjust();
     }
@@ -268,7 +272,7 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
         }
         else if (op in STEP) move(keyOf(column), columns().findIndex((c) => keyOf(c) === keyOf(column)) + STEP[op]);
         else if (op === 'stop') TableColumns.stop(id, column);
-        else if (entry && op === 'retry') entry.handle.retry();
+        else if (entry && op === 'retry') retryColumns(id, entry);
         else if (entry && op === 'compute') entry.handle.compute();
         changed();
     }
@@ -330,6 +334,7 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
     };
     const EVENTS = ['click', 'keydown', 'keypress'];
     let listening = null;
+    let carried = null;               // where the user was in a table that is built again
 
     return {
         commit, add, remove, replace, move, rename, retitle, itemsOf, run,
@@ -339,6 +344,8 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
         columns,
         /** `fn()` after every change of the columns. Returns the way to stop. */
         on(fn) { changes.add(fn); return () => changes.delete(fn); },
+        /** The next build keeps the order and the place; its rows can be other cells, so none is selected (as where rows are put in place). */
+        carry() { if (dataTable()) carried = { ...viewOf(dataTable()), selected: [] }; },
         /** Called after each build of the table: the header buttons listen, and the count and lists are painted again. */
         built() {
             const box = container();
@@ -346,6 +353,9 @@ export function createTableView({ id, settings, container, dataTable, rebuild, u
                 listening = box;
                 for (const type of EVENTS) box.addEventListener(type, onHeader, true);
             }
+            const was = carried;
+            carried = null;
+            if (was && dataTable()) giveViewBack(dataTable(), was);
             changed();
         },
         dispose() {

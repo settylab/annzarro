@@ -3,7 +3,7 @@ Amendment 4, G2b).
 
 One set of six plots (the browser keeps 16 WebGL canvases: eight plots is the most a page can export from) is loaded as a user loads it (all panels open) in windows of 1600 x 1000, 900 x 700 and 2560 x 1440, and each
 plot is exported through the Export button's own function (`annzarroExport`). The file of a plot must be identical from the three
-windows. The rows are those that used to depend on the tile the plot lived in:
+windows; a picture inside it is compared by its pixels, for Firefox writes a mark of its own into each PNG, another one in each window. The rows are those that used to depend on the tile the plot lived in:
 
   equal    zoomed under Equal aspect, a saved rectangle of another aspect than the export (W1)
   tiny     a fitted plot exported small with big points: its plot area is under 220 px, so its fit margin is in px (W2)
@@ -15,10 +15,14 @@ windows. The rows are those that used to depend on the tile the plot lived in:
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import base64
+import hashlib
+import io
 import json
 import os
+import re
 
 import pytest
+from PIL import Image, PngImagePlugin
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402
@@ -93,11 +97,33 @@ def files(server):
     return out
 
 
+def _pixels(embedded):
+    """The size and every pixel of a PNG inside the file, in place of its bytes."""
+    image = Image.open(io.BytesIO(base64.b64decode(embedded[1]))).convert("RGBA")
+    return f"pixels {image.width}x{image.height} {hashlib.sha256(image.tobytes()).hexdigest()}"
+
+
 def _split(svg):
     """The picture and the recipe of a file: the recipe is compared apart so a difference says which of the two it is."""
+    svg = re.sub(r"data:image/png;base64,([A-Za-z0-9+/=]+)", _pixels, svg)
     start = svg.find('<metadata id="annzarro-recipe">')
     end = svg.find("</metadata>", start) + len("</metadata>") if start >= 0 else -1
     return (svg[:start] + svg[end:], svg[start:end]) if start >= 0 else (svg, "")
+
+
+def test_one_pixel_counts_and_a_mark_beside_the_pixels_does_not():
+    def svg(color, mark):
+        image = Image.new("RGBA", (4, 3), (230, 127, 88, 255))
+        image.putpixel((1, 2), color)
+        note = PngImagePlugin.PngInfo()
+        note.add(b"deBG", mark)
+        out = io.BytesIO()
+        image.save(out, "PNG", pnginfo=note)
+        return f'<svg><image href="data:image/png;base64,{base64.b64encode(out.getvalue()).decode()}"/></svg>'
+    one = svg((230, 127, 88, 255), b"0123456789ABCDEF")
+    other_mark = svg((230, 127, 88, 255), b"FEDCBA9876543210")
+    assert one != other_mark and _split(one) == _split(other_mark)
+    assert _split(svg((231, 127, 88, 255), b"0123456789ABCDEF")) != _split(one)
 
 
 @pytest.mark.parametrize("pid", list(PANELS))

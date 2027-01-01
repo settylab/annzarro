@@ -420,6 +420,10 @@ server:
       type: number
       description: Seconds between two walks of one dataset by POST /data/refresh (open to every user)
       default: 10
+    watch_names:
+      type: boolean
+      description: Whether an open page is told when a dataset's file was written anew with other cells or genes, or in another order
+      default: true
     remote_stores:
       type: string
       enum: [auto, allow, deny]
@@ -781,7 +785,7 @@ ui:
         layout_motion:
           type: string
           enum: [auto, view-transitions, basic]
-          description: How panels move when one closes or splits. auto uses the browser's view transitions where it has them and the basic ease otherwise; view-transitions forces them (basic where the browser lacks them); basic is the page's own ease. Reduced motion overrides all three
+          description: Has no effect any more; accepted so an older configuration still loads. Panels move with the page's own ease when one closes or splits, and at once with reduced motion
           default: auto
         confirm_links:
           type: string

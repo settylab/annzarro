@@ -22,7 +22,8 @@ from annzarro.tests.browser.table_filter import search  # noqa: E402
 from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
 from annzarro.tests.browser import rapid_helpers as R  # noqa: E402
 from annzarro.tests.browser.loading_helpers import start_server  # noqa: E402
-from annzarro.tests.ui_helpers import choose_in_browser, open_browser, wait_for_open  # noqa: E402
+from annzarro.tests.ui_helpers import choose_in_browser, open_browser, wait_for_open, wait_until_settled  # noqa: E402
+from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 
 A, B, C = "cell-plot-A", "cell-plot-B", "cell-plot-C"
 FIRST, SECOND = "fixture_small.zarr", "other_small.zarr"
@@ -122,6 +123,7 @@ class Run:
         self.holder.settle(minimum)
         self.holder.drain(order)
         R.idle(page)
+        wait_until_settled(page)      # the replies are in; the plots may still have to draw them
         expected = {pid: tuple(v) for pid, v in self.model.items()}
         for pid, (x, y, c) in expected.items():
             R.check_plot(page, data, self.store, pid, x, y, c, rows.get(pid))
@@ -142,6 +144,7 @@ class Run:
         for pid in self.ids:
             R.wait(self.page, f"{pid} to be drawn after a history step", R.DRAWN, arg=pid, timeout=60000)
         R.idle(self.page)
+        wait_until_settled(self.page)
 
     def walk(self, final, strict=True):
         page, data = self.page, self.data
@@ -419,3 +422,54 @@ def test_a_search_still_on_its_way_when_the_browser_moves_to_another_folder_or_c
     with page.expect_event("requestfailed", predicate=lambda r: "/api/v1/datasets/search" in r.url, timeout=10000):
         page.keyboard.press("Escape")
     page.locator("#dataset-browser").wait_for(state="hidden", timeout=10000)
+
+
+#: the page looks idle and a plot still has the picture of before: its camera is pressed there, once for each plot
+PRESS_BETWEEN = """(ids) => { const idle = IDLE, of = (id) => document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
+    const seen = (id) => { const gd = of(id); return gd && gd._fullLayout ? gd._fullLayout.xaxis.title.text + gd._fullLayout.yaxis.title.text : null; };
+    const before = Object.fromEntries(ids.map((id) => [id, seen(id)])); window.__pressed = {};
+    window.__between = setInterval(() => { for (const id of ids) if (!window.__pressed[id] && seen(id) === before[id] && idle()) {
+        document.querySelector(`.tile[data-tile-id="${id}"] .modebar-btn[data-title*="png"]`).click();
+        window.__pressed[id] = document.querySelector(`.tile[data-tile-id="${id}"] .plot-status`).textContent; } }, 3); }""".replace("IDLE", R.IDLE)
+
+
+@pytest.mark.parametrize("order", R.ORDERS)
+@pytest.mark.parametrize("plots", [1, 3])
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_a_press_after_the_replies_and_before_the_drawing_gives_no_file(server, engine, plots, order):
+    """Forced: the press is made by the page. The moment comes about by itself wherever a plot takes longer to draw than its values to come;
+    where it is shorter than one look of the page, nothing was pressed, and the page is opened anew."""
+    root, data = server
+    changes = {1: ((A, "x", "pca0"), (A, "y", "pca1"), (A, "color", "leiden"), (A, "x", "counts")),
+               3: ((A, "x", "pca0"), (B, "y", "pca2"), (C, "color", "leiden"), (A, "y", "counts"), (B, "x", "pca1"), (C, "x", "pca0"))}[plots]
+    with playwright.sync_playwright() as p:
+        browser = getattr(p, engine).launch()
+        try:
+            for attempt in range(1, 6):
+                page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
+                files = []
+                page.on("download", lambda file: files.append(file))
+                run = Run((page, R.Holder(page), root, data), (A, B, C)[:plots])
+                for change in changes:
+                    run.change(*change)
+                run.holder.settle(0)
+                page.evaluate(PRESS_BETWEEN, run.ids)
+                run.holder.drain(order)
+                R.idle(page)
+                wait_until_settled(page)
+                for pid, want in run.model.items():
+                    R.check_plot(page, data, run.store, pid, *want)
+                pressed = page.evaluate("() => { clearInterval(window.__between); return window.__pressed; }")
+                if pressed:
+                    break
+                assert not files, "nothing was pressed"
+                page.context.close()
+            print("PRESSED in the gap at opening", attempt, pressed)
+            assert pressed, "the case: a camera was pressed between the replies and the drawing"
+            expect_stays(lambda: not files, "a file would come within the two seconds a small image takes", page=page, seconds=2, interval=0.25)
+            assert all("Not exported" in said for said in pressed.values()), pressed
+            with page.expect_download(timeout=60000):
+                page.locator(f'.tile[data-tile-id="{A}"]').hover()
+                page.locator(f'.tile[data-tile-id="{A}"] .modebar-btn[data-title*="png"]').click()
+        finally:
+            browser.close()

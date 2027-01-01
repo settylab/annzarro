@@ -14,6 +14,7 @@
    "Remote dataset URL has no host or bucket:",
    "Remote dataset URL is not under an allowed prefix (remote_al",
    "Remote dataset URL must not contain '.' or '..' segments:",
+   "Remote dataset URL must not contain a tab or a line break:",
    "Remote dataset URLs must not carry a query string or fragmen",
    "Remote dataset URLs must not embed credentials; configure re",
    "Remote datasets",

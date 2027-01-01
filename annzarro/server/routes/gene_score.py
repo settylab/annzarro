@@ -41,6 +41,7 @@ from flask import jsonify, request
 from .. import access, path_display
 from ...core import gene_score, get_reader, read_guard, remote
 from ...core import subset as cell_subset
+from ...core.user_error import client_text
 from . import compute_stream, data_routes
 
 logger = logging.getLogger(__name__)
@@ -135,7 +136,7 @@ def _error_frame(exc):
         logger.warning("Read timed out: %s", exc)
         return {"type": "error", "reason": "remote_timeout", "message": "Timed out reading the dataset"}
     logger.exception("Gene score failed")
-    return {"type": "error", "reason": "read_failed", "message": "Failed to read the dataset"}
+    return {"type": "error", "reason": "read_failed", "message": client_text(exc, "Failed to read the dataset")}
 
 
 def _progress(job, plan, done, total, entries_done):

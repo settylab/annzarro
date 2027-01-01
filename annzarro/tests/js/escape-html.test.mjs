@@ -93,7 +93,9 @@ const { plotlyText, plotlyTexts } = await import("../../../static/js/utils/escap
 test("plotlyText shows Plotly's tags, entities and templates as typed", () => {
   assert.equal(plotlyText("<b>x</b>"), "&lt;b>x&lt;/b>");
   assert.equal(plotlyText('<a href="https://example.com">l</a>'), '&lt;a href="https://example.com">l&lt;/a>');
-  assert.equal(plotlyText("a&amp;b"), "a&amp;amp;b");
+  assert.equal(plotlyText("a&amp;b"), "a&amp;\u200bamp;b", "Plotly reads the entities of an image a second time");
+  assert.equal(plotlyText("a&#39;b"), "a&amp;\u200b#39;b");
+  assert.equal(plotlyText("B & T; A&B"), "B &amp; T; A&amp;B", "an & that begins no entity stays as it is");
   assert.equal(plotlyText("%{x}"), "%​{x}");
   assert.equal(plotlyText("100%"), "100%");
   assert.equal(plotlyText("{x}"), "{x}");

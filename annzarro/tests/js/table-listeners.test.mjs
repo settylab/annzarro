@@ -43,7 +43,7 @@ for (const entityType of ['cells', 'genes']) {
         for (let i = 0; i < 5; i++) {
             if (cleanup) cleanup();
             cleanup = setupTableEventListeners({
-                id: 'p1', settings: {}, dataTable: null,
+                id: 'p1', settings: {}, dataTable: () => null,
                 entityType, refreshTable: () => { refreshes++; }
             });
         }

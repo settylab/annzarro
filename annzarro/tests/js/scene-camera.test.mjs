@@ -13,7 +13,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { syncSceneCamera, withShownCamera, recordCameraOnRelease, CAMERA_SETTLE_MS } = await import('../../../static/js/utils/scene-camera.js');
+const { syncSceneCamera, withShownCamera, recordCameraOnRelease, limitDistance, CAMERA_SETTLE_MS } = await import('../../../static/js/utils/scene-camera.js');
 
 const DEFAULT = { eye: { x: 1.25, y: 1.25, z: 1.25 }, center: { x: 0, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 } };
 const TURNED = { eye: { x: 0.3, y: -1.9, z: 0.6 }, center: { x: 0.1, y: 0, z: -0.1 }, up: { x: 0, y: 0, z: 1 } };
@@ -116,4 +116,33 @@ test('a wheel zoom is recorded once the camera has caught up, not at the wheel',
     assert.equal(emitted.length, 1);
     delete globalThis.window;
     delete globalThis.document;
+});
+
+test('a point cloud has a farthest distance: twice the opening one or the one that shows its box, or that of a camera it was drawn with', () => {
+    const OPENING = Math.hypot(1.55, 1.55, 1.55);
+    const given = [], set = [];
+    const at = (times) => ({ eye: { x: 1.55 * times, y: 1.55 * times, z: 1.55 * times }, center: { x: 0, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 } });
+    const glplot = { shape: [800, 600], box: { x: 1, y: 1, z: 1 }, getAspectratio() { return this.box; } };
+    const box = { camera: at(1), _scene: { glplot, camera: { view: { setDistanceLimits: (lo, hi) => given.push([lo, hi]) } }, setViewport: (b) => set.push(b.camera) } };
+    const gd = { _fullLayout: { scene: box } };
+    const times = () => { limitDistance(gd); const [lo, hi] = given.at(-1); assert.equal(lo, 0.01); return Math.round(hi / OPENING * 100) / 100; };
+    assert.equal(times(), 2, 'a cube');
+    glplot.box = { x: 4.64, y: 4.64, z: 0.0464 };
+    assert.equal(times(), 6.39, 'a flat stack');
+    glplot.shape = [300, 600];
+    assert.ok(times() > 11, 'a narrow window');
+    for (const shape of [[0, 600], [800, 0], [20, 600], [NaN, 600], undefined]) { glplot.shape = shape; assert.equal(times(), 2, `no window to look at: ${shape}`); }
+    Object.assign(glplot, { shape: [800, 600], box: { x: 1, y: 1, z: 1 } });
+    assert.equal(times(), 2, 'and a cube again');
+    assert.deepEqual(set, []);
+    box.camera = at(8);
+    assert.equal(times(), 8, 'a stored view');
+    assert.deepEqual(set, [box.camera], 'the limit it met had cut it: set again');
+    box.camera = at(1);
+    assert.equal(times(), 8, 'and the way back to it stays');
+    box.camera = at(50);
+    limitDistance(gd);
+    assert.equal(given.at(-1)[1], 100, "Plotly's own end");
+    // a 2D plot, a scene without the limit, nothing drawn
+    for (const other of [null, {}, { _fullLayout: {} }, { _fullLayout: { scene: { camera: at(1), _scene: { camera: { view: {} } } } } }]) limitDistance(other);
 });

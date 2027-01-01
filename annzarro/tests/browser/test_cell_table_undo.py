@@ -12,13 +12,19 @@ saved view), the controls being shown or hidden.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import pytest
+
 from annzarro.tests.browser.test_group_table_column import (  # noqa: E402,F401
     BOX, OBS_TYPE, SIZES, T, TA, TYPES, _headers, _open, _table, equals, key_of, page, served)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.table_columns import add_column  # noqa: E402
 from annzarro.tests.browser.table_filter import open_filter, search  # noqa: E402
+from annzarro.tests.browser.test_gene_table_undo import CSV_ON, CSV_WATCH, ROWS_SHOWN, WAYS, csv_rows, the_button_was  # noqa: E402
+from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 
 UNDO = f"{T} .table-undo"
+BUILT = "async () => (await import('/static/js/utils/table-resolver.js')).TableResolver.buildsStarted"
+MAY_BE_SAVED = "async () => !(await import('/static/js/utils/load-scope.js')).notFinal(document.querySelector('.tile[data-tile-id=\"cell-plot-C\"] .js-plotly-plot'))"
 
 
 def _config(page):
@@ -85,10 +91,14 @@ def test_a_filter_and_the_rows_per_page_are_steps(page, served):
     page.select_option(f"#table-container-{TA} .dataTables_length select", "50")
     _enabled(page, "Undo: change the rows per page")
     assert _config(page)["pageLength"] == 50
+    page.evaluate(ROWS_SHOWN, TA)
     page.click(UNDO)
     until(page, "(id) => !window.PanelManager.getPanel(id).getConfig().pageLength || window.PanelManager.getPanel(id).getConfig().pageLength === 25", TA)
     _enabled(page, "Undo: change the filter")
-    assert _rows(page) == SIZES["Monocyte"], "the filter stays while only the page length is undone"
+    _count_is(page, SIZES["Monocyte"])
+    until(page, "(box) => !document.querySelector(box).classList.contains('az-score-held')", BOX)
+    page.evaluate("() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    assert set(page.evaluate("() => window.__shown")) == {SIZES["Monocyte"]}, "the filter stays while only the page length is undone: until its column is read again no row is in sight"
     page.click(UNDO)
     until(page, "(box) => $(box + ' .dataTables_scrollBody table').DataTable().rows({search: 'applied'}).count() === %d" % SIZES["NK cell"], BOX)
     _empty(page)
@@ -117,6 +127,63 @@ def test_a_condition_edited_in_the_filter_pop_over_is_one_step_and_so_is_clear(p
     _enabled(page, "Undo: change the filter")                         # Clear has become its step
     page.click(UNDO)                                                  # one step takes both back
     until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig(); return c.searchText === 'NK' && (c.searchBuilderConfig.criteria || []).length === 1; }", TA)
+
+
+@pytest.mark.parametrize("change", ["an undo", "another condition"])
+def test_a_table_closed_at_once_after_a_change_filters_its_plot_and_is_not_built_over_and_over(page, served, change):
+    page.set_viewport_size({"width": 1500, "height": 2600})
+    obs = lambda key: {"type": "obs", "key": key, "column": ""}      # noqa: E731
+    plot = {"id": "cell-plot-C", "title": "Cells", "x": obs("depth"), "y": obs("depth"), "color": {"type": "none"}, "tableFilter": TA, "removeNonTableEntries": True}
+    _open(page, served, {TA: _table([OBS_TYPE], searchBuilderConfig=NK), "cell-plot-C": plot}, open_ids=(TA, "cell-plot-C"))
+    _ready(page)
+    drawn = """(n) => { const gd = document.querySelector('.tile[data-tile-id="cell-plot-C"] .js-plotly-plot');
+        return new Set((gd?.data || []).filter((t) => !/Focused/.test(t.name || '')).flatMap((t) => Array.from(t.customdata || [])).map((v) => String(Array.isArray(v) ? v[0] : v))).size === n; }"""
+    until(page, drawn, SIZES["NK cell"])
+    to = """(box) => { const sel = document.querySelector(box + ' .dtsb-criteria select.dtsb-value');
+        sel.value = [...sel.options].find(o => o.textContent.trim() === 'Monocyte').value; $(sel).trigger('change'); }"""
+    close = "document.querySelector('.tile[data-tile-id=\"%s\"] .tile-close').click();" % TA
+    if change == "an undo":
+        page.evaluate(to, BOX)
+        _enabled(page, "Undo: change the filter")
+        until(page, drawn, SIZES["Monocyte"])
+        page.evaluate("(id) => { const look = () => { if (!JSON.stringify(PanelManager.getPanel(id).getConfig().searchBuilderConfig).includes('NK cell')) requestAnimationFrame(look); else { %s } }; look(); }" % close, TA)
+        page.click(UNDO)
+    else:
+        page.evaluate("(box) => { (%s)(box); %s }" % (to, close), BOX)
+    page.wait_for_selector(f'.panel-closed-btn[data-id="{TA}"]')
+    until(page, MAY_BE_SAVED)
+    until(page, drawn, SIZES["NK cell" if change == "an undo" else "Monocyte"])
+    built = page.evaluate(BUILT)
+    assert built <= 1, "for the closed table once"
+    expect_stays(lambda: page.evaluate(BUILT) == built and page.evaluate(MAY_BE_SAVED), "a further build would come by itself", page=page, seconds=1.5)
+
+
+@pytest.mark.parametrize("way", WAYS)
+def test_the_csv_is_off_while_the_rows_are_held_and_comes_on_again(page, served, way, tmp_path):
+    unfiltered = way == "a sort without a filter"
+    _open(page, served, {TA: _table([OBS_TYPE], **({} if unfiltered else {"searchBuilderConfig": NK}))})
+    _ready(page)
+    every = sum(SIZES.values())
+    _count_is(page, every if unfiltered else SIZES["NK cell"])
+    until(page, CSV_ON, TA)
+    if unfiltered:
+        page.evaluate(CSV_WATCH, [TA, False])
+        for _ in range(2):
+            before = page.evaluate("(box) => JSON.stringify($(box + ' .dataTables_scrollBody table').DataTable().order())", BOX)
+            page.locator(f"{BOX} .dataTables_scrollHead th").nth(1).click(position={"x": 20, "y": 14})
+            until(page, "([box, was]) => JSON.stringify($(box + ' .dataTables_scrollBody table').DataTable().order()) !== was", [BOX, before])
+    else:
+        page.select_option(f"{BOX} .dataTables_length select", "50")
+        _enabled(page, "Undo: change the rows per page")
+        page.evaluate(CSV_WATCH, [TA, way.startswith("the filter")])
+        page.click(UNDO)
+        until(page, "() => window.__csv.held > 0")
+    until(page, CSV_ON, TA)
+    due = SIZES["NK cell"] if way == "an undo" else every
+    _count_is(page, due)
+    until(page, CSV_ON, TA)
+    assert csv_rows(page, TA, tmp_path / "t.csv") == due
+    the_button_was(page, way)
 
 
 def _history_index(page):

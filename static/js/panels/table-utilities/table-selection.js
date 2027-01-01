@@ -68,17 +68,18 @@ export function selectionStands(tableId, settings) {
  * this table keeps showing the rows that passed it, and the panel set keeps
  * its filter. Through the getters they kept the destroyed DataTable, and
  * every row of its data, alive for as long as the closed panel was kept for
- * Reopen. The values are the same; only the rows are let go.
+ * Reopen.
  *
- * Row indexes only mean something for the cells the rows were loaded for, so
- * the filter is also kept as names (`closedSelection`): a plot filtered by
- * the closed table uses them after a subset or part change.
+ * The rows that passed are kept as names (`closedSelection`), never as their
+ * numbers: a number means something only beside the rows it was counted in,
+ * and those are gone.
  * @param {Object} settings - the table panel's settings
  * @param {Object} [opts]
  * @param {ArrayLike<string>} [opts.rowNames] - the name of each row, in row order
  * @param {number} [opts.rows] - rows the table had
  */
 export function freezeTableState(settings, { rowNames = null, rows = 0 } = {}) {
+    let passed = [];
     for (const key of ['currentEntries', 'searchBuilderConfig', 'searchText']) {
         const desc = Object.getOwnPropertyDescriptor(settings, key);
         if (!desc || !desc.get) continue;
@@ -88,17 +89,15 @@ export function freezeTableState(settings, { rowNames = null, rows = 0 } = {}) {
         } catch {
             value = key === 'currentEntries' ? [] : key === 'searchText' ? '' : {};
         }
-        Object.defineProperty(settings, key, {
-            value: key === 'currentEntries' ? Array.from(value || []) : value,
-            writable: true, configurable: true, enumerable: desc.enumerable
-        });
+        if (key === 'currentEntries') {
+            passed = value;
+            value = [];
+        }
+        Object.defineProperty(settings, key, { value, writable: true, configurable: true, enumerable: desc.enumerable });
     }
     // the filter as names, for the cells of any later subset or part
     // (utils/closed-table.js); never copied into a config (toJSON)
-    if (rowNames) {
-        const selection = freezeSelection(settings.currentEntries, rowNames, rows);
-        settings.closedSelection = keptSelection(selection, settings);
-    }
+    if (rowNames) settings.closedSelection = keptSelection(freezeSelection(passed, rowNames, rows), settings);
 }
 
 /**

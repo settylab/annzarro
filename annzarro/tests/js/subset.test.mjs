@@ -139,11 +139,16 @@ test("text conditions with nothing to apply are reported, not copied", () => {
   assert.ok(r.unsupported.every(u => /^(drug|doublet) contains \(/.test(u)), r.unsupported.join("|"));
 });
 
-test("numbers stored as text are sent to be read as numbers, and columns of numbers as before", () => {
-  const texts = new Set(["cluster", "drug", "doublet"]);
+test("the order of names that are numbers goes by the number, Equals and Not by the name; columns of numbers as before", () => {
+  const texts = (col) => ({ cluster: ["01", "1", "3"], drug: ["5%"], doublet: ["No", "Yes"], "n counts": null })[col];
   const copy = (criteria, logic = "AND") => searchBuilderToWhere({ logic, criteria }, COLS, KEY, new Set(["doublet"]), texts);
   const num = (condition, data, ...value) => sb(condition, data, value, "num");
-  for (const [condition, op] of [["=", "=="], ["!=", "!="], ["<", "<"], ["<=", "<="], [">", ">"], [">=", ">="]]) {
+  for (const type of ["num", "az-num", "string"]) {      // the condition's own type says neither
+    const both = (condition) => copy([sb(condition, "cluster", ["01"], type), sb(condition, "n counts", ["1"], type)]).where;
+    assert.deepEqual(both("="), [{ col: "cluster", op: "in", values: ["01"] }, { col: "n counts", op: "==", value: 1 }], type);
+    assert.deepEqual(both("!="), [{ col: "cluster", op: "not_in", values: ["01"] }, { col: "n counts", op: "!=", value: 1 }], type);
+  }
+  for (const [condition, op] of [["<", "<"], ["<=", "<="], [">", ">"], [">=", ">="]]) {
     const r = copy([num(condition, "cluster", "01"), num(condition, "n counts", "1")]);
     assert.deepEqual(r, { where: [{ col: "cluster", op, value: 1, as: "number" }, { col: "n counts", op, value: 1 }], unsupported: [] });
     assert.equal(JSON.stringify(canonicalSubset({ n: null, where: r.where }).where), JSON.stringify(r.where), "on the wire as the server writes it");
@@ -159,33 +164,44 @@ test("numbers stored as text are sent to be read as numbers, and columns of numb
   assert.deepEqual(canonicalSubset({ n: null, where: [{ col: "a", op: "in", values: ["1"], as: "number" }] }).where, [{ col: "a", op: "in", values: ["1"] }]);
 });
 
-test("Not keeps a cell without a value where the table does: in text and Yes/No columns, not in dates", () => {
+test("Not is copied as one condition, in text, Yes/No and date columns, and as deep in groups as Equals", () => {
   const copy = (criteria, logic = "AND") => searchBuilderToWhere({ logic, criteria }, COLS, KEY, new Set(["doublet"]));
-  const not = (col, v) => ({ col, op: "not_in", values: [v] }), empty = (col) => ({ col, op: "empty" });
-  assert.deepEqual(copy([sb("!=", "drug", ["T"])]).where, [{ any: [not("drug", "T"), empty("drug")] }]);
-  assert.deepEqual(copy([sb("!=", "doublet", ["Yes"])]).where, [{ any: [not("doublet", "true"), empty("doublet")] }]);
-  assert.deepEqual(copy([sb("!=", "drug", ["2024-02-05"], "date")]).where, [not("drug", "2024-02-05"), { col: "drug", op: "not_empty" }]);   // both joined by the AND they are in
-  // in an OR it joins the OR and needs no group of its own
+  const not = (col, v) => ({ col, op: "not_in", values: [v] });
+  assert.deepEqual(copy([sb("!=", "drug", ["T"])]).where, [not("drug", "T")]);
+  assert.deepEqual(copy([sb("!=", "doublet", ["Yes"])]).where, [not("doublet", "true")]);
+  assert.deepEqual(copy([sb("!=", "drug", ["2024-02-05"], "date")]).where, [not("drug", "2024-02-05")]);
   const or = copy([sb("!=", "drug", ["T"]), sb("=", "cluster", ["3"])], "OR");
-  assert.deepEqual(or.where, [{ any: [not("drug", "T"), empty("drug"), { col: "cluster", op: "in", values: ["3"] }] }]);
-  // where the server would refuse the depth it is reported, not sent
+  assert.deepEqual(or.where, [{ any: [not("drug", "T"), { col: "cluster", op: "in", values: ["3"] }] }]);
   const inner = { logic: "OR", criteria: [sb("=", "cluster", ["1"]), { logic: "AND", criteria: [sb("!=", "drug", ["T"]), sb("=", "cluster", ["2"])] }] };
   const deep = copy([inner, sb("=", "cluster", ["3"])]);
-  assert.match(deep.unsupported.join("|"), /drug != \(in a group of conditions nested this deep\)/);
-  // a member lost from an AND only widens the filter, so the rest of it is copied
+  assert.deepEqual(deep.unsupported, []);
   const one = (v) => ({ col: "cluster", op: "in", values: [v] });
-  assert.deepEqual(deep.where, [{ any: [one("1"), one("2")] }, one("3")]);
+  assert.deepEqual(deep.where, [{ any: [one("1"), { all: [not("drug", "T"), one("2")] }] }, one("3")]);
+  // "Not between" is two conditions: where the server would refuse the depth it is reported, not sent, and the rest of its AND is copied
+  const range = copy([{ logic: "OR", criteria: [sb("=", "cluster", ["1"]), { logic: "AND", criteria: [sb("!between", "n counts", ["1", "3"], "num"), sb("=", "cluster", ["2"])] }] }]);
+  assert.match(range.unsupported.join("|"), /n counts !between \(in a group of conditions nested this deep\)/);
+  assert.deepEqual(range.where, [{ any: [one("1"), one("2")] }]);
 });
 
 test("a date condition is copied only where every date is written as it is typed", () => {
   const copy = (condition, odd) => searchBuilderToWhere({ logic: "AND", criteria: [sb(condition, "drug", ["2024-02-05"], "date")] },
-    COLS, KEY, new Set(), new Set(["drug"]), new Set(odd));
+    COLS, KEY, new Set(), () => ["2024-02-05"], new Set(odd));
   for (const condition of ["=", "!="]) {
     const r = copy(condition, ["drug"]);
     assert.deepEqual(r.where, [], condition);
     assert.match(r.unsupported[0], /not all its dates are written as YYYY-MM-DD/);
     assert.deepEqual(copy(condition, ["cluster"]).unsupported, [], "another column's dates do not matter");
   }
+});
+
+test("a dash among names that are numbers is a name like the others, and a name goes over as the dataset has it", () => {
+  const copy = (condition, value) => searchBuilderToWhere({ logic: "AND", criteria: [sb(condition, "cluster", [value], "num")] },
+    COLS, KEY, new Set(), () => ["5", "-", "5 ", "two\nlines"]).where;
+  const is = (v) => [{ col: "cluster", op: "in", values: [v] }], not = (v) => [{ col: "cluster", op: "not_in", values: [v] }];
+  for (const name of ["5", "-", "5 "]) assert.deepEqual([copy("=", name), copy("!=", name)], [is(name), not(name)], name);
+  assert.deepEqual(copy("=", "two lines"), is("two\nlines"), "the list has it on one line");
+  assert.deepEqual(copy("=", "5.0"), is("5.0"), "a name no cell has stays what was asked");
+  assert.deepEqual(copy("<", "5"), [{ col: "cluster", op: "<", value: 5, as: "number" }], "a name has no order");
 });
 
 test("a group of which nothing can be copied is lost, and gives up the OR it is in", () => {
@@ -243,6 +259,8 @@ test("an OR with a condition that cannot be applied is not copied at all", () =>
 test("conditions read back in words", () => {
   assert.equal(describeCondition({ col: "drug", op: "contains", value: "mab" }), 'drug contains "mab"');
   assert.equal(describeCondition({ col: "drug", op: "empty" }), "drug is empty");
+  assert.equal(describeCondition({ col: "leiden", op: "==", value: 1.1, as: "number" }), "leiden = 1.1 (as a number)");
+  assert.equal(describeCondition({ col: "leiden", op: "<", value: 1.1, as: "number" }), "leiden < 1.1");
   assert.equal(describeCondition({ any: [{ col: "a", op: "empty" }, { all: [{ col: "b", op: "not_empty" }, { col: "c", op: ">", value: 1 }] }] }),
     "a is empty or (b is not empty and c > 1)");
 });
@@ -290,9 +308,9 @@ test("an empty value, text or number is incomplete and names the condition's ind
 });
 
 // P2: the operators that fit a column
-test("opsFor: list and text operators for categories, strings and booleans, number operators for numbers", () => {
+test("opsFor: list and text operators for categories and strings, list operators for booleans, number operators for numbers", () => {
   const names = (type) => opsFor(type).map(o => o.op);
-  for (const type of ["categorical", "bool", "object", "string-array", "nullable-boolean", "other"]) {
+  for (const type of ["categorical", "object", "string-array", "other"]) {
     const ops = names(type);
     assert.ok(ops.includes("in") && ops.includes("contains") && ops.includes("empty"), type);
     assert.ok(!ops.includes(">") && !ops.includes("between"), type);
@@ -304,6 +322,9 @@ test("opsFor: list and text operators for categories, strings and booleans, numb
     assert.ok(ops.includes("empty") && ops.includes("not_empty"), type);
     assert.equal(ops[0], ">", type);
     assert.ok(!ops.includes("in") && !ops.includes("contains"), type);
+  }
+  for (const ops of [names("bool"), names("nullable-boolean"), opsFor("categorical", false, true).map(o => o.op), opsFor("", false, true).map(o => o.op)]) {
+    assert.deepEqual(ops, ["in", "not_in", "empty", "not_empty"], "a Yes/No column takes no pieces of text");
   }
   assert.deepEqual(opsFor(""), SUBSET_OPS);
   assert.deepEqual(opsFor(undefined), SUBSET_OPS);

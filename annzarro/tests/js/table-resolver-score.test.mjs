@@ -143,15 +143,6 @@ test('a table that leaves lets go of its scores, and so does a reset for a close
     assert.ok(t.released.includes('A') && !t.released.includes('B'), 'an open table keeps its scores through a reset');
 });
 
-test('wantedBy lists the dependants on the page that wait on a table', () => {
-    const t = fake();
-    t.resolver.need('A', 'p');
-    assert.deepEqual(t.resolver.wantedBy('A'), ['p']);
-    assert.deepEqual(t.resolver.wantedBy('B'), []);
-    t.wanted.p = 'B';
-    assert.deepEqual(t.resolver.wantedBy('A'), [], 'a plot that filters by another table no longer waits');
-});
-
 // the words ---------------------------------------------------------------------------------
 
 test('a plot says what a table filter waits for, in the sentence of the other unresolved states', () => {

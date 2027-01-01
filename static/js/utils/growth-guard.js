@@ -67,6 +67,16 @@ export function heavyLink({ cells, defaults = null, largeThreshold, memory = nul
     return { heavy: reasons.length > 0, reasons };
 }
 
+/**
+ * Is it asked before every cell of a view is loaded? Over an open dataset (`before` cells) as a switch asks; with none on screen (null) as a heavy
+ * link does, and for a dataset that was only now chosen for the view (`picked`) also where its cells are many beside the part the server would open (not known: none).
+ */
+export function cellsAsk({ before, picked = false, after, defaults, largeThreshold, memory, skip = false }) {
+    const guard = (shown) => growthVerdict({ before: shown, after, defaults, largeThreshold, memory, skip }).ask;
+    if (before !== null) return guard(before);
+    return heavyLink({ cells: after, defaults, largeThreshold, memory }).heavy || (picked && guard((defaults && defaults.size) || 0));
+}
+
 /** The least the subsample is offered at: the first rung of the subset dialog's ladder. */
 // export-unused-ok: the Node test (growth-guard.test.mjs) holds it; nearSize reads it
 export const SUBSAMPLE_FLOOR = 1000;

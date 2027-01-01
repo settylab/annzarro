@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  FIT_RADIUS, fitExtent, fitExtents, fitMargin, fitBounds, fitKeys, isDrawn, undrawn, setFitBounds, isFlat, sceneFlatKeys, sceneAspectKeys, sceneAnchors,
+  FIT_RADIUS, fitExtent, fitExtents, fitMargin, fitBounds, fitKeys, isDrawn, undrawn, setFitBounds, noteExtent, timesFitted, isFlat, sceneFlatKeys, sceneAspectKeys, sceneAnchors,
 } from "../../../static/js/panels/plot-utilities/axis-fit.js";
 import { axisChangeRelayout } from "../../../static/js/panels/plot-utilities/plot-make-helper.js";
 import { POINT_SIZE_RANGE } from "../../../static/js/utils/slider-scales.js";
@@ -157,4 +157,17 @@ test("a flat axis gets two invisible anchors one data unit apart, so gl3d scales
   assert.ok(a.every((n) => n.showarrow === false && n.font.color === "rgba(0,0,0,0)"), "nothing is drawn");
   assert.deepEqual(sceneAnchors(ext([0, 1], [0, 10], [-2, 2])), []);
   assert.equal(sceneAnchors(ext([1, 1], [2, 2], [0, 4])).length, 4, "one pair per flat axis");
+});
+
+test("how many times wider than the fitted view a plot is drawn: the axis where it is least, one scale under Equal aspect", () => {
+  const drawn = (x, y, anchor) => ({ _fullLayout: { xaxis: { range: x, _length: 1000 }, yaxis: { range: y, _length: 500, scaleanchor: anchor } } });
+  const of = (gd, x, y) => { noteExtent(gd, { x, y }); return timesFitted(gd); };
+  const ten = { lo: 0, hi: 10, category: false }, cats = { lo: 0, hi: 3, category: true };      // fitted: 11 wide; 4 categories
+  assert.ok(close(of(drawn([-0.5, 10.5], [10.5, -0.5]), ten, ten), 1), "the fitted view, one axis flipped");
+  assert.ok(close(of(drawn([0, 5.5], [0, 33]), ten, ten), 0.5), "one axis zoomed in alone counts");
+  assert.ok(close(of(drawn([0, 22], [-0.5, 3.5]), ten, cats), 1), "categories");
+  assert.ok(close(of(drawn([0, 22], [0, 11], "x"), ten, ten), 1), "Equal aspect: y needs the room, x is fitted at 22");
+  assert.ok(close(of(drawn([0, 22], [0, 7]), ten, null), 2), "an axis without a value has no say");
+  assert.equal(timesFitted({ _fullLayout: { scene: {} } }), 0, "a 3D plot");
+  assert.equal(of(drawn([0, 1], [0, 1]), null, null), 0, "no finite value");
 });

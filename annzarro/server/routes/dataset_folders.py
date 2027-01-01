@@ -21,7 +21,8 @@ import time
 
 from flask import current_app as app, jsonify, request
 
-from .. import access, atomic_store, confinement, listing_probes, panel_sets, store_walk
+from .. import access, atomic_store, confinement, disk_looks, listing_probes, panel_sets, storage_look, store_walk
+from annzarro.core import store_confine
 from annzarro.utils.host_words import hw
 
 logger = logging.getLogger(__name__)
@@ -54,12 +55,18 @@ def _is_sharded(entry_path):
     """Whether X is written with the v3 sharding codec (one small file read)."""
     for rel in ("X", os.path.join("X", "data")):
         try:
-            with open(os.path.join(entry_path, rel, "zarr.json"), encoding="utf-8") as fh:
-                if "sharding_indexed" in fh.read(65536):
+            with store_confine.open_checked(os.path.join(entry_path, rel, "zarr.json")) as fh:
+                if b"sharding_indexed" in fh.read(65536):
                     return True
         except OSError:
             continue
     return False
+
+
+def _marker(path):
+    """The root metadata file of the store at ``path`` whose time is the store's, or None."""
+    found = (os.path.join(path, name) for name in ("zarr.json", ".zgroup", ".zattrs"))
+    return next((name for name in found if os.path.exists(name) and store_confine.permitted(name)), None)
 
 
 def store_meta(entry_path):
@@ -78,8 +85,7 @@ def store_meta(entry_path):
             fmt = "zarr format 2"
         else:
             fmt = None
-        marker = next((m for m in ("zarr.json", ".zgroup", ".zattrs") if os.path.exists(os.path.join(entry_path, m))), None)
-        return {"format": fmt, "modified": os.stat(os.path.join(entry_path, marker) if marker else entry_path).st_mtime}
+        return {"format": fmt, "modified": os.stat(_marker(entry_path) or entry_path).st_mtime}
     except OSError:
         return {"format": None, "modified": None}
 
@@ -87,18 +93,15 @@ def store_meta(entry_path):
 SORT_KEYS = ("name", "modified")
 SORT_ORDERS = ("asc", "desc")
 
-_STORE_MARKERS = ("zarr.json", ".zgroup", ".zattrs")
-
 
 def _mtime(entry):
     """Modification time of an entry for sorting, from stat() alone (the same file ``store_meta`` reads); 0 when unreadable."""
     path = entry["path"]
     try:
-        if entry["kind"] == "store" and os.path.isdir(path):
-            marker = next((m for m in _STORE_MARKERS if os.path.exists(os.path.join(path, m))), None)
-            if marker:
-                return os.stat(os.path.join(path, marker)).st_mtime
-        return os.stat(path).st_mtime
+        if "error" in entry:
+            return 0
+        marker = _marker(path) if entry["kind"] == "store" and os.path.isdir(path) else None
+        return os.stat(marker or path).st_mtime
     except OSError:
         return 0
 
@@ -136,7 +139,7 @@ def _modified_of_folders(page):
     """A folder row carries its modification time (stat only) and drops the sort helper."""
     for entry in page:
         stamp = entry.pop("_mtime", None)
-        if entry["kind"] == "folder":
+        if entry["kind"] == "folder" and "error" not in entry:
             entry["modified"] = stamp if stamp is not None else _mtime(entry)
 
 
@@ -162,7 +165,11 @@ def rel_path(path, data_dir):
 def _entry(data_dir, parent, name):
     """One cheap classification: a folder, a store (counts filled later), or None to skip."""
     path = os.path.join(parent, name)
-    if name.startswith(".") or not confinement.listable(app.config, path):
+    if name.startswith("."):
+        return None
+    if not disk_looks.stands(path):
+        return silent_entry(data_dir, parent, name)
+    if not confinement.listable(app.config, path):
         return None
     base = {"name": name, "path": path, "is_link": os.path.islink(path),
             "rel_path": rel_path(path, data_dir)}
@@ -172,6 +179,18 @@ def _entry(data_dir, parent, name):
         return None
     if is_store_dir(path, name):
         return {**base, "kind": "store", "h5ad": False}
+    return {**base, "kind": "folder"}
+
+
+def silent_entry(data_dir, parent, name):
+    """The entry of one whose storage does not answer, by its name alone: a store where it is named as one, else a folder. None for a
+    restricted user: whether it is theirs cannot be told. Nor is it looked at again to tell whether it is a link: where a disk is mounted, that look waits too."""
+    if access.restricted_user():
+        return None
+    path, base = os.path.join(parent, name), {"modified": None, "error": storage_look.WORDS}
+    base.update(name=name, path=path, is_link=None, rel_path=rel_path(path, data_dir))
+    if name.endswith((".zarr", ".h5ad")):
+        return {**base, "kind": "store", "h5ad": False, "cells": None, "genes": None, "format": None}
     return {**base, "kind": "folder"}
 
 
@@ -242,7 +261,7 @@ def _fill_stores(page, counts="full"):
     ``counts="cached"`` opens nothing: a store whose counts are not known comes back ``pending``, and
     one whose stat calls have not answered within ``CACHED_BUDGET_S`` also has no format or time.
     """
-    stores = [e for e in page if e["kind"] == "store"]
+    stores = [e for e in page if e["kind"] == "store" and "error" not in e]
     if counts != "cached":
         listing_probes.map_ordered(_fill_store, stores, h5ad=lambda e: e.get("h5ad"))
         return
@@ -299,7 +318,7 @@ def list_folder(config, folder, offset=0, limit=None, sort="name", order="asc", 
     path = _resolve_folder(config, folder)
     if not os.path.isdir(path):
         raise FileNotFoundError(path)
-    at_top = os.path.realpath(path) == os.path.realpath(data_dir)
+    at_top = confinement.is_data_dir(path, data_dir, confinement.place_of_data_dir(data_dir))
     skip = (panel_sets.top_level_skip(config) if at_top else ()) + panel_sets.state_folders_in(config, path)
     names = [n for n in data_routes._listdir(path) if n not in skip]
     entries = [e for e in listing_probes.map_chunks(lambda n: _entry(data_dir, path, n), names) if e]
@@ -389,10 +408,9 @@ def register_dataset_folder_routes(app_, api_version):
     def list_dataset_search():
         query = request.args.get("q", "")
         folder = request.args.get("folder") or ""
-        if folder:
-            refused = _confined_refusal(app_.config, folder)
-            if refused:
-                return refused
+        refused = _silent_refusal(app_.config, folder) or (_confined_refusal(app_.config, folder) if folder else None)
+        if refused:
+            return refused
         if not query:
             return jsonify({"results": [], "truncated": False, "visited": 0})
         try:
@@ -420,16 +438,26 @@ def register_dataset_folder_routes(app_, api_version):
         counts = request.args.get("counts", "full")
         if counts not in COUNTS_MODES:
             return jsonify({"error": f"counts is one of {', '.join(COUNTS_MODES)}", "reason": "bad_counts"}), 400
-        refused = _confined_refusal(config, folder)
+        refused = _silent_refusal(config, folder) or _confined_refusal(config, folder)
         if refused:
             return refused
         try:
-            return jsonify(list_folder(config, folder, offset, limit, sort, order, counts))
+            found = list_folder(config, folder, offset, limit, sort, order, counts)
+            return not folder and access.list_not_known(found["total"]) or jsonify(found)
         except FileNotFoundError:
             return jsonify({"error": "Folder not found", "reason": "not_found"}), 404
         except Exception as exc:
             logger.error(f"Error listing folder {_resolve_folder(config, folder)}: {exc}")
             return jsonify({"error": "Failed to list the folder"}), 500
+
+
+def _silent_refusal(config, folder):
+    """The 503 for a folder whose storage does not answer, else None."""
+    try:
+        storage_look.look(config, _resolve_folder(config, folder))
+    except disk_looks.Silent:
+        return access.not_now() if access.restricted_user() else storage_look.does_not_answer()
+    return None
 
 
 def _confined_refusal(config, folder):
@@ -500,7 +528,7 @@ def search_tree(config, query, regex=False, limit=None, folder=""):
     for entry in store_walk.iter_stores(config, scope, user, deadline, max_depth, max_visited, stats):
         try:
             below = os.path.relpath(entry["path"], scope) if scope else entry["rel_path"]
-            hit = matches_text(entry["name"], deadline) or matches_text(below, deadline)
+            hit = matches_text(entry["name"], stats.deadline) or matches_text(below, stats.deadline)
         except TimeoutError:         # the clock ran out inside a match
             stats.truncated = True
             break
@@ -512,5 +540,6 @@ def search_tree(config, query, regex=False, limit=None, folder=""):
     found = access.filter_entries(found)[:limit]
     found.sort(key=lambda e: (e["rel_path"].count(os.sep), e["rel_path"]))
     for entry in found:
-        _fill_store(entry)
-    return {"results": found, "truncated": stats.truncated, "visited": stats.visited}
+        if "error" not in entry:
+            _fill_store(entry)
+    return {"results": found, "truncated": stats.truncated, "visited": stats.visited, **({"silent": True} if stats.silent else {})}

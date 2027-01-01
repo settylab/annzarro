@@ -15,6 +15,7 @@ from ...core import zarr_reader, h5ad_reader_obj
 from ...core import name_index
 from ...core import categories as category_rules
 from ...core import freshness, moments_cache
+from ...core import axis_length
 from ...core.zarr_reader import consolidated_staleness, consolidated_notice, ZarrFormatError
 from ...core.read_guard import ReadTooLargeError, ReadBusyError
 from ...core.user_error import client_text
@@ -42,6 +43,7 @@ def _names_sample(frame, n=10):
     if isinstance(name, bytes):
         name = name.decode('utf-8')
     if name not in frame:
+        axis_length.numbered(frame, frame.path.strip('/'))
         return [str(i) for i in range(n)]          # no index: named by position, as everywhere else
     node = frame[name]
     if hasattr(node, 'keys'):
@@ -49,6 +51,13 @@ def _names_sample(frame, n=10):
     else:
         values = node[:n]
     return [str(x) for x in list(values)[:n]]
+
+
+def _zarr_only(dataset_path):
+    """The reply of an address that reads zarr stores, asked for an .h5ad file; None for anything else."""
+    if not (str(dataset_path).lower().endswith(".h5ad") and os.path.isfile(dataset_path)):
+        return None
+    return jsonify({"error": "This address reads zarr stores only, not .h5ad files.", "reason": "unsupported_type"}), 400
 
 
 def register_zarr_routes(app, api_version):
@@ -205,6 +214,8 @@ def register_zarr_routes(app, api_version):
             dataset_path, min_interval_s=interval,
             inspect=lambda: {"consolidated_stale": consolidated_staleness(dataset_path),
                              **moments_cache.inspect(dataset_path)}, after=after)
+        if result.get("status") == "scheduled":
+            result["message"] = f"This dataset was refreshed a moment ago. It is read again in {result['retry_after_s']:g} s."
         if large and result.get("status") == "scheduled":
             result["message"] = (f"This dataset has more than {large[0]:,} cells, so a Refresh of it is limited to "
                                  f"once every {interval:g} s for each dataset. It runs in "
@@ -389,6 +400,9 @@ def register_zarr_routes(app, api_version):
         if not dataset_path:
             return jsonify({"error": "dataset_path parameter is required"}), 400
             
+        if _zarr_only(dataset_path):
+            return _zarr_only(dataset_path)
+
         try:
             # Use direct zarr access for stateless operation
             root, metadata = zarr_reader.open_dataset_by_path(dataset_path, use_cache=True)
@@ -499,6 +513,9 @@ def register_zarr_routes(app, api_version):
         if not dataset_path:
             return jsonify({"error": "dataset_path parameter is required"}), 400
             
+        if _zarr_only(dataset_path):
+            return _zarr_only(dataset_path)
+
         try:
             # Use the stateless approach to get dataset info
             root, metadata = zarr_reader.open_dataset_by_path(dataset_path, use_cache=True)
@@ -545,6 +562,9 @@ def register_zarr_routes(app, api_version):
         Returns:
             JSON response with uns data
         """
+        if _zarr_only(dataset_path):
+            return _zarr_only(dataset_path)
+
         try:
             # Use the stateless approach to get dataset info
             root, metadata = zarr_reader.open_dataset_by_path(dataset_path, use_cache=True)

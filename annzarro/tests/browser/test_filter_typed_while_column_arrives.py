@@ -131,3 +131,16 @@ def test_with_nothing_typed_the_table_is_built_at_once(app, opened):
     if opened:
         app.until(BUILT)
         assert _open(app)
+
+
+def test_a_value_taken_away_as_the_column_arrives_is_none(app):
+    """Not "Empty", which nobody chose: the condition waits for a value, and every cell is there."""
+    _waiting(app)
+    open_filter(app.page, TABLE)
+    app.page.click(FIELD)
+    app.page.keyboard.press("ControlOrMeta+a")
+    app.page.keyboard.press("Delete")
+    _arrive(app)
+    app.until(f"() => !document.querySelector('{HELD}')")
+    assert app.eval("(id) => window.PanelManager.getPanel(id).getConfig().searchBuilderConfig.criteria.map((c) => [c.condition, c.value])", TABLE) == [["=", []]]
+    assert app.eval(ROWS) == 200

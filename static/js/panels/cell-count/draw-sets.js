@@ -416,7 +416,7 @@ function upsetFigure(plot, theme, opts) {
         text: barLabels, textposition: 'outside', cliponaxis: false, hovertext: hover, hoverinfo: 'text', customdata: plot.shown,
         marker: colored
             ? { color: colourValues, ...scaleKeys(opts, 'marker', {}, finiteRange(colourValues)), showscale: true,
-                colorbar: { title: { text: plotlyText(plot.color.label), side: 'right' }, ...(plot.color.kind === 'share' ? { tickformat: '.2~f' } : {}) } }
+                colorbar: { title: { text: plotlyText(plot.color.label), side: 'right' }, ...(plot.color.kind === 'share' ? { exponentformat: 'none' } : {}) } }
             : { color: theme.noneColor }
     };
     const data = [bars];

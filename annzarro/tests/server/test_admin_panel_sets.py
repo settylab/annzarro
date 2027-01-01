@@ -121,7 +121,7 @@ def test_reassign_by_names_is_audited_and_the_new_owner_may_modify(app):
     stored = _read(app, "a0")
     assert stored["owner"] == ADMIN and stored["modified_by"] == ADMIN and stored["dataset"] == "d.zarr"
     assert _save(alice, "a0").status_code == 403         # no longer hers
-    assert _save(alice, "a2").status_code == 200
+    assert _save(alice, "a2", overwrite=True).status_code == 200
     record = audit.read(app.admin_dir, limit=1)[0]
     assert record["action"] == "panel_sets.reassign" and record["target"] == ADMIN
     assert record["detail"]["count"] == 2 and record["detail"]["from"] == [USER]
@@ -261,7 +261,7 @@ def _saver(tmp_path, results, start):
     start.wait(30)
     codes, seen, went_back = [], 0, []
     for i in range(ROUNDS):
-        codes.append(root.post(f"{SESSIONS}/save", json={"name": "shared", "dataset": "d.zarr", "n": i,
+        codes.append(root.post(f"{SESSIONS}/save", json={"name": "shared", "dataset": "d.zarr", "n": i, "overwrite": True,
                                                          "blob": BLOB}).status_code)
         with open(path) as f:
             rank = _rank(json.load(f)["owner"])
@@ -356,7 +356,7 @@ def test_new_sets_are_the_owners_alone_and_an_existing_set_keeps_its_mode(app):
     mode = lambda name: os.stat(os.path.join(sessions, f"{name}.json")).st_mode & 0o777   # noqa: E731
     assert mode("a0") == 0o600
     os.chmod(os.path.join(sessions, "a1.json"), 0o640)
-    assert _save(alice, "a1", note="again").status_code == 200
+    assert _save(alice, "a1", note="again", overwrite=True).status_code == 200
     assert mode("a1") == 0o640
     assert _call(root, "POST", BASE + "/reassign", {"names": ["a1"], "to_owner": ADMIN}).status_code == 200
     assert mode("a1") == 0o640

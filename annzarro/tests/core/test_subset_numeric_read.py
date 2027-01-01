@@ -53,9 +53,12 @@ def test_a_filter_names_the_same_cells_from_an_array_as_from_a_list(cond):
     assert a_info == l_info
 
 
-def test_nan_cells_pass_no_numeric_condition():
-    (idx, info), _ = _both(_spec({"col": "f32", "op": "!=", "value": 0}))
+def test_nan_cells_pass_not_equal_and_no_other_numeric_condition():
     nan_rows = set(np.flatnonzero(np.isnan(COLUMNS["f32"])).tolist())
+    held = float(COLUMNS["f32"][np.flatnonzero(~np.isnan(COLUMNS["f32"]))[0]])
+    (idx, info), _ = _both(_spec({"col": "f32", "op": "!=", "value": held}, n=None))
+    assert nan_rows and nan_rows <= set(idx.tolist()) and info["n_eligible"] == N - int((COLUMNS["f32"] == np.float32(held)).sum())
+    (idx, info), _ = _both(_spec({"col": "f32", "op": ">", "value": -1e9}, n=None))
     assert not nan_rows & set(idx.tolist()) and info["n_eligible"] == N - len(nan_rows)
 
 

@@ -11,13 +11,12 @@ import { csrfFetch } from './utils/csrf.js';
 import { createLoadActions, setTip } from './panelset-load-ui.js';
 import { dialogNote, askInCard } from './ui/card-dialog.js';
 import { convenienceStorage } from './utils/convenience-storage.js';
-import { canModify, lockReason } from './utils/session-permissions.js';
-import { savedSetNamed } from './utils/panel-set-name.js';
+import { overwriteQuestion } from './utils/panel-set-name.js';
 import { panelIconStrip } from './ui/panel-entry.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
 import { storeName } from './utils/view-store.js';
 import { saveTextFile } from './utils/download-file.js';
-import { currentPlaceTexts, currentCardTexts } from './utils/place-facts.js';
+import { currentPlaceTexts, currentCardTexts, getPlaceFacts } from './utils/place-facts.js';
 import { DEFAULT_BADGE, problemText, deleteQuestion, copiedNotice, createDatasetSetsClient, createOfferTicks, loadDatasetSet, copyDatasetSet } from './utils/dataset-sets.js';
 
 const currentPath = () => DataManager.getCurrentDataset() || '';
@@ -45,11 +44,7 @@ export function announceDatasetSetsChanged() {
 function hooksOf({ sessionManager, notify, done, changed, copied, apply = null }) {
     return {
         load: (set, options) => loadDatasetSet(set, { ...options, datasetPath: currentPath(), apply: apply || _applier }),
-        copy: (set, name) => copyDatasetSet(set, name, { datasetPath: currentPath(), sessionManager, post: csrfFetch, url: Config.API.SESSIONS_SAVE }),
-        existing: async (name) => {
-            const found = savedSetNamed(await sessionManager.listSessions(false), name);
-            return found ? { canReplace: canModify(found), reason: canModify(found) ? '' : lockReason(found) } : null;
-        },
+        copy: (set, name, datasetPath, overwrite) => copyDatasetSet(set, name, { datasetPath, sessionManager, post: csrfFetch, url: Config.API.SESSIONS_SAVE, overwrite }),
         getCurrent: () => sessionManager.getCurrentDatasetInfo(),
         pageReady: () => (sessionManager.isReady() ? null : sessionManager.whenReady()),
         ask: askInCard, note: dialogNote, notify, done, copied,
@@ -259,12 +254,13 @@ function openedPanels(set) {
 }
 
 async function copy(card, item, set, env) {
-    const { hooks } = env;
+    const { hooks, datasetPath } = env;       // the card's own dataset: another one may be open by the time it is written
     const name = String(item.name || item.key).trim().slice(0, 100) || item.key;
-    const taken = await hooks.existing(name);
-    if (taken && !taken.canReplace) { hooks.note(card, `"${name}": ${taken.reason || 'another user owns a panel set of that name.'}`); return; }
-    if (taken && !(await hooks.ask(card, `A panel set named "${name}" already exists. Overwrite replaces it.`, 'Overwrite'))) return;
-    const result = await hooks.copy(set, name);
+    let result = await hooks.copy(set, name, datasetPath);
+    while (result.taken) {      // asked again when the set changed since the question
+        if (!(await hooks.ask(card, `${overwriteQuestion(result.taken, getPlaceFacts().username)}.`, 'Overwrite'))) return;
+        result = await hooks.copy(set, name, datasetPath, result.taken.version);
+    }
     if (result.status === 'success') { hooks.notify('Panel set copied', copiedNotice(name), 'success'); if (hooks.copied) hooks.copied(name); }
     else hooks.note(card, result.message || 'The panel set could not be copied.');
 }
@@ -280,10 +276,18 @@ function deleteButton(card, item, env) {
         e.stopPropagation();
         if (card.querySelector('.session-card-ask')) return;
         if (!(await hooks.ask(card, deleteQuestion(item.name || item.key), 'Delete'))) return;
-        let result = await client.remove(datasetPath, item.key);
-        if (!result.ok && result.reason === 'confirm_needed' && result.confirm) {
-            if (!(await hooks.ask(card, result.confirm.message, 'Delete anyway'))) return;
-            result = await client.remove(datasetPath, item.key, { confirmUnlocked: true });
+        const about = { version: item.version, confirmUnlocked: false };
+        let result = await client.remove(datasetPath, item.key, about);
+        while (!result.ok) {
+            const another = result.reason === 'exists' && result.body && result.body.version;
+            if (another) {      // not the set the user was asked about
+                if (!(await hooks.ask(card, `${result.message} ${deleteQuestion(item.name || item.key)}`, 'Delete'))) return;
+                about.version = another;
+            } else if (result.reason === 'confirm_needed' && result.confirm && !about.confirmUnlocked) {
+                if (!(await hooks.ask(card, result.confirm.message, 'Delete anyway'))) return;
+                about.confirmUnlocked = true;
+            } else break;
+            result = await client.remove(datasetPath, item.key, about);
         }
         if (result.ok) { card.remove(); if (hooks.changed) hooks.changed(); }
         else hooks.note(card, result.message);

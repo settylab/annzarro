@@ -19,7 +19,7 @@ test("an ordinary name is not refused", () => {
   }
 });
 
-const { overwriteTargets, savedSetNamed } = await import("../../../static/js/utils/panel-set-name.js");
+const { overwriteTargets, overwriteQuestion } = await import("../../../static/js/utils/panel-set-name.js");
 
 const LISTED = [
   { name: "last-session:abc", isLastSession: true, isLocalOnly: true },
@@ -34,9 +34,8 @@ test("Save offers saved sets this user may change, never an autosave", () => {
   assert.deepEqual(overwriteTargets(null), []);
 });
 
-test("a typed name collides with a saved set only, whatever the case", () => {
-  assert.equal(savedSetNamed(LISTED, "MINE").name, "mine");
-  assert.equal(savedSetNamed(LISTED, "theirs").name, "theirs");
-  assert.equal(savedSetNamed(LISTED, "autosave"), undefined);
-  assert.equal(savedSetNamed(LISTED, "last-session:abc"), undefined);
+test("the question names the set the server found, and its owner where that is somebody else", () => {
+  assert.equal(overwriteQuestion({ name: "a_b", owner: null }), 'A panel set named "a_b" already exists. Overwrite replaces it');
+  assert.equal(overwriteQuestion({ name: "mine", owner: "ann" }, "ann"), 'A panel set named "mine" already exists. Overwrite replaces it');
+  assert.equal(overwriteQuestion({ name: "hers", owner: "bea" }, "ann"), 'A panel set named "hers" already exists and belongs to bea. Overwrite replaces it');
 });

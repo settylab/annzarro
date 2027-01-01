@@ -441,6 +441,22 @@ the separator), not its place in the list: when another dataset, another factor 
 name, the colour applies to no group and is kept, and it applies again as soon as a group of that name is back. A Cell Count
 Plot's level palette (under its **Values ▾** button) and a Cell Plot's own palette select still recolour that plot alone.
 
+**Shades of the first factor.** With two or more categorical factors, **Color groups by** also offers **Shades of** the first
+of them, by its name: every group takes a shade of the colour of its level of that factor, so that the groups of one level
+look related. The first group of a level has the level's colour itself, and the others follow in the stored order of the
+levels; sorting or moving groups changes the legend's order and no colour. A binned factor is never the one the shades are
+of, wherever it stands, but its bins count as groups. Turn the factors round and the choice stays, now with the new first factor. Remove one so
+that fewer than two categorical factors are left and the groups have their own colours again; one **Undo** brings back the
+factor and the choice.
+
+Notes under **Colors** say where shades cannot tell groups apart: a level whose colour has no hue has gray shades, two
+levels of similar colours have shades that look alike (looked for up to 64 levels), and a level with more than 15 groups repeats its
+shades. A group's place is counted among all groups of its level, so it keeps its shade with a cell subset on and whatever is done
+with small groups. The page asks once for all groups where some are left out, and says **Shades may still change** at the plot
+until they are there; downloads and copies wait for it. Where they cannot be had (a table as a factor, or a grouping that takes long
+to compute), the shades go by the groups shown, the plot says so, and they can change when other cells or groups are shown.
+AnnZarro before 0.9.13 draws such a grouping in its own colours.
+
 The settings are stored in the recipe (`colors` for palettes, `groupOverrides` for single groups, only what is not at
 its default), so a link or a panel set carries them and a link made before colours existed opens unchanged. They are no
 part of what is computed.

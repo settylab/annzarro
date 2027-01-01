@@ -44,7 +44,7 @@ This section covers panels a to c; panel d has its own list below.
 | **Group labels and walk mass** in c (0.09% on orange, 59.2% on blue) | Not computed. | Table filters give the cell types of each group ({ref}`tut-cell-check`). |
 | **Dataset-wide numbers** in the caption (median per-cell ρ 0.85; 14 of 30 neighbours shared) | Not computed; they summarise all 8,090 rows. | `figures/fig2_cell_by_cell.py`. |
 | **Groups fixed to one plasma cell** | The axes of b follow any focused cell; the colours do not, since `plasma_groups` describes the paper's plasma cell only. | Lock both axes to keep the plasma cell's distances. |
-| Focused cell drawn as a ring | Drawn as a larger dark point ("Highlight focused cell"). | |
+| Focused cell drawn as a ring | Drawn as an open circle, five times the size of a point ("Highlight focused cell"). | |
 
 The path cells, groups and distances in the store were computed by the paper's figure
 code and checked against its numbers (265 and 392 cells; ρ of the two rows 0.6169), see
@@ -122,7 +122,7 @@ Panel sets: {download}`cell-by-cell-connectome.json <../_static/panelsets/paper/
 :alt: Neuron classes on a UMAP, most in grey; the focused class AVA is a red dot on the left, and the darkest blue points sit in the small separate cluster of ventral cord motor neurons on the right.
 
 The link in AnnZarro: chemical synapses from AVA, log colour scale. Classes that receive none are
-grey.
+grey. The picture was taken with an earlier version, which marked the focused class by a red dot; it is an open circle now.
 ```
 
 **What to look for.** AVA's strongest targets are the ventral cord motor neurons VA (82 synapses),
@@ -163,8 +163,8 @@ The view is a Cell Plot with X and Y `obsm` `X_umap` 0 and 1, colour `obsp` `che
   paper's map runs from pale sky blue to navy. The colour bar is labelled at 1 and 10, the paper's
   at 1, 3, 10, 30 and 80.
 - **AVA itself.** AVA sends 3 synapses to its own class (AVAL to AVAR). The paper sets that value to
-  0; AnnZarro keeps it, but the focused class is drawn as the large red marker of **Highlight
-  focused cell**, so its colour is not seen. The paper draws a ring instead.
+  0; AnnZarro keeps it, and the point shows its colour inside the open circle of **Highlight focused
+  cell**. The paper draws a ring too.
 - **Labels.** The paper labels the focus, PVC and the motor neuron classes. AnnZarro has no text
   labels on plots; hover over a point for its class and value.
 - **Extent.** The paper leaves room below the UMAP for its labels; the app fits the axes to the

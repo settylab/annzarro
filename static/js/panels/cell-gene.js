@@ -70,7 +70,7 @@ import {
     statisticGrade, negativeValuesSentence, defaultMeasures, clipOf
 } from '../utils/group-statistics.js';
 import { parseThresholdText } from '../utils/options-model.js';
-import { resolveSourceOf, waitingOnTable } from './cell-gene/source-resolve.js';
+import { resolveSourceOf, tableUnread, waitingOnTable } from './cell-gene/source-resolve.js';
 import { showNotDrawn } from './cell-gene/draw-failure.js';
 import { geneReads, scalingGrade, oneRowReadsNoGenes, isDistributionMode, DEFAULT_BOXES } from '../utils/cell-gene-model.js';
 import { boxesShape } from '../utils/box-cells.js';
@@ -86,10 +86,11 @@ import { createPlaneZoom, planeKey } from '../utils/plane-zoom.js';
 import { exportPlot, copyPlotToClipboard } from './plot-utilities/plot-aesthetics-menu.js';
 import { createPlotToolbar } from '../ui/plot-toolbar.js';
 import { PLOT_PALETTES } from '../utils/plot-theme.js';
-import { resolveStyle } from './plot-utilities/options-schema.js';
+import { resolveStyle, fieldOf } from './plot-utilities/options-schema.js';
 import { applyPlotStyle, styleTheme, cellGeneLegend } from './plot-utilities/plot-style.js';
 import { drawPlot, fitToContainer } from '../utils/panel-surface.js';
-import { duringWork } from '../utils/settle-bus.js';
+import { withNoticeAbove } from '../utils/plot-export.js';
+import { duringWork, reportWaiting } from '../utils/settle-bus.js';
 import { currentTheme, THEME_EVENT } from '../utils/theme.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
 import {
@@ -105,7 +106,7 @@ import {
     gateMatrix, describePlot, ownJobAhead, plotState, matrixTag, oneCellPerGroup, createChecklist, vsRestNotes, NOTICE_WORDS, chooserOf
 } from './cell-gene/states.js';
 import { noGenes, drawNoGenes } from './cell-gene/no-genes.js';
-import { OPTIONS_PART, figureExtras, barSettings, view3dGate } from './cell-gene/options.js';
+import { OPTIONS_PART, figureExtras, barSettings, view3dGate, clusterNotes } from './cell-gene/options.js';
 import { CLICKS_PART } from './cell-gene/clicks.js';
 import { createBoxViews } from './cell-gene/box-views.js';
 import { cellScoreModel, pickCellScore } from './cell-gene/cell-score.js';
@@ -206,7 +207,7 @@ const sourceAdapter = createSourceAdapter({
     panel: panelOf, active: isOpen, geneNames: () => DataManager.getGenes(),
     resolver: {
         need: (id, dependant) => TableResolver.need(id, dependant),
-        accept: (id) => TableResolver.accept(id),
+        accept: (id) => TableResolver.accept(id), gate: (id) => TableResolver.gate(id),
         cancel: (id) => TableResolver.cancel(id),
         retry: (id) => TableResolver.retry(id),
         cycleOf: (id) => findCycle(id, dependsOn) || null
@@ -280,6 +281,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         const _order = createCellGeneOrder();
         /** what the plot last drew from, so a repaint with the same inputs draws nothing */
         let _shown = null;
+        /** Whether what the store gives now is what is drawn: the values too, for after a Refresh their key is the same. */
+        const isDrawn = (snap) => !!_shown && _shown.key === (snap.shownKey || snap.key) && (snap.state !== 'ready' || _shown.inputs[0] === snap.values);
         /** The sentences of the last drawing's Mean difference vs. rest (strip tags, the button's note); null when it is not drawn. */
         let _vsRest = null;
         /** A drawing Plotly threw on: {key} of the values it was of, until a drawing succeeds. */
@@ -291,7 +294,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         }) });
         let _drawToken = 0;
         let _state = 'empty';
-        let _resize = null;
+        let _resize = null, _stopTelling = null;
         let _refit = null;
         /** A redraw building the figure once more at the plot's settled size (redraw's end): no third build from it. */
         let _settling = false;
@@ -336,6 +339,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             _initialized = true;
             _message = takeLoadNotices();
             buildDom();
+            _stopTelling = reportWaiting((host) => host === _dom?.plot && waitingOnTable(_config.sections, resolveSource)?.title);
             listen(document, 'click', (e) => {
                 const tile = `.tile[data-tile-id="${CSS.escape(_id)}"]`;
                 if (!_dom || e.target.closest(`${tile} .az-card__more, ${tile} .az-steps__go, [data-popover="card-menu"]`)) return;
@@ -370,6 +374,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             for (const [target, type, fn] of _listeners.splice(0)) target.removeEventListener(type, fn);
             for (const stop of _watching.values()) stop();
             _watching.clear();
+            if (_stopTelling) _stopTelling();
             if (_dom) binding.releaseHost(_dom.plot);
             if (_resize) _resize.disconnect();
             _resize = null;
@@ -466,6 +471,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         /** The grouping of the cell axis, when it is one, or null (an obs column, or none). */
         /** The grouping's order with this plot's unticked groups (Choose levels) off too: what every drawing and request reads (utils/plot-levels.js). */
         const plotOrderOf = (id, reply) => plotOrd(groupSources().sources.orderOf(id, reply), reply && reply.groups, _config.cellAxis, limitState().lim);
+        /** The cells a drawing of `reply` shows, and why others are not (cell-gene/box-tags.js). */
+        const covered = (figure, reply, drawn) => coverageOf(figure, reply.n_shown || 0, plotOrderOf(axisId(), reply), { groups: overCells() ? null : reply.groups, title: axisId() && !overCells() ? sourceTitleOf(_config.cellAxis) || _config.cellAxis.key : '', notes: clusterNotes(drawn) });
         /** The grouping's display order of a reply's groups (the reply's index at each position), or null for a column. */
         function groupOrderOf(reply) {
             const ord = groupSources().sources.orderOf(axisId(), reply);
@@ -1055,13 +1062,13 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 // and the size legend's dots drawn now (Size legend dots' placeholder), read from the plot itself
                 facts: () => ({ ...(_shown && _shown.model ? { drawn3d: _shown.model.view === '3d', sizeDots: drawnSizeDots() } : {}), serverBoxes: serverTier() || undefined }),
                 exportImage: (format, settings = {}) => { if (_dom && _shown) exportPlot(_dom.plot, format, settings, 'full'); },
-                copyImage: (settings, how) => (_dom && _shown ? copyPlotToClipboard(_dom.plot, settings, how) : false),
+                copyImage: (settings, how) => (_dom ? copyPlotToClipboard(_dom.plot, settings, how, !!_shown) : false),
                 // the shared Plot options (WP-5a): a whole configuration as one undoable step, or (the session default
                 // followed) without one; the plot's size on screen, for an export of the size shown
                 commit: (next, label) => commit(next, label),
                 replace: (next) => { _tx.cancel(); _config = normalizeCellGene(next).config; changed(); },
                 plotSize: () => (_dom ? { width: _dom.plot.clientWidth, height: _dom.plot.clientHeight } : {}),
-                plot: () => (_dom ? _dom.plot : null), exportFigure: (px) => (_shown && _shown.again ? _shown.again(px) : null),
+                plot: () => (_dom ? _dom.plot : null), exportFigure: (px) => (_shown && _shown.again ? withNoticeAbove(_dom.plot, _shown.again, px, fieldOf(TYPE, 'exportHeight').min) : null),
                 toolbar: _toolbar,
                 // a tag of the plot's status strip (the clustering's sentences)
                 tag: (kind, tag) => { if (_dom) setStatusTag(_dom.plot, kind, tag); }
@@ -1168,8 +1175,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const rec = record();
             if (!rec) return 'empty';
             const snap = rec.handle.read();
-            if (_shown && _shown.allOff && snap.state === 'ready' && _shown.key === (snap.shownKey || snap.key)) return 'alloff';
-            const state = plotState(snap, { tooLarge: !!_gate.tooLarge, drawn: !!_shown && _shown.key === (snap.shownKey || snap.key) });
+            if (snap.state === 'ready' && isDrawn(snap) && _shown.allOff) return 'alloff';
+            const state = plotState(snap, { tooLarge: !!_gate.tooLarge, drawn: isDrawn(snap) });
             // the values came but Plotly threw drawing them: failed, not "drawing" for good
             return state === 'drawing' && _drawFailed && _drawFailed.key === (snap.shownKey || snap.key) ? 'failed' : state;
         }
@@ -1227,7 +1234,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             if (!_dom) return;
             // over cells there are no groups to count and no matrix to limit: the values drawn, or the state word
             if (overCells()) {
-                if (snap.state === 'ready' && snap.values && (!_shown || _shown.key !== (snap.shownKey || snap.key))) { redraw(); return; }
+                if (snap.state === 'ready' && snap.values && !isDrawn(snap)) { redraw(); return; }
                 _state = stateOf();
                 _dom.root.dataset.state = _state;
                 return;
@@ -1268,7 +1275,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                     return;
                 }
             }
-            if (snap.state === 'ready' && snap.values && (!_shown || _shown.key !== (snap.shownKey || snap.key))) { redraw(); return; }
+            if (snap.state === 'ready' && snap.values && !isDrawn(snap)) { redraw(); return; }
             // the plan changed to one whose features are all held in these values (the request key moved, nothing to fetch):
             // the same values are drawn again under the new plan
             if (snap.state === 'ready' && snap.values && _shown && _planOf.has(snap.values)
@@ -1398,7 +1405,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             try {
                 ({ figure, order, model, colours, drawn, allOff } = await drawFigure(values, plan, shownPlan, pending));
             } catch (error) {
-                if (!isAbort(error)) console.error(`Cell-Gene Plot ${_id}:`, error);
+                if (!isAbort(error)) notDrawn(error, token, key);      // its clustering failed: what stood is of the settings before
                 return;
             }
             if (token !== _drawToken || !_dom || !window.Plotly) return;
@@ -1411,23 +1418,15 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 paint();
                 return;
             }
-            // every group the reply has is drawn: the cells shown are covered; the matrix's own count is a tag of the strip
             try {
                 // the zoom the user made on these groups and genes stays through every redraw (utils/plane-zoom.js)
-                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, coverageOf({}, values.reply.n_shown || 0), 'cells');
+                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, covered(figure, values.reply, { order, model }), 'cells');
                 _zoom.attach(_dom.plot);
             } catch (error) {
                 // Plotly threw part-way: the div holds half a figure, and the next Plotly.react, diffed against it,
                 // redrew only part of the next one (operator, 2026-11-23: a heatmap whose annotations changed over the
                 // dots). Start clean and say so; the next change draws afresh
-                console.error(`Cell-Gene Plot ${_id}: the drawing failed`, error);
-                if (token !== _drawToken || !_dom) return;
-                window.Plotly.purge(_dom.plot);
-                _shown = null;
-                _drawFailed = { key };
-                const why = String((error && error.message) || error).replace(/[.\s]+$/, '');
-                setStatusTag(_dom.plot, 'cgene-notdrawn', { text: STATES.tags.notDrawn, title: STATES.notDrawn(why), severity: 'error' });
-                paint();
+                notDrawn(error, token, key);
                 return;
             }
             if (token !== _drawToken || !_dom) return;
@@ -1475,6 +1474,18 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             paint();
         }
 
+        /** A drawing that failed: nothing is left of the one before, and the plot says why. The next change draws afresh. */
+        function notDrawn(error, token, key) {
+            console.error(`Cell-Gene Plot ${_id}: the drawing failed`, error);
+            if (token !== _drawToken || !_dom) return;
+            clearPlot();
+            if (window.Plotly) window.Plotly.purge(_dom.plot);      // a first drawing that fell half way too
+            _drawFailed = { key };
+            const why = String((error && error.message) || error).replace(/[.\s]+$/, '');
+            setStatusTag(_dom.plot, 'cgene-notdrawn', { text: STATES.tags.notDrawn, title: STATES.notDrawn(why), severity: 'error' });
+            paint();
+        }
+
         /** values of the store -> the plan they were asked with, for a plot over cells */
         const _boxPlanOf = new WeakMap();
 
@@ -1505,23 +1516,16 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             try {
                 made = server ? views.serverBoxesFigure(values, plan) : byGroup ? views.groupCellsFigure(values, plan) : views.cellsFigure(values, plan);
             } catch (error) {
-                console.error(`Cell-Gene Plot ${_id}:`, error);
+                notDrawn(error, token, key);
                 return;
             }
             if (token !== _drawToken || !_dom || !window.Plotly) return;
             const { figure, model } = made;
             try {
-                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, coverageOf(figure, values.reply.n_shown || 0, plotOrderOf(axisId(), values.reply)), 'cells');
+                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, covered(figure, values.reply), 'cells');
                 _zoom.attach(_dom.plot);
             } catch (error) {
-                console.error(`Cell-Gene Plot ${_id}: the drawing failed`, error);
-                if (token !== _drawToken || !_dom) return;
-                window.Plotly.purge(_dom.plot);
-                _shown = null;
-                _drawFailed = { key };
-                const why = String((error && error.message) || error).replace(/[.\s]+$/, '');
-                setStatusTag(_dom.plot, 'cgene-notdrawn', { text: STATES.tags.notDrawn, title: STATES.notDrawn(why), severity: 'error' });
-                paint();
+                notDrawn(error, token, key);
                 return;
             }
             if (token !== _drawToken || !_dom) return;
@@ -1763,7 +1767,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             axisId,
             /** The cell axis's snapshot as this plot reads it, or null: another plot names this one as the job ahead. */
             axisSnapshot: () => { const rec = record(); return rec ? rec.handle.read() : null; },
-            plotFacts, missingInFigure: kindMissing,
+            plotFacts, missingInFigure: () => kindMissing() || tableUnread(_config.sections, resolveSource),
             fewerGenes, chooseGenes,
             matrixWays,
             chooseLevels: () => { if (_levels) setTimeout(() => _levels.open(), 0); },      // after the click that asked has finished: the pop-over's click-away would take it for a click outside

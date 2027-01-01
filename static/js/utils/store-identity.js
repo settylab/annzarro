@@ -59,13 +59,13 @@ export function prewarmStore(path) {
 }
 
 /**
- * Wait up to `ms` for the store's full fingerprint (the server waits).
- * @returns {Promise<Object>} the probe result, ready or still pending
+ * Wait up to `ms` for the store's full fingerprint (the server waits; one that has not answered 2 s later is not waited for).
+ * @returns {Promise<Object>} the probe result, ready or still pending, or what was known
  */
 export async function settleStore(path, ms = 3000) {
     const known = knownStore(path);
     if (known && known.status === 'ready') return known;
-    return probeStore(path, { wait: Math.max(0, Math.min(10, ms / 1000)) });
+    return Promise.race([probeStore(path, { wait: Math.max(0, Math.min(10, ms / 1000)) }), new Promise((done) => setTimeout(() => done(knownStore(path)), ms + 2000))]);
 }
 
 /** The running AnnZarro version, as the server reports it. */

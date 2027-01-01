@@ -789,7 +789,7 @@
      "text": "Share of x"
     },
     "rangemode": "tozero",
-    "tickformat": ".2~f"
+    "exponentformat": "none"
    }
   }
  },

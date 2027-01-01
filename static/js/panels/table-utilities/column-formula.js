@@ -165,11 +165,11 @@ export const FORMULA_HALF = {
             compute();
         }
         const off = onPeers((entry) => { if (column.formula.of.some((ref) => ref.col === entry.key)) peersChanged(); });
-        const stop = () => {
+        const stop = (kept) => {
             serial++;
             stopped = true;
             if (controller) controller.abort();
-            say({ state: 'stopped', words: { ...WORDS, none: 'stopped' } });
+            if (kept) snap = kept; else say({ state: 'stopped', words: { ...WORDS, none: 'stopped' } });
         };
         // the first read starts once the entry is made and its operands' entries are too
         queueMicrotask(() => { if (!serial) load(); });
@@ -180,7 +180,7 @@ export const FORMULA_HALF = {
             refresh: () => peersChanged(),
             retry: () => { if (snap.state !== 'failed' && snap.state !== 'stopped') return false; say({ state: 'reading', words: WORDS }); load(); return true; },
             cancel: () => { if (snap.state !== 'reading') return false; stop(); return true; },
-            halt: () => { stop(); },
+            halt: (kept) => { stop(kept); },
             reread: () => { load(); },
             release: () => { serial++; if (controller) controller.abort(); off(); }
         };

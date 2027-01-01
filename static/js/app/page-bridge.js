@@ -67,13 +67,13 @@ export const LEAVE_MS = 1000;
  * @param {Object} p.sessions - SessionManager (saveToLocalStorage)
  * @param {{ENABLED: boolean}} p.autosave - Config.AUTOSAVE
  * @param {function(): Promise<string>} p.shareUrl - the link Copy Share Link would copy (no local path)
- * @param {function(): {writeNow: function(): void}} p.history - the address that follows the view
+ * @param {function(): {flush: function(): void}} p.history - the address that follows the view
  * @param {{href: string}} [p.location]
  * @param {Document} [p.doc]
  * @param {Window} [p.win]
  */
 export function pageEntries({ shortcuts, panels, policy, sessions, autosave, history, shareUrl, doc, win, location: where = window.location }) {
-    const flushAddress = () => history().writeNow();
+    const flushAddress = () => history().flush();
     installMenuButton({ doc, win });
     return {
         run: createRunBridge({ doc, shortcuts, addPanel: (type) => policy.panelEnabled(type) && panels.createPanelInLayout(type) }),

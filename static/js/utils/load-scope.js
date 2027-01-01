@@ -210,8 +210,9 @@ export function beginLoad(host, kind = 'plot', external = null) {
         _changed(host);
     }, { once: true });
     if (external) {
-        if (external.aborted) controller.abort(abortError('Update aborted'));
-        else external.addEventListener('abort', () => controller.abort(abortError('Update aborted')), { once: true });
+        const end = () => { if (_cancelled.has(external) && !controller.signal.aborted) _cancelled.add(controller.signal); controller.abort(abortError('Update aborted')); };
+        if (external.aborted) end();
+        else external.addEventListener('abort', end, { once: true });
     }
     return controller.signal;
 }
@@ -239,6 +240,53 @@ export function hasLoads(host) {
     return !!(loads && loads.size);
 }
 
+/** What a plot says of itself that may not be saved for want of its last change. */
+export const NOT_ITS_LAST = 'The plot does not show its last change. Undo that change, or make it again.';
+
+const _drawings = new WeakMap();     // host -> its whole drawings under way, and whether two of them met since the last that ran alone
+/**
+ * Runs a whole drawing of `host`. A large one (`slow`) waits between its steps, also after its load was given up, so of two that meet the older may
+ * paint last. Which of them stands is not asked: the plot is not saved until a whole drawing has begun and ended alone.
+ */
+export async function drawInTurn(host, slow, draw) {
+    const at = _drawings.get(host) || { running: new Set(), met: false }, mine = { slow, alone: !at.running.size };
+    _drawings.set(host, at);
+    for (const other of at.running) { other.alone = false; other.replaced = true; at.met = at.met || slow || other.slow; }
+    at.running.add(mine);
+    try { const out = await draw(() => mine.replaced === true); if (mine.alone) at.met = false; return out; } finally { at.running.delete(mine); }
+}
+
+const _undrawn = new WeakMap();      // host -> () => why its picture is not that of its settings, '' where it is
+/**
+ * A change of `host` ended without its drawing (canceled, refused, failed as it was drawn): `why` is asked at each save from here on.
+ * Without one its last change is drawn. A plot of which every change was drawn is never asked.
+ */
+export const endedUndrawn = (host, why = null) => { if (why) _undrawn.set(host, why); else _undrawn.delete(host); };
+/**
+ * A whole drawing of `host` has ended: what a change beside it noted (canceled after the picture was made) goes only where its own question has no answer.
+ * `why`: the question of a drawing that was itself canceled. A change that had been read beside it is not drawn any more, and nobody noted it. Both are
+ * asked, for what was noted may ask less, and the one with an answer stays.
+ * @returns {boolean} whether the plot still lacks a change
+ */
+export function drawnWhole(host, why = null) {
+    const lacks = [why, _undrawn.get(host)].find((asks) => asks?.());
+    endedUndrawn(host, lacks);
+    return !!lacks;
+}
+
+/**
+ * Why no image is made of a plot for its table's filter, else '': it is not applied (panel-surface.js setFilterNotice: empty axes) or
+ * out of date (the strip's tag: cells that pass are missing, or gray, and nothing in the image would say so), or the plot is too large for one.
+ */
+export function filterNotApplied(host) {
+    const said = [...(host?.querySelectorAll?.('.filter-notice[data-state="unresolved"] :is(.coverage-placeholder__headline, .filter-notice__text)') || [])];
+    const stale = host?.parentElement?.querySelector?.(':scope > .plot-status .ps-tag:is([data-tag="table-stale"], [data-tag="table-large"])');
+    return said.length ? said.map((el) => el.textContent.trim()).join(': ') : stale?.title || '';
+}
+
+/** What the card in the plot's place says (panel-surface.js drawPlaceholder), '' where a plot stands: there is no picture to save, as for `annzarro export` (app/headless.js). */
+export const cardInPlace = (host) => [...(host?.querySelectorAll?.(':scope > .coverage-placeholder :is(.coverage-placeholder__headline, li)') || [])].map((el) => el.textContent.trim()).join(' ');
+
 /**
  * Why what a panel shows may not be saved now, '' when it may: the one check of Export, Copy and the CSV files. A load of the panel, or any work
  * under way on the page (utils/settle-bus.js; `annzarro export` waits for the same list), since a panel may read the one that changes.
@@ -248,8 +296,10 @@ export function hasLoads(host) {
 export function notFinal(host = null) {
     if (host && hasLoads(host)) return 'It is still loading.';
     // a notice about to be painted changes no number (headless waits for it: it changes a plot's size); values on their way are listed apart
-    const work = workUnderWay().filter((why) => why !== 'a notice to show');
-    return work.length ? `It waits for ${work[0]}${work.length > 1 ? ` and ${work.length - 1} more` : ''}.` : '';
+    const work = workUnderWay(host).filter((why) => why !== 'a notice to show');
+    if (work.length) return `It waits for ${work[0]}${work.length > 1 ? ` and ${work.length - 1} more` : ''}.`;
+    if (host && _drawings.has(host) && _drawings.get(host).met) return NOT_ITS_LAST;
+    return host && _undrawn.has(host) ? _undrawn.get(host)() : '';
 }
 
 /** The same for the file of a panel that draws no plot (a table, a grouping, a gene set analysis): a message says why. @param {?HTMLElement} [host] @returns {boolean} whether it is refused */
@@ -344,6 +394,12 @@ export function abortAllLoads(why = 'Dataset changed') {
  */
 export function asCancelled(error, signal) {
     return signal && signal.aborted && signal.reason && signal.reason.message === 'Opening canceled' ? new Error('Opening was canceled') : error;
+}
+
+/** The user's Cancel of what many panels load at once: each load begun with this controller's signal, before or after it, is `wasCancelled`. */
+export function cancelForUser(controller) {
+    _cancelled.add(controller.signal);
+    controller.abort(abortError('Loading canceled'));
 }
 
 /** Whether `signal` was aborted by the Cancel button (not by a newer load). */

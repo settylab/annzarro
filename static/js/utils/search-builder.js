@@ -13,7 +13,7 @@
  * 2. A saved filter with a top-level OR came back as AND: only `criteria`
  *    was handed to SearchBuilder's preDefined, not `logic`.
  */
-import { htmlToText } from './escape-html.js';
+import { CHOOSE_AGAIN, escapeHtml, htmlToText } from './escape-html.js';
 import { VOCABULARY } from './vocabulary.js';
 
 /** What a table cell shows where its row has no value: the vocabulary's word, muted. The one place, so every column says it alike. */
@@ -51,7 +51,7 @@ function _translate(node, booleanKeys) {
         return { ...node, criteria: node.criteria.map(c => _translate(c, booleanKeys)) };
     }
     if (!booleanKeys.has(node.origData)) return node;
-    const value = (node.value || []).map(v => {
+    const value = (Array.isArray(node.value) ? node.value : []).map(v => {
         const s = String(v).trim().toLowerCase();
         if (TRUTHY.has(s)) return 'Yes';
         if (FALSY.has(s)) return 'No';
@@ -71,6 +71,13 @@ function _translate(node, booleanKeys) {
 export function emptyEntryCondition(node) {
     if (!Array.isArray(node?.value) || node.value.length !== 1 || node.value[0] !== '' || /^(az-|date)/.test(node.type || '')) return null;
     return { '=': 'null', '!=': '!null' }[node.condition] || null;
+}
+
+/** The builder's conditions, an "Equals" or "Not" with a blank box (typed values, dates) without a value: a list would take the '' for its N/A. */
+export function blankAsNone(node) {
+    if (Array.isArray(node?.criteria)) return { ...node, criteria: node.criteria.map(blankAsNone) };
+    const blank = /^!?=$/.test(node?.condition) && /^(az-|date)/.test(node.type || '') && node.value?.length === 1 && node.value[0] === '';
+    return blank ? { ...node, value: [] } : node;
 }
 
 /** A saved filter with its N/A conditions as "Empty" and "Not Empty", which need no N/A in the list they open on. */
@@ -190,7 +197,8 @@ export function fastSelectInit(Criteria, $) {
         const dt = that.s.dt;
         const settings = dt.settings()[0];
         const orth = that.c.orthogonal;
-        const search = typeof orth === 'string' ? orth : orth.search;
+        const asked = typeof orth === 'string' ? orth : orth.search;
+        const search = asked === 'filter' ? 'export' : asked;      // the name as written (table-definitions.js)
         const display = typeof orth === 'string' ? orth : orth.display;
         that.dom.valueTitle.prop('selected', true);
         const select = $('<select/>')
@@ -213,7 +221,7 @@ export function fastSelectInit(Criteria, $) {
         const wanted = preDefined !== null && preDefined !== undefined ? preDefined[0] : undefined;
         // a saved value no row has now stays, chosen: a column whose values come later (a grouping's groups) keeps its
         // condition until they are there, rather than losing its value while the condition is built
-        if (wanted !== undefined && wanted !== null && wanted !== '' && !seen.has(String(wanted))) seen.set(String(wanted), [wanted, wanted]);
+        if (wanted !== undefined && wanted !== null && wanted !== '' && !seen.has(String(wanted))) seen.set(String(wanted), [wanted, escapeHtml(wanted)]);
         const type = that.s.type || '';
         const keys = [...seen.keys()];
         if (type.includes('num')) {
@@ -240,7 +248,13 @@ export function fastSelectInit(Criteria, $) {
 
 const NUMBER_COMPARISONS = new Set(['=', '!=', '<', '<=', '>', '>=', 'between', '!between']);
 
-/** True when a cell of a number column holds no number: empty (a missing value), or text such as "-". */
+/** A text wholly in <...>, such as "<LOD>" in a column of numbers: it is no number and not empty; it equals itself. */
+export const isMark = (text) => typeof text === 'string' && text.includes('<') && text.replace(/<[^>]+>/g, '').trim() === '';
+
+/** A name as the value list has it, on one line. */
+export const oneLine = (name) => String(name).replace(/[\r\n\u2028]/g, ' ');
+
+/** True when a cell of a number column holds no number: empty (a missing value), or a text such as "-", which DataTables lets stand among numbers. */
 const holdsNoNumber = (cell) => !/\d|Infinity/.test(String(cell ?? ''));
 
 /**
@@ -251,8 +265,12 @@ const holdsNoNumber = (cell) => !/\d|Infinity/.test(String(cell ?? ''));
  * API method copied onto it: a filter on a 484,125 row table spent 4.7 s of
  * each pass on that alone. The value tested and the result are SearchBuilder's,
  * but for a cell of a number column that holds no number: SearchBuilder read an
- * empty one as 0, so "less than 5" kept it. It passes no comparison, "Not" and
- * "Not Between" included, as an empty date does; "Empty" finds it.
+ * empty one as 0, so "less than 5" kept it. "Not" leaves out the value it names and
+ * nothing else, so it keeps an empty cell, in every kind of column; no other comparison
+ * does, "Not Between" included; "Empty" finds it. A text there
+ * ("<LOD>", "-") is a name: it equals itself, is not any other value, and has no order.
+ * "Equals" and "Not" in a column of names compare the names as written (the column's `nameAt`), whatever type the condition has: 1.1 is not
+ * 1.10. A column that is not read, or could not be, has no answer: no row passes any condition on it. A day is compared as a day.
  * @param {Object} criterion  a SearchBuilder Criteria (`this`)
  * @param {Array} rowData
  * @param {number} rowIdx
@@ -262,8 +280,15 @@ export function criteriaSearch(criterion, rowData, rowIdx) {
     const s = criterion.s;
     const condition = s.conditions[s.condition];
     if (s.condition === undefined || condition === undefined) return undefined;
+    if (String(s.value?.[0]).startsWith(CHOOSE_AGAIN)) return false;       // a refused condition: no cell passes, whatever is asked
     // one table per condition: its settings object does not change
     const settings = criterion._azSettings || (criterion._azSettings = s.dt.settings()[0]);
+    const nameAt = settings.aoColumns?.[s.dataIdx]?.nameAt;
+    const name = nameAt ? nameAt(rowIdx, settings) : null;
+    if (name === undefined) return false;
+    if (name !== null && (s.condition === '=' || s.condition === '!=') && s.type !== 'date' && (s.value?.[0] ?? null) !== null) {
+        return (oneLine(name) === oneLine(s.value[0])) === (s.condition === '=');
+    }
     const lang = settings.oLanguage;
     let value = rowData[s.dataIdx];
     if (s.type.includes('num') && (lang.sDecimal !== '' || lang.sThousands !== '')) {
@@ -282,11 +307,13 @@ export function criteriaSearch(criterion, rowData, rowIdx) {
     } else if (value !== null && typeof value === 'string') {
         value = value.replace(/[\r\n\u2028]/g, ' ');
     }
-    if (s.type.includes('html') && typeof value === 'string') value = value.replace(/(<([^>]+)>)/gi, '');
+    // a text with < in it is a name (type 'html'), compared as written; only a number is read without its tags
+    const mark = s.type.startsWith('html-') && isMark(value);
+    if (s.type.startsWith('html-') && typeof value === 'string' && !mark) value = value.replace(/(<([^>]+)>)/gi, '');
     if (s.type.includes('num') && NUMBER_COMPARISONS.has(s.condition)) {
         const entry = emptyEntryCondition(s);          // N/A picked in the list: the cells without a value, or all others
         if (entry) return ((value ?? '') === '') === (entry === 'null');
-        if (holdsNoNumber(value)) return false;
+        if (mark || holdsNoNumber(value)) return s.condition === '!=' ? value !== s.value[0] : !!value && s.condition === '=' && value === s.value[0];
     }
     return condition.search(value === null ? '' : value, s.value, criterion);
 }
@@ -328,6 +355,8 @@ export function installRebuildByKey(Criteria) {
 
 const SHOWN_DATE = /^(\d{4})[./-](\d{1,2})[./-](\d{1,2})(?:[T ]\d{1,2}[:.]\d{2}(?:[.:]\d{2})?)?$/;
 const TYPED_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** A text DataTables takes for a date (its own rule), whatever digits its year has. */
+const LOOKS_DATED = /^\d{2,4}[./-]\d{1,2}[./-]\d{1,2}(?:[T ]\d{1,2}[:.]\d{2}(?:[.:]\d{2})?)?$/;
 
 function dayOf(y, m, d) {
     const t = new Date(Date.UTC(y, m - 1, d));
@@ -359,6 +388,8 @@ export function typedDay(text) {
  * browser whether each value is a date: Chrome reads that day as 1 March, so the column is one of dates; Safari
  * refuses it, the column was text there, and a saved date condition, which text does not have, let every row pass. The answer is
  * Chrome's in every browser. Any other column is left as DataTables types it, and so is one with a condition saved on it as text.
+ * 'string' where every text has the shape of a date and one has no year of four digits: 10.1.1 is a name, and no date condition finds it.
+ * Only the filter's type: the rows are sorted as before.
  * @param {Array} values
  * @param {Object} [config]  the table's saved filter
  * @param {string} [key]  the column's data key
@@ -367,6 +398,7 @@ export function typedDay(text) {
 export function impossibleDayType(values, config = null, key = '') {
     const texts = new Set(values);
     for (const empty of [null, undefined, '', '-']) texts.delete(empty);
+    if (texts.size && [...texts].every((text) => LOOKS_DATED.test(text)) && ![...texts].every((text) => SHOWN_DATE.test(text))) return 'string';
     let impossible = false;
     for (const text of texts) {
         if (typeof text !== 'string' || text !== text.trim() || !SHOWN_DATE.test(text)) return null;
@@ -429,7 +461,7 @@ function hinted(build) {
  * dropped as written (no time zone), so Equals means the same day and Before
  * means an earlier day: "2024-02-10T08:00" is not before 2024-02-10. Between
  * includes both days. A cell that is empty or not a date matches none of them
- * (Empty finds it). A typed value that is not a real YYYY-MM-DD day leaves the
+ * but Not, for it is not the day named (Empty finds an empty one). A typed value that is not a real YYYY-MM-DD day leaves the
  * condition unfilled, with a hint, so it filters nothing.
  * @param {Object} Criteria  $.fn.dataTable.Criteria (SearchBuilder)
  */
@@ -448,40 +480,10 @@ export function plainDateConditions(Criteria) {
         out[key] = { ...c, init: hinted(two ? Criteria.init2Input : Criteria.initInput), isInputValid: valid,
                      search: (cell, v) => {
                          const k = dayKey(cell), typed = (v || []).map(typedDay);
-                         return k !== null && typed.length === (two ? 2 : 1) && !typed.includes(null) && test(k, typed);
+                         return typed.length === (two ? 2 : 1) && !typed.includes(null) && (k === null ? key === '!=' : test(k, typed));
                      } };
     }
     return out;
-}
-
-/** The saved conditions of a filter, in words, groups opened: "sampled < 2024-02-10". */
-export function describeCriteria(config) {
-    const out = [];
-    const walk = (list) => {
-        for (const c of Array.isArray(list) ? list : []) {
-            if (Array.isArray(c?.criteria)) { walk(c.criteria); continue; }
-            const value = Array.isArray(c?.value) ? c.value.join(' and ') : '';
-            out.push([c?.data ?? c?.origData ?? '?', c?.condition ?? '?', value].filter(x => x !== '').join(' '));
-        }
-    };
-    walk(config?.criteria);
-    return out;
-}
-
-/**
- * A saved filter that cannot be built is taken out of the settings, so the table
- * is built again with a working, empty filter editor. The conditions are named in
- * the notice; Undo steps back to the empty editor, not to the broken filter.
- * @param {Object} settings  the table's settings
- * @returns {string[]} the conditions dropped, in words (empty: nothing to drop)
- */
-function dropBrokenFilter(settings) {
-    const config = settings.searchBuilderConfig;
-    const dropped = describeCriteria(config);
-    if (!dropped.length) return [];
-    Object.defineProperty(settings, 'searchBuilderConfig', { value: { criteria: [], logic: config.logic === 'OR' ? 'OR' : 'AND' },
-        writable: true, configurable: true, enumerable: true });
-    return dropped;
 }
 
 /**
@@ -501,46 +503,17 @@ export function markLogicButtons($, container) {
 }
 
 /**
- * A call to make later, made here and not where the caller is: a closure made inside the table's own function would share its
- * scope with every handler of the table, and each would then keep the table's rows alive after the table is destroyed.
- */
-export const retryWith = (build, ...args) => () => build(...args);
-
-/**
- * After a build failed: drop the saved filter and build again with `build`, then say so on the table.
- * @param {Object} settings
- * @param {Error} error
- * @param {HTMLElement} container
- * @param {Function} build  builds the table again from the settings
- * @returns {*} what `build` returned, or null when there was no saved filter to drop
- */
-export function rebuildWithoutFilter(settings, error, container, build) {
-    const dropped = dropBrokenFilter(settings);
-    if (!dropped.length) return null;
-    const rebuilt = build();
-    failedFilterNotice(container, error, dropped);
-    // the notice is of the cleared filter: it goes when the user puts a condition in its place
-    rebuilt?.on?.('search.dt.azfailed', () => {
-        if (rebuilt.searchBuilder?.getDetails?.()?.criteria?.length) container.querySelector('.az-filter-failed')?.remove();
-    });
-    return rebuilt;
-}
-
-/**
  * Say on the table that its filter could not be built, so every row shown is
  * not mistaken for the filter's answer; one notice, whatever the number of tries.
  * @param {HTMLElement} container  the table's box
  * @param {Error} [error]
- * @param {string[]} [dropped]  the conditions taken out (the table then has a working, empty filter)
  */
-export function failedFilterNotice(container, error, dropped = []) {
+export function failedFilterNotice(container, error) {
     if (!container || container.querySelector('.az-filter-failed')) return;
     const note = document.createElement('div');
     note.className = 'az-filter-failed alert alert-warning py-1 px-2 mb-1';
     note.setAttribute('role', 'alert');
-    note.textContent = dropped.length
-        ? `The filter could not be applied and was cleared (${dropped.join('; ')}). Add conditions to filter again.`
-        : 'The filter could not be applied, so the table shows every row.' + (error && error.message ? ` (${error.message})` : '');
+    note.textContent = 'The filter could not be applied, so the table shows every row.' + (error && error.message ? ` (${error.message})` : '');
     container.prepend(note);
 }
 
@@ -572,6 +545,7 @@ export function installCriteriaChanges(Criteria, Group) {
     installCriteriaSearch(Criteria);
     installRebuildByKey(Criteria);
     installHeldSearch(Group);
+    if (Criteria) Criteria._escapeHTML = String;       // a picked or typed value is kept as written; its own turned "&amp;" into "&"
 }
 
 /**
@@ -588,4 +562,18 @@ export function installHeldSearch(Group) {
     };
     search.azHeld = true;
     Group.prototype.search = search;
+}
+
+/**
+ * Another filter for a table that stands, in one step. SearchBuilder's own rebuild (1.4.2) empties itself and draws the table before it
+ * takes the conditions: whoever reads the table at that draw sees one without a filter, and a column still being read, which is offered
+ * only while a condition names it, was gone when its condition was set. The table is drawn once, with the filter.
+ * @param {Object} dt - DataTables API instance
+ * @param {Object} details - what the builder's getDetails() gives, changed
+ */
+export function exchangeFilter(dt, details) {
+    const wait = () => false;
+    dt.on('preDraw.azExchange', wait);
+    try { dt.searchBuilder.rebuild(details); } finally { dt.off('preDraw.azExchange', wait); }
+    dt.draw(false);
 }

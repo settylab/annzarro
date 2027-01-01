@@ -6,6 +6,7 @@ import pytest
 
 from annzarro.server import access, path_display
 from annzarro.tests.server.test_no_server_paths import hosted  # noqa: F401  (a fixture)
+from annzarro.tests.server.admin_helpers import grants_at
 
 
 @pytest.fixture
@@ -35,8 +36,8 @@ def test_every_shown_name_leads_back_to_its_dataset(monkeypatch):
     chosen = random.Random(3)
     for _ in range(3000):
         reals = {"/" + "/".join(chosen.choices("abc", k=chosen.randint(1, 4))) for _ in range(chosen.randint(1, 6))}
-        grants = [{"real": real} for real in reals]
-        monkeypatch.setattr(access, "grants_of", lambda user, config=None, grants=grants: type("G", (), {"active": lambda self: grants})())
+        grants = grants_at(*reals)
+        monkeypatch.setattr(access, "grants_of", lambda user, config=None, grants=grants: grants)
         for real in reals:
             for below in ("", "/a", "/b/c", "/d.zarr"):
                 shown = access.display_path("bob", real + below)

@@ -16,7 +16,7 @@ import signal
 import pytest
 
 from annzarro.tests.browser.killed_tab import (  # noqa: F401  (server: a fixture)
-    A, HOLD_READS, KilledTab, drawing, link_to, playwright, server)
+    A, ENDS, HOLD_READS, KilledTab, drawing, link_to, playwright, server)
 from annzarro.tests.browser.test_tab_killed import MARKER_PAGE
 
 #: init script: the pages whose markers this page took away (its own, when its draw ends, among them)
@@ -121,23 +121,27 @@ def test_a_tab_that_finishes_leaves_the_marker_of_a_tab_still_drawing(tabs, serv
     assert other.evaluate(MARKER_PAGE) == mine
 
 
-def test_a_tab_reloaded_while_it_draws_is_held_back(tabs, server):
+def test_a_tab_that_ended_as_it_drew_is_held_back(tabs, server):
     """Its own lock does not make the page before it a live one."""
     page = drawing(tabs, server)
     assert page.evaluate(MARKER)["wid"], "the marker names its window"
     page.evaluate("() => { window.beforeTheReload = true; }")
+    page.evaluate(ENDS)
     page.reload()
     page.wait_for_function("() => !window.beforeTheReload")
     assert _started(page)["status"] != "open"
 
 
-def test_a_page_that_was_left_while_it_drew_did_not_crash(tabs, server):
+@pytest.mark.parametrize("heavy", [False, True], ids=["a small draw", "a heavy draw"])
+def test_a_page_that_was_left_while_it_drew_did_not_crash(tabs, server, heavy):
     """Its window's lock is free at once, but it went on purpose: another tab opens the link as before."""
     page = drawing(tabs, server)
+    if heavy:
+        page.evaluate("""async () => (await import('/static/js/utils/memory-guard-ui.js')).reserve('test', { kind: 'cell-plot', n: 1e6, large: true, colour: 'none' })""")      # stands in for a heavy draw
     mine = _page_id(page)
     page.goto(server[0] + "/static/css/styles.css")
     left = page.evaluate(MARKER)
-    assert left["page"] == mine and "wid" not in left
+    assert (left["page"] == mine and "wid" not in left) if heavy else left is None
     _, got = _opened(tabs, link_to(server))
     assert got["status"] == "open"
 

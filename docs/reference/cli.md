@@ -127,7 +127,7 @@ Copy the panel sets of an older install from `<data_dir>/sessions/` to `server.p
 (by default `<state_dir>/panel-sets/`). Each copy is compared byte for byte with its original. The
 command writes nothing into the data directory, never overwrites a different file already in the
 new folder (it reports a conflict and exits 1), never deletes anything and can be run again: files
-already copied are reported as identical. `--dry-run` lists what would be copied and writes
+already copied are reported as identical. A set copied before and deleted since comes back, for the old folder still holds it. `--dry-run` lists what would be copied and writes
 nothing. Once the new folder holds panel sets the server uses it; the command then prints that you
 can delete the old `sessions` folder. Run it with the same `--config` and {ref}`override flags <cli-override-flags>` the server uses. See
 {ref}`panel-sets-location`.
@@ -153,6 +153,7 @@ its users file directly; otherwise pass the file: `annzarro user --config site.y
 A running server sees every change without a restart. The rule that at least one admin remains is
 checked on the stored users file under its lock, the same one the admin page uses, so it holds
 even when the command line and the web run at the same time; `--force` skips only that rule.
+On Windows it does not hold: stop the server before you change users on the command line.
 Every change is also recorded in the admin audit log with `via: cli:<account>`. Run the commands as
 the account that owns the users file's directory (`sudo -u <server account> annzarro user ...`); as
 another account they refuse (except `list`), because the files they would create could not be

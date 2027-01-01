@@ -84,6 +84,8 @@ STORAGE_INVENTORY = (
     ("annzarro_drawing", "While a page draws, a copy of the marker above for this tab only (session storage), with the random id of the "
      "tab (no name of a dataset or a panel set), so a reload right after the tab crashed does not draw the same again; removed when the "
      "drawing ends or the page is left, and never written where the browser has no Web Locks (a plain http address)", "Technical"),
+    ("annzarro_opens_link", "A mark that this tab is being loaded again for a link (session storage, this tab only), never the link "
+     "itself; removed as the page starts", "Technical"),
     ("annzarro.recents:<origin>|<user>", "Recently opened datasets", "Convenience"),
     ("annzarro.recentDatasets:<origin>", "The older form of the recent datasets, moved to the key above",
      "Convenience"),

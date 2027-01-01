@@ -10,16 +10,19 @@
  */
 import { currentPlaceTexts } from './utils/place-facts.js';
 import { saveDestinations, chipsHeading, autosaveLine } from './utils/set-places.js';
+import { answerButton } from './ui/card-dialog.js';
 
 const el = (id) => document.getElementById(id);
 const KEYS = ['server', 'dataset', 'file'];
 
 /** @returns {{open: function, current: function(): string, select: function(string), onChange: function(function): function,
- *             primaryLabel: function(): string, setDatasetRow: function(Object), words: function(): Object}} */
+ *             note: function(string, string), askOverwrite: function(Object|null, string), asked: function(): Object|null, setDatasetRow: function(Object), words: function(): Object}} */
 export function createSaveDestination() {
     const listeners = new Set();
     let chosen = 'server';
     let datasetName = '';
+    let question = null;            // {version}: the button says Overwrite, for that very set as it stood
+    const answer = answerButton(el('btn-confirm-session'));
     let datasetShown = { visible: false, disabled: false, reason: '' };
 
     const row = (key) => document.querySelector(`#save-destinations [data-dest="${key}"]`);
@@ -41,13 +44,32 @@ export function createSaveDestination() {
         radio('dataset').title = datasetShown.disabled ? datasetShown.reason : '';
         const heading = el('server-chips-heading');
         if (heading) heading.textContent = chipsHeading(currentPlaceTexts(), 'server');
-        el('btn-confirm-session').textContent = w[chosen].primary;
+        el('btn-confirm-session').textContent = question ? 'Overwrite' : w[chosen].primary;
     }
+
+    /** The line under the name box; empty hides it. */
+    function note(text, tone = '') {
+        const line = el('session-save-note');
+        line.hidden = !text;
+        line.className = `small mt-2 text-${tone}`;
+        line.textContent = text;
+    }
+
+    /** The server found a set of that name (`taken`): the button becomes Overwrite. Null takes the question back, as do another name and another place. */
+    function askOverwrite(taken, text = '') {
+        question = taken ? { version: taken.version } : null;
+        answer.ask(!!taken);
+        note(text, 'warning-emphasis');
+        draw();
+    }
+    const takeBack = () => { if (question) askOverwrite(null); };
+    el('session-name').addEventListener('input', takeBack);
 
     function select(key, { silent = false } = {}) {
         if (!KEYS.includes(key) || (key === 'dataset' && (!datasetShown.visible || datasetShown.disabled))) key = 'server';
         chosen = key;
         radio(key).checked = true;
+        takeBack();
         draw();
         // one chip row: the sets of the chosen place; a file has none
         el('existing-sessions').dataset.hiddenByDestination = String(key !== 'server');
@@ -65,13 +87,17 @@ export function createSaveDestination() {
             const line = el('save-autosave-line');
             line.textContent = autosaveLine(autosaveOn);
             line.hidden = !autosaveOn;
+            askOverwrite(null);
             select('server', { silent: true });
         },
         current: () => chosen,
         select,
         /** `fn(key)` after the choice changed; returns the function that stops it. */
         onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-        primaryLabel: () => words()[chosen].primary,
+        note,
+        askOverwrite,
+        /** The question that stands: `{version, counts}` or null. */
+        asked: () => question && { ...question, counts: answer.counts() },
         /** The "In this dataset" row: `{visible, disabled, reason}`. A chosen row that turns unusable falls back to the server. */
         setDatasetRow(next) {
             datasetShown = { visible: false, disabled: false, reason: '', ...next };

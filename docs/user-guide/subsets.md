@@ -98,7 +98,7 @@ show the dialog. On a large dataset the steps are the same.
    operator and a value; the keyboard focus moves to the new row's column. The operators fit the column: a text
    or category column offers "is one of" and "is not one of", and "contains", "does not contain", "starts with", "does not start with", "ends with",
    "does not end with" (one piece of text, upper and lower case
-   alike, as in a cell table); a numeric column offers >, ≥, <, ≤, =, ≠ and "between", and so does a category column whose categories are stored as numbers (clusters 0 to 12; categories stored as text, such as the "0" to "12" of many clusterings, get the text operators only); "is empty" and "is not empty" fit both. A
+   alike, as in a cell table), but for a Yes/No column, which takes no pieces of text; a numeric column offers >, ≥, <, ≤, =, ≠ and "between", and so does a category column whose categories are stored as numbers (clusters 0 to 12; categories stored as text, such as the "0" to "12" of many clusterings, get the text operators only); "is empty" and "is not empty" fit both. A
    condition that arrives with another operator (from a link, a cell table or a dataset switch) keeps it. Changing the column
    empties the values of the old one; changing the operator keeps them when both take the same kind of value.
    For "is one of" and "is not one of" on a category column (up to 10,000 levels), the value is a tick list under the row: the button
@@ -107,19 +107,20 @@ show the dialog. On a large dataset the steps are the same.
    act on every level, also those the search hides. A level whose name holds a comma ("CD4+ T cell, naive") is one level, not two. A
    value is a level or it is not in the list, so a typo cannot be applied. Values that the filter keeps for other datasets but this
    dataset lacks stay in a grey **Not in this dataset** block under the list ({ref}`subset-filter-carried`). Text columns and categories
-   with more than 10,000 levels (a barcode column) keep a box for the values, comma separated.
+   with more than 10,000 levels (a barcode column) keep a box for the values, comma separated. In a Yes/No column, type Yes or No (true and false work too).
    A condition that is not finished (no value yet, or one bound of "between") is said in grey under the form ("Choose at least one value for
    cell_type") and keeps **Apply** off; it is not an error. In a value box, Enter applies the dialog
    when **Apply** is ready. **Clear filter** (from two conditions on) removes every condition, and **Reset** brings back the filter the dialog opened
    with. Conditions
-   are joined by AND. A cell with a missing value passes no "is one of", "is not one of" or
-   number condition; for the text conditions it counts as empty text, as it does in a cell table, so
-   it passes "is empty" and every "does not ..." condition. Here, `n_genes_by_counts ≥ 1000`.
+   are joined by AND. "is not one of", ≠ and every "does not ..." condition leave out what you name and
+   nothing else, so a cell without a value stays, in every kind of column; "is empty" finds these cells
+   alone; "is one of", "contains" and the like, and comparisons of numbers leave them out. Here, `n_genes_by_counts ≥ 1000`.
    **Use** next to a cell table copies that table's filter of an open cell table instead: conditions on obs
    columns joined by AND or OR, in groups nested up to two deep, with =, ≠, the text conditions above, "empty"
-   and "not empty" on text, and the number conditions on numbers. A column whose values are all numbers is read as numbers here
-   too, also when they are stored as text, such as clusters "0" to "4": 01, 1 and 1.0 are one number, as in the table. "Not" keeps the cells without a
-   value where the table keeps them, in text and Yes/No columns, so it is copied as "is not one of ... or is empty". A group copied this way is shown
+   and "not empty" on text, and the number conditions on numbers. As in the table, = and ≠ take a text as it is
+   written, also where it looks like a number (01 is not 1, and 1.10 is not 1.1), and compare numbers in a column stored as numbers; <, ≥, "between" and
+   the like go by the number in both. "Not" keeps the cells without a
+   value in both. A group copied this way is shown
    in words with a remove button. Anything the subset cannot apply to all cells is reported as not
    copied (a column that is not an obs column, numbers written with a sign such as 5%, a text condition on a
    Yes/No column, deeper groups, "=" and "≠" on a column of dates that are not all written as YYYY-MM-DD, such as 2024-01-02T08:00 or 2024/1/2:
@@ -357,7 +358,7 @@ Large-plot mode keeps the points out of that memory and can draw the 95.6 millio
 Tahoe-100M on a laptop ({doc}`../reference/performance`). In exchange it leaves out what needs
 per-point bookkeeping, and the plot's status line says so with a tag, **Large plot**. Click the
 tag for why and for **Subset to ≤1M for table filters**, which opens the subset dialog with the
-largest size that is drawn the regular way already chosen. A plot that has a table selected in its **Table** control is drawn whole, and the tag says that the filter is not applied; the selection is kept, so the filter applies again as soon as a subset takes the plot out of large-plot mode:
+largest size that is drawn the regular way already chosen. A plot that has a table selected in its **Table** control is drawn whole and carries the tag **Table filter not applied: large plot**; it is exported only after **Stop filtering**, or with fewer cells. The selection is kept, so the filter applies again as soon as a subset takes the plot out of large-plot mode:
 
 ```{figure} ../_static/screens/user-guide/large-plot-all.png
 :class: screenshot
@@ -385,8 +386,8 @@ In large-plot mode:
   (under a second for every cell of Tahoe-100M), while AnnZarro indexes the points in the
   background; pan and zoom stay responsive meanwhile. If points overlap, the
   nearest to the pointer is taken (the regular plot steps through overlapping points on repeated
-  clicks; this mode does not). The focused cell is marked by a red dot when **Highlight focused
-  cell** is on, and a cell the plot does not show is not marked.
+  clicks; this mode does not). The focused cell is marked by an open circle when **Highlight
+  focused cell** is on, and a cell the plot does not show is not marked.
 - **Controls that would need the regular plot are off**, with the tooltip "Not available for more
   than 1M cells. Make a subset of up to 1M cells to use it.": the Hover list (extra hover columns)
   and the table filter. A table filter has
@@ -573,7 +574,7 @@ line); the server's administrator can loosen or tighten them (`ui.memory`,
 Several plots drawn at once (a restored session, a switch to another dataset or a larger subset
 with plots open) are drawn one after the other, each checked against what the plots before it
 hold. The first ones that fit are drawn; each later one shows **Not drawn: not enough JS
-memory** (or the limit that binds), what it needs and what is free, and the ways out: **Half the cells**, **Subset…**,
+memory** (or the limit that binds), what it needs and what is free, and the ways out: **Half the cells** (or **Show N cells** where half do not fit), **Subset…**,
 **Close other plots** (they go to the closed list, and this plot is drawn) and **Draw anyway**.
 Draw anyway draws it past the estimate, at your risk: if the tab runs out of memory, the browser
 closes it with every panel. A table counts too: a Cell Table of millions of rows holds a few

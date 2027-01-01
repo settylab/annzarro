@@ -21,7 +21,7 @@ import pytest
 import yaml
 
 from annzarro import cli
-from annzarro.core import configure_zarr_reader, zarr_reader
+from annzarro.core import axis_marks, configure_zarr_reader, zarr_reader
 from annzarro.server import client_gone, permissions, update_check
 from annzarro.server.core import create_app
 from annzarro.server.policy.resolver import PolicyEngine
@@ -500,6 +500,7 @@ SWITCH_READERS = {
     "server.metrics_enabled": lambda app: "/metrics" in {rule.rule for rule in app.url_map.iter_rules()},
     "server.unified_server": lambda app: bool(app.config["unified_server"]),                # told to the page
     "server.update_check": lambda app: update_check.enabled(app.config),
+    "server.watch_names": lambda app: axis_marks.enabled(),
     "ui.autosave.enabled": lambda app: bool(app.config["ui_autosave_enabled"]),             # static/js/config.js
     "ui.autosave.show_in_list": lambda app: bool(app.config["ui_autosave_show_in_list"]),   # static/js/config.js
 }
@@ -548,6 +549,7 @@ def test_the_line_about_a_wrong_word_says_what_the_reader_of_each_switch_does(is
         does = {name: "on" if read(app) else "off" for name, read in SWITCH_READERS.items()}
     finally:
         configure_zarr_reader({})
+        axis_marks.configure()
     assert said == ({} if word == "0.0" else does)            # 0.0 is a zero: off everywhere, and no line
     assert word != "0.0" or set(does.values()) == {"off"}
     engine = PolicyEngine(config)

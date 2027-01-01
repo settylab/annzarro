@@ -328,6 +328,10 @@ export function describeSource(snap, { role = 'colour', sharers = 1 } = {}, voca
                 return out('refused', 'warning', tagOf('refused', `${Result} refused`),
                     `${t} was not computed.`, snap.message || 'An input is not in this dataset.', [open, choose]);
             }
+            // refused by its table, which shows other cells, cannot apply its filter or was not loaded: the table's own reason, no question of size here
+            if (['cells', 'score', 'memory'].includes((snap.gate || (snap.table ? snap : {})).reason)) {
+                return out('refused', 'warning', tagOf('refused', `${Result} refused`), `${t} was not computed.`, snap.message || '', [open, choose]);
+            }
             if (isCostRefusal(snap)) {
                 return out('refused', 'warning', tagOf('refused', `${Result} refused`),
                     `${t} was not run: it is estimated at ${durationText(snap.estimate.seconds)}${startLimitText(snap.estimate)}.`, snap.message || '', [open, choose]);

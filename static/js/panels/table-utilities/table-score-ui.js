@@ -9,13 +9,16 @@
  * with the page position held, where the user is (sort order, page, search and scroll stay). Utils/score-column.js holds the
  * wording; panels/table-utilities/table-columns.js the handles.
  */
+import { exchangeFilter } from '../../utils/search-builder.js';
 import { actions } from '../../utils/source-actions.js';
 import { painter } from '../../utils/host-binding.js';
+import { standsAsWritten } from '../../utils/saved-names.js';
 import { describeHeldRows, dropConditions, usedColumns, isScoreColumn } from '../../utils/score-column.js';
 import { createWidths, nameTexts, widestTexts } from './table-widths.js';
 import { getColumnKey } from '../../utils/column-key.js';
 import { wait } from '../../utils/wait.js';
 import { WAIT } from '../../utils/wait-words.js';
+import { isAbort } from '../../utils/load-scope.js';
 import { renderCoverageNotice } from '../../utils/panel-surface.js';
 import { retype } from './table-definitions.js';
 import { referencedKeys } from '../../utils/line-select.js';
@@ -23,6 +26,7 @@ import { tableHalfOf } from '../../utils/table-source.js';
 import { getColumnDisplayName } from './column-read.js';
 import { TableColumns } from './table-columns.js';
 import { filterBarOf } from './table-filter-bar.js';
+import { NO_TABLE } from './table-ui-make.js';
 
 /** The class of a header whose column a new condition cannot name in this table (a loop: operator decision 15). */
 const FILTER_OFF = 'az-filter-off';
@@ -66,6 +70,13 @@ function panelOf(id) {
     return window.PanelManager && window.PanelManager.getPanel ? window.PanelManager.getPanel(id) : null;
 }
 
+/** Retry of one column, or of all. Where the table's rows are of other cells than the page's, a value alone has no row: the cells change once more. */
+export function retryColumns(id, entry = null) {
+    if (!TableColumns.ofOtherCells(id)) return entry ? entry.handle.retry() : TableColumns.retry(id);
+    panelOf(id)?.refreshTable().catch(() => {});
+    return true;
+}
+
 function tellPanels(id, type) {
     const pm = window.PanelManager;
     if (pm && pm.notifyPanels) pm.notifyPanels('tableFiltered', { id, type }).catch(() => {});
@@ -92,9 +103,11 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
     const indexOf = (entry) => st.aoColumns.findIndex(c => c.mData === entry.key);
     let noticeTimer = null;
     let lastHold = '';
+    let heldWords = '';           // what stands over the table while its rows are held
     let adjustTimer = null;
     let rebuildTimer = null;
     let owed = false;              // the values the filter waited for are there: the table is to be built again
+    let turnedOver = false;           // the rows are not of the columns as they are now: held until the build that is owed
     let edited = false;            // something was typed or chosen in the filter
     const listening = [];          // how to take off the handlers on the table's own elements: they close over its settings
     const listen = (el, type, fn) => { el.addEventListener(type, fn, true); listening.push(() => el.removeEventListener(type, fn, true)); };
@@ -212,19 +225,22 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
     };
 
     const config = () => ({ columns: settings.columns, searchBuilderConfig: settings.searchBuilderConfig, searchText: settings.searchText });
-    const gate = () => TableColumns.gateOf(id, config());
+    const gate = () => TableColumns.gateOf(id, config(), { own: true });
 
     /** The columns the filter names that had no values when the table was built: they hold the rows until the table is built again. */
-    const waitedFor = new Set(usedColumns(settings.columns, settings.searchBuilderConfig, getColumnKey, getColumnDisplayName)
-        .filter((column) => { const e = TableColumns.entry(id, column); return e && !e.reader.view.hasValues; }).map(getColumnKey));
+    const named = () => usedColumns(settings.columns, settings.searchBuilderConfig, getColumnKey, getColumnDisplayName);
+    const waitedFor = new Set(named().filter((column) => { const e = TableColumns.entry(id, column); return e && !e.reader.view.hasValues; }).map(getColumnKey));
     const arrivedNamed = () => [...waitedFor].some((key) => {
         const e = TableColumns.entries(id).find((x) => x.key === key);
         return !!e && e.reader.view.hasValues;
     });
 
+    // of those the filter names now: a grouping of this table whose condition was taken off waits for the table itself
+    const stillRead = () => named().some((column) => { const e = waitedFor.has(getColumnKey(column)) && TableColumns.entry(id, column); return !!e && e.reader.view.kind === 'pending'; });
+
     /** The key of the rows on screen: kept after a draw, unless a column that filter waited for has arrived since (the rows are not its). */
     const keepKey = () => {
-        if (!arrivedNamed()) TableColumns.setShown(id, TableColumns.keyOf(id, config()));
+        if (!turnedOver && !arrivedNamed()) TableColumns.setShown(id, TableColumns.keyOf(id, config()));
     };
 
     /** The rows are held while the filter reads a column that cannot be read, or the table is built again for one that arrived. */
@@ -235,6 +251,8 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         let note = container.querySelector('.az-score-held-note');
         if (g) {
             const words = describeHeldRows(g);
+            if (owed && edited && filterBarOf(id)?.editing()) words.text = EDITING;
+            heldWords = `${words.headline} ${words.text}`;
             if (!note && wrapper) {
                 note = document.createElement('div');
                 note.className = 'az-score-held-note alert alert-secondary';
@@ -247,24 +265,26 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
                 note.innerHTML = '';
                 const strong = document.createElement('strong');
                 strong.textContent = words.headline;
-                note.append(strong, ' ', owed && edited && filterBarOf(id)?.editing() ? EDITING : words.text);
+                note.append(strong, ' ', words.text);
             }
         } else if (note) {
             note.remove();
         }
-        const key = g ? `${g.state}|${g.scoreState}|${g.title}` : '';
+        const key = g ? `${g.state}|${g.scoreState}|${g.title}|${g.state === 'refused' ? g.detail : ''}` : '';
         const moved = key !== lastHold;
         lastHold = key;
         return moved;
     };
 
-    /** Export is off while any column cannot give its values. */
-    const exportState = () => {
+    /** Export is off while any column cannot give its values, and while the rows are held. */
+    const exportState = (gone = '') => {
         const button = document.getElementById(`export-csv-${id}`);
         if (!button) return;
-        const blocked = TableColumns.entries(id).find(e => !e.reader.view.exportable);
-        button.disabled = !!blocked;
-        if (blocked) button.title = blocked.reader.view.exportNote;
+        const held = gone ? null : gate();
+        const note = gone || TableColumns.entries(id).find(e => !e.reader.view.exportable)?.reader.view.exportNote
+            || (held?.state === 'refused' && held.detail) || (held && heldWords);
+        button.disabled = !!note;
+        if (note) button.title = note;
         else button.removeAttribute('title');
     };
 
@@ -289,7 +309,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
      * made, so it follows a grouping's recipe and the table's references as they are then. A column still being read is left out too.
      */
     const markFilterable = () => {
-        let named = null;
+        let keys = null;
         for (const entry of TableColumns.entries(id)) {
             const half = tableHalfOf(entry.column);
             const idx = indexOf(entry);
@@ -297,10 +317,10 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
             let th;
             try { th = dataTable.column(idx).header(); } catch { continue; }
             if (!th) continue;
-            if (!named) named = new Set(usedColumns(settings.columns, settings.searchBuilderConfig, getColumnKey, getColumnDisplayName).map(getColumnKey));
+            if (!keys) keys = new Set(named().map(getColumnKey));
             // a column of the dataset: out of the builder while it has no values, in once it has (unless a condition names it already)
-            if (!half) th.classList.toggle(FILTER_OFF, !entry.reader.view.filterable && !named.has(entry.key));
-            else if (half.filterable) th.classList.toggle(FILTER_OFF, !half.filterable(entry.column, id) && !named.has(entry.key));
+            if (!half) th.classList.toggle(FILTER_OFF, !entry.reader.view.filterable && !keys.has(entry.key));
+            else if (half.filterable) th.classList.toggle(FILTER_OFF, !half.filterable(entry.column, id) && !keys.has(entry.key));
         }
     };
     // before SearchBuilder's own handler makes the condition (and lists the columns it can name)
@@ -331,9 +351,14 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         if (!owed || !rebuild) return;
         clearTimeout(rebuildTimer);
         const editing = edited && !!filterBarOf(id)?.editing();
-        rebuildTimer = setTimeout(() => { owed = false; filterBarOf(id)?.keepFocus(); rebuild(); }, editing ? PAUSE_MS : edited ? PASSED_MS : 0);
+        rebuildTimer = setTimeout(() => {
+            owed = false;
+            filterBarOf(id)?.keepFocus();
+            Promise.resolve(rebuild()).catch((error) => { if (!isAbort(error)) throw error; });      // a newer build of the table ends this one
+        }, editing ? PAUSE_MS : edited ? PASSED_MS : 0);
         filterBarOf(id)?.note(editing ? EDITING : '');
         hold();
+        exportState();
     };
     // the filter's fields are in its pop-over, which is outside the tile
     const inFilter = (e) => !!e.target.closest?.(`[data-popover="table-filter"][data-table="${CSS.escape(id)}"]`);
@@ -350,11 +375,14 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         if (!container.isConnected) return;
         if (changed) {
             decorate(entry);
-            if (waitedFor.has(entry.key) && entry.reader.view.hasValues) {
+            // other names or another kind: a condition can mean something else than what the table was built with
+            const turned = entry.reader.view.hasValues && !standsAsWritten(dataTable.searchBuilder?.getDetails(), settings.searchBuilderConfig, TableColumns.namesOf(id, settings.columns));
+            if (turned) { turnedOver = true; TableColumns.setShown(id, ''); }          // the rows are held until it is built again
+            if (turned || (waitedFor.has(entry.key) && entry.reader.view.hasValues)) {
                 // never filled in place: the filter was built over an empty column, and is built again with the values
-                const pending = [...waitedFor].some((key) => { const e = TableColumns.entries(id).find((x) => x.key === key); return !e || e.reader.view.kind === 'pending'; });
-                owed = !pending;
+                owed = !stillRead();
                 hold();
+                exportState();
                 sayColumns();
                 askRebuild();
                 return;
@@ -392,18 +420,22 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         clearTimeout(noticeTimer);
         clearTimeout(adjustTimer);
         clearTimeout(rebuildTimer);
+        owed = false;                    // the focus that leaves with the table asks after this: a closed table is not built again
         wait(container, null, 'columns');
         const note = container.querySelector('.az-score-held-note');
         if (note) note.remove();
         container.classList.remove('az-score-held');
+        exportState(NO_TABLE);
         BOUND.delete(container);
         TABLES.delete(container);
         painter.paint(container);
     });
     // a condition added or removed in the filter changes whether the rows are held
+    st._azHoldAgain = () => { if (hold()) { exportState(); tellPanels(id, entityType); } };
     dataTable.on('draw.dt', () => {
         keepKey();
-        if (hold()) tellPanels(id, entityType);
+        st._azHoldAgain();
+        if (arrivedNamed()) { owed = !stillRead(); askRebuild(); }       // the condition of the last column waited for was taken off
     });
     const syncAll = () => {
         fitNames();
@@ -414,6 +446,7 @@ export function bindColumns(dataTable, settings, container, { rebuild = null, en
         exportState();
         sayColumns();
         paint();
+        if (arrivedNamed()) { owed = !stillRead(); turnedOver = true; askRebuild(); }      // it came with the rows exchanged in place, and no sink was told of it
         dataTable.columns.adjust();      // the header menus just added take room: the widths are set for them at once, not a moment later
     };
     st._azScoreSync = syncAll;
@@ -463,11 +496,11 @@ const ACTION_DEPS = {
     worstOf: (host) => { const shown = painter.shownOf(host); return shown && shown.provider === TABLE_PROVIDER ? shown.rec : null; },
     compute: (id) => TableColumns.compute(id),
     cancel: (id) => TableColumns.cancel(id),
-    retry: (id) => TableColumns.retry(id),
+    retry: (id) => retryColumns(id),
     panelOf,
     openSource: (key, hostId, column) => TableColumns.open(column, hostId),
     filtersOn: (host, entry) => { const dt = TABLES.get(host); return !!dt && referencedKeys(dt.searchBuilder.getDetails()).has(entry.key); },
-    unfilter: (host, entry) => { const dt = TABLES.get(host); if (dt) dt.searchBuilder.rebuild(dropConditions(dt.searchBuilder.getDetails(), entry.key)); }
+    unfilter: (host, entry) => { const dt = TABLES.get(host); if (dt) exchangeFilter(dt, dropConditions(dt.searchBuilder.getDetails(), entry.key)); }
 };
 actions.register(createTableActions(ACTION_DEPS));
 

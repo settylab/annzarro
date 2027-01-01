@@ -19,14 +19,14 @@ from datetime import datetime, timezone
 
 from flask import current_app, jsonify, request
 
-from .. import health, panel_sets, permissions, request_body, session_quota, session_store
+from .. import access, health, panel_sets, permissions, request_body, session_quota, session_store
 from ..auth import LastAdminError
 from . import audit
 from .guard import require_admin
 
 logger = logging.getLogger(__name__)
 
-USERNAME_RE = re.compile(r"^[A-Za-z0-9._@-]{1,64}$")
+USERNAME_RE = re.compile(r"[A-Za-z0-9._@-]{1,64}\Z")
 MIN_PASSWORD = 10
 
 
@@ -81,9 +81,13 @@ def _locks(user, now):
 
 
 def panel_set_counts():
-    """{owner: number of panel sets}, from the cached per-file summaries."""
+    """{owner: number of panel sets}, from the cached per-file summaries; None while it is not known where they are kept."""
     counts = {}
-    for item in session_quota.entries(_sessions_dir()):
+    try:
+        folder = _sessions_dir()
+    except panel_sets.NotKnown:
+        return None
+    for item in session_quota.entries(folder):
         owner = item.data.get("owner")
         if owner:
             counts[owner] = counts.get(owner, 0) + 1
@@ -150,7 +154,7 @@ def list_users():
             "last_login": user.last_login,
             "password_changed_at": _iso(user.password_changed_at),
             "locked": _locks(user, now),
-            "panel_sets": counts.get(name, 0),
+            "panel_sets": None if counts is None else counts.get(name, 0),
             "last_seen": seen.get(name),
         })
     return jsonify(users)
@@ -180,8 +184,10 @@ def add_user():
             return _error(400, "weak_password", problem)
     if not _manager().create_user(username, password, is_admin=is_admin):
         return _refused("user.add", "user_exists", username, "A user with that name already exists.")
-    audited = record_audit("user.add", username, {"is_admin": is_admin, "generated": bool(generate)})
-    out = {"username": username}
+    kept = False if is_admin else access.rights_of_name(username)       # None: the file cannot be read, so nobody knows
+    taken_over = {"rights_not_known" if kept is None else "rights_taken_over": True} if kept is not False else {}
+    audited = record_audit("user.add", username, {"is_admin": is_admin, "generated": bool(generate), **taken_over})
+    out = {"username": username, **taken_over}
     if generate:
         out["password"] = password
     return _reply(out, audited, 201)
@@ -207,7 +213,8 @@ def remove_user(username):
         return _refused("user.remove", "last_admin", username, _last_admin_message("remove them"))
     if not removed:
         return _error(404, "unknown_user", "No such user.")
-    audited = record_audit("user.remove", username, {"reassign_to": reassign_to})   # before anything else can fail
+    left = {} if access.rights_of_name(username) is False else {"rights_left": True}
+    audited = record_audit("user.remove", username, {"reassign_to": reassign_to, **left})   # before anything else can fail
     moved = 0
     if reassign_to:
         try:
@@ -215,9 +222,9 @@ def remove_user(username):
         except Exception:
             logger.exception("Removed %r but could not hand their panel sets to %r", username, reassign_to)
             record_audit("panel_sets.reassign", username, {"to": reassign_to}, "failed")
-            return _reply({"removed": username, "panel_sets_reassigned": 0, "reassign_failed": True}, audited)
+            return _reply({"removed": username, "panel_sets_reassigned": 0, "reassign_failed": True, **left}, audited)
         audited = record_audit("panel_sets.reassign", username, {"to": reassign_to, "moved": moved}) and audited
-    return _reply({"removed": username, "panel_sets_reassigned": moved}, audited)
+    return _reply({"removed": username, "panel_sets_reassigned": moved, **left}, audited)
 
 
 @require_admin

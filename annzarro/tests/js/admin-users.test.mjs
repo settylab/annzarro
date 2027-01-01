@@ -132,6 +132,32 @@ test("users: reset password asks the server to generate and shows the result onc
   assert.match(find(el, (n) => n.id === "users-secret").textContent, /Password for bob: R3set-Secret-2/);
 });
 
+test("users: rights that stay under a name are said as the account goes, and as one of that name is made", async () => {
+  const { el, state, toasts } = await mountUsers([U("alice", { is_admin: true }), U("bob")]);
+  state.api.users.remove = async (n) => ({ removed: n, panel_sets_reassigned: 0, rights_left: true });
+  state.api.users.add = async (b) => ({ username: b.username, password: "G3nerated-Secret-1", rights_taken_over: true });
+  await find(row(el, "bob"), (n) => n.getAttribute("data-action") === "remove").dispatch("click");
+  await find(el, (n) => n.id === "users-remove").dispatch("submit");
+  assert.deepEqual(toasts.filter(([, level]) => level === "warning").map(([text]) => text),
+    ['The access rights kept under "bob" could not be cleared. A new account of that name would have them.']);
+  toasts.length = 0;
+  await buttons(el, "add")[0].dispatch("click");
+  const form = find(el, (n) => n.id === "users-add");
+  assert.match(form.textContent, /A new account reads every dataset until you restrict it under Access\./);
+  find(form, (n) => n.id === "add-username").value = "bob";
+  await form.dispatch("submit");
+  assert.deepEqual(toasts.filter(([, level]) => level === "warning").map(([text]) => text),
+    ['Access rights are already kept under "bob", and the new account has them: check them now.']);
+  toasts.length = 0;
+  state.api.users.add = async (b) => ({ username: b.username, password: "G3nerated-Secret-1", rights_not_known: true });
+  await buttons(el, "add")[0].dispatch("click");
+  const again = find(el, (n) => n.id === "users-add");
+  find(again, (n) => n.id === "add-username").value = "bob";
+  await again.dispatch("submit");
+  assert.deepEqual(toasts.filter(([, level]) => level === "warning").map(([text]) => text),
+    ["The rights file cannot be read: an earlier account of this name may have left rights or limits. Look at this user's rights once it can be read."]);
+});
+
 test("users: remove offers the other users for the panel sets and sends the choice", async () => {
   const { el, state } = await mountUsers([U("alice", { is_admin: true }), U("bob", { panel_sets: 3 })]);
   await find(row(el, "bob"), (n) => n.getAttribute("data-action") === "remove").dispatch("click");

@@ -7,8 +7,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { filterSummary } = await import('../../../static/js/panels/table-utilities/table-filter-words.js');
+const { filterSummary, withoutColumn } = await import('../../../static/js/panels/table-utilities/table-filter-words.js');
 const { getColumnKey } = await import('../../../static/js/utils/column-key.js');
+const { namesIn } = await import('../../../static/js/utils/saved-names.js');
 
 const c = (data, condition, ...value) => ({ data, origData: `obs_${data}_main`, condition, value });
 const all = (...criteria) => ({ logic: 'AND', criteria });
@@ -77,4 +78,20 @@ test('a line beside an or, or inside a group, is said where it stands', () => {
 test('a formula the user wrote or edited is said like any column', () => {
     assert.deepEqual(filterSummary(all(on(FORMULA, '<', '4'), line()), [LINE, FORMULA]), { text: 'x + 1 < 4 · 1 drawn line', count: 2, drawn: 1 });
     assert.equal(filterSummary(all(on(FORMULA, '<', '4')), [FORMULA]).drawn, 0);
+});
+
+test('a value that no row has is said so', () => {
+    const NAMES = ['T <new>', 'T <old>', 'B'];
+    const namesOf = namesIn([{ data: 'obs_a_main', searchBuilderTitle: 'a', names: () => NAMES }, { data: 'obs_b_main', searchBuilderTitle: 'b', names: () => null }]);
+    const said = (...criteria) => filterSummary(all(...criteria), [], namesOf).text;
+    assert.equal(said(c('a', '!=', 'T ')), 'a \u2260 T  (cannot be told: choose the condition again)');
+    assert.equal(said(c('a', '=', 'gone'), c('a', '=', 'B')), 'a = gone (no row has "gone") and a = B');
+    assert.equal(said(c('a', '=', 'T <new>')), 'a = T <new>');
+    assert.equal(said(c('a', 'contains', 'T '), c('b', '=', 'T ')), 'a contains T  and b = T ', 'typed, or names not known');
+});
+
+test('the conditions without a column are counted, in groups too; an empty filter, a good condition and one that cannot be read are none', () => {
+    const lost = { type: '', value: [] }, nulls = { condition: null, data: null, origData: null, type: '', value: [] };
+    assert.equal(withoutColumn(all(lost, c('a', '=', '1'), any(nulls, c('b', '=', '2')))), 2);
+    for (const none of [undefined, null, {}, all(), all(c('a', '=', '1')), all(null), all({ logic: 'OR', criteria: null }), { criteria: 'x' }]) assert.equal(withoutColumn(none), 0);
 });

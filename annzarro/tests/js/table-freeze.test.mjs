@@ -43,11 +43,11 @@ function liveTable() {
     return { settings, destroy: () => { destroyed = true; } };
 }
 
-test('a closed table keeps its rows and filter as values, not through the DataTable', () => {
+test('a closed table keeps its filter as values, not through the DataTable, and no number of a row', () => {
     const t = liveTable();
     freezeTableState(t.settings);
     t.destroy();
-    assert.deepEqual(t.settings.currentEntries, [3, 1, 4]);
+    assert.deepEqual(t.settings.currentEntries, []);
     assert.ok(Array.isArray(t.settings.currentEntries));   // plot-make checks Array.isArray
     assert.deepEqual(t.settings.searchBuilderConfig, { criteria: [{ data: 'a', value: ['x'] }] });
     for (const key of ['currentEntries', 'searchBuilderConfig']) {
@@ -56,7 +56,7 @@ test('a closed table keeps its rows and filter as values, not through the DataTa
         assert.equal(d.enumerable, true, `${key} is still saved with the panel`);
     }
     // what the panel set and Reopen read: the same keys and values
-    assert.deepEqual(JSON.parse(JSON.stringify({ ...t.settings })).currentEntries, [3, 1, 4]);
+    assert.deepEqual(JSON.parse(JSON.stringify({ ...t.settings })).currentEntries, []);
     // no row names given: no filter by name
     assert.equal(t.settings.closedSelection, undefined);
     // the frozen values can be replaced by a later config, as plain settings
@@ -71,7 +71,7 @@ test('freezing a table that never drew, or twice, changes nothing', () => {
     const t = liveTable();
     freezeTableState(t.settings);
     freezeTableState(t.settings);
-    assert.deepEqual(t.settings.currentEntries, [3, 1, 4]);
+    assert.deepEqual(t.settings.currentEntries, []);
 });
 
 test('a getter that throws freezes to an empty selection rather than failing the close', () => {

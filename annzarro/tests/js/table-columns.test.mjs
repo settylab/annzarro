@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 
 import { DataManager } from '../../../static/js/data-manager.js';
 import { seriesOfValues } from '../../../static/js/panels/table-utilities/column-read.js';
-import { TableColumns } from '../../../static/js/panels/table-utilities/table-columns.js';
+import { displayNumber, TableColumns } from '../../../static/js/panels/table-utilities/table-columns.js';
+import { widestTexts } from '../../../static/js/panels/table-utilities/table-widths.js';
 import { rowsKey, usedColumns, columnView } from '../../../static/js/utils/score-column.js';
 import { getColumnKey } from '../../../static/js/utils/column-key.js';
 
@@ -59,6 +60,9 @@ test('numbers are one Float64Array with NaN for no value; Yes/No are codes over 
     assert.equal(text.codes[2], text.MISSING);
     const none = seriesOfValues([null, null]);
     assert.ok(none.values instanceof Float64Array, 'a column of no values at all is numeric: no value everywhere');
+    const unseen = seriesOfValues([null, null], true);
+    assert.deepEqual([[...unseen.codes], unseen.categories, unseen.boolean], [[unseen.MISSING, unseen.MISSING], [], undefined], 'one of names has no name shown');
+    assert.ok(seriesOfValues([null, 1], true).values, 'a value seen says what the column is');
 });
 
 test('a float64 value is kept to the last digit (a score is shown as float32, a column of the dataset is not)', async () => {
@@ -237,4 +241,44 @@ test('two formulas that read each other fail once for each read and come to rest
         assert.equal(said, 2, 'each says once that it failed');
         for (const c of [a, b]) assert.match(TableColumns.entry('T-round', c).snap.message, /reads itself/);
     } finally { off(); TableColumns.release('T-round'); restore(); }
+});
+
+test('the search is given a name with & or < so that it reads the name as written; every other answer is the column\'s own', async () => {
+    const { searchedAsWritten } = await import('../../../static/js/panels/table-utilities/table-definitions.js');
+    const names = ['T & <i>helper</i>', 'NK &amp; <5', 'plain', 'a<b', 7, ''];
+    const asked = [];
+    const [column] = searchedAsWritten([{ title: 'Group', data: 'k', render: (data, type, row, meta) => { asked.push([data, type, row, meta]); return names[meta.row]; } }]);
+    assert.equal(column.title, 'Group');
+    const read = (type) => names.map((_, row) => column.render('d', type, 'r', { row }));
+    const back = (text) => (typeof text === 'string' ? text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&') : text);
+    assert.deepEqual(read('filter').map(back), names, 'read as HTML text it is the name');
+    assert.ok(read('filter').every((text) => !/</.test(text)));
+    assert.equal(read('filter')[2], 'plain');
+    for (const type of ['display', 'sort', 'type', 'export']) assert.deepEqual(read(type), names, type);
+    assert.deepEqual(asked[0], ['d', 'filter', 'r', { row: 0 }], 'the column is asked as before');
+});
+
+test('a number that is not 0 does not read as 0: two digits of it, as the search and the filter write it; the others as before', () => {
+    for (const [v, text] of [[1e-7, '1e-7'], [1.234567e-7, '1.2e-7'], [-2e-6, '-0.000002'], [4.94e-5, '0.000049'], [-1e-300, '-1e-300'],
+        [Math.fround(1e-7), '1e-7'], [0, '0'], [-0, '0'], [5e-5, '0.0001'], [6e-5, '0.0001'], [0.12345, '0.1235'], [0.5, '0.5'], [100, '100'], [-3, '-3'], [Infinity, 'Infinity']]) {
+        assert.equal(displayNumber(v), text, `of ${v}`);
+    }
+});
+
+test('a number so large that it is written with an exponent keeps the whole exponent', () => {
+    for (const [v, text] of [[1e21, '1e+21'], [1e30, '1e+30'], [2e40, '2e+40'], [1.5e30, '1.5e+30'], [1e100, '1e+100'], [1e300, '1e+300'],
+        [-1e21, '-1e+21'], [-1e30, '-1e+30'], [-2e40, '-2e+40'], [-1e300, '-1e+300'],
+        [1e20, '100000000000000000000'], [1000, '1000'], [100, '100'], [0.5, '0.5'], [12.34, '12.34'], [1e-7, '1e-7'], [1e-10, '1e-10']]) {
+        assert.equal(displayNumber(v), text, `of ${v}`);
+        assert.ok(Math.abs(Number(text) - v) <= 1e-4, `${text} is that number`);
+    }
+});
+
+test('a column is as wide as a small number in any of its rows', () => {
+    const vec = new Float64Array(1000).fill(0.5);
+    const widest = (values) => widestTexts({ vec: values }).filter((t) => t !== 'no value').reduce((most, t) => (t.length > most ? t.length : most), 0);
+    const before = widest(vec);
+    vec[7] = -1.2e-6;
+    assert.equal(displayNumber(vec[7]).length, 10);
+    assert.ok(before < 10 && widest(vec) >= 10, 'though no sample reads that row');
 });

@@ -71,9 +71,8 @@ def test_deploy_files_use_the_importable_config():
     """A relative ``-c annzarro/server/gunicorn_config.py`` only works from a checkout root."""
     here = os.path.dirname(os.path.abspath(__file__))
     server = os.path.join(here, "..", "..", "server")
-    for name in ("run_gunicorn.sh", "annzarro.service"):
-        text = open(os.path.join(server, name)).read()
-        assert "-c python:annzarro.server.gunicorn_config" in text, name
+    assert "-c python:annzarro.server.gunicorn_config" in open(os.path.join(server, "annzarro.service")).read()
+    assert " annzarro.cli serve\n" in open(os.path.join(server, "run_gunicorn.sh")).read(), "which names it (serve.GUNICORN_CONFIG)"
 
 
 def test_threads_come_from_the_configuration(site_yaml, monkeypatch):

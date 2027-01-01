@@ -3,6 +3,13 @@
 
 # Find the directory containing this script
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+# Starts the AnnZarro this script belongs to
+SELF="${BASH_SOURCE[0]}"
+while [ -L "$SELF" ]; do    # started by a link
+    NEXT="$(readlink "$SELF")"
+    case "$NEXT" in /*) SELF="$NEXT" ;; *) SELF="$(dirname "$SELF")/$NEXT" ;; esac
+done
+OWN_START="$( cd -P "$( dirname "$SELF" )/.." && pwd )/utils/own_start.py"
 
 # Default virtual environment path
 VENV_PATH="$DIR/venv"
@@ -316,10 +323,10 @@ if [ -d "$VENV_PATH" ]; then
         # If we have UV, we can use it instead of the system Python to ensure a clean environment
         if [ -n "$UV_CMD" ]; then
             echo "Using UV to run AnnZarro in virtual environment"
-            "$UV_CMD" run -p "$VENV_PATH" -m annzarro.cli "${FILTERED_ARGS[@]}"
+            "$UV_CMD" run -p "$VENV_PATH" python -P "$OWN_START" annzarro.cli "${FILTERED_ARGS[@]}"
         else
             # Use Python directly from the virtual environment with filtered arguments
-            "$PYTHON_BIN" -m annzarro.cli "${FILTERED_ARGS[@]}"
+            "$PYTHON_BIN" -P "$OWN_START" annzarro.cli "${FILTERED_ARGS[@]}"
         fi
     else
         echo "Warning: Python executable not found in virtual environment at $PYTHON_BIN"
@@ -349,7 +356,7 @@ else
         done
         
         echo "Using system Python without virtual environment"
-        $PYTHON_CMD -m annzarro.cli "${FILTERED_ARGS[@]}"
+        $PYTHON_CMD -P "$OWN_START" annzarro.cli "${FILTERED_ARGS[@]}"
         exit $?
     # Handle case where venv doesn't exist except for install command
     elif [ "$1" == "install" ]; then

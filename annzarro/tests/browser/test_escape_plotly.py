@@ -16,6 +16,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+from xml.etree import ElementTree
 
 import numpy as np
 import pytest
@@ -25,6 +26,10 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
 else:
     playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser.test_image_and_its_recipe import _press  # noqa: E402
+from annzarro.tests.browser.waits import _wait  # noqa: E402
+from annzarro.tests.ui_helpers import wait_until_settled  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -118,10 +123,11 @@ def server(tmp_path_factory):
     proc.wait(10)
 
 
-@pytest.fixture(scope="module")
-def browser():
+@pytest.fixture(scope="module", params=[e for e in os.environ.get("ANNZARRO_BROWSERS", "chromium").split(",") if e])
+def browser(request):
     with playwright.sync_playwright() as p:
-        b = p.chromium.launch()
+        b = getattr(p, request.param).launch()
+        print("ENGINE", b.browser_type.name, b.version)
         yield b
         b.close()
 
@@ -142,7 +148,7 @@ def _open(browser, root, panels):
     ids = list(panels)
     page = browser.new_page(viewport={"width": 1400, "height": 1000})
     errors = []
-    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("pageerror", lambda e: errors.append(str(e)) if "due to access control checks" not in str(e) else None)      # WebKit's own line as a page is left
     page.goto(_link_for(root, panels))
     for i in ids:
         page.wait_for_selector(f".tile[data-tile-id='{i}'] .js-plotly-plot .main-svg", timeout=30000)
@@ -203,6 +209,90 @@ def test_a_cell_plot_shows_names_as_they_are(server, browser):
         curve0 = next(i for i, n in enumerate(names) if n == BOLD.replace('<', '&lt;'))
         assert CELL0 in _hover(page, "cell-plot-a", curve0, 0).replace("\u200b", "")
         assert _no_markup(page, "cell-plot-a") == 0
+        assert not errors, errors
+    finally:
+        page.close()
+
+
+def test_a_saved_image_shows_the_names_as_they_are(server, browser):
+    """Export, SVG: the groups in the file's legend are those of the plot. The user opened the plot by a link and pressed the button."""
+    plot = {"id": "cell-plot-a", "title": "p", "x": UMAP(0), "y": UMAP(1), "color": {"type": "obs", "key": "kind"}}
+    page, errors = _open(browser, server, {"cell-plot-a": plot})
+    try:
+        assert sorted(_plain(_texts(page, "cell-plot-a", ".legend .legendtext"))) == sorted(KINDS), "the case: the plot shows them"
+        with page.expect_download(timeout=60000) as got:
+            _press(page, "cell-plot-a", "svg", "full")
+        with open(got.value.path(), encoding="utf-8") as file:
+            root = ElementTree.fromstring(file.read())
+        legend = ["".join(e.itertext()) for e in root.iter("{http://www.w3.org/2000/svg}text") if "legendtext" in e.get("class", "")]
+        assert sorted(_plain(legend)) == sorted(KINDS), f"AT THE QUESTION: {legend}"
+        assert not errors, errors
+    finally:
+        page.close()
+
+
+COPIED = """() => { window.__copied = null; const own = DataTransfer.prototype.setData;
+    DataTransfer.prototype.setData = function (type, text) { if (type === 'text/plain') window.__copied = text; return own.call(this, type, text); };
+    if (navigator.clipboard) navigator.clipboard.writeText = async (text) => { window.__copied = text; }; }"""
+
+
+@pytest.mark.parametrize("name", [AMP, BOLD, TEMPLATE])
+def test_c_copies_the_names_as_they_are(server, browser, name):
+    """The user holds the mouse over a point and presses C: the text the page hands to the clipboard has the group, the axis and the cell by their names."""
+    plot = {"id": "cell-plot-a", "title": "p", "x": UMAP(0), "y": UMAP(1), "color": {"type": "obs", "key": "kind"}, "xaxisTitle": "B & T", "pointSize": 12}
+    page, errors = _open(browser, server, {"cell-plot-a": plot})
+    try:
+        names = _plain(page.evaluate("document.querySelector(\".tile[data-tile-id='cell-plot-a'] .js-plotly-plot\").data.map(t => t.name)"))
+        _hover(page, "cell-plot-a", names.index(name.replace("&", "&amp;").replace("<", "&lt;")), 0)      # on its way the mouse passes other cells
+        _wait(page, lambda: name in _plain([page.evaluate("[...document.querySelectorAll('.hoverlayer .hovertext')].map(e => e.textContent).join(' | ')")])[0], "the case: the label is that of the group", timeout=10)
+        page.evaluate(COPIED)
+        page.keyboard.press("c")
+        page.wait_for_function("() => window.__copied !== null", timeout=10000)
+        lines = page.evaluate("() => window.__copied").split("\n")
+        assert any(line.endswith(name) for line in lines) and any(line.startswith("B & T: ") for line in lines), f"AT THE QUESTION: {lines}"
+        assert name != BOLD or lines[0] == CELL0, f"AT THE QUESTION: the cell's name: {lines}"
+        assert not any("\u200b" in line for line in lines), lines
+        assert not errors, errors
+    finally:
+        page.close()
+
+
+HIDDEN = """() => document.querySelector(".tile[data-tile-id='cell-plot-a'] .js-plotly-plot")._fullData.filter((t) => t.visible === 'legendonly').map((t) => t.name)"""
+
+
+@pytest.mark.parametrize("name", [AMP, BOLD])
+def test_a_group_hidden_by_its_legend_entry_is_found_by_its_name(server, browser, name):
+    """The user clicks the entry, changes the size of the points, refreshes, and clicks the entry again. A name that reads as an entity goes as any other."""
+    plot = {"id": "cell-plot-a", "title": "p", "x": UMAP(0), "y": UMAP(1), "color": {"type": "obs", "key": "kind"}}
+    page, errors = _open(browser, server, {"cell-plot-a": plot})
+    drawn = [name.replace("&", "&amp;").replace("<", "&lt;")]      # as Plotly has it
+
+    def hidden():
+        return sorted(set(_plain(page.evaluate(HIDDEN))))      # the points of a group and its entry are traces of one name
+
+    def click():
+        entries = page.locator(".tile[data-tile-id='cell-plot-a'] .legend .traces")
+        at = _plain(_texts(page, "cell-plot-a", ".legend .traces .legendtext")).index(name)
+        entries.nth(at).locator(".legendtoggle").click()
+    try:
+        click()
+        _wait(page, lambda: hidden() == drawn, "the entry hides its group", timeout=10)
+        page.fill("#point-size-input-cell-plot-a", "14")
+        page.press("#point-size-input-cell-plot-a", "Tab")
+        wait_until_settled(page)
+        assert hidden() == drawn, "another size of the points"
+        page.click("#refresh-dataset")
+        page.wait_for_load_state("networkidle")
+        wait_until_settled(page)
+        assert hidden() == drawn, "a Refresh"
+        click()
+        _wait(page, lambda: hidden() == [], "the entry shows it again", timeout=10)
+        click()
+        _wait(page, lambda: hidden() == drawn, "and hides it", timeout=10)
+        page.reload()
+        page.wait_for_selector(".tile[data-tile-id='cell-plot-a'] .js-plotly-plot .legend .legendtext", timeout=30000)
+        wait_until_settled(page)
+        print("PRINT after a reload", name, "hidden:", hidden())
         assert not errors, errors
     finally:
         page.close()

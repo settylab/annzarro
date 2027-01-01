@@ -23,12 +23,18 @@ A corrupt overlay fails closed: no overlay roots, an ERROR in the log, and
 """
 
 import os
+import stat
+from functools import partial
 
-from .. import atomic_store
+from annzarro.utils.real_place import lasting
+
+from .. import atomic_store, disk_looks
 from . import OVERLAY_KEYS, state_dir
 
 FILE_NAME = "overlay.json"
 VERSION = 1
+#: chosen: how often a change of the data folders is begun again because the list changed meanwhile
+TRIES = 5
 
 
 def path(config):
@@ -63,15 +69,17 @@ def data_roots(config):
     return [r for r in roots if isinstance(r, dict) and isinstance(r.get("path"), str)]
 
 
-def parents(config):
+def parents(config, unfollowed=None):
     """Real paths of ``server.admin_data_roots``."""
+    from ..confinement import followed
     entries = config.get("admin_data_roots") or []
-    return [os.path.realpath(os.path.expanduser(p)) for p in entries]
+    return [followed(os.path.expanduser(p), unfollowed) for p in entries]
 
 
 def resolve_roots(config):
     """Every recorded root with ``real``, ``active`` and, when not active,
     ``inactive_reason`` (``not_absolute``, ``missing`` or ``outside_parents``).
+    ``unfollowed``: the errors of looks that could not tell where it lies.
 
     Resolved on every call, memoised for one Flask request."""
     memo = None
@@ -83,8 +91,9 @@ def resolve_roots(config):
                 return memo[id(config)]
     except ImportError:
         pass
-    from ..confinement import is_inside
-    allowed = parents(config)
+    from ..confinement import followed, is_inside
+    above = []
+    allowed = parents(config, above)
     out = []
     for entry in data_roots(config):
         item = dict(entry)
@@ -92,9 +101,9 @@ def resolve_roots(config):
         if not os.path.isabs(raw):
             item.update(real=None, active=False, inactive_reason="not_absolute")
         else:
-            real = os.path.realpath(raw)
-            item["real"] = real
-            if not os.path.isdir(real):
+            doubts = item["unfollowed"] = list(above)
+            real = item["real"] = followed(raw, doubts)
+            if not _is_dir(real, doubts):
                 item.update(active=False, inactive_reason="missing")
             elif not is_inside(real, allowed):
                 item.update(active=False, inactive_reason="outside_parents")
@@ -106,9 +115,39 @@ def resolve_roots(config):
     return out
 
 
-def active_data_roots(config):
-    """Real paths of the overlay roots that count now."""
-    return [r["real"] for r in resolve_roots(config) if r["active"]]
+def each_root(config):
+    """For ``confinement.first_holds``: every recorded root as it is written, and what gives its real path where it counts now, as
+    :func:`resolve_roots` judges it. No folder is looked at before that is asked. What cannot be a path spoils the whole list, as there."""
+    from ..confinement import first_holds, followed_or_silent as followed
+    above = [os.path.expanduser(p) for p in config.get("admin_data_roots") or []]
+    added = [entry["path"] for entry in data_roots(config) if os.path.isabs(entry["path"])]
+    if any(b"\0" in os.fsencode(one) for one in above + added):
+        raise ValueError("a data folder's path holds a zero byte")
+
+    def judged(raw):
+        real = followed(raw)
+        return real if _is_dir(real, []) and first_holds((real, os.path.realpath(real)), [(one, partial(followed, one)) for one in above]) else None
+    return [(raw, partial(judged, raw)) for raw in added]
+
+
+def _is_dir(path, unfollowed):
+    """``os.path.isdir(path)``; an error that is no answer goes into ``unfollowed``."""
+    try:
+        return disk_looks.ask("folder", path, lambda: stat.S_ISDIR(os.stat(path).st_mode))
+    except (FileNotFoundError, NotADirectoryError, ValueError):
+        return False
+    except OSError as exc:
+        if not lasting(exc):
+            unfollowed.append(exc)
+        return False
+
+
+def active_data_roots(config, unfollowed=None):
+    """Real paths of the overlay roots that count now; the errors of looks that could not tell go into the list ``unfollowed``."""
+    roots = resolve_roots(config)
+    if unfollowed is not None:
+        unfollowed.extend(exc for r in roots for exc in r.get("unfollowed", ()))
+    return [r["real"] for r in roots if r["active"]]
 
 
 def policy(config):
@@ -121,7 +160,11 @@ def update(config, mutate):
     """Change the overlay under its lock: ``mutate(overlay)`` edits the dict
     (only ``OVERLAY_KEYS`` may be added or changed; other keys are kept as
     they are) and may return a value. Raises if the file is corrupt rather
-    than replace it."""
+    than replace it.
+
+    ``mutate`` looks at no data folder: the file is held, and every setting
+    of the site is saved into the same one. What a change needs to know of
+    them is asked before."""
     os.makedirs(state_dir(config, create=True), exist_ok=True)
     watcher = _watcher(config)
 

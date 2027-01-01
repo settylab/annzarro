@@ -46,6 +46,18 @@ export function normalMax(defaults) {
 }
 
 /**
+ * The strip's tag of a Cell Plot of n cells, above the large-plot threshold, whose table filter is not applied (plot-make.js updateTableEntities).
+ * Every way of saving reads it (utils/load-scope.js filterNotApplied): a file has no strip to say it in.
+ */
+export function largeFilterTag(n, defaults) {
+  const limit = largeThreshold(defaults);
+  const text = `Table filter not applied: large plot. It shows ${formatPoints(n)} cells, and table filters work up to ${formatPoints(limit)}. `
+    + 'Stop filtering, or choose fewer cells.';
+  return { text: 'Table filter not applied: large plot', severity: 'warning', title: text, pop: { text,
+    actions: [['table-filter-off', 'Stop filtering'], ['subset-regular', `Subset to \u2264${formatPoints(limit)}`]] } };
+}
+
+/**
  * Which way a Cell Plot of n cells is drawn, in one place (design-next/large-3d-083-amendment-2.md 2): `large` is true above the
  * large-plot threshold unless the panel says `drawMode: 'normal'` and n is within normalMax(); `held` is 'ceiling' when it says
  * normal above that (the plot is drawn large and says why). The memory guard may hold a normal plot back as well: the gate's own

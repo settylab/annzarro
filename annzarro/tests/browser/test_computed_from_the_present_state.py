@@ -43,7 +43,7 @@ SAVE = f"""async (id) => {{ const menu = await import('/static/js/panels/plot-ut
     const saved = []; const click = HTMLAnchorElement.prototype.click;
     HTMLAnchorElement.prototype.click = function () {{ if (this.download) saved.push(this.download); else click.call(this); }};
     const write = navigator.clipboard.write; const copied = [];
-    navigator.clipboard.write = async (items) => {{ copied.push(items.length); }};
+    navigator.clipboard.write = async (items) => {{ for (const item of items) await item.getType('image/png'); copied.push(items.length); }};      // as a real one: the picture first
     try {{ await menu.exportPlot(gd, 'svg', {{}}); const copy = await menu.copyPlotToClipboard(gd, {{}});
         const tags = [...gd.closest('.tile').querySelectorAll('.ps-tag')].map((t) => t.textContent.trim());
         return {{ saved: saved.length, copied: copied.length, copy, tags }};

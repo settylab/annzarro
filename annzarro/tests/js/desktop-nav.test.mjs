@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 
-import { BACK_SENTENCE, backKey, fixBackSentence, withBackHint } from '../../../static/js/utils/back-hint.js';
+import { BACK_SENTENCE, backKey, fixBackSentence, withBackHint, withoutEntry } from '../../../static/js/utils/back-hint.js';
 
 const require = createRequire(import.meta.url);
 const nav = require('../../desktop/electron/nav-logic.js');
@@ -150,6 +150,14 @@ test('a notice promises Back only when there is an earlier entry, and names the 
     assert.equal(fixBackSentence(BACK_SENTENCE, { canBack: false }), '');
     assert.equal(fixBackSentence('Nothing to say.', { canBack: false }), 'Nothing to say.');
     assert.equal(fixBackSentence(`${BACK_SENTENCE} It has 9 panels.`, { canBack: false }), 'It has 9 panels.');
+});
+
+test('a view opened without data promises a reload, and only where the address holds the view before it', async () => {
+    const at = (search, extra) => ({ location: { search }, history: { length: 3 }, document: { documentElement: { hasAttribute: () => false } }, ...extra });
+    const msg = `Link opened here. ${BACK_SENTENCE} It has 30 panels.`, own = at('?dataset_path=in.zarr');
+    assert.equal(withoutEntry(msg, own), 'Link opened here. Reload the page to return to the view you had. It has 30 panels.');
+    assert.equal(await withBackHint(withoutEntry(msg, own), own), withoutEntry(msg, own), 'and nothing of Back is put to it');
+    assert.equal(withoutEntry(msg, at('')), 'Link opened here. It has 30 panels.');
 });
 
 test('withBackHint asks the app in the desktop shell and the page\'s history in a browser', async () => {

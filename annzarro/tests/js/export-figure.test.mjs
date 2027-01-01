@@ -138,3 +138,26 @@ test('the count of points an export styles for is that in the copy\'s ranges, th
     assert.equal(autoPointCount(copy, {}, undefined, live), 10, 'fitted: every point drawn, from the live graph');
     assert.equal(autoPointCount(live, { viewport2D: {} }), 10, 'the live graph counts itself as before');
 });
+
+test('a figure built anew for an image takes the notice of what the plot leaves out, above all of its own; without a notice it is untouched', async () => {
+    const { withNoticeAbove } = await import('../../../static/js/utils/plot-export.js');
+    const { coverageMarginFor } = await import('../../../static/js/utils/panel-surface.js');
+    const asked = [], built = { data: [{}], layout: { title: { text: 'Two genes' }, margin: { l: 60, t: 40 }, annotations: [{ text: 'a section' }] } };
+    const again = (px) => { asked.push(px); return built; }, px = { width: 900, height: 600 };
+    assert.equal(withNoticeAbove({ layout: { annotations: [{ text: 'a section' }] } }, again, px, 100), built, 'the very figure');
+    assert.deepEqual(asked.pop(), px);
+    const notice = { name: 'coverage-notice', text: '<b>50 of 200 cells shown</b><br>150 not in part 1 of 4', visible: false, yshift: 4 }, room = coverageMarginFor(notice);
+    const { data, layout } = withNoticeAbove({ layout: { annotations: [notice] } }, again, px, 100);
+    assert.deepEqual(asked.splice(0), [{ width: 900, height: 600 - room }], 'the plot is laid out in what the notice leaves');
+    assert.equal(data, built.data);
+    assert.deepEqual(layout.margin, { l: 60, t: 40 + room });
+    assert.deepEqual(layout.annotations, [{ text: 'a section' }, { ...notice, visible: true, yshift: 44 }]);
+    assert.ok(Math.abs((1 - layout.title.y) * 600 - (room + 20)) < 1e-9, 'the title stays in the middle of its own margin');
+    assert.equal(notice.visible, false, 'the plot on screen keeps it hidden');
+    assert.deepEqual(built.layout.margin, { l: 60, t: 40 }, 'the figure is not written to');
+    // the turn: the figure never gets less than the lowest image one can ask for
+    withNoticeAbove({ layout: { annotations: [notice] } }, again, { width: 900, height: 100 + room }, 100);
+    const low = withNoticeAbove({ layout: { annotations: [notice] } }, again, { width: 900, height: 99 + room }, 100).layout;
+    assert.deepEqual(asked.map((one) => one.height), [100, 99 + room], 'as high as without a notice');
+    assert.deepEqual([low.margin.t, low.annotations[1].yshift], [40, 40 - room + 4], 'and the notice as far from the upper edge as in a higher image');
+});

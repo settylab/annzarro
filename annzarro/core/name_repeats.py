@@ -17,6 +17,7 @@ import numpy as np
 
 from . import name_index, read_guard
 from .name_index import NameChunks
+from .remote import counted
 from annzarro.utils import private_files
 
 #: Cells above which the names are not checked (8 bytes a name, twice while sorted).
@@ -65,6 +66,7 @@ _locks: Dict[str, threading.Lock] = {}
 _locks_lock = threading.Lock()
 
 
+@counted()
 def _kept(path: str, sig: str):
     try:
         with open(path, encoding="utf-8") as fh:

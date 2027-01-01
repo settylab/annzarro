@@ -8,6 +8,7 @@
  */
 
 import { levelList } from './level-list.js';
+import { levelLabel, namedBy, wordsOf } from '../utils/truth-words.js';
 
 /** More levels than this show the search field; the list draws at most LEVEL_ROWS_MAX rows at once (the search narrows them). */
 const SEARCH_FROM = 12;
@@ -24,11 +25,12 @@ const WORDS = Object.freeze({
 
 /**
  * The button's text: how many levels are ticked, of how many, and the first names.
- * @param {string[]} values - the ticked levels
- * @param {number|null} total - the column's levels, or null while they are read
+ * @param {string[]} words - the condition's values
+ * @param {Array|null} levels - the column's levels, or null while they are read
  */
-export function summaryText(values, total) {
-    const n = values.length;
+export function summaryText(words, levels) {
+    const values = levels ? [...new Set(words.map(wordsOf(levels).label))] : words;
+    const n = values.length, total = levels && levels.length;
     if (!n) return total === null ? 'Choose levels' : `Choose levels (${total.toLocaleString('en-US')})`;
     const names = values.slice(0, 3).join(', ');
     return `${n.toLocaleString('en-US')} of ${total === null ? '?' : total.toLocaleString('en-US')} levels: ${names}${n > 3 ? ', …' : ''}`;
@@ -36,10 +38,10 @@ export function summaryText(values, total) {
 
 /** The rows of the list: every level, then the ticked values that are not levels of the column (so that they can be unticked). */
 function rowsOf(levels, values) {
-    const ticked = new Set(values.map(String));
-    const known = new Set(levels.map(String));
-    const names = [...levels.map(String), ...[...ticked].filter(v => !known.has(v))];
-    return names.map(name => ({ id: name, label: name, n: null, ticked: ticked.has(name), tickable: true, empty: false, off: false }));
+    const ticked = namedBy(values);
+    const known = wordsOf(levels);
+    const all = [...levels, ...[...new Set(values.map(String))].filter(v => !known.has(v))];
+    return all.map(level => ({ id: String(level), level, label: levelLabel(level), n: null, ticked: ticked(level), tickable: true, empty: false, off: false }));
 }
 
 /**
@@ -48,7 +50,7 @@ function rowsOf(levels, values) {
  * @param {Object} o
  * @param {Function} o.el - the DOM helper (D.el)
  * @param {{values?: string[]}} o.cond
- * @param {string[]} o.levels
+ * @param {Array} o.levels
  * @param {string} o.search
  * @param {(text: string) => void} o.onSearch
  * @param {() => void} o.redraw
@@ -65,9 +67,8 @@ export function tickList({ el, cond, levels, search, onSearch, redraw, changed }
         el, prefix: 'sub', label: `Levels of ${cond.col}`, shown, rows, searchable: true, long: SEARCH_FROM, search, onSearch,
         empties: 0, words: WORDS, onOpenGrouping: () => {},
         onTick: (r, on) => {
-            const now = new Set(cond.values || []);
-            if (on) now.add(r.id); else now.delete(r.id);
-            set([...now]);
+            const now = (cond.values || []).filter(word => !namedBy([word])(r.level));       // every word for it goes
+            set(on ? [...now, r.id] : now);
         },
         actions: {
             tickAll: () => { set(rows.map(r => r.id)); redraw(); },

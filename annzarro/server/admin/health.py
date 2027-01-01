@@ -2,12 +2,17 @@
 
 from flask import current_app, jsonify, request
 
-from .. import cache_reset, health, panel_sets, request_body, text_index, update_check
+from .. import access, cache_reset, disk_looks, health, panel_sets, request_body, text_index, update_check
 from annzarro.utils import paths
 from . import audit
 from .guard import require_admin
 
 MAX_PATH_CHARS = 4096
+
+
+#: In place of the warnings on folders, where one of them does not answer
+NOT_LOOKED = "A data folder does not answer, so whether AnnZarro's own folders lie inside one cannot be told now."
+INDEX_NOT_KNOWN = "The data directory does not answer, so the state of the description search is not known now."
 
 
 @require_admin(owner=True)
@@ -18,8 +23,13 @@ def get_health():
         return jsonify(error="Health needs login.", reason="admin_requires_login"), 404
     report = monitor.collect()
     report["panel_sets"] = panel_sets.describe(current_app.config)
-    report["warnings"] = paths.state_dir_warnings(current_app.config)
-    report["description_search"] = _description_search()
+    warnings = access.in_time(lambda: paths.state_dir_warnings(current_app.config), "warnings")
+    report["warnings"] = [NOT_LOOKED] if warnings is None else warnings
+    try:
+        report["description_search"] = _description_search()
+    except disk_looks.Silent:
+        report["description_search"] = None
+        report["warnings"] = [*report["warnings"], INDEX_NOT_KNOWN]
     return jsonify(report)
 
 

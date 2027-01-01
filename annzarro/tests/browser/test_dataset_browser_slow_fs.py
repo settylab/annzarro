@@ -296,7 +296,9 @@ def test_repeated_opens_of_one_dataset_send_one_request_each(server):
         structure.release()
         wait_for_open(page, f"{data}/short.zarr")
         assert page.evaluate(STATE_OF, [r"/data/dataset_structure\?.*short\.zarr", "done"]) == 1
-        assert page.evaluate("() => window.__fetches.filter(f => /dataset\\/panel-sets\\?/.test(f.url)).length") == 1
+        # its panel sets: once for the offer of a default, once for the list of the welcome page
+        lists = page.evaluate("() => window.__fetches.filter(f => /dataset\\/panel-sets\\?/.test(f.url)).map(f => f.url)")
+        assert sorted("with_default=1" in url for url in lists) == [False, True], lists
     finally:
         s.close()
 

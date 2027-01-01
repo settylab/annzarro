@@ -64,10 +64,15 @@ DELAY = """() => {
     const signal = init && init.signal;
     return new Promise((resolve, reject) => {
       const stop = () => { rec.aborted = true; clearTimeout(timer); reject(new DOMException('aborted', 'AbortError')); };
-      const timer = setTimeout(() => real(input, init).then(resolve, reject), ms);
+      const go = () => real(input, init).then(resolve, reject);
+      // __hold 'ahead': a read ahead waits for __letGo(), or a stop; 'all': every request does
+      const hold = window.__hold === 'all' || (window.__hold === 'ahead' && /priority=low/.test(url));
+      const timer = hold ? 0 : setTimeout(go, ms);
+      if (hold) rec.go = go;
       if (signal) { if (signal.aborted) return stop(); signal.addEventListener('abort', stop, { once: true }); }
     });
   };
+  window.__letGo = () => { window.__hold = ''; window.__held.forEach(h => { if (h.go && !h.aborted) h.go(); }); };
 }"""
 
 
@@ -134,7 +139,7 @@ def _link(base, dataset, table=False, plot=True):
 
 class _Page:
     def __init__(self, pw, base, dataset, on_demand=False, table=False, plot=True, delay=0, wait=True, defaults=None,
-                 config_delay=0):
+                 config_delay=0, hold_ahead=False):
         try:
             self.browser = pw.chromium.launch()
         except Exception as exc:
@@ -158,6 +163,8 @@ class _Page:
             self.page.add_init_script(CONFIG_DELAY % config_delay)
         if delay:
             self.page.add_init_script(f"window.addEventListener('DOMContentLoaded', () => {{ window.__delay = {delay}; }});")
+        if hold_ahead:
+            self.page.add_init_script("window.__hold = 'ahead';")
         self.page.goto(_link(base, dataset, table, bool(plot)))
         self.plot = plot
         if wait:
@@ -631,17 +638,22 @@ def test_nothing_is_read_ahead_when_it_is_off(two_datasets):
 def test_a_step_stops_the_read_ahead_of_another_part(two_datasets):
     base, dataset = two_datasets
     with sync_api.sync_playwright() as pw:
-        s = _Page(pw, base, dataset, defaults={"prefetch_next_part": True}, delay=1200)
+        s = _Page(pw, base, dataset, defaults={"prefetch_next_part": True}, delay=1200, hold_ahead=True)
         try:
             # the read ahead of part 2 is under way (its request held in the page) ...
             s.page.wait_for_function("() => window.__held.some(h => /priority=low/.test(h.url) && !h.aborted)", timeout=30_000)
             assert 1 not in _parts_of(s.coordinate_requests())
-            # ... and a step to part 4 stops it
+            # ... and a step to part 4 stops it: the step itself, its own requests held too (once part 4 is there, the
+            # next read ahead would stop the old one as well)
+            s.page.evaluate("() => { window.__hold = 'all'; }")
             s.page.fill("#subset-part-input", "4")
             s.page.press("#subset-part-input", "Enter")
-            s.page.wait_for_timeout(400)
-            assert s.page.evaluate("() => window.__held.filter(h => /priority=low/.test(h.url)).every(h => h.aborted)"), \
-                "the read ahead of part 2 was not stopped"
+            try:        # not at once: another panel has a moment to join the read
+                s.page.wait_for_function(
+                    "() => window.__held.filter(h => /priority=low/.test(h.url)).every(h => h.aborted)", timeout=10_000)
+            except sync_api.TimeoutError:
+                pytest.fail("the read ahead of part 2 was not stopped")
+            s.page.evaluate("() => window.__letGo()")
             s.delay(0)
             s.wait_part(4)
             assert 1 not in _parts_of(s.coordinate_requests()), "the part read ahead was loaded though a later one was asked for"

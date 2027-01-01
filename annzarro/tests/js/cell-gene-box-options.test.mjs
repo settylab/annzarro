@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 const { fieldsOf, fieldOf, disabledOf, writeField, readField } = await import('./helpers/plot-figures.mjs');
 const { boxFigure, boxCsv, boxHover, boxPositions, lowestOf } = await import('../../../static/js/panels/cell-gene/draw-box.js');
 const { CLICKS_PART } = await import('../../../static/js/panels/cell-gene/clicks.js');
-const { summarize, boxesOf } = await import('../../../static/js/utils/box-summary.js');
+const { summarize, boxesOf, EXTREMES } = await import('../../../static/js/utils/box-summary.js');
 const { VOCABULARY } = await import('../../../static/js/utils/vocabulary.js');
 const { sectionsOf } = await import('../../../static/js/panels/plot-utilities/options-schema.js');
 
@@ -185,6 +185,7 @@ test('the capped-outliers note says how many and why', () => {
     const note = VOCABULARY.cellGene.box.cappedNote(1234);
     assert.match(note, /^1,234 outliers/);
     assert.match(note, /20,000/);
+    assert.ok(note.includes(`its ${EXTREMES} lowest and ${EXTREMES} highest values`), 'the number the server is asked for');
     assert.equal(VOCABULARY.cellGene.box.cappedTag, 'Outliers capped');
 });
 

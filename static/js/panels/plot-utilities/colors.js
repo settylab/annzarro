@@ -121,7 +121,7 @@ export function generateDiscreteColors(n, colormap, reverse = false) {
 
 /**
  * The `n` colours of colour groups, in rank order. Without a palette ('default'), the default palette of
- * utils/palettes.js (Okabe and Ito first, then generated colours; 'classic' is the former one). A named discrete palette
+ * utils/palettes.js (the 8 hues and their shades, 64 colours; 'classic' is the pre-0.8.3 default). A named discrete palette
  * keeps its order (it repeats, and its neighbours already differ); any other palette, sampled in order, is stepped
  * through by a stride of about 0.39 n, so neighbouring ranks sit far apart on it.
  * @param {number} n

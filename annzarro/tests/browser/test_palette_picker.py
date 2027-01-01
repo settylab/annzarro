@@ -5,8 +5,8 @@ is a button and a list, with a hidden <select> as value holder. Every strip is b
 it paints in data attributes: `data-colours` on a strip (lower-case hex, comma-separated), `data-count`, `data-checked`
 (how many of the first colors are colorblind-checked, the underlined ones), and `data-value` on a row.
 
-Checked here, in each menu: the list opens from the keyboard; the default's strip has its 13 colors and 4 generated ones after
-them, the first 10 checked; the Tol sets are checked in every block; Classic has 20 and none checked; a strip is as long as
+Checked here, in each menu: the list opens from the keyboard; the default's strip has the first 20 of its 64 colors and none generated after
+them, all 20 checked; the Tol sets are checked in every block; Classic has 20 and none checked; a strip is as long as
 its palette; choosing with the keyboard repaints the plot and the button; Escape closes without a change. The Dataset
 colors entry shows the colors the dataset stores, and Grouping colors the groups' colors.
 
@@ -61,14 +61,14 @@ def _default(page, n):
 
 def _check_rows(page, rows, default_key="default"):
     """What every list says about the registered palettes (the same in all four menus)."""
-    default = _default(page, 17)
+    default = _default(page, 20)
     bare = [k for k, r in rows.items() if not r["colours"] and not r["stops"]]
     assert not bare, ("an entry with no strip: neither blocks nor the stops of a gradient", bare[:10], len(bare))
     assert all(r["gradient"] or r["colours"] for r in rows.values()), "and every sampled entry paints its gradient"
     d = rows[default_key]
-    assert d["colours"] == default[:13] and d["tail"] == default[13:17], d
-    assert (d["checked"], d["count"]) == ("10", "13 +"), d
-    assert d["aria"] == "Default colors, 13 colors, the first 10 colorblind-checked, then generated", d
+    assert d["colours"] == default and d["tail"] == [], "20 of its 64 colors, and none generated"
+    assert (d["checked"], d["count"]) == ("20", "64"), d
+    assert d["aria"] == "Default colors, 64 colors, the first 24 colorblind-checked", d
     for key, n in (("tol-bright", 6), ("tol-vibrant", 6), ("tol-muted", 9)):
         r = rows[key]
         assert (len(r["colours"]), r["checked"], r["count"], r["tail"]) == (n, str(n), str(n), []), (key, r)
@@ -76,7 +76,7 @@ def _check_rows(page, rows, default_key="default"):
     assert (len(c["colours"]), c["checked"], c["count"]) == (20, "0", "20"), c
     assert rows["tol-bright"]["width"] == 30 and rows["tol-muted"]["width"] == 45 and c["width"] == 100, "a strip is 5 px a color"
     assert rows["tol-muted"]["underline"] == rows["tol-muted"]["width"], "every Tol color is underlined"
-    assert abs(d["underline"] - 10 * 5) <= 1, "the first 10 default colors are underlined"
+    assert 0 < d["width"] < 100 and abs(d["underline"] - d["width"]) <= 1, "all 20 shown are underlined; +44 beside them takes some of the column"
     assert c["underline"] == 0
 
 
@@ -139,7 +139,7 @@ def test_the_grouping_menu_strips(page, served):
     page.wait_for_selector(listbox)
     rows = page.evaluate(ROWS, listbox)
     _check_rows(page, rows, default_key="")
-    assert rows[""]["name"] == "Default colors" and rows[""]["colours"] == _default(page, 13), "no grouping colors entry here: the default first"
+    assert rows[""]["name"] == "Default colors" and rows[""]["colours"] == _default(page, 20), "no grouping colors entry here: the default first"
     page.keyboard.press("Escape")
 
 
@@ -157,8 +157,8 @@ def test_the_count_plot_menu_strips_and_keyboard(page, served):
     page.keyboard.press("ArrowDown")
     page.wait_for_selector(listbox)
     rows = page.evaluate(ROWS, listbox)
-    _check_rows(page, rows, default_key="")
-    assert rows[""]["name"] == "Default colors"
+    _check_rows(page, rows)
+    assert rows[""]["name"] == "Grouping colors" and len(rows[""]["colours"]) == len(TYPES), "the split is a grouping: its colors first"
     _walk_to(page, listbox, "tol-vibrant")
     page.keyboard.press("Enter")
     page.wait_for_selector(listbox, state="detached")

@@ -114,6 +114,15 @@ test("normalizeView degrades an empty/selector-only layout (Welcome fallback)", 
   assert.ok(!("panels" in n), "and there is no panels shorthand to fall back to");
 });
 
+test("a view whose every panel is closed opens none and keeps their settings, however often it is read", () => {
+  const panelConfigs = { "cell-plot-1": { id: "cell-plot-1", pointSize: 7 } };
+  const n = normalizeView({ v: 1, layout: { v: 1, hierarchy: [{ type: "selector" }], controlState: {}, panelConfigs } });
+  assert.ok(!("layout" in n) && !("panels" in n), "nothing to open");
+  assert.deepEqual(n.closedOnly.panelConfigs, panelConfigs);
+  assert.deepEqual(normalizeView(n), n);
+  assert.ok(!("closedOnly" in normalizeView({ v: 1, layout: { v: 1, hierarchy: [{ type: "tile", id: "cell-plot-1" }], panelConfigs } })));
+});
+
 test("normalizeView returns null for junk input", () => {
   assert.equal(normalizeView(null), null);
   assert.equal(normalizeView(42), null);

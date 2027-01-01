@@ -119,7 +119,9 @@ def _link(root, store, table_cfg=None, color=None, extra=None, plot_cfg=None):
         right = pair(right, pair(more[0], more[1]) if len(more) > 1 else more[0])
     hierarchy = [{"type": "split", "direction": "horizontal", "panes": [{"percentage": 40}, {"percentage": 60}],
                   "children": [tiles[TABLE], right]}]
-    view = {"v": 1, "constants": {}, "layout": {"v": 1, "hierarchy": hierarchy,
+    # a Gene Plot follows the cell in focus: its view names that one, the store's first (its axes name no cell)
+    focus = {"focusedCell": "cell_0000"} if PLOT_GENE in configs else {}
+    view = {"v": 1, "constants": focus, "layout": {"v": 1, "hierarchy": hierarchy,
                                                 "controlState": {t["id"]: t["controlsVisible"] for t in tiles.values()},
                                                 "panelConfigs": configs}}
     enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")

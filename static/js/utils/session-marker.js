@@ -3,7 +3,7 @@
  */
 import { Config } from '../config.js';
 import { convenienceStorage } from './convenience-storage.js';
-import { HISTORY_KEY, RESTORING_KEY, navigationType } from './last-sessions.js';
+import { HISTORY_KEY, RESTORING_KEY, navigationType, sessionDrawnAgain } from './last-sessions.js';
 
 /** Write the history; when the browser's storage is full, with fewer sessions. */
 export function writeHistory(history) {
@@ -25,7 +25,7 @@ export function writeHistory(history) {
 /**
  * The restore marker in the browser's storage: one for all tabs, so a page takes away its own only. While the page holds its window's Web
  * Lock the marker names that window (`wid`), and the lock says whether the page lives (last-sessions.js deadMarker). A page that goes
- * (pagehide) did not crash: it takes the name off a marker it leaves standing, and one back from the back/forward cache, where it may have
+ * (pagehide) did not crash: it takes the name off a marker it leaves standing and notes that it was `left`, and one back from the back/forward cache, where it may have
  * lost its lock, writes none again. Such a marker is told by its age, as where there are no Web Locks.
  * @param {Window} target
  * @param {string} page - this page's id
@@ -47,7 +47,7 @@ export function markerStore(target, page, own) {
     target.addEventListener('pagehide', () => {
         left = true;
         const { wid, ...marker } = read() || {};
-        if (wid && marker.page === page) write(marker);
+        if (marker.page === page) write({ ...marker, left: true });
     });
     return { read, write, clear };
 }
@@ -55,6 +55,23 @@ export function markerStore(target, page, own) {
 /** Whether another view's dataset is being read (app/view-arrival.js holds the page meanwhile): what is on screen is the view left. */
 export function viewOnItsWay(doc = globalThis.document) {
     return !!doc?.getElementById('tile-container')?.inert;
+}
+
+const LINK_KEY = 'annzarro_opens_link';
+
+/** This page reloads its tab for a link (app/link-navigation.js): the next page draws another view than this one's. */
+export function noteReloadForLink(target = window) {
+    try { target.sessionStorage.setItem(LINK_KEY, '1'); } catch { /* storage blocked */ }
+}
+
+/**
+ * The page of this tab that a reload follows, or null: from the tab's history entry. A browser may reload with the entry as it was before the
+ * page's last write (seen in Chromium and WebKit): then the page that saved the tab's autosave (`own`), except after noteReloadForLink.
+ */
+export function pageBefore(own, page, target = window) {
+    let link = null;
+    try { link = target.sessionStorage.getItem(LINK_KEY); target.sessionStorage.removeItem(LINK_KEY); } catch { /* storage blocked */ }
+    return target.history.state?.azPage || (link ? null : sessionDrawnAgain(own, page, navigationType(target.performance))) || null;
 }
 
 const DRAWING_KEY = 'annzarro_drawing';
@@ -96,9 +113,9 @@ export function drawingNote(target, page, { own, isGone }) {
 }
 
 /**
- * A page that goes while it is quiet (nothing drawing or restoring, no draw out of memory) did finish: its restore marker goes
- * with it, so a reload inside the settle window reopens the view. One that goes mid-draw keeps it, which is what a reload after
- * a frozen draw reads (last-sessions.js deadMarker). `quiet` also holds where the reload opens another view than the one being drawn, one
+ * A page that goes while it is quiet (no heavy draw, none out of memory) was not frozen by what it draws: its restore marker goes
+ * with it, so a reload reopens the view, also one still being read or drawn. One that goes in a heavy draw keeps it, which is what a
+ * reload after a frozen draw reads (last-sessions.js deadMarker). `quiet` also holds where the reload opens another view than the one being drawn, one
  * the tab has shown (session-manager.js). A tab that crashes sends no pagehide, so its marker stands whatever `quiet` would say.
  * A page put in the back/forward cache is sent pagehide too, and goes on where it was when it returns: `back` gets the marker that `drop` took.
  * @param {Window} target

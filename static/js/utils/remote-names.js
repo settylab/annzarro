@@ -36,6 +36,8 @@ import { hw } from './host-words.js';
 const TOKEN_MARK = '⁣';
 /** One number per list of names, in every token it makes: after other cells are read, a token of the old list names nothing in the new. */
 let LISTS = 0;
+/** serial -> the list, while something holds it. */
+const BY_SERIAL = new Map();
 
 export class RemoteNames {
     /**
@@ -49,6 +51,8 @@ export class RemoteNames {
     constructor(length, fetchNames, lookup, { fetchAll = null } = {}) {
         this.length = length;
         this.serial = ++LISTS;
+        for (const [serial, list] of BY_SERIAL) if (!list.deref()) BY_SERIAL.delete(serial);
+        BY_SERIAL.set(this.serial, new WeakRef(this));
         this._fetchNames = fetchNames;
         this._lookup = lookup;
         this._fetchAll = fetchAll;
@@ -57,6 +61,7 @@ export class RemoteNames {
         this._pending = new Map();   // index -> promise of the name, while it is asked for
         this._full = null;           // every name, once all() has them
         this._fullLoading = null;
+        this.failed = '';            // why the last all() did not have them
         this._tokens = null;
     }
 
@@ -68,6 +73,11 @@ export class RemoteNames {
     /** The position a token stands for. */
     static tokenIndex(s) {
         return Number(s.slice(s.indexOf('.') + 1));
+    }
+
+    /** The list that made the token (undefined: nothing holds it any more): the rows of a table can be of the cells shown before. */
+    static listOf(token) {
+        return RemoteNames.isToken(token) ? BY_SERIAL.get(Number(token.slice(1, token.indexOf('.'))))?.deref() : undefined;
     }
 
     /** Whether this list made the token (a token of another list stands for a place in that one). */
@@ -187,12 +197,16 @@ export class RemoteNames {
         if (this._full) return this._full;
         if (!this._fetchAll) throw this._notLoaded();
         if (!this._fullLoading) {
+            this.failed = '';
             this._fullLoading = Promise.resolve(this._fetchAll()).then(names => {
                 if (!names || names.length !== this.length) {
                     throw new Error(`${hw.Actor} named ${names ? names.length : 0} cells, expected ${this.length}`);
                 }
                 this._full = names;
                 return names;
+            }).catch((error) => {
+                this.failed = (error && error.message) || String(error);
+                throw error;
             }).finally(() => { this._fullLoading = null; });
         }
         return this._fullLoading;

@@ -152,6 +152,20 @@ def _is_link_with_view(spec: str) -> bool:
     return bool(re.match(r"^https?://", spec, re.I)) and bool(_VIEW_QUERY.search(spec))
 
 
+def _focus_from_link(view: Dict[str, Any]) -> Dict[str, Any]:
+    """As the page reads a link (static/js/utils/url-history.js focusFromLink): with no focus named, the first one a plot's unlocked column names."""
+    held = lambda value: value if isinstance(value, dict) else {}  # what is no object is passed by  # noqa: E731
+    constants = dict(held(view.get("constants")))
+    for panel, config in held(held(view.get("layout")).get("panelConfigs")).items():
+        slots = ("layer", "obsp") if panel.startswith("cell-plot") else ("varp", "layer") if panel.startswith("gene-plot") else None
+        for spec in (held(config).get(axis) for axis in ("x", "y", "z", "color")) if slots else ():
+            if isinstance(spec, dict) and spec.get("column") and not spec.get("locked"):
+                for slot, name in zip(slots, ("focusedGene", "focusedCell")):
+                    if spec.get("type") == slot and not constants.get(name):
+                        constants[name] = spec["column"]
+    return {**view, "constants": constants}
+
+
 def _from_link(spec: str) -> ResolvedSet:
     try:
         link_dataset, view = view_from_link(spec if "://" in spec else "http://x/" + spec.lstrip("/"))
@@ -159,6 +173,8 @@ def _from_link(spec: str) -> ResolvedSet:
         raise
     except Exception as exc:
         raise InputError(f"The link's view cannot be read: {exc}") from exc
+    if isinstance(view, dict):
+        view = _focus_from_link(view)
     notes = []
     if link_dataset:
         notes.append(f"The link names the dataset {link_dataset!r}; the dataset you gave is used instead.")

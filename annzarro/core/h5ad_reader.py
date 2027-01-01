@@ -16,13 +16,15 @@ see ``_sparse`` and the h5ad notes in the documentation.
 
 import h5py
 import logging
+import os
 from typing import Literal, Tuple, Dict, Any, List, Optional
 import numpy as np
 import scipy.sparse as sp
 from .caching import CacheSettings, DatasetCache, cached_method
 from . import categories as category_rules
 from . import nested_columns
-from . import cancel, read_guard
+from . import axis_length, cancel, read_guard
+from .quoting import shell_word
 from .user_error import UserFacingError, client_text, own
 from .zarr_reader import MissingKeyError, StoreReadError, UnsupportedEncodingError, densify
 
@@ -62,7 +64,7 @@ def _open(path):
         if "already open for write" in str(exc).lower():
             from . import h5ad_write_flag
             if h5ad_write_flag.write_flag_set(path):
-                raise h5ad_write_flag.StaleWriteFlagError(h5ad_write_flag.STALE_MESSAGE.format(file=path)) from exc
+                raise h5ad_write_flag.StaleWriteFlagError(h5ad_write_flag.STALE_MESSAGE.format(file=shell_word(os.path.basename(path)))) from exc
 
     try:
         try:
@@ -498,6 +500,8 @@ class h5adReader(CacheSettings):
     def _index_length(self, file: h5py.File, group_name: str) -> int:
         if group_name not in file or not isinstance(file[group_name], h5py.Group):
             return 0
+        if axis_length.numbered(file[group_name], group_name):
+            return axis_length.axis_length(file, group_name) or 0
         member = file[group_name].get(_index_name(file[group_name]))
         if isinstance(member, h5py.Dataset):
             return int(member.shape[0])
@@ -666,6 +670,11 @@ class h5adReader(CacheSettings):
 
         return info, dataframes
 
+    def numbered(self, dataset_path) -> list:
+        """Of "cells" and "genes", those without names (core/axis_length.py)."""
+        with _open(dataset_path) as file:
+            return axis_length.numbered_axes(file)
+
     @cached_method
     def get_metadata(self, dataset_path: str) -> dict:
         """The file's structure (names, shapes, dtypes); no matrix is read.
@@ -715,9 +724,8 @@ class h5adReader(CacheSettings):
                 return []
             group = f[obj_name]
             index = _index_name(group)
-            if index not in group:
-                logger.warning(f"Index column '{index}' not found in {obj_name} group")
-                return []
+            if axis_length.numbered(group, obj_name):
+                return axis_length.positional_names(self._index_length(f, obj_name))
             names, _ = _column(f, group[index])
             return [None if n is None else str(n) for n in names.tolist()]
 
@@ -800,8 +808,8 @@ class h5adReader(CacheSettings):
                 return []
             group = f[obj_name]
             index = _index_name(group)
-            if index not in group:
-                return []
+            if axis_length.numbered(group, obj_name):
+                return [str(int(r)) for r in rows]
             names, _ = _column(f, group[index], np.asarray(rows, dtype=np.int64))
             return [None if n is None else str(n) for n in names.tolist()]
 
@@ -827,6 +835,9 @@ class h5adReader(CacheSettings):
             n_categories = {}
             if column_names is not None:
                 columns_to_get = [col for col in column_names if col in group]
+                if "_index" in column_names and "_index" not in group:      # the names, in a column called otherwise or in none
+                    data["_index"] = (self.get_cell_gene_names(dataset_path, entity) if indices is None
+                                      else self.get_cell_gene_names_at(dataset_path, entity, indices))
             else:
                 columns_to_get = [col for col in self._obs_var_columns(f, layer) if col != index]
                 if index in group:

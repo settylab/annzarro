@@ -193,7 +193,8 @@ def _link(root, ids=("cell-plot-a",), extra=None):
 
 
 # "Cannot read properties of undefined (reading 'filter')": a wait read a figure or a model that is briefly absent
-_NOT_THERE = re.compile(r"Cannot read propert(y|ies) of (undefined|null)")
+#: as Chromium, Firefox and WebKit say it
+_NOT_THERE = re.compile(r"Cannot read propert(y|ies) of (undefined|null)|can't access property .* is (undefined|null)|(undefined|null) is not an object")
 
 
 def until(page, js, arg=None, timeout=30.0):
@@ -569,12 +570,12 @@ def test_closing_frees_only_what_is_private(server, page):
         options: [...document.querySelectorAll('.tile[data-tile-id="cell-plot-B"] select.table-filter-select option')].map(o => o.value),
         value: document.querySelector('.tile[data-tile-id="cell-plot-B"] select.table-filter-select').value,
         frozen: (() => { const s = window.PanelManager.getPanel('cell-table-A').getConfig();
-                         return Array.isArray(s.currentEntries) ? s.currentEntries.length : null; })()
+                         return [s.currentEntries.length, s.closedSelection.passing.length]; })()
     })""" % strip
     s = page.evaluate(state)
     assert s["summary"].startswith("100 of 200 cells shown"), s
     assert s["options"] == ["none", "cell-table-A"] and s["value"] == "cell-table-A", s
-    assert s["frozen"] == 100, s
+    assert s["frozen"] == [0, 100], s
     # B redrawn from scratch still applies the closed table's rows
     page.evaluate("() => window.PanelManager.getPanel('cell-plot-B').refreshPlot()")
     page.wait_for_timeout(1500)

@@ -2,7 +2,7 @@
 
 DataTables asks the browser whether each value is a date. Chrome reads 2024-02-30 as 1 March; WebKit refuses it, typed the whole
 column as text there, and a saved date condition, which text does not have, let every row pass. The column is one of dates in both
-now, and the cell with the impossible day passes no comparison.
+now, and the cell with the impossible day passes no comparison but "Not", which leaves out the day it names and nothing else.
 
 Needs Playwright with Chromium and WebKit; skipped otherwise, unless
 ANNZARRO_REQUIRE_BROWSER=1 (set in CI), where a missing Playwright is an error.
@@ -92,9 +92,12 @@ def test_a_saved_date_condition_filters_beside_an_impossible_day(page, server):
     assert _open(page, server, "<", CUT, "date") == want
 
 
-def test_the_impossible_day_passes_no_comparison(page, server):
-    want = [c for c, d in zip(CELLS, DAYS) if d not in (DAYS[0], "2024-02-30")]
-    assert _open(page, server, "!=", DAYS[0], "date") == want
+@pytest.mark.parametrize("condition, value, want", [
+    ("!=", DAYS[0], [d for d in DAYS if d != DAYS[0]]), ("=", "2024-03-01", []), (">", CUT, [d for d in DAYS if d > CUT and d != "2024-02-30"]),
+], ids=["not", "equals", "after"])
+def test_the_impossible_day_passes_not_and_no_other_comparison(page, server, condition, value, want):
+    """2024-03-01 is the day some browsers read it as."""
+    assert _open(page, server, condition, value, "date") == [c for c, d in zip(CELLS, DAYS) if d in want]
 
 
 def test_a_condition_saved_on_such_a_column_as_text_still_filters_in_webkit(page, server):

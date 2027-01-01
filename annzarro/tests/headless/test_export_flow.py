@@ -319,6 +319,18 @@ def test_an_image_larger_than_the_browsers_texture_limit_is_refused_with_the_num
     export.export_panels(store, doc, out=tmp, width=4000, scale=2)      # 8000: fits
 
 
+def test_a_count_plots_own_size_is_known_before_it_is_drawn_too(world):
+    tmp, store = world
+    FakeDriver.script["open"] = driver_module.OpenResult("success", webgl={"ok": True, "maxTexture": 8192})
+    doc = panel_set(open_ids=("cell-count-1",))
+    config = doc["view"]["layout"]["panelConfigs"]["cell-count-1"]
+    config["look"] = {"exportWidth": 5000, "export2x": True}
+    with pytest.raises(InputError, match=r"(?s)8192 pixels a side.*cell-count-1: width 5000 x scale 2 = 10000"):
+        export.export_panels(store, doc, out=tmp)
+    config["look"] = {"exportWidth": 8000, "export2x": False}
+    export.export_panels(store, doc, out=tmp)
+
+
 def test_a_file_names_extension_sets_the_format_that_is_drawn(world):
     tmp, store = world
     export.export_panels(store, panel_set(open_ids=("cell-plot-1",)), out=tmp / "fig.svg")
@@ -555,3 +567,106 @@ def test_image_sizes_are_read_from_each_format():
     assert driver_module.image_size(jpeg, "jpeg") == (60, 40)
     vp8x = b"RIFF\x00\x00\x00\x00WEBPVP8X" + b"\x0a\x00\x00\x00" + b"\x00" * 4 + (59).to_bytes(3, "little") + (39).to_bytes(3, "little")
     assert driver_module.image_size(vp8x, "webp") == (60, 40)
+
+
+# -- a figure made again takes the size, the scale and the background its recipe records -----------------
+
+def recipe(recorded, panel="cell-plot-1", open_ids=("cell-plot-1", "gene-plot-1")):
+    return {"annzarro_recipe": 1, "panel": panel, "panel_set": panel_set(open_ids=open_ids),
+            **({} if recorded is None else {"export": recorded})}
+
+
+def asked_for(panel="cell-plot-1"):
+    """What the page was told to override for the panel."""
+    [overrides] = [c[3] for c in FakeDriver.calls if c[0] == "export" and c[1] == panel]
+    return overrides
+
+
+PAGE = {"how": "full", "format": "png", "width": 640, "height": 480, "scale": 1.5}
+
+
+@pytest.mark.parametrize("background", [None, True], ids=["opaque", "transparent"])
+def test_what_the_recipe_records_is_asked_of_the_page(world, background):
+    tmp, store = world
+    recorded = {**PAGE, **({"transparent": True} if background else {})}
+    result = export.export_panels(store, recipe(recorded), out=tmp / "f.png")
+    assert asked_for() == {"width": 640, "height": 480, "scale": 1.5, "transparent": bool(background)}
+    assert [w.scale for w in result.written] == [1.5]
+
+
+@pytest.mark.parametrize("given, expected", [
+    ({"width": 300}, {"width": 300, "height": 480, "scale": 1.5, "transparent": True}),
+    ({"height": 300}, {"width": 640, "height": 300, "scale": 1.5, "transparent": True}),
+    ({"scale": 3}, {"width": 640, "height": 480, "scale": 3, "transparent": True}),
+    ({"background": "opaque"}, {"width": 640, "height": 480, "scale": 1.5, "transparent": False}),
+], ids=["width", "height", "scale", "background"])
+def test_what_the_command_line_gives_wins_each_value_for_itself(world, given, expected):
+    tmp, store = world
+    export.export_panels(store, recipe({**PAGE, "transparent": True}), out=tmp / "f.png", **given)
+    assert asked_for() == expected
+
+
+def test_the_recorded_export_is_for_the_recipes_own_plot_alone(world):
+    tmp, store = world
+    export.export_panels(store, recipe(PAGE), panels="all", out=tmp, width=300)
+    assert asked_for() == {"width": 300, "height": 480, "scale": 1.5, "transparent": False}
+    assert asked_for("gene-plot-1") == {"width": 300}
+
+
+@pytest.mark.parametrize("recorded", [None, {}], ids=["no export", "empty"])
+def test_a_recipe_that_records_no_export_changes_nothing(world, recorded):
+    tmp, store = world
+    export.export_panels(store, recipe(recorded), out=tmp / "f.png")
+    assert asked_for() == {}
+
+
+@pytest.mark.parametrize("recorded, given, expected", [
+    ({"width": 640.5, "height": 480, "scale": 1.5}, {}, {"height": 480, "scale": 1.5}),
+    ({"width": None, "height": "480", "scale": True}, {}, {}),
+    ({"width": 8, "height": 480, "scale": 20}, {}, {"height": 480}),
+    ({"width": 9000, "height": 480, "scale": 1}, {"scale": 4}, {"height": 480, "scale": 4}),
+    ({"how": "shown", "width": 1200, "height": 800, "scale": 1}, {}, {}),
+    ({"format": "svg", "width": 640, "height": 480, "scale": 1}, {}, {"width": 640, "height": 480}),
+    ({"format": "svg", "width": 640, "height": 480, "scale": 3}, {}, {"width": 640, "height": 480, "scale": 3}),
+], ids=["a fraction", "no numbers", "out of range", "too large with the scale given", "as shown", "an SVG that records 1", "an SVG with its scale"])
+def test_a_recorded_value_that_cannot_be_taken_is_left_out_and_the_figure_is_made(world, recorded, given, expected):
+    tmp, store = world
+    result = export.export_panels(store, recipe(recorded), out=tmp / "f.png", **given)
+    assert result.ok and asked_for() == {**expected, "transparent": False}
+
+
+@pytest.mark.parametrize("bad", ["wide", True, [640], {"px": 640}, float("nan"), -1, 0, 1e9, 10 ** 9, 10 ** 400],
+                         ids=["a word", "true", "a list", "an object", "not a number", "below zero", "zero", "1e9", "10**9", "10**400"])
+def test_a_recorded_value_of_a_wrong_kind_is_left_out_without_a_traceback(world, bad):
+    tmp, store = world
+    for name in ("width", "height", "scale"):
+        FakeDriver.calls.clear()
+        result = export.export_panels(store, recipe({**PAGE, name: bad}), out=tmp / "f.png", overwrite=True)
+        kept = {k: PAGE[k] for k in ("width", "height", "scale") if k != name}
+        assert result.ok and asked_for() == {**kept, "transparent": False}, name
+
+
+def test_the_log_says_when_the_figures_own_scale_does_not_fit_the_size_typed(world):
+    tmp, store = world
+    lines = []
+    export.export_panels(store, recipe({**PAGE, "scale": 8}), out=tmp / "f.png", width=6000, log=lines.append)
+    assert asked_for() == {"width": 6000, "height": 480, "transparent": False}
+    assert "The figure's own scale 8 does not fit the rest of this export and is not taken." in lines
+
+
+@pytest.mark.parametrize("kind", ["png", "svg", "json"])
+def test_the_recipe_is_read_from_a_figure_and_from_a_file(world, kind):
+    tmp, store = world
+    text = json.dumps(recipe(PAGE))
+    path = tmp / f"old.{kind}"
+    if kind == "png":
+        plain, body = png(60, 40), b"annzarro-recipe\0" + text.encode()
+        chunk = struct.pack(">I", len(body)) + b"tEXt" + body + struct.pack(">I", zlib.crc32(b"tEXt" + body))
+        path.write_bytes(plain[:-12] + chunk + plain[-12:])
+    elif kind == "svg":
+        path.write_text('<svg width="60" height="40"><metadata id="annzarro-recipe"><annzarro:recipe xmlns:annzarro="x">'
+                        f'{text}</annzarro:recipe></metadata></svg>')
+    else:
+        path.write_text(text)
+    export.export_panels(store, out=tmp / "f.png", **({"panel_set": str(path)} if kind == "json" else {"from_figure": str(path)}))
+    assert asked_for() == {"width": 640, "height": 480, "scale": 1.5, "transparent": False}

@@ -140,6 +140,7 @@
 .az-filter-line__text { flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--az-text); text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .az-filter-line__count { flex: none; color: var(--az-muted); white-space: nowrap; }
 .az-filter-line__clear { flex: none; padding: 0 4px; font-size: inherit; }
+.az-filter-line__blank { padding: 0 4px; font-size: inherit; text-align: left; white-space: normal; }
 
 /* The ID column's header: over its names (their span's padding) and on the line of the headers that have a menu button. */
 .table-container table.dataTable > thead > tr > th.entity-index { padding-left: 10px; padding-bottom: 6px; }

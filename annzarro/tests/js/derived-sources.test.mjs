@@ -466,6 +466,39 @@ test('what was edited while its input was not known counts as soon as the input 
     assert.deepEqual(w.calls.estimate.at(-1).items, ['x', 'y']);
 });
 
+test('a panel out of view that is asked for itself waits for its value as one in view does, whatever became of the values of before', async () => {
+    const w = world();
+    const src = w.add('G1', 'Groups', ['x']);
+    let seen = true;
+    const watch = (role, panelId) => w.sources.watch('G1', { consumer: { kind: 'plot', role, panelId }, option: { variant: 'a' }, visible: () => seen, onChange: () => {} });
+    const waits = (id) => [D.waitsForValue(id), D.waitsForValue(id, true)];
+    const handle = watch('color', 'unseen-p');
+    await ready(w, handle, 0);
+    assert.deepEqual(waits('unseen-p'), [false, false], 'at rest');
+    seen = false;
+    src.items = ['x', 'y'];
+    w.sources.sourceChanged('G1');
+    assert.equal(D.inPause('G1'), true, 'the pause after the edit is asked by itself');
+    await w.fire();
+    await settle();
+    assert.equal(handle.read().previous, true);
+    assert.deepEqual(waits('unseen-p'), [false, true], 'the values of before still stand');
+    w.ctx.subset = 'other cells';
+    w.sources.contextChanged();
+    assert.ok(!handle.read().previous, 'the values of before are let go');
+    assert.deepEqual(waits('unseen-p'), [false, true], 'and nothing stands in their place');
+    const box = w.sources.watch('G1', { consumer: { kind: 'inspect', role: 'bins', panelId: 'unseen-b' }, option: { variant: 'a' }, visible: () => false, onChange: () => {} });
+    box.read();
+    assert.deepEqual(waits('unseen-b'), [false, false], 'a box that only looks things up, closed: the drawing does not use it');
+    const hover = watch('hover0', 'unseen-h');
+    hover.read();
+    assert.deepEqual(waits('unseen-h'), [false, false], 'a hover line holds no figure back');
+    handle.release();
+    assert.deepEqual(waits('unseen-p'), [false, false], 'taken out of the plot');
+    hover.release();
+    box.release();
+});
+
 test('status says whether a reader is on screen and whether the job began; listeners hear only a change of the former', async () => {
     const w = world();
     w.add('G1', 'Groups', ['x']);
@@ -487,4 +520,68 @@ test('status says whether a reader is on screen and whether the job began; liste
     assert.equal(w.sources.status('G1').onScreen, true);
     assert.equal(w.sources.status('G1').started, true);
     assert.ok(told.some(([on]) => on));
+});
+
+/** A source that is asked, then behind a gate while the page shows as many other cells under the same name. */
+async function gated(items = [1, 2]) {
+    const w = world(), gate = { now: null };
+    w.ctx.list = ['a', 'b', 'c', 'd'];
+    const src = w.add('s1', 'S1', items);
+    src.gate = () => gate.now;
+    const h = w.watch('s1', 'a').handle;
+    await ready(w, h, 0);
+    gate.now = { state: 'building' };
+    w.ctx.list = ['d', 'c', 'b', 'a'];
+    h.read();
+    return { w, gate, src, h, asked: () => w.calls.compute.slice(1).map((c) => c.recipe.items) };
+}
+
+test('a recipe goes with the cells it was made for: as its gate lifts a source asks by the places of now alone', async () => {
+    for (const told of [true, false]) {
+        const { w, gate, src, h, asked } = await gated();
+        src.items = [3, 4];
+        gate.now = null;
+        if (told) w.sources.sourceChanged('s1');
+        h.read();
+        await settle();
+        await w.fire();
+        assert.deepEqual(asked(), [[3, 4]], told ? 'told of the change' : 'read by itself');
+    }
+});
+
+test('an edit made while the gate stands is asked once the gate lifts', async () => {
+    const { w, gate, src, h, asked } = await gated();
+    src.scale = 7;
+    w.sources.sourceChanged('s1');
+    await w.fire();
+    assert.deepEqual(asked(), []);
+    gate.now = null;
+    h.read();
+    await settle();
+    assert.deepEqual(w.calls.compute.slice(1).map((c) => c.recipe.scale), [7]);
+});
+
+test('places read before the rows of now were in are not the last word', async () => {
+    const { w, gate, src, h, asked } = await gated();
+    gate.now = null;
+    h.read();
+    await settle();
+    src.items = [3, 4];
+    w.sources.sourceChanged('s1');
+    await w.fire();
+    assert.deepEqual(asked().at(-1), [3, 4]);
+    assert.deepEqual(w.sources.appliedOf('s1').items, [3, 4]);
+});
+
+test('a recipe that names no cell by its place is not asked again for another list of the same name', async () => {
+    const w = world();
+    w.ctx.list = ['a', 'b', 'c', 'd'];
+    w.add('s1', 'S1', [1, 2]);
+    const h = w.watch('s1', 'a').handle;
+    await ready(w, h, 0);
+    w.ctx.list = ['a', 'b', 'c', 'd'];
+    assert.equal(h.read().state, 'ready');
+    w.sources.sourceChanged('s1');
+    await w.fire();
+    assert.equal(w.calls.compute.length, 1);
 });

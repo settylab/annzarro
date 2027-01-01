@@ -2,11 +2,12 @@
  * Plotly's own words when it cannot create a WebGL context ("WebGL is not supported by your browser - visit
  * https://get.webgl.org", and a click anywhere on the plot opens that site in a new tab) are replaced by ours. After a graphics
  * error (the GPU ran out of memory, the driver reset) Chrome turns WebGL off for the tab: a reload does not bring it back, a new
- * tab does. The page says so and offers that tab; it never opens one by itself. Plotly puts a `.no-webgl` element into the
+ * tab does. A browser that has no graphics at all looks the same from here, so the page names no cause: it says what to do and
+ * offers that tab; it never opens one by itself. Plotly puts a `.no-webgl` element into the
  * plot's container; one observer for the whole page catches it wherever a plot is drawn.
  */
-const MESSAGE = 'The browser has turned off graphics for this tab after a graphics error. '
-    + 'Open AnnZarro in a new tab to continue; your view link is kept.';
+const MESSAGE = 'Graphics (WebGL) are off for this page, so this plot cannot be drawn. Open a new tab; if that does not help, '
+    + 'turn on graphics acceleration in the browser\'s settings. Your view link is kept.';
 
 /** Replace Plotly's message in `box` (its `.no-webgl` element) with ours, once. @param {HTMLElement} box */
 function replaceNoWebGl(box) {

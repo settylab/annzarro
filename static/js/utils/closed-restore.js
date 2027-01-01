@@ -108,7 +108,7 @@ DatasetState.subscribe((state) => carried.follow(state));
 
 /**
  * The closed panels of a view: the panels of `layout.panelConfigs` that have
- * no tile, in the order the file lists them.
+ * no tile (all of `closedOnly.panelConfigs`, where every panel was closed), in the order the file lists them.
  * @param {Object|null} view - a normalised view (utils/deeplink.js)
  * @param {(type: string) => boolean} canRestore - a registered, enabled type
  * @param {{keep: Function}} [carry] - takes the configuration of each skipped panel (createCarried)
@@ -118,7 +118,7 @@ DatasetState.subscribe((state) => carried.follow(state));
 export function closedPanelsOfView(view, canRestore = () => true, carry = null) {
     const closed = [];
     const skipped = [];
-    const layout = view && view.layout;
+    const layout = view && (view.layout || view.closedOnly);
     const all = layout && layout.panelConfigs && typeof layout.panelConfigs === 'object' ? layout.panelConfigs : {};
     const open = new Set(layout ? collectTileIds(layout.hierarchy) : []);
     for (const [id, config] of Object.entries(all)) {

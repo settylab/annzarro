@@ -12,7 +12,7 @@ else:
 from annzarro.tests.browser import axis_sets, waits  # noqa: E402
 from annzarro.tests.browser import test_gene_score_plots as gs  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import GENES, P, _plot, _url, page, served  # noqa: E402,F401
-from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.test_memory_guard import SET_FREE, until  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
 
 TC, TG, CP, GP, GS, CG, GA, SIG = ("cell-table-T", "gene-table-T", "cell-plot-C", "gene-plot-G", "gene-set-S", "cell-grouping-T",
@@ -133,6 +133,49 @@ def test_no_reader_takes_rows_before_the_filters_column_is_there(page, served):
     whole = _seen(page), _add_from(page)
     assert late == whole, "each shows what it shows beside a table loaded whole"
     assert whole[0]["analysis"] == ["open", 13] and whole[0]["matrix"][1] == 13 and len(whole[0]["cells"]) == 3, whole
+
+
+ROOM = """async (heap) => { const { DEFAULT_MODEL } = await import('/static/js/utils/memory-guard.js');
+    window.__heap ??= DEFAULT_MODEL.tableRow.heap; DEFAULT_MODEL.tableRow.heap = heap || window.__heap; }"""
+FAILS = """async () => { const { DataManager } = await import('/static/js/data-manager.js'), was = DataManager.getGenes; window.__fails = true;
+    DataManager.getGenes = (...a) => { if (window.__fails && /loadTableData/.test(new Error().stack)) throw new Error('made to fail'); return was(...a); }; }"""
+
+
+@pytest.mark.parametrize("why,says,button", [(3 * 10**6, "At the table, press Load anyway.", "Load anyway"), (10**12, "not enough memory for every gene of the dataset", None),
+                                             ("failed", "made to fail", "Load")], ids=["refused", "more than any page holds", "failed"])
+def test_a_gene_table_that_is_gone_after_it_had_stood_gives_no_gene_and_its_readers_say_why(page, served, why, says, button):
+    _open(page, served)
+    until(page, FILLED, [CP, GP, GS, CG, P], timeout=60)
+    stood = _seen(page)
+    page.evaluate(FAILS) if why == "failed" else page.evaluate(ROOM, why)
+    page.evaluate(SET_FREE, 10**8)
+    page.click("#refresh-dataset")
+    until(page, "(t) => !document.querySelector(t + ' .dataTables_scrollBody table')", _tile(TG))
+    try:
+        until(page, "(ids) => { const s = (" + SEEN + ")(ids); return !s.genes.length && s.analysis[0] === 'waiting' && !s.matrix[1]; }", [CP, GP, GS, CG, P])
+    except AssertionError as error:
+        raise AssertionError((_seen(page), page.inner_text(_tile(GS))[:400], page.inner_text(_tile(P))[-300:])) from error
+    gone = _seen(page)
+    assert (gone["genes"], gone["analysis"], gone["matrix"][1]) == ([], ["waiting", 0], 0), gone
+    texts = {t: page.evaluate("(t) => document.querySelector(t).textContent", _tile(t)) for t in (GP, GS, P)}
+    assert not [t for t in texts if says not in texts[t]], {t: x[-600:] for t, x in texts.items()}
+    assert page.evaluate("(id) => window.PanelManager.getPanel(id)._debugState().gate", GS) == "resolver"
+    assert "0 genes" not in page.inner_text(f"{_tile(P)} .cgene-panel")
+    assert _add_from(page)[0], "Add from takes none"
+    page.evaluate("() => { window.__fails = false; }")
+    page.evaluate(SET_FREE, 10**9)
+    if button:
+        page.locator(f"#table-container-{TG} button", has_text=button).click()
+        until(page, "([ids, n]) => { const s = (" + SEEN + ")(ids); return s.analysis[0] === 'open' && s.analysis[1] === n && s.matrix[1] === n && s.genes.length > 0; }", [[CP, GP, GS, CG, P], 13])
+        assert _seen(page)["genes"] == stood["genes"]
+    page.evaluate(ROOM, None)
+    if why != "failed":
+        page.click("#refresh-dataset")          # the cell table was refused beside it
+    try:
+        until(page, FILLED, [CP, GP, GS, CG, P], timeout=60)
+    except AssertionError as error:
+        raise AssertionError((_seen(page), page.inner_text(_tile(TC))[-300:], page.inner_text(_tile(TG))[-300:])) from error
+    assert _seen(page) == stood
 
 
 @pytest.mark.parametrize("last", ["read", "table"])

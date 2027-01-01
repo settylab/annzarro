@@ -308,7 +308,7 @@ export function listCsv({ rows, columns }) {
     const lines = [['Key', ...columns.map((c) => c.header), RO.off.shownHeader].map((h) => csvField(h, { text: true })).join(',')];
     for (const r of rows) {
         lines.push([csvField(JSON.stringify(r.key), { text: true }), csvField(r.name), String(r.n),
-            r.share === null || r.share === undefined ? '' : `${Number((r.share * 100).toFixed(2))}%`, r.off ? RO.off.shownNo : RO.off.shownYes].join(','));
+            r.share === null || r.share === undefined ? '' : `${Number((r.share * 100).toFixed(2)) || Number((r.share * 100).toPrecision(2))}%`, r.off ? RO.off.shownNo : RO.off.shownYes].join(','));
     }
     return `${lines.join('\n')}\n`;
 }

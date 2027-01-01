@@ -15,6 +15,7 @@ import { hw } from './host-words.js';
 import { csrfFetch } from './csrf.js';
 import { readFrameStream } from './frame-stream-client.js';
 import { serverRecipe } from './gene-signature.js';
+import { askedAs } from './held-dataset.js';
 
 /** An error carrying what the server said: `status`, `reason`, `message` and, for 409/413, `estimate`. */
 export function scoreError(message, fields = {}) {
@@ -74,7 +75,7 @@ export async function readScoreStream(response, { onProgress = () => {} } = {}) 
  * @param {{url: string, fetchImpl?: Function}} options - `url`: the route (Config.API.GENE_SCORE)
  */
 export function createScoreApi({ url, fetchImpl = (u, init) => csrfFetch(u, init) }) {
-    const post = (dataset, body, signal) => fetchImpl(`${url}?${new URLSearchParams({ dataset_path: dataset })}`, {
+    const post = (dataset, body, signal) => fetchImpl(`${url}?${new URLSearchParams(askedAs(dataset, body.subset))}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal
     });
     return {

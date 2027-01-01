@@ -99,10 +99,13 @@ stores are open to any URL.
   the keys of obsm, layers and the other groups are found only through `.zmetadata`. `anndata`'s
   `write_zarr` writes it by default; add it to an existing store with
   `zarr.consolidate_metadata(path)`. S3 and GCS list natively.
-- **Caches assume the store does not change** while the server runs. After rewriting a remote
+- **Not every change of a store is noticed** while the server runs. AnnZarro asks for the tags, or else the times and sizes, of the
+  store's listing and of a few files of its cell and gene names; when these are others, an open page says that the dataset has
+  changed. A change in other files alone is not seen, nor is any change while the store does not answer.
+  While a dataset is being written anew, a plot can show old and new values together: wait until the
+  writing is done, then press **Refresh dataset** ({ref}`lab-server-updating`). After rewriting a remote
   store, press **Refresh dataset** (it starts a new generation, so every worker opens the store again), or
-  restart the server or send `POST /api/v1/cache/reset`. A rewrite inside a store that is already open is best
-  followed by a restart: a remote store's chunk cache is per open store. The z-score mean of a cell group on a CSR or dense layer
+  restart the server or send `POST /api/v1/cache/reset`. The z-score mean of a cell group on a CSR or dense layer
   keeps each gene's mean and SD in a file of kept gene statistics on the server; for a remote store its chunk listing is repeated at most
   once a minute, so a rewrite is seen within a minute, or at once by **Refresh dataset** ({ref}`long-computations-reference`).
 - **Not in the desktop app.** The desktop app ships without the remote readers; use

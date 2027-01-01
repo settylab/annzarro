@@ -48,7 +48,7 @@ function takeLegends(gd) {
  * @returns {Promise<string>} SVG text or the data URL of the bitmap
  * @throws {StageGuard} the graph is not W x H, is a 3D scene, or is still a gesture preview
  */
-export async function stagedImage(gd, { format = 'png', width, height, scale = 1, transparent = false, settle = null } = {}) {
+export async function stagedImage(gd, { format = 'png', width, height, scale = 1, transparent = false, settle = null, graphics = true } = {}) {
     const full = gd && gd._fullLayout;
     if (!full) throw new StageGuard('the plot is not drawn');
     if (hasScene(gd.layout)) throw new StageGuard('a 3D scene is not read from a single drawing');
@@ -78,7 +78,7 @@ export async function stagedImage(gd, { format = 'png', width, height, scale = 1
         if (settle) await settle();
         if (gd._fullLayout.width !== width || gd._fullLayout.height !== height) throw new StageGuard('the plot changed size while it was settled');
         await settleExportFigure(gd, gd);
-        const made = await finishFigure(gd, { format, scale, keep: true });
+        const made = await finishFigure(gd, { format, scale, keep: true, graphics });
         return encodeImage(made, { format, scale, clear });
     } finally {
         Object.assign(context, own);

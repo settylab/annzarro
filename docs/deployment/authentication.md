@@ -108,6 +108,8 @@ stops working), `false` never sets it.
 servers at `host:8000` and `host:8001` (or at two ports of `localhost`, through tunnels) use the same login cookie: signing in to
 one can sign you out of the other. Give each server a host name of its own, or a path of its own with `server.url_prefix`
 ({doc}`lab-server`).
+A browser sends the cookie to every other service on that host name as well, whatever its port: give a server with login a
+host name that no service of somebody else shares.
 
 ## Restricting a user to chosen datasets
 
@@ -128,6 +130,10 @@ annzarro user access carol --unrestrict                          # back to every
 The grants live in `annzarro_admin/access.json` beside the users file and take effect on the
 running server at the next request of every worker. Each change is written to the admin audit
 log. Admins are never restricted. Removing a user drops their grants.
+Where they could not be cleared, the page and the command say so. They would then hold for a new
+account of the same name, which is said again when one is made: look at its access.
+
+A new account reads every dataset until it is restricted.
 
 A restricted user with no grant sees nothing. For them:
 
@@ -142,8 +148,10 @@ A restricted user with no grant sees nothing. For them:
   ({ref}`http-restricted`). Where two grants share a name, the names keep a parent folder to stay distinct.
   Panel sets they save, load or export carry no hint of where the server keeps a dataset. The texts they wrote themselves come
   back as they wrote them; the texts of others, an administrator's among them, come without the server's folders.
-- Grants are matched on real paths: a symlink inside a granted folder that leads out of it is not
-  covered (grant the link's target store, or use `--grant-stores-in` for a folder of links),
+- Grants are matched on the real path of the dataset: a dataset that is a symlink leading out of a granted
+  folder is not covered (grant the link's target store, or use `--grant-stores-in` for a folder of links).
+  A link among the files inside a granted dataset is another matter: it is followed as far as the server
+  follows links (see "Links are followed by default" below).
   `/data/a` does not cover `/data/ab`, and on a case-insensitive filesystem (the macOS default) a
   case or Unicode-form variant of a granted path is allowed when it names the same file on disk,
   while a variant of anything not granted, or one that is a different directory, is refused.
@@ -290,13 +298,24 @@ full path; any other name is answered as missing without being looked for.
   whether the file it points to is inside the folders or not. The change takes effect on restart. The
   admin page **Data sources** shows a notice while links are followed.
 
-  What this does not do: zarr and HDF5 open most files themselves, so for them the check and the
-  open are two steps, and someone who can write into a data directory can swap a link in between;
-  a directory found not to be a link is trusted for two seconds. Keep data directories writable by
-  trusted accounts only, whatever this setting is. The `.h5ad` handle is compared with the file that
-  was checked where the HDF5 driver exposes a file descriptor (not verified on Windows or network
-  file systems). Reading with the setting off costs a few microseconds per chunk (one `lstat` of the
-  chunk file, the directories being remembered).
+  A dataset's own listing (its consolidated metadata) can name columns of a folder that a link
+  inside the dataset points to; with `false` their values are not read, but the names can still be
+  shown. To take them out, remove the link and consolidate the dataset's metadata again.
+
+  What this does not do:
+
+  - It does not keep the datasets of the server apart. A link from one Zarr store to another inside those
+    directories is followed, whatever this setting is, also for a restricted user who was given only the first:
+    they read what the link leads to. With links followed, so is an external link from one `.h5ad` file to another.
+    Whoever can write into a granted dataset, or into the folder it lies in, can so open other datasets of the
+    server to its readers.
+  - It does not make the check and the open one step. Zarr and HDF5 open most files themselves, so someone who can
+    write into a data directory can swap a link in between; a directory found not to be a link is trusted for two
+    seconds. The `.h5ad` handle is compared with the file that was checked where the HDF5 driver exposes a file
+    descriptor (not verified on Windows or network file systems).
+
+  For both, keep data directories writable by trusted accounts only, whatever this setting is. Reading with the
+  setting off costs a few microseconds per chunk (one `lstat` of the chunk file, the directories being remembered).
 - Only `s3://`, `gs://`, `gcs://`, `http://` and `https://` count as remote stores; they skip
   this check and follow the remote-store policy below. Any other `scheme://` path (`file://`,
   `ftp://`) is checked as a local path, so on a shared server it is refused.

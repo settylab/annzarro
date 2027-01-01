@@ -2,7 +2,8 @@ import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { sweepStaleRecords } from '../../utils/host-binding.js';
 import { strongOnTopKey, plotlyColorscale } from '../../utils/color-scales.js';
 import { DataManager } from '../../data-manager.js';
-import { withSubsetCoverage, emptySubsetCoverage } from './subset-coverage.js';
+import { readsCellSubset } from '../../utils/subset-reads.js';
+import { withSubsetCoverage, emptySubsetCoverage, saysItsCells } from './subset-coverage.js';
 export { withSubsetCoverage };
 import { createLayout, autorangeValue, processCategories, attachClickHandler, isMissingCategory, keptViewRanges, keepsOwnMarker, applyAxisKinds, adoptUnrecordedViewport, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
 import { fitKeys, fitExtents, setFitBounds, noteExtent } from './axis-fit.js';
@@ -29,15 +30,18 @@ import { clearColourTags } from '../../utils/colour-entries-table.js';
 import { drawPlot, drawReady, clearForDraw, drawPlaceholder, setStatusTag, setFilterNotice } from '../../utils/panel-surface.js';
 import { largePlotPoints, drawPath, normalPlotTag, largePlotRefusal, threeDMaxPoints, threeDRefusal, aboveThreeDCeiling, large3dAvailable, createLargePlot, dropStaleLargeDraw, cancelIndexBuild, showProbeFailure, panelTryLines } from './large-plot.js';
 import { recordLoad } from '../../utils/subset-presets.js';
-import { updateLargePlotControls } from './large-plot-controls.js';
+import { largeFilterTag, updateLargePlotControls } from './large-plot-controls.js';
 import { Config } from '../../config.js';
 import { RemoteNames } from '../../utils/remote-names.js';
 import { colourKind, isOutOfMemory, isNetworkFailure, loadFailureText, MEMORY_ADVICE, DRAW_ANYWAY_RISK } from '../../utils/memory-guard.js';
+import { leftSince } from '../../utils/page-leaving.js';
 import { selectionOnCells, staleText } from '../../utils/closed-table.js';
 import { TableResolver, describeUnresolved } from '../../utils/table-resolver.js';
 import { carried } from '../../utils/closed-restore.js';
+import { filterSummary } from '../table-utilities/table-filter-words.js';
 import { hw } from '../../utils/host-words.js';
 import { colourTitle } from '../../utils/plot-titles.js';
+import { notShown, settingsDrawn, noteSources, sourcesAsked, sourcesRead } from '../../utils/drawn-sources.js';
 import { formatHoverValue, hoverTemplateFor, hoverColourName, hoverSaysIt } from './hover-template.js';
 export { formatHoverValue, hoverTemplateFor };
 import { plotlyText } from '../../utils/escape-html.js';
@@ -51,9 +55,10 @@ import { legendUirevision } from '../../utils/legend-entries.js';
 import { legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
 import { wait } from '../../utils/wait.js';
 import { WAIT } from '../../utils/wait-words.js';
-import { abortError, cancelLoads, check, commit as commitWrite, commitOrStop, isAbort, nextTask } from '../../utils/load-scope.js';
+import { duringWork } from '../../utils/settle-bus.js';
+import { abortError, cancelLoads, check, commitOrStop, drawnWhole, endedUndrawn, isAbort, nextTask } from '../../utils/load-scope.js';
 import { takeAt, isList } from '../../utils/take-at.js';
-import { landedAreDrawn } from './request-update.js';
+import { takeLanded } from './request-update.js';
 import { SORTED_ATTRS, pointAttr as _get, maskDrops, maskSignature, noteMask, misalignedArrays } from './point-arrays.js';
 import {
   drawCheck, reserve, commit, cancel, refusalText, refusalPanel, crashedDrawing, takeOverride, markIfRisky, unmark, hoverLabelsCheck,
@@ -578,9 +583,9 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
         // provider's placeholder with the notice over it
         const provider = getSource(type);
         if (!provider) throw new Error(`Unknown data type: ${type}`);
-        return plotSeries(await provider.load(settings, {
+        return saysItsCells(plotSeries(await provider.load(settings, {
           host: plotContainer, role: role === 'colour' ? 'color' : (axis || role || 'x'), axis, expected, unit, signal
-        }));
+        })), provider, unit);
       }
     }
 
@@ -651,6 +656,8 @@ export function followDrawnPoints(plotContainer, settings, drawn, id = plotConta
   return changed;
 }
 
+const _lastLoad = new WeakMap();     // plot -> its whole load begun last: that one alone says, at its end, whether the plot shows its settings
+
 /**
  * Loads data for all axes and then creates the plot.
  *
@@ -661,15 +668,16 @@ export function followDrawnPoints(plotContainer, settings, drawn, id = plotConta
  * @param {string|number} id - A unique identifier used to build element selectors.
  * @param {AbortSignal} [signal] - Optional abort signal to allow cancellation.
  *
- * @returns {Promise<void>}
+ * @returns {Promise<boolean|undefined>} true: the plot is drawn, finished, and shows its settings and the page's cells, whoever ended the load meanwhile
  */
 export async function loadDataAndCreatePlot(container, plotContainer, settings, data, id, signal = null) {
   // the subset dialog's load-time estimate learns from these draws
   const started = performance.now();
   // the browser memory guard's ledger: reserved before the draw, committed
   // once it is drawn, cancelled otherwise (memoryGate)
-  let reserved = 0, drawn = false, overlay = false;
-  const line = {};      // this load's own waiting line: a load it replaced ends later and takes away only its own
+  let reserved = 0, drawn = false, failed = false, overlay = false, lacks = false;
+  const line = {}, before = plotContainer.__azDrawnSources;      // this load's own waiting line: a load it replaced ends later and takes away only its own; and the picture it replaces
+  _lastLoad.set(plotContainer, line);        // before the first wait: a newer load may be canceled in it
   try {
     // Check if operation is already aborted before doing anything
     check(signal);
@@ -683,8 +691,8 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
 
     // A panel made while the dataset opens (within a second on a large store)
     // came here before the names did and said the dataset had none, for good.
-    // Wait for them; only an opened dataset without names gets that sentence.
-    if (DataManager.namesPending()) {
+    // Wait for them, also for those of another dataset chosen meanwhile; only an opened dataset without names gets that sentence.
+    while (DataManager.namesPending()) {
       wait(plotContainer, { text: WAIT.names }, 'names');
       try {
         await DataManager.whenNamesLoaded();
@@ -762,11 +770,11 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     };
     // An image export at its own size: the automatic values for its plot
     // area, on the copy drawn for it (utils/plot-export.js fullImage)
-    plotContainer.__azExportMarkers = async (copy) => {
-      const own = { ...settings };
-      const area = plotArea(copy, own, plotContainer);    // the copy has no extents of its own: the graph's
-      applyAutoPointStyle(own, autoPointCount(copy, settings, keepsOwnMarker, plotContainer), pointStyleBase(), area);
-      plotContainer.__azExportStyle = { pointSize: own.pointSize, pointOpacity: own.pointOpacity }; await restyleMarkers(copy, own);     // the recipe carries what this figure holds
+    plotContainer.__azExportMarkers = async (copy, still = { settings, points: plotContainer }) => {
+      const own = { ...still.settings };
+      const area = plotArea(copy, own, still.points);    // the copy has no extents of its own: the graph's
+      applyAutoPointStyle(own, autoPointCount(copy, still.settings, keepsOwnMarker, still.points), pointStyleBase(), area);
+      still.__azExportStyle = plotContainer.__azExportStyle = { pointSize: own.pointSize, pointOpacity: own.pointOpacity }; await restyleMarkers(copy, own);     // the recipe carries what this figure holds
     };
     showPointStyle(id, settings);
     showColorSortControl(id, settings);
@@ -881,6 +889,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
         recordLoad({ n: nCells, seconds: (performance.now() - started) / 1000, large: true });
         // no marker in large-plot mode, but the line that the focus is not shown
         noteFocusOutside(plotContainer, data, settings, 'cells');
+        await updateTableEntities(data, settings, plotContainer);        // applies none, and says so
         // again after the draw: panel code that ran meanwhile may have reset a toggle
         updateLargePlotControls(container, true, largePlotPoints(), await DataManager.getDatasetStructure(),
           { n: nCells, threeDMax: threeDAskAbove(), ...opacityExtra(settings, nCells) });
@@ -907,14 +916,28 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     clearColourTags(plotContainer);
 
     // Reset cached data without changing its reference. Until this load
-    // finishes, `data.generation` is null: the series are half-built, and
+    // makes its picture, `data.generation` is null: the series are half-built or not on screen yet, and
     // incremental updates (a table filter, a focus change) must leave them
     // alone (isPlotDataCurrent in plot-update.js).
     const generation = DataManager.getDatasetGeneration();
+    const opening = DataManager.getDatasetOpening();
     // the cells these series are of: a part step keeps the generation
     const subsetKey = DataManager.getSubsetParam();
     Object.keys(data).forEach(key => delete data[key]);
     data.generation = null;
+    // `data` is this load's own for as long as this stands in it: a newer load wipes it
+    const own = data.load = {};
+    const asked = sourcesAsked(settings, DataManager.getCurrentDataset());
+    const takenOver = () => data.load !== own;
+    // The dataset changed while this load was in flight: its series belong to the previous dataset. Drop them; the load started for the new
+    // dataset draws the plot. Other cells of the dataset as it was opened leave a plot that does not read them as it is: no load is
+    // started for them (utils/notify-panels.js), so this one goes on. Asked as the series are in, and once more as the picture is made
+    const stillCurrent = () => {
+      const now = DataManager.getDatasetGeneration();
+      if (takenOver() || (now !== generation && (DataManager.getDatasetOpening() !== opening || readsCellSubset(isGenePlot ? 'genes' : 'cells',
+        [settings.x, settings.y, settings.z, settings.color, ...(settings.hoverInfo || [])], settings.tableFilter)))) throw abortError('Plot data is from a previous dataset');
+      return now;
+    };
     
     // Set up the appropriate entity list (cells or genes)
     if (isGenePlot) {
@@ -1053,12 +1076,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       
       // Single check for abortion after all promises complete or fail
       check(signal);
-      // The dataset changed while this load was in flight: its series belong
-      // to the previous dataset. Drop them; the load started for the new
-      // dataset draws the plot.
-      if (DataManager.getDatasetGeneration() !== generation) {
-        throw abortError('Plot data is from a previous dataset');
-      }
+      stillCurrent();
     } catch (error) {
       // an abort leaves with the one standard message; anything else as it is
       throw isAbort(error) ? abortError('Plot creation aborted') : error;
@@ -1070,8 +1088,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     const unit = isGenePlot ? 'genes' : 'cells';
     commitOrStop(signal, () => {
       data.coverage = panelLoadCoverage(data, settings, unit);
-      data.generation = generation;
-      data.subsetKey = subsetKey; landedAreDrawn(plotContainer);       // partial updates that landed before this read are in the draw it makes
+      data.subsetKey = subsetKey; takeLanded(plotContainer);       // partial updates that landed before this read are in the draw it makes
     });
 
     // Validate that x and y axes have data.
@@ -1081,29 +1098,27 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       // (above) while this one is in the awaits below.
       const nDrawn = data.x.values.length;
       console.log(`Creating plot with ${nDrawn} data points`);
-      // True once a newer load (it aborted this one's signal), or a closing panel, has taken `data` over: its
-      // series are no longer this load's, and the newer load draws and finishes the plot (steps below included).
-      // (a subset change takes `data` over without aborting loads, so the generation is still compared; the signal
-      // half is the commit point)
-      const superseded = () => commitWrite(signal, () => data.generation !== generation) !== false;
       const hoverExtra = await loadHoverColumns(settings, isGenePlot ? 'genes' : 'cells', plotContainer, signal);
       commitOrStop(signal, () => { data.hoverExtra = hoverExtra; });
-      await nextTask(signal); await createPlot(container, plotContainer, settings, data, id, signal);   // F8: a task turn first, so queued edits replace this draw
+      let dataset = null;
+      await nextTask(signal); await createPlot(container, plotContainer, settings, data, id, signal, () => {
+        dataset = DataManager.getCurrentDataset(); data.generation = stillCurrent(); data.sources = sourcesRead(asked, settings); noteSources(plotContainer, data);
+      });   // F8: a task turn first, so queued edits replace this draw
       drawn = true;
-      commitWrite(signal, () => { plotContainer.__azDrawnDataset = DataManager.getCurrentDataset(); });
-      if (superseded()) return;
-      await applyHoverInfo(plotContainer, data, settings);
-      if (superseded()) return;
-      await applyLogColorbar(plotContainer, data);
-      if (superseded()) return;
-      await sortTracesByColor(plotContainer, settings);
-      if (superseded()) return;
+      // A figure that stands is finished: its labels, the ticks of a log scale, its order. An aborted load (Cancel, another dataset) ends none of
+      // it, for the figure may stay; only a newer load or the closed panel does, which take `data` over. No image is made before the end.
+      await duringWork('a plot being drawn', async () => {
+        if (!takenOver()) plotContainer.__azDrawnDataset = dataset;
+        for (const step of [() => applyHoverInfo(plotContainer, data, settings), () => applyLogColorbar(plotContainer, data),
+          () => sortTracesByColor(plotContainer, settings)]) if (!takenOver()) await step();
+      }, plotContainer);
+      if (takenOver()) return;
       updateColorControlsVisibility(container, data.colorType, id);
       // a normal plot above the threshold is not recorded: it would bend the regular fit of the time estimate (and the large one)
       if (!isGenePlot && !(nPoints > largePlotPoints())) recordLoad({ n: nDrawn, seconds: (performance.now() - started) / 1000 });
       if (!isGenePlot && plotContainer.__azTriedDraw) noteDrawn(nPoints, !!settings.z);
     } else {
-      console.error('Insufficient data for plotting');
+      console.error('Insufficient data for plotting'); failed = true;
       const nx = data.x && data.x.values ? data.x.values.length : 0;
       const ny = data.y && data.y.values ? data.y.values.length : 0;
       // Say WHICH axis is empty and WHY, not just that the plot is empty.
@@ -1126,9 +1141,9 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       }
     } else if (error && error.name === 'SourceUnavailable' && error.notice && getSource(error.type)) {
       // an axis from a provider (a gene score) that cannot be drawn yet: its placeholder says why, with the way out
-      getSource(error.type).placeholder(plotContainer, error.notice);
+      getSource(error.type).placeholder(plotContainer, error.notice); failed = true;
     } else {
-      console.error('Error loading plot data:', error);
+      console.error('Error loading plot data:', error); failed = true;
 
       // clear data
       plotContainer.data = [];
@@ -1140,7 +1155,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       // A large plot whose request got no answer ("Load failed" in Safari): say what it
       // probably was and offer the way out, instead of the browser's two words.
       const nCellsNow = unit === 'cells' ? (DataManager.getCells() || []).length : 0;
-      if (nCellsNow > largePlotPoints() && isNetworkFailure(error)) {
+      if (nCellsNow > largePlotPoints() && isNetworkFailure(error) && !leftSince(started)) {
         const others = otherPlotCount(id);
         const say = loadFailureText(nCellsNow, others);
         drawPlaceholder(plotContainer, null, 'cells', { say: { severity: 'error', ...say },
@@ -1159,6 +1174,12 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     // regardless of success, error or abortion; once, and only if this load
     // showed it: a newer load of the panel may have its own up by now
     if (overlay) wait(plotContainer, null, line);
+    // given up before its picture was made: what stands is of other cells, or of another dataset, for all its names may say (`failed`: the panel says why in the plot's place)
+    if (_lastLoad.get(plotContainer) === line) {
+      if (drawn || failed || plotContainer.__azDrawnSources === before) data.givenUp = !drawn && !failed;
+      if (drawn && !failed) lacks = drawnWhole(plotContainer, signal?.aborted ? () => notShown(plotContainer, data, settings, drawsRange(plotContainer, data, settings)) : null);
+      else endedUndrawn(plotContainer, failed ? null : () => notShown(plotContainer, data, settings));
+    }
     if (reserved) {
       // a tried draw keeps its marker a while after its first full frame (memory-guard-ui.js settleTried)
       if (drawn && plotContainer.__azTriedDraw) settleTried(id); else unmark();
@@ -1171,6 +1192,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       }
     }
   }
+  return drawn && !failed && !lacks && (data.subsetKey ?? null) === DataManager.getSubsetParam() && !notShown(plotContainer, data, settings);
 }
 
 /**
@@ -1304,6 +1326,7 @@ async function memoryGate(plotContainer, settings, id, isGenePlot, n, signal = n
       // a plot that can be tried carries what a try risks here: this refusal is the one gate (Try anyway asks nothing more)
       ...(panel.actions.some(a => a[0] === 'try-anyway') ? { risk: null, extra: panelTryLines(n, settings) } : { risk: panel.risk }) };
   }
+  plotContainer.__azNoMemory = refusal ? refusal.full || refusal.why : '';
   if (refusal) {
     releaseTurn(ticket);
     // no plot of this dataset yet: the placeholder says it (with the ways
@@ -1531,6 +1554,7 @@ function sameHovertext(a, b) {
 
 export async function applyHoverInfo(plotContainer, data, settings) {
   if (!plotContainer || !Array.isArray(plotContainer.data) || typeof Plotly === 'undefined') return;
+  settings = settingsDrawn(plotContainer, settings);
   const names = data[data.entities] || [];
   const extra = data.hoverExtra || [];
   const rowOf = extra.length ? new Map(names.map((n, i) => [n, i])) : null;
@@ -1768,6 +1792,12 @@ export function hasAxisValue(v) {
   return typeof v === 'number' ? !Number.isNaN(v) : true;
 }
 
+/** Whether the color bar of `gd` has the range that `settings` give its values. Not so after another color cost the user's own limits and was canceled. */
+export function drawsRange(gd, data, settings) {
+  const { marker } = (data.colorType === 'numerical' && gd.data.find((t) => t.marker && t.marker.colorbar)) || {}, range = marker && createFilterMask(data, settings).range;
+  return !range || [marker.cmin, marker.cmax].every((end, i) => end === range[i] || !Number.isFinite(end) || !Number.isFinite(range[i]));      // no finite value: no range
+}
+
 export function createFilterMask(data, settings) {
   // Initialize filter statistics
   const filterStats = {
@@ -1782,7 +1812,7 @@ export function createFilterMask(data, settings) {
     filtered: 0,
     hideNaNActive: settings.hideNaN === true,
     hideOutliersActive: settings.hideOutliers === true,
-    tableFilterActive: settings.tableFilter && settings.tableFilter !== 'none',
+    tableFilterActive: settings.tableFilter && settings.tableFilter !== 'none', tableFilterStale: !!data.tableFilterStale,
     // Cells of the dataset that were never loaded: outside the cell subset
     notInSubset: data.entities === 'cells' ? DataManager.getCellsNotInSubset() : 0
   };
@@ -1979,6 +2009,14 @@ export function createFilterMask(data, settings) {
   return { indexMask, filterStats, colours, range };
 }
 
+const filterTable = (settings) => window.PanelManager && window.PanelManager.getPanel(settings.tableFilter);
+/** The strip's word for a table filter that a large plot does not apply, where the table filters anything; `large` false takes it off. */
+export function sayLargeFilter(plotContainer, settings, large = !!settings.tableFilter && settings.tableFilter !== 'none') {
+  const its = large && filterTable(settings)?.getConfig();
+  const unapplied = large && (its ? !!its.searchText || filterSummary(its.searchBuilderConfig).count > 0 : carried.has(settings.tableFilter));
+  setStatusTag(plotContainer, 'table-large', unapplied ? largeFilterTag(DataManager.getCells().length, Config.DEFAULTS) : null);
+}
+
 /**
  * Updates the table entities Set in the data object based on the current table selection
  * Also creates tableFilterMask for filtering operations
@@ -1995,7 +2033,7 @@ export function createFilterMask(data, settings) {
 export async function updateTableEntities(data, settings, plotContainer = null) {
   // Check if table filtering is active
   const hasTableFilter = settings.tableFilter && settings.tableFilter !== 'none';
-  const wasUnresolved = !!data.tableFilterUnresolved;
+  const wasUnresolved = !!data.tableFilterUnresolved, wasStale = !!data.tableFilterStale;
   // the plot that asks for the table's filter (utils/table-resolver.js keeps who wants what)
   const dependant = (settings.id || (plotContainer && plotContainer.id || '').replace(/^plot-container-/, '')) || null;
   const stale = (s, resolver = null) => {
@@ -2006,7 +2044,7 @@ export async function updateTableEntities(data, settings, plotContainer = null) 
         ? describeUnresolved(resolver, s ? s.name : '') : null;
       const actions = [['reopen-table', 'Reopen table'], ['table-filter-off', 'Stop filtering']];
       if (extra) for (const a of extra.actions) if (a[0] === 'build-filter' || a[0] === 'retry-filter') actions.unshift(a);
-      const text = s ? (extra && resolver.state !== 'building' && resolver.state !== 'waiting' ? `${s.text}. ${extra.text}` : s.text) : '';
+      const text = s ? (extra && resolver.state !== 'building' && resolver.state !== 'waiting' ? `${s.text}. ${extra.text.replace(/ No cells are drawn( until it is ready)?\./, '')}` : s.text) : '';
       setStatusTag(plotContainer, 'table-stale', s ? { text: 'Table filter out of date', severity: 'warning', title: text,
         pop: { text, actions } } : null);
     }
@@ -2033,8 +2071,13 @@ export async function updateTableEntities(data, settings, plotContainer = null) 
       ? { state: 'unresolved', work: shown.status && shown.status.state, headline: said.headline, text: said.text, actions: said.actions } : null);      // `work`: the resolver's state, which a headless export waits out (headless.js placeholderOf)
   };
 
+  // Above the large-plot threshold none is applied, however the plot is drawn: every cell, and the strip says so where the table filters anything
+  const tablePanel = hasTableFilter && filterTable(settings);
+  const tooMany = hasTableFilter && largeMode();
+  if (plotContainer) sayLargeFilter(plotContainer, settings, tooMany);
+
   // If no table filter is active, remove any existing tableEntities and tableFilterMask
-  if (!hasTableFilter) {
+  if (!hasTableFilter || tooMany) {
     stale(null);
     noCellPasses(plotContainer, data, settings, null);
     unresolved(null);
@@ -2044,6 +2087,8 @@ export async function updateTableEntities(data, settings, plotContainer = null) 
       delete data.tableEntities;
       delete data.tableFilterMask;
       return true; // Indicate that we changed the data
+    } else if (tooMany) {
+      return false; // Every cell stands already
     } else {
       return true; // Still indicate a change to force visual update
     }
@@ -2052,8 +2097,6 @@ export async function updateTableEntities(data, settings, plotContainer = null) 
   // Save current state for comparison
   const currentTableEntities = data.tableEntities;
   
-  // Try to get the table panel from PanelManager
-  const tablePanel = window.PanelManager && window.PanelManager.getPanel(settings.tableFilter);
   if (!tablePanel && carried.has(settings.tableFilter)) {
     // the view's table cannot be built here, or the view came without it: the plot keeps its filter, draws no cell and says why
     stale(null);
@@ -2102,7 +2145,7 @@ export async function updateTableEntities(data, settings, plotContainer = null) 
       && RemoteNames.isToken((data[entityType] || [])[0]);
     let passing, unknown;
     // a table that holds its rows for a score has no rows to apply, whatever it kept when it was closed
-    const noRows = !tableConfig.closedSelection || !!(gated && gated.reason === 'score');
+    const noRows = !tableConfig.closedSelection || !!(gated && (gated.reason === 'score' || gated.reason === 'cells'));
     const tableName = (tablePanel.getTitle && tablePanel.getTitle()) || settings.tableFilter;
     // Rows to apply: none (restored from a link, a panel set or a step, or never loaded). Ask the
     // resolver, which builds them in the background when it may; a plot in large-plot mode applies
@@ -2129,7 +2172,7 @@ export async function updateTableEntities(data, settings, plotContainer = null) 
     // other cells than the table's rows were for: build the filter again for these (the old tag stays
     // until it is, or says why it cannot be)
     const rebuilt = unknown > 0 && !largeMode() && !gated ? TableResolver.need(settings.tableFilter, dependant) : null;
-    stale(unknown > 0 ? { table: settings.tableFilter, name, unknown, text: staleText(name, unknown, entityType) } : null, rebuilt);
+    stale(unknown > 0 && !largeMode() ? { table: settings.tableFilter, name, unknown, text: staleText(name, unknown, entityType) } : null, rebuilt);
   } else {
     stale(null);
     unresolved(null);
@@ -2171,7 +2214,7 @@ export async function updateTableEntities(data, settings, plotContainer = null) 
     changed = true;
   }
   // Filter not applied yet, or applied now: the plot is drawn again even when the cells that pass are the same (none)
-  if (wasUnresolved !== !!data.tableFilterUnresolved) changed = true;
+  if (wasUnresolved !== !!data.tableFilterUnresolved || wasStale !== !!data.tableFilterStale) changed = true;
   
   return changed;
 }
@@ -2664,17 +2707,17 @@ export function buildPlotLayout(settings, data, gd = null, points = data) {
   return layout;
 }
 
-export async function createPlot(container, plotContainer, settings, data, id, signal = null) {
+/** `drawing` is called as the picture is made: from there on `data` counts as what is on screen; it throws where a newer load has `data`, or another dataset is open. */
+export async function createPlot(container, plotContainer, settings, data, id, signal, drawing) {
   // Everything that is waited for comes first. From here to the draw there is no await: the settings are read and the
   // figure is built in one go, so an option changed while this waited is in it
-  const wanted = data.generation;
   const uns = data.colorType === 'categorical' && !data.colorColours && settings.color
     ? await DataManager.loadUns({ datasetPath: DataManager.getCurrentDataset(), unsKey: `${settings.color.key}_colors` })
       .catch((error) => { console.warn(`Error fetching custom colors from uns.${settings.color.key}_colors:`, error); })
     : null;   // undefined: the read failed, and nothing is said about the column's colours
   await drawReady();
   check(signal);
-  if (data.generation !== wanted) throw abortError('Plot data is from a previous dataset');     // a newer load took `data` over
+  drawing();
   // Determine if this is a gene plot or cell plot
   const isGenePlot = settings && settings.highlightFocusedGene !== undefined;
   const entityKey = isGenePlot ? 'genes' : 'cells';

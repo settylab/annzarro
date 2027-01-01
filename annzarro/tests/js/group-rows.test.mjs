@@ -186,6 +186,12 @@ test('the CSV lists a group that is off with Shown no, its cells and no share; t
     assert.ok(lines[1].endsWith(',83.33%,yes'), lines[1]);
 });
 
+test('the CSV writes no share of 0% beside cells: under 0.005% it has two digits', () => {
+    const { rows } = ordered({ partitionings: [obs('x')] }, [{ levels: ['c:B', 'c:T', 'c:U'] }], [[['c:B'], 999900], [['c:T'], 99], [['c:U'], 1]]);
+    const shares = M.listCsv({ rows, columns: M.listColumns() }).trimEnd().split('\n').slice(1).map((l) => l.split(',').slice(-3));
+    assert.deepEqual(shares, [['999900', '99.99%', 'yes'], ['99', '0.01%', 'yes'], ['1', '0.0001%', 'yes']]);
+});
+
 test('orderedRows: display order, the groups with 0 cells among them, presence and origin, each row\'s place', () => {
     const { rows } = ordered({ partitionings: [obs('x')], order: { mode: 'manual', anchors: [{ key: ['c:Gone'], after: null }, { key: ['c:B'], after: ['c:Gone'] }] },
         groupOverrides: [{ name: 'T', key: ['c:T'], label: 'Tee' }, { name: 'Kept', key: ['c:Kept'], label: 'Kept one', color: '#112233' }] },

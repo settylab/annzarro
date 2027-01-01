@@ -16,7 +16,7 @@ const load = (rel) => import(pathToFileURL(path.resolve(__dirname, "../../../sta
 
 const {
   GROWTH_RATIO, ASK_ABOVE_CELLS, MEMORY_ASKS, growthVerdict, subsampleSize, nearSize, SUBSAMPLE_FLOOR, primaryChoice, loadAllDisabled, loadAllTries,
-  growthLines, growthWords
+  growthLines, growthWords, heavyLink, cellsAsk
 } = await load("utils/growth-guard.js");
 
 const DEFAULTS = { size: 100000, seed: 0, threshold: 200000 };
@@ -197,4 +197,27 @@ test("a memory block is a try: loadAllTries is the predicate loadAllDisabled was
   assert.equal(growthLines({ ...base, tryAutosave: false }).at(-1), "Autosave is off: if it does, the panels open now are lost.");
   // no block: no risk lines, whatever is said about autosave
   assert.deepEqual(growthLines({ ...base, memory: { verdict: "warn", why: "w" }, tryAutosave: true }).slice(-1), ["9,000,000 cells may not fit: w."]);
+});
+
+test("every cell of a view: asked as a switch over an open dataset, as a heavy link with none, and more readily for a dataset only now chosen", () => {
+  const of = (o) => cellsAsk({ before: null, after: 300000, defaults: DEFAULTS, largeThreshold: LARGE, memory: ok, ...o });
+  assert.equal(of({}), false, "the view's own dataset, below a large plot: opened as it was saved");
+  assert.equal(of({ picked: true }), true, "chosen just now: three times what the server would open");
+  assert.equal(of({ picked: true, after: 200000 }), false, "what the server opens whole is not asked about");
+  assert.equal(of({ picked: true, skip: true }), false, "\"Don't ask again in this session\"");
+  assert.equal(of({ picked: true, skip: true, after: 1200000 }), true, "but for a large plot");
+  assert.equal(of({ picked: true, defaults: { threshold: 200000 } }), true, "how large the server's part is, is not known");
+  assert.equal(of({ before: 250000, picked: true }), ask({ before: 250000, after: 300000 }).ask);
+  assert.equal(of({ before: 50000 }), true);
+  // a part that is larger than a plot can be before it is a large one: the growth from it is none, the large plot is one all the same
+  const odd = { largeThreshold: 50000, defaults: { size: 100000, threshold: 110000 }, after: 120000 };
+  assert.equal(growthVerdict({ before: 100000, memory: ok, ...odd }).ask, false);
+  assert.equal(of({ picked: true, ...odd }), true);
+  // whatever asks for a view's own dataset asks for one that was chosen
+  for (const after of [1000, 120000, 250000, 2e6]) for (const size of [undefined, 1000, 100000, 3e6]) for (const threshold of [500, 200000]) {
+    for (const largeThreshold of [500, 50000, LARGE]) for (const verdict of ["ok", "warn", "block"]) {
+      const o = { after, defaults: { size, threshold }, largeThreshold, memory: { verdict } };
+      if (heavyLink({ cells: after, ...o }).heavy) assert.equal(of({ ...o, picked: true }), true, JSON.stringify(o));
+    }
+  }
 });

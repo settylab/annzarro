@@ -38,7 +38,7 @@ const GenePlotPanel = (function() {
         let _plotContainer = null;
         /** Undo in the toolbar (plot-utilities/plot-undo.js, WP-5b). */
         let _undo = null;
-        let _controlsContainer = null;
+        let _controlsContainer = null, _lastLoad = null;
         let _resizeObserver = null;
         
         // Initialize minimal settings, letting the initialization process set data-dependent values
@@ -402,9 +402,10 @@ const GenePlotPanel = (function() {
         async function refreshPlot(signal) {
             // One signal per load (utils/load-scope.js): a newer load of this
             // panel, closing it and the overlay's Cancel abort it
-            signal = beginLoad(_plotContainer, 'plot', signal);
+            _lastLoad = signal = beginLoad(_plotContainer, 'plot', signal);
+            let shown = false;
             try {
-                await loadDataAndCreatePlot(_container, _plotContainer, _settings, _data, _id, signal);
+                shown = await loadDataAndCreatePlot(_container, _plotContainer, _settings, _data, _id, signal);
             } catch (error) {
                 // Only log non-abort errors
                 if (!error || error.name !== 'AbortError') {
@@ -417,9 +418,8 @@ const GenePlotPanel = (function() {
             } finally {
                 endLoad(_plotContainer, signal);
             }
-            // loadDataAndCreatePlot returns quietly when it was aborted; the
-            // Cancel button leaves what was drawn, or says there is nothing
-            if (wasCancelled(signal)) {
+            // canceled: what was drawn before is left, or there is nothing; a plot that was drawn all the same has nothing to say
+            if (wasCancelled(signal) && !shown && _lastLoad === signal) {
                 showCancelled(_plotContainer, 'genes',
                     !!(_plotContainer._fullLayout && Array.isArray(_plotContainer.data) && _plotContainer.data.length));
             }

@@ -18,9 +18,9 @@
 // export-unused-ok: the Node test (colour-info.test.mjs) holds it
 export const PALETTE_INFO = Object.freeze({
     default: {
-        is: 'The seven Okabe-Ito colors, then six kept from AnnZarro\'s earlier default.',
-        use: 'A sound first choice for up to 10 categories: the first 10, underlined, stay distinct under red-green color blindness.',
-        note: 'The smaller blocks after the gap are generated colors, drawn from the 14th category on. They do not repeat before 64.',
+        is: 'The seven Okabe-Ito colors and an indigo, then seven more shades of each of the eight hues: 64 colors.',
+        use: 'A sound first choice for up to 24 categories: the first 24 stay distinct under red-green color blindness.',
+        note: 'Colors do not repeat before 64, but with many categories the closest ones differ only side by side.',
         facts: { rg: 'part', nearNoValue: null }
     },
     dataset: {
@@ -43,7 +43,7 @@ export const PALETTE_INFO = Object.freeze({
         facts: { rg: null, nearNoValue: null, lightness: 'up' }
     },
     classic: {
-        is: 'AnnZarro\'s earlier default: ten strong colors close to tab10, then ten lighter ones.',
+        is: 'AnnZarro\'s original default, not the most recent: ten strong colors close to tab10, then ten lighter ones.',
         use: 'Choose it to match figures made earlier with AnnZarro.',
         note: 'Not colorblind-safe: some pairs look alike under red-green color blindness.',
         facts: { rg: 'fail', nearNoValue: null }

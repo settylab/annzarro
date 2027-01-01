@@ -2,9 +2,9 @@ import { DataManager } from '../../data-manager.js';
 import { plotlyText } from '../../utils/escape-html.js';
 import { RemoteNames } from '../../utils/remote-names.js';
 import { trackHover } from '../../utils/hover-copy.js';
-import { recordCameraOnRelease } from '../../utils/scene-camera.js';
+import { recordCameraOnRelease, storedCamera, limitDistance } from '../../utils/scene-camera.js';
 import { captureSceneDrags } from '../../utils/scene-drag-capture.js';
-import { roundedRange, roundCamera } from '../../utils/view-rounding.js';
+import { roundedRange } from '../../utils/view-rounding.js';
 import { greyMarker, styleArea } from '../../utils/point-style.js';
 import { plotArea, startFollowing } from '../../utils/view-point-style.js';
 import { scaleBar, replaceScaleBar, SCALE_BAR } from './plot-options.js';
@@ -13,7 +13,7 @@ import { proxyMarkerSize, proxiesInOrder } from '../../utils/legend-options.js';
 import { axisName } from '../../utils/plot-titles.js';
 import { axisOrder } from './grouping-look.js';
 import { pointerPaused } from './resize-stretch.js';
-import { axisKind, fitKeys, fitExtents, sceneExtents, drawnSceneExtents, sceneFlatKeys, sceneAspectKeys, sceneAnchors, applySceneFlat, pendingBounds, loneRangeKeys, exportBounds } from './axis-fit.js';
+import { axisKind, fitKeys, fitExtents, sceneExtents, drawnSceneExtents, sceneFlatKeys, sceneAspectKeys, sceneAnchors, applySceneFlat, pendingBounds, loneRangeKeys, exportBounds, limitZoomOut, stillPoints } from './axis-fit.js';
 export { axisKind };
 import { grouped, frequencyRanks } from '../../utils/categories.js';
 import { entryTableFor, entriesStatusTag } from '../../utils/colour-entries-table.js';
@@ -809,11 +809,12 @@ export function attachViewportTracking(plotContainer, settings) {
   // what C copies and a paste applies: which coordinates are on the axes (utils/view-copy.js)
   plotContainer.__azSettings = settings;
   // an image export at another size draws the plot again: its x range is not the one on screen, so the scale bar's length is worked out again for it (utils/plot-export.js)
-  plotContainer.__azExportScaleBar = (copy) => refreshScaleBar(copy, settings);
-  plotContainer.__azExportBounds = (copy) => exportBounds(copy, plotContainer, drawKeys);
+  plotContainer.__azExportStill = () => ({ settings: structuredClone(settings), points: stillPoints(plotContainer) });      // the settings are one object, changed in place
+  plotContainer.__azExportScaleBar = (copy, still = { settings }) => refreshScaleBar(copy, still.settings);
+  plotContainer.__azExportBounds = (copy, still = { points: plotContainer }) => exportBounds(copy, still.points, drawKeys);
   // a 3D turn released outside the plot is recorded too (scene-camera.js)
   recordCameraOnRelease();
-  forgetInitialRanges(plotContainer);
+  forgetInitialRanges(plotContainer); limitZoomOut(plotContainer);
   if (plotContainer.__azViewportHandler && typeof plotContainer.removeListener === 'function') {
     plotContainer.removeListener('plotly_relayout', plotContainer.__azViewportHandler);
   }
@@ -828,6 +829,7 @@ export function attachViewportTracking(plotContainer, settings) {
   let fixing = false;       // a range set alone under Equal aspect is being completed (axis-fit.js loneRangeKeys)
   const onRelayout = (eventData) => {
     if (!eventData) return;
+    limitDistance(plotContainer);
     const lone = fixing ? null : loneRangeKeys(plotContainer, settings, eventData);
     if (lone) { fixing = true; drawKeys(plotContainer, lone).finally(() => { fixing = false; }); }
     // the scale bar follows the x range on screen and the plot's size
@@ -852,7 +854,7 @@ export function attachViewportTracking(plotContainer, settings) {
   const trackView = (eventData) => {
     if (settings.z) {
       const camera = eventData['scene.camera'];
-      if (camera) settings.viewport3D = roundCamera(camera);
+      if (camera) settings.viewport3D = storedCamera(camera);
       return !!camera;
     }
     // Reset axes / double click: back to the axes Plotly fits
@@ -883,12 +885,14 @@ export function attachViewportTracking(plotContainer, settings) {
   // legend is wider or narrower (a table search that leaves fewer
   // categories). Only then; a restyle leaves the area as it is.
   const onAfterPlot = () => {
+    limitDistance(plotContainer);
     if (!fixing) syncBounds(plotContainer, settings);
     if (plotArea(plotContainer, settings) !== styleArea(settings)) followView();
   };
   plotContainer.__azAreaHandler = onAfterPlot;
   plotContainer.on('plotly_afterplot', onAfterPlot);
   noteZoom();
+  limitDistance(plotContainer);
   refreshScaleBar(plotContainer, settings);
   // the graph drawn: its plot area is known now (the legend's width with
   // it), and a redraw that keeps a zoomed view was drawn with the style for

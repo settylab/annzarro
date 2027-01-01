@@ -122,7 +122,8 @@ COPY_AT = f"{POP} .az-pop-copy-btn >> text=/^Copy at export size$/"
 
 @pytest.fixture
 def page(browser):
-    ctx = browser.new_context(viewport={"width": 1500, "height": 1000}, permissions=["clipboard-read", "clipboard-write"])
+    leave = {"permissions": ["clipboard-read", "clipboard-write"]} if browser.browser_type.name == "chromium" else {}      # no other engine knows these names, and the page keeps the copies itself
+    ctx = browser.new_context(viewport={"width": 1500, "height": 1000}, **leave)
     ctx.set_default_timeout(60000)
     page = ctx.new_page()
     page.errors = []

@@ -11,6 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const S = await import('../../../static/js/utils/score-store.js');
+const { forgetShown } = await import('../../../static/js/utils/derived-sources.js');
 const D = await import('../../../static/js/utils/score-sources.js');
 const N = await import('../../../static/js/utils/score-notices.js');
 const G = await import('../../../static/js/utils/gene-signature.js');
@@ -136,6 +137,27 @@ test('an edit updates the dependants after a short pause, whatever its estimate,
     assert.equal(done.state, 'ready');
     assert.equal(done.values[0], 2);
     assert.ok(states.length > 0, 'the dependant was told');
+});
+
+test('once the files are read anew the score of before is no previous one: who waits gets no value until the new one is there', async () => {
+    const w = world();
+    w.add('s', 'T cell score', ['A', 'B']);
+    const handle = w.sources.watch('s', { kind: 'plot', role: 'color', onChange: () => {} });
+    handle.read();
+    await settle();
+    w.finish(0);
+    await settle();
+    assert.equal(handle.read().values[0], 1);
+    forgetShown();
+    w.store.clear();
+    const seen = [handle.read()];                    // a score that was ready is asked for again as it is looked at
+    await settle();
+    seen.push(handle.read());
+    assert.equal(w.calls.compute.length, 2, 'the case: it is computed again');
+    for (const mid of seen) assert.deepEqual([mid.state === 'updating', !!mid.values], [false, false]);
+    w.finish(1);
+    await settle();
+    assert.deepEqual([handle.read().state, handle.read().values[0]], ['ready', 2]);
 });
 
 test('an edit undone before the pause ends costs nothing', async () => {

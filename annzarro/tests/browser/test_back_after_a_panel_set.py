@@ -20,7 +20,7 @@ def test_a_closed_panel_keeps_the_users_settings_after_a_set_that_opened_it(page
     page.goto(_url(server, _view(["cell-plot-B", C], {"cell-plot-B": plot, C: {**mine, "pointSize": 9}})))
     page.wait_for_selector(f".tile[data-tile-id='{C}'] .js-plotly-plot", timeout=30000)
     until(page, SETTLED)
-    name = f"opens-the-closed-{way}"
+    name = f"opens-the-closed-{page.context.browser.browser_type.name}-{way}"      # one of its own: a stored set is not replaced unasked
     saved = page.evaluate("(n) => window.sessionManager.saveSession(n)", name)
     assert saved["status"] == "success", saved
 

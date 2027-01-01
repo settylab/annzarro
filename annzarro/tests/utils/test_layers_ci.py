@@ -9,22 +9,18 @@ import sys
 import pytest
 import yaml
 
+from annzarro.tests.layers import selection
+from annzarro.tests.utils.test_browser_shards import RELEASE_ZARR_SHARDS, SERVER_SHARDS, SHARDS
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 WF = os.path.join(ROOT, ".github", "workflows")
 CANARY = os.path.join(ROOT, "annzarro", "tests", "layers", "canary-linux.json")
 
 # every cell the old tests.yml matrix ran, now owned by full-suite.yml (L3)
 L3_CELLS = [
-    ("pytest + JS + ESLint (Python 3.11, zarr 2)", "3.11", "-n auto annzarro/tests"),
-    ("pytest + JS + ESLint (Python 3.13)", "3.13", "-n auto annzarro/tests --ignore=annzarro/tests/browser"),
-    ("browser tests 1/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 1/8"),
-    ("browser tests 2/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 2/8"),
-    ("browser tests 3/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 3/8"),
-    ("browser tests 4/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 4/8"),
-    ("browser tests 5/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 5/8"),
-    ("browser tests 6/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 6/8"),
-    ("browser tests 7/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 7/8"),
-    ("browser tests 8/8 (Python 3.13)", "3.13", "annzarro/tests/browser --shard 8/8"),
+    *((f"pytest + JS + ESLint {i}/5 (Python 3.11, zarr 2)", "3.11", f"-n auto annzarro/tests --ignore=annzarro/tests/browser --shard {i}/5") for i in range(1, 6)),
+    *((f"pytest + JS + ESLint {i}/5 (Python 3.13)", "3.13", f"-n auto annzarro/tests --ignore=annzarro/tests/browser --shard {i}/5") for i in range(1, 6)),
+    *((f"browser tests {i}/16 (Python 3.13)", "3.13", f"annzarro/tests/browser --shard {i}/16") for i in range(1, 17)),
 ]
 
 
@@ -39,12 +35,18 @@ def test_full_suite_keeps_every_l3_cell():
 
 
 def test_full_suite_shard_count_matches_the_shard_test():
-    src = open(os.path.join(ROOT, "annzarro", "tests", "utils", "test_browser_shards.py"), encoding="utf-8").read()
-    shards = int(re.search(r"^SHARDS = (\d+)", src, re.M).group(1))
-    for c in load("full-suite.yml")["jobs"]["test"]["strategy"]["matrix"]["include"]:
-        m = re.search(r"--shard \d+/(\d+)", c["pytest"])
-        if m:
-            assert int(m.group(1)) == shards
+    jobs = load("full-suite.yml")["jobs"]
+    cells = jobs["test"]["strategy"]["matrix"]["include"]
+    browser, rest = "annzarro/tests/browser", "-n auto annzarro/tests --ignore=annzarro/tests/browser"
+    sharded = lambda tests, n: [f"{tests} --shard {i}/{n}" for i in range(1, n + 1)]      # noqa: E731
+    # each Python runs everything else once, and 3.13, which has the browsers, the browser directory once
+    for python, wanted in (("3.13", sharded(rest, SERVER_SHARDS) + sharded(browser, SHARDS)), ("3.11", sharded(rest, SERVER_SHARDS))):
+        assert [c["pytest"] for c in cells if c["python"] == python] == wanted
+    assert all(c.get("lint") and (c.get("browser") or c.get("zarr2")) for c in cells if rest in c["pytest"]), "a file's shard moves with the times: each has what any file needs"
+    release = jobs["release-zarr"]
+    assert release["strategy"]["matrix"]["shard"] == [f"{i}/{RELEASE_ZARR_SHARDS}" for i in range(1, RELEASE_ZARR_SHARDS + 1)]
+    assert "--shard ${{ matrix.shard }}" in release["steps"][-1]["run"]
+    assert jobs["test"]["strategy"]["fail-fast"] is False and release["strategy"]["fail-fast"] is False
 
 
 def test_l3_is_not_triggered_by_ordinary_pull_requests_alone():
@@ -82,11 +84,19 @@ def test_the_release_zarr_job_runs_the_python_suite_on_3_11_with_the_pinned_zarr
     assert "release-zarr" in jobs["verdict"]["needs"], "the tag guard reads the verdict, which must wait for it"
     assert "partial != 'true'" in job["if"], "dispatched partial runs skip it"
     assert "release-zarr" not in load("tests.yml")["jobs"], "too slow for L1"
-    assert job["name"] == "pytest (Python 3.11, release zarr)"
+    assert job["name"] == "pytest ${{ matrix.shard }} (Python 3.11, release zarr)"
     text = json.dumps(job)
     assert '"python": "3.11"' in text and "zarr==${RELEASE_ZARR}" in text and job["env"]["RELEASE_ZARR"] == "3.1.6"
     assert "--ignore=annzarro/tests/browser" in text and "--ignore=annzarro/tests/e2e" in text, "no browsers in this job"
     assert '"browser": "false"' in text
+
+
+def test_the_windows_port_is_asked_on_windows_and_stops_no_run():
+    jobs = load("full-suite.yml")["jobs"]
+    job = jobs["windows-port"]
+    assert job["runs-on"] == "windows-latest" and job["continue-on-error"] is True
+    assert "windows-port" not in jobs["verdict"]["needs"], "read by hand before a tag"
+    assert "partial != 'true'" in job["if"] and "annzarro/tests/server/test_windows_port.py" in json.dumps(job)
 
 
 def test_tests_yml_matrix_cells_are_not_the_old_ones_but_all_moved():
@@ -159,3 +169,22 @@ def test_canary_ids_exist_in_the_suite():
     missing = [i for i in ids if i not in collected]
     assert not missing, missing
 
+
+def _listed(name):
+    path = os.path.join(os.path.dirname(CANARY), name)
+    if name != "l1.json":
+        with open(path, encoding="utf-8") as fh:
+            return {one["id"] for one in json.load(fh)["tests"]}
+    return {i for lane in ("python", "browser") for i in selection.read_manifest(f"{path}:{lane}")}
+
+
+@pytest.mark.parametrize("name", ["l1.json", "canary-linux.json"])
+def test_every_test_that_a_list_names_exists(name):
+    """A test that was renamed, or whose cases have other names now, is found here and not first on GitHub."""
+    pytest.importorskip("zarr", minversion="3", reason="zarr 2 has no cases of format 3")
+    pytest.importorskip("playwright")
+    listed = _listed(name)
+    out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", *sorted({i.split("::")[0] for i in listed})],
+                         cwd=ROOT, capture_output=True, text=True, timeout=600, env={k: v for k, v in os.environ.items() if k != "ANNZARRO_BROWSERS"}).stdout
+    there = set(out.splitlines())
+    assert listed and not listed - there, sorted(listed - there)

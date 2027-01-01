@@ -83,7 +83,7 @@ from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Se
 
 import numpy as np
 
-from . import cost_limits, matrix_kind
+from . import axis_length, cost_limits, matrix_kind
 from annzarro.utils.host_words import hw
 
 logger = logging.getLogger(__name__)
@@ -1890,6 +1890,8 @@ def plan(reader, dataset_path: str, recipe: Recipe, binning: str = "detection") 
     up_names, down_names = list(recipe.genes), list(recipe.down)
     genes = up_names + down_names
     var_names = reader.get_cell_gene_names(dataset_path, "genes") if genes else []
+    if genes and "genes" in reader.numbered(dataset_path):
+        raise ScoreError(400, "no_gene_names", axis_length.NO_LIST)       # a list may hold numbers that mean other genes
     with open_source(reader, dataset_path, recipe.input) as source:
         if genes and len(var_names) != source.n_var:
             raise ScoreError(500, "read_failed", f"The gene names ({len(var_names)}) do not match "

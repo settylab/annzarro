@@ -255,18 +255,32 @@ export function filterGate(items) {
 }
 
 /**
+ * What stands between a filter on the cells' names and its rows while those names stay on the server (utils/remote-names.js): they are all loaded
+ * for it, and until then a condition would be answered from the few that are in the browser. Null where it names no cell, or the names are here.
+ * @param {Object} config - the table's filter
+ * @param {Object|undefined} list - the list of cells the table's rows are of
+ * @returns {null|Object} as `filterGate`
+ */
+export function namesGate(config, list) {
+    if (!list || list.allLoaded !== false || !list.canLoadAll || !conditionsOf(config).some((node) => node.origData === '_index' && node.condition)) return null;
+    return { state: list.failed ? 'failed' : 'waiting', reason: 'score', title: 'Cell ID', scoreState: list.failed ? 'failed' : 'reading', columns: 1,
+        detail: list.failed ? `The cell names could not be loaded: ${list.failed}. Change the filter to try again.` : '',
+        words: { the: 'the cell names', none: 'no names', ready: 'the cell names are loaded' } };
+}
+
+/**
  * The words of a table whose rows are held because its filter reads a score that is not ready.
  * @param {{state: string, title: string, scoreState: string, detail: string}} gate - from filterGate
  * @returns {{headline: string, text: string}}
  */
 export function describeHeldRows(gate) {
-    const t = `'${gate.title}'`;
+    const t = `'${gate.title}'`, on = gate.title ? ` on ${t}` : '';
     const w = gate.words || SCORE_WORDS;
     if (gate.state === 'waiting') {
         return { headline: `Filter on ${t} not applied yet.`,
             text: gate.scoreState === 'awaiting' ? `Rows appear when ${t} is computed.` : `Rows appear when ${w.ready}.` };
     }
-    return { headline: `Filter on ${t} not applied.`, text: gate.detail || `${t} has ${w.none}.` };
+    return { headline: `Filter${on} not applied.`, text: gate.detail || `${t} ${/^not /.test(w.none) ? 'is' : 'has'} ${w.none}.` };
 }
 
 /**

@@ -23,6 +23,7 @@ from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: 
 from annzarro.tests.browser.table_columns import SURFACE, add_column, apply_columns, open_columns, remove_column, wait_table_ready  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
+from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 from annzarro.tests.server.test_focus_rows import _array, _dataframe  # noqa: E402
 from annzarro.tests.zarr_compat import open_group  # noqa: E402
 
@@ -33,6 +34,7 @@ BOX = f"#table-container-{TID}"
 BUTTON = f"#columns-btn-{TID}"
 SAVED = "(id) => window.PanelManager.getPanel(id).getConfig().columns.map(c => c.key + (c.column ? ':' + c.column : ''))"
 HEADS = "(box) => [...document.querySelectorAll(box + ' .dataTables_scrollHead th')].map(th => th.textContent.trim())"
+ROWS = "(box) => [...document.querySelectorAll(box + ' .dataTables_scrollBody tbody tr')].map(tr => [...tr.cells].map((td, i) => i ? Number(td.textContent) : td.textContent.trim()))"
 UNDO = f'.tile[data-tile-id="{TID}"] .table-undo'
 OBS = "**/api/v1/data/obs?*"
 
@@ -104,9 +106,8 @@ def _count_builds(page):
     page.evaluate("() => { window.__builds = 0; jQuery(document).on('init.dt.count', () => { window.__builds++; }); }")
 
 
-def test_columns_go_in_by_keyboard_alone_with_one_table_build_for_the_burst(page, served):
+def test_columns_go_in_by_keyboard_alone(page, served):
     _open(page, served)
-    _count_builds(page)
     page.focus(BUTTON)
     page.keyboard.press("Enter")
     page.wait_for_selector(f"{SURFACE} .az-sf-field:focus")
@@ -116,10 +117,49 @@ def test_columns_go_in_by_keyboard_alone_with_one_table_build_for_the_burst(page
         assert "az-sf-field" in _field(page), "the field keeps the focus after a column is added"
     _head_count(page, 6)
     assert page.evaluate(SAVED, TID) == ["n00", "n01", "n20", "n21", "n22"], "a new column goes last"
-    assert page.evaluate("() => window.__builds") == 1
+    until(page, "(box) => !document.querySelector(box + ' .dataTables_scrollBody tbody').textContent.includes('\u2026')", BOX)     # a column still being read shows it
+    rows = page.evaluate(ROWS, BOX)
+    assert rows and all(numbers == [int(cell[1:]) + k for k in (0, 1, 20, 21, 22)] for cell, *numbers in rows), rows[:3]
     page.keyboard.press("Escape")
     page.wait_for_selector(SURFACE, state="detached")
     assert page.evaluate("(b) => document.activeElement === document.querySelector(b)", BUTTON)
+
+
+def _enter_at_once(page, *names):
+    """A name and Enter for each column in one step of the page: no timer runs in between, however slow the machine is."""
+    page.evaluate("""([field, names]) => {
+        const input = document.querySelector(field);
+        for (const name of names) {
+            input.value = name;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        }
+    }""", [f"{SURFACE} .az-sf-field", names])
+
+
+def _builds_stay(page, n):
+    expect_stays(lambda: page.evaluate("() => window.__builds") == n, "a build too many comes from a timer, 250 ms after the last edit", page=page, seconds=0.8)
+
+
+def test_a_burst_of_columns_builds_the_table_once(page, served):
+    _open(page, served)
+    _count_builds(page)
+    open_columns(page, TID)
+    _enter_at_once(page, "n20", "n21", "n22")
+    _head_count(page, 6)
+    assert page.evaluate(SAVED, TID) == ["n00", "n01", "n20", "n21", "n22"]
+    _builds_stay(page, 1)
+
+
+def test_columns_added_after_a_build_go_into_one_more(page, served):
+    _open(page, served)
+    _count_builds(page)
+    open_columns(page, TID)
+    _enter_at_once(page, "n20")
+    _head_count(page, 4)
+    _enter_at_once(page, "n21", "n22")
+    _head_count(page, 6)
+    _builds_stay(page, 2)
 
 
 def test_a_range_and_the_all_row_are_each_one_undo_step(page, served):

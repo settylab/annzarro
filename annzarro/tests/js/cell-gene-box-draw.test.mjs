@@ -128,6 +128,8 @@ test('the hover holds every number of the design, for a box and for a box with o
     assert.ok(boxHover({ label: 'A', record: record([]), count: 3 }, 0).includes('No value'));
     const cells = boxHover({ label: 'G', record: record([0, 0, 0, 1, 2, 0, 0, 0]), count: 8, unit: 'cells' }, 0);
     assert.ok(cells.includes('0 in 75% of cells'), cells);
+    const one = boxHover({ label: 'G', record: record([0, ...line(4999, 1)]), count: 5000, unit: 'cells' }, 0);
+    assert.ok(one.includes('0 in 0.02% of cells'), one);
     const range = boxHover({ label: 'A', record: record([1, 2, 3, 40]), count: 4 }, 0, { whiskers: 'range' });
     assert.ok(!range.includes('whisker'));
 });
@@ -195,4 +197,20 @@ test('All values on boxes that hold only their record (single cells) draws the o
     const outliers = boxFigure({ mode: 'box', boxes: 'gene_cells', items: one, box: { points: 'outliers' } });
     assert.deepEqual(traceOf(all, 'points').y, traceOf(outliers, 'points').y);
     assert.deepEqual(traceOf(all, 'points').y, [100]);
+});
+
+test('Min to max: boxes made from the server\'s records end at their lowest and highest value, one without a value stays empty, and the records are not touched', async () => {
+    globalThis.document ??= { addEventListener() {}, dispatchEvent: () => true, documentElement: { getAttribute: () => null, dataset: {} } };
+    const { createBoxViews } = await import('../../../static/js/panels/cell-gene/box-views.js');
+    const made = [{ label: 'far', record: record([...line(50), 90]), count: 51, unit: 'cells' }, { label: 'none', record: record([NaN, NaN]), count: 2, unit: 'cells' }];
+    const of = (whiskers) => createBoxViews({ config: () => ({ mode: 'box', box: { whiskers } }), dom: () => ({ plot: { clientWidth: 900, clientHeight: 600 } }), axisId: () => '', plan: () => ({}) })
+        .boxesFigure(made, [], { arrangement: 'gene_cells', valueTitle: 'v', labels: true });
+    const before = JSON.stringify(made), { figure, model } = of('range'), [far, none] = model.boxView.items.map((item) => item.record);
+    assert.deepEqual([far.lower, far.upper, far.nBelow, far.nAbove], [0, 90, 0, 0]);
+    assert.deepEqual([none.n, none.nBelow, none.nAbove], [0, 0, 0]);
+    assert.equal(hi(traceOf(figure, 'whiskers').y.filter(Number.isFinite)), 90);
+    assert.equal(traceOf(figure, 'points').y.length, 0);
+    assert.equal(traceOf(figure, 'whiskers').x.some((x) => x > 0.5), false, 'nothing is drawn for the empty box');
+    assert.equal(JSON.stringify(made), before);
+    assert.equal(traceOf(of('tukey').figure, 'points').y.length, 1, 'the choice taken back');
 });

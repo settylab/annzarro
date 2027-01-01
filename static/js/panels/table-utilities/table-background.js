@@ -19,11 +19,14 @@ import { sourceKeyMissing } from '../../utils/structure-keys.js';
 import { tableCheck, refusalPanel } from '../../utils/memory-guard-ui.js';
 import { loadTableData, initializeDataTable, releaseTable, getColumnKey } from './table-data.js';
 import { selectionStands } from './table-selection.js';
-import { TableColumns, tileOnScreen } from './table-columns.js';
+import { TableColumns } from './table-columns.js';
+import { dependantSeen, tileOnScreen } from './table-on-screen.js';
 import { getColumnDisplayName } from './column-read.js';
 import { usedColumns, notReadyText } from '../../utils/score-column.js';
 import { dependsOn, usersOf, setReferenceHost } from '../../utils/panel-references.js';
 import { tableHalfOf } from '../../utils/table-source.js';
+import { refusedIn } from '../../utils/saved-names.js';
+import { refusal } from './table-filter-words.js';
 
 const TABLE_KINDS = new Set(['cell-table', 'gene-table']);
 
@@ -92,6 +95,8 @@ export async function buildSelection({ id, kind, config, signal, check, enter })
         const entry = TableColumns.entry(settings._tableId, column);
         if (!entry || !entry.reader.view.hasValues) throw new Error(notReadyText(column, entry && entry.snap));
     }
+    const refused = refusedIn(settings.searchBuilderConfig, TableColumns.namesOf(settings._tableId, settings.columns));
+    if (refused) throw new Error(refusal(refused).slice(0, -1));
     // the step below cannot be interrupted: last look at whether anyone still wants it
     // the last step cannot be interrupted: the resolver says so first and lets the page paint it
     if (enter) await enter(); else check();
@@ -186,7 +191,8 @@ const host = {
         if (!found) return null;
         // a closed table's columns are read for the dependants that can be seen
         const config = found.panel.getConfig();
-        const gate = TableColumns.gateOf(id, config, open ? {} : { visible: () => TableResolver.wantedBy(id).some(onScreen) });
+        if (open) TableColumns.use(id, found.kind === 'cell-table' ? 'cells' : 'genes');        // who asks before the table loads makes its columns be read
+        const gate = TableColumns.gateOf(id, config, open ? {} : { visible: () => dependantSeen(id) });
         // an open table still reading its columns, with the selection it kept still good: it is read as one being opened
         return gate && open && gate.state === 'waiting' && selectionStands(id, config) ? { ...gate, reason: 'opening' } : gate;
     },
@@ -196,7 +202,7 @@ const host = {
     build: buildSelection,
     publish(id, selection) {
         const found = panelOf(id);
-        if (found && typeof found.panel.setClosedSelection === 'function') found.panel.setClosedSelection(selection);
+        return !!found && typeof found.panel.setClosedSelection === 'function' && found.panel.setClosedSelection(selection);
     },
     notify(id, kind) {
         const pm = window.PanelManager;
@@ -207,6 +213,7 @@ const host = {
 };
 
 TableResolver.host = host;
+TableColumns.setTellReaders((id, rows) => host.notify(id, rows === 'genes' ? 'gene-table' : 'cell-table'));
 
 // The page's panels, open or closed, as the reference graph sees them (utils/panel-references.js)
 setReferenceHost({

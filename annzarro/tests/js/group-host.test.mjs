@@ -17,7 +17,7 @@ const { ledger } = await import('../../../static/js/utils/memory-guard-ui.js');
 
 const CELLS = ['c0', 'c1', 'c2', 'c3', 'c4'];
 Object.assign(DataManager, {
-    getCurrentDataset: () => 'd.zarr', getCells: () => CELLS, getSubsetParam: () => null, getGenes: () => [], isDatasetLoaded: () => false
+    getCurrentDataset: () => 'd.zarr', datasetHeld: () => 'd.zarr', getCells: () => CELLS, getSubsetParam: () => null, getGenes: () => [], isDatasetLoaded: () => false
 });
 
 const recipe = { version: 1, partitionings: [{ source: { type: 'obs', key: 'cell_type' } }] };
@@ -110,6 +110,23 @@ test('codes are held on the ledger, pinned while a consumer on screen holds them
     assert.equal(codesHolding(), undefined, 'released with the last');
 });
 
+test('what stands before a table does not bring the title of its column: the grouping keeps its own', async () => {
+    const { TableResolver } = await import('../../../static/js/utils/table-resolver.js');
+    const panels = globalThis.PanelManager, was = TableResolver.gate;
+    const table = { getId: () => 'cell-table-1', getType: () => 'cell-table', getTitle: () => 'Table 1', getConfig: () => ({}) };
+    globalThis.PanelManager = { ...panels, getPanel: (id) => (id === 'cell-table-1' ? table : panels.getPanel(id)) };
+    try {
+        for (const [state, title] of [['refused', undefined], ['failed', undefined], ['ask', 'kind']]) {
+            TableResolver.gate = () => ({ state, reason: 'score', title: 'kind', scoreState: state, detail: 'What the table says.', columns: 1 });
+            const { gate } = G.tableMembership('cell-table-1', 'cell-plot-T');
+            assert.deepEqual([gate.state, gate.reason, gate.title, gate.message], [state, 'score', title, 'What the table says.']);
+        }
+    } finally {
+        TableResolver.gate = was;
+        globalThis.PanelManager = panels;
+    }
+});
+
 test('the host hooks are filled once: a grouping panel is a source, anything else is not', () => {
     const { sources } = G.groupSources();
     const h = sources.watch('cell-plot-A', { consumer: { kind: 'plot', role: 'color', panelId: 'cell-plot-B' }, option: { codes: true },
@@ -119,4 +136,11 @@ test('the host hooks are filled once: a grouping panel is a source, anything els
     assert.equal(G.titleOfPanel('cell-grouping-1'), 'Grouping 1');
     assert.equal(G.sourceTitleOf({ type: 'obs', key: 'cell_type' }), undefined, 'a column has no panel title');
     assert.equal(G.cycleIds('cell-grouping-1'), null);
+});
+
+test('the header Refresh forgets the scores with the groups: the disk was read again', async () => {
+    const { scores } = await import('../../../static/js/utils/score-source.js'), { cache } = scores().store;
+    cache.put('a score', { values: new Float32Array(4), header: {} });
+    G.forgetGroupResults();
+    assert.equal(cache.size, 0);
 });

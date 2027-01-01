@@ -2,7 +2,7 @@
 // history entry, and what a step changes on screen (utils/url-history.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHistoryPolicy, diffViews, layoutStep, viewOf, viewDiffers, viewsMatch, unrecordedChange, openingEntry, stableStringify, comparable, MERGE_MS } from '../../../static/js/utils/url-history.js';
+import { createHistoryPolicy, diffViews, layoutStep, viewOf, viewDiffers, viewsMatch, unrecordedChange, openingEntry, holdsView, stableStringify, comparable, MERGE_MS } from '../../../static/js/utils/url-history.js';
 
 const run = (policy, steps) => steps.map(([now, path, capped]) => {
     const how = policy.decide({ now, path });
@@ -308,4 +308,26 @@ test('a size without a switch is the user\'s: Cell Count keeps its points\' size
     }
     assert.equal(comparable({ pointSize: 9, autoPointSize: true }).pointSize, undefined, "the switch is on: the size is the page's own");
     assert.equal(comparable({ pointSize: 9, autoPointSize: false }).pointSize, 9);
+});
+
+test('a kept view holds a link only with all that the link names: cells, panels, settings, zoom and focus', () => {
+    const of = (config, more = {}) => ({ layout: { hierarchy: [{ type: 'tile', id: 'p' }], controlState: { p: true }, panelConfigs: { p: config } }, ...more });
+    const x = { type: 'obsm', key: 'X_umap', column: '0' }, link = of({ x, pointSize: 9, autoPointSize: false });
+    const drawn = (more, rest) => of({ x: { ...x, history: { obsm: { key: null } } }, pointSize: 9, autoPointSize: false, showGrid: true, viewport2D: null, ...more }, { constants: { focusedCell: 'c0' }, ...rest });
+    assert.equal(holdsView(drawn(), link), true, 'the page filled in the rest');
+    assert.equal(holdsView(drawn({}, { subset: null }), link), true, 'no cells named is every cell');
+    assert.equal(holdsView(drawn({ pointSize: 3 }), link), false, 'another size');
+    assert.equal(holdsView(drawn({}, { subset: { max_cells: 5 } }), link), false, 'other cells');
+    assert.equal(holdsView(drawn(), { ...link, constants: { focusedCell: 'c7' } }), false, 'another focus');
+    assert.equal(holdsView(drawn(), of({ x, viewport2D: { xrange: [0, 1], yrange: [0, 1] } })), false, 'a zoom');
+    assert.equal(holdsView(drawn(), { ...link, layout: { ...link.layout, hierarchy: [{ type: 'tile', id: 'q' }] } }), false, 'another panel');
+    assert.equal(holdsView(null, link), false, 'a session without a view');
+});
+
+test('a view that was not opened: opened after all it is no step, whatever the page filled in; another one is', () => {
+    const of = (config, rest = {}) => ({ layout: { hierarchy: [{ type: 'tile', id: 'p' }], panelConfigs: { p: config } }, ...rest });
+    const snap = { path: 'a.zarr', json: JSON.stringify(of({ fontSize: 14 })), held: true }, asked = (view, path = 'a.zarr') => openingEntry({ written: false, snap, path, view });
+    assert.equal(asked(of({ fontSize: 14, showLegend: true })), null);
+    assert.equal(asked(of({ fontSize: 18, showLegend: true })), snap);
+    assert.equal(asked(of({ fontSize: 14 }), 'b.zarr'), snap);
 });

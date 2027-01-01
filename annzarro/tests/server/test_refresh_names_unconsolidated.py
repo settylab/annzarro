@@ -4,6 +4,7 @@ zarr 3's use_consolidated=False covered the root group only; a child group read 
 consolidated listing and answered no members, so /data/genes was [] and a Gene Plot said the
 dataset reported no gene names (the flow docs/deployment/analyst-workflow.md describes).
 """
+import json
 import os
 import shutil
 
@@ -116,12 +117,51 @@ def test_the_listing_is_a_few_reads_and_the_fallback_one_per_node(tmp_path):
 
     def reads(wrap):
         Counting.gets = 0
-        store = Counting(str(path), read_only=True)
-        root = (zarr.open_group(unconsolidated._WithoutListing(store), mode="r", use_consolidated=False) if wrap
-                else zarr.open_group(store, mode="r"))
+        root = (zarr.open_group(unconsolidated.own_members(Counting)(str(path), read_only=True), mode="r", use_consolidated=False) if wrap
+                else zarr.open_group(Counting(str(path), read_only=True), mode="r"))
         for name in ("obs", "var"):
             for key in root[name].keys():
                 root[name][key].shape
         return Counting.gets
 
     assert reads(False) < 20 and reads(True) > 400
+
+
+def without_a_listing(path, full=False):
+    """The store at ``path`` as somebody leaves it who takes the listing of its root away: its groups keep the empty one zarr 3 wrote for each.
+    ``full``: or each its own members, as one who consolidated them one by one."""
+    listed, empty = os.path.join(path, ".zmetadata"), {"kind": "inline", "must_understand": False, "metadata": {}}
+    if os.path.exists(listed):
+        os.remove(listed)
+    for folder, _, files in os.walk(path):
+        for name in {".zgroup", "zarr.json"} & set(files):
+            with open(os.path.join(folder, name)) as f:
+                doc = json.load(f)
+            if doc.get("node_type", "group") == "group":
+                doc.pop("consolidated_metadata", None) if folder == path else doc.update(consolidated_metadata=empty)
+                with open(os.path.join(folder, name), "w") as f:
+                    json.dump(doc, f)
+    for name in ("obs", "var") if full else ():
+        zarr.consolidate_metadata(path, path=name)
+
+
+@pytest.mark.parametrize("fmt", [2, 3])
+def test_a_store_that_lost_its_listing_has_its_names_and_columns(server, tmp_path, fmt):
+    """Without a Refresh, on the first opening."""
+    if fmt == 3 and not ZARR3:
+        pytest.skip("needs zarr >= 3")
+    path, bare = _store(tmp_path, fmt), str(tmp_path / "bare.zarr")
+    shutil.copytree(path, bare)
+    without_a_listing(bare)
+
+    def said(route):
+        whole, one = (server.get("/api/v1/data/" + route, query_string={"dataset_path": p}) for p in (path, bare))
+        assert whole.status_code == one.status_code == 200, (route, whole.status_code, one.status_code)
+        return whole.get_json(), one.get_json()
+    for route in ("genes", "cells"):
+        whole, one = said(route)
+        assert one[route] == whole[route] and not one[route][0].isdigit(), route
+    whole, one = said("dataset_structure")
+    print("STRUCTURE", {k: one.get(k) for k in ("obsm", "layers")})
+    for part in ("obs", "var", "obsm", "layers"):
+        assert whole[part] and one.get(part) == whole[part], part

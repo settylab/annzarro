@@ -1,7 +1,6 @@
 /**
- * The shared Plot options pop-over (WP-5a; design note options-ux-080 sections 2f, 4 and 5; operator decisions 25, 30
- * and 33): one renderer of options-schema.js on the pop-over primitive (ui/popover.js), with each kind's defaults, for
- * the Cell-Gene Plot and the Cell Count Plot. WP-5b puts the Cell Plot and Gene Plot on it.
+ * The shared Plot options pop-over (WP-5a; design note options-ux-080 sections 2f, 4 and 5; operator decisions 25, 30 and 33): one renderer of
+ * options-schema.js on the pop-over primitive (ui/popover.js), with each kind's defaults, for the Cell-Gene Plot, the Cell Count Plot, the Cell Plot and the Gene Plot.
  *
  * WHAT IT SHOWS, top to bottom (`ORDER` of the schema): Presets (Default, Publication, Bare: one step each), Text, Background, Axes, the panel's own sections, Legend,
  * Margins, Export, Apply. Each section folds (`<details>`; folding inside the pop-over moves nothing in the panel), its
@@ -11,8 +10,7 @@
  *    box commits on change or Enter; empty is the default. A colour that follows the app theme has Auto.
  *  - A panel section is fields of the schema (`registerPanelFields`) or an element the panel made (`sections[id].element`,
  *    the Cell Count Plot's own controls), moved into the pop-over while it is open.
- *  - Export: PNG, SVG, JPEG and WEBP through exportPlot (plot-aesthetics-menu.js), at the size set or the size on screen,
- *    2x unless switched off; Download CSV.
+ *  - Export: PNG, SVG, JPEG and WEBP through exportPlot (plot-aesthetics-menu.js), at the size set or the size on screen, 2x unless switched off; Download CSV.
  *  - Apply: the look to the other plots of the kind (after a question in place), and the session default
  *    (utils/session-style.js): make this plot's look the default, or go back to the built-in one.
  *
@@ -25,6 +23,7 @@
  *   po.update();   // the configuration or the drawing changed
  *   po.destroy();
  */
+import { answerButton } from '../../ui/card-dialog.js';
 import { createPopover } from '../../ui/popover.js';
 import { bindNativeDrag } from './slider-gesture.js';
 import {
@@ -307,7 +306,7 @@ export function mountPlotOptions(ctx) {
     const eid = (base) => (ctx.ids ? `${base}-${panelId}` : null);
     const applyBtn = el('button', { type: 'button', id: eid('apply-others'), class: 'btn btn-sm btn-outline-secondary az-pop-apply-others' }, `Apply to other ${name} plots`);
     const askText = el('span', { class: 'az-pop-help', id: eid('apply-others-text') });
-    const askYes = el('button', { type: 'button', id: eid('apply-others-yes'), class: 'btn btn-sm btn-primary az-pop-apply-yes' }, 'Apply');
+    const askYes = el('button', { type: 'button', id: eid('apply-others-yes'), class: 'btn btn-sm btn-primary az-pop-apply-yes' }, 'Apply'), yes = answerButton(askYes);
     const askNo = el('button', { type: 'button', id: eid('apply-others-no'), class: 'btn btn-sm btn-outline-secondary az-pop-apply-no' }, 'Cancel');
     const ask = el('div', { class: 'az-pop-ask', id: eid('apply-others-ask'), hidden: true }, askText, el('span', { class: 'az-pop-ask__buttons' }, askYes, askNo));
     const applyDone = el('div', { class: 'az-pop-help az-pop-apply-done', id: eid('apply-others-done'), role: 'status', aria: { live: 'polite' } });
@@ -320,14 +319,15 @@ export function mountPlotOptions(ctx) {
         applyDone.textContent = '';
         if (!n) { applyDone.textContent = `There are no other ${name} plots.`; return; }
         askText.textContent = `Replace the look of ${n} other plot${n === 1 ? '' : 's'} with this one's?`;
-        ask.hidden = false;
-        applyBtn.hidden = true;
+        ask.hidden = false; applyBtn.hidden = true;
+        yes.ask(true);
         askYes.focus();
     });
+    applyBtn.addEventListener('keydown', (e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); });      // a held key asks nothing
     askNo.addEventListener('click', () => { ask.hidden = true; applyBtn.hidden = false; applyBtn.focus(); });
     askYes.addEventListener('click', () => {
-        ask.hidden = true;
-        applyBtn.hidden = false;
+        if (!yes.counts()) return;
+        ask.hidden = true; applyBtn.hidden = false;
         const n = ctx.others ? ctx.others.run() : applyToOthers();
         applyDone.textContent = `Applied to ${n} plot${n === 1 ? '' : 's'}.`;
         applyBtn.focus();

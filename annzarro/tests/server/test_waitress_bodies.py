@@ -5,7 +5,7 @@ import io
 import threading
 
 import pytest
-from flask import Response, jsonify
+from flask import Flask, Response, jsonify, send_from_directory
 
 from annzarro.server import access
 from annzarro.server.core import create_app
@@ -55,13 +55,101 @@ def test_closing_the_reply_closes_the_applications_body():
     assert body.closed
 
 
-def test_a_file_wrapper_is_handed_on_whole():
-    class FileWrapper:
-        filelike = io.BytesIO(b"x")
+def test_a_reply_that_is_a_list_and_no_file_is_still_cut_into_pieces():
+    out = _SliceLargeBodies(lambda environ, start_response: [b"x" * 25], 10)({}, lambda *a: None)
+    assert [len(p) for p in out] == [10, 10, 5]
 
-    wrapper = FileWrapper()
-    out = _SliceLargeBodies(lambda environ, start_response: wrapper, 10)({}, lambda *a: None)
-    assert out is wrapper
+
+def _file_reply(file, size, wrapper=None):
+    """What the middleware hands on where the application answers with the server's file wrapper around ``file``."""
+    from waitress.buffers import ReadOnlyFileBasedBuffer
+    environ = {"wsgi.file_wrapper": ReadOnlyFileBasedBuffer if wrapper is None else wrapper}
+    body = ReadOnlyFileBasedBuffer(file, 4)
+    return body, _SliceLargeBodies(lambda environ, start_response: body, size)(environ, lambda *a: None)
+
+
+@pytest.mark.parametrize("length", [0, 1, 9, 10])
+def test_a_file_of_at_most_one_piece_is_handed_on_as_its_bytes_and_closed(length):
+    file = io.BytesIO(bytes(range(length)))
+    _, out = _file_reply(file, 10)
+    assert out == [bytes(range(length))] and file.closed
+
+
+@pytest.mark.parametrize("length", [11, 100])
+def test_a_larger_file_goes_on_as_before_from_where_it_stood(length):
+    file = io.BytesIO(b"..." + bytes(range(length)))
+    file.seek(3)
+    _, out = _file_reply(file, 10)
+    pieces = list(out)
+    assert [len(p) for p in pieces[:-1]] == [4] * (len(pieces) - 1) and b"".join(pieces) == bytes(range(length))
+    out.close()
+    assert file.closed
+
+
+def test_a_file_that_cannot_be_turned_back_is_not_read():
+    class Once(io.BytesIO):
+        def seekable(self):
+            return False
+
+    file = Once(b"abc")
+    _, out = _file_reply(file, 10)
+    assert file.tell() == 0 and b"".join(out) == b"abc"
+
+
+def test_a_file_that_fails_at_the_read_is_closed():
+    class Fails(io.BytesIO):
+        def read(self, *a):
+            raise OSError("no more")
+
+    file = Fails(b"abc")
+    with pytest.raises(OSError, match="no more"):
+        _file_reply(file, 10)
+    assert file.closed
+
+
+@pytest.mark.parametrize("wrapper", [lambda file, block: None, False], ids=["a function", "none"])
+def test_a_server_without_a_class_for_files_is_left_as_it_was(wrapper):
+    file = io.BytesIO(b"abc")
+    _, out = _file_reply(file, 10, wrapper)
+    assert file.tell() == 0 and b"".join(out) == b"abc"
+
+
+@pytest.fixture
+def two_servers(tmp_path):
+    """One application with a small and a large file, served by waitress without the middleware and with it."""
+    waitress = pytest.importorskip("waitress")
+    (tmp_path / "small.js").write_bytes(b"let a = 1;\n" * 500)
+    (tmp_path / "large.js").write_bytes(bytes(range(251)) * 1000)
+    app = Flask(__name__)
+
+    @app.route("/<name>")
+    def _file(name):
+        return send_from_directory(tmp_path, name)
+
+    servers = [waitress.create_server(each, host="127.0.0.1", port=0, threads=4) for each in (app, _SliceLargeBodies(app, 64 * 1024))]
+    for server in servers:
+        threading.Thread(target=server.run, daemon=True).start()
+    yield [server.effective_port for server in servers]
+    for server in servers:
+        server.close()
+
+
+@pytest.mark.parametrize("name", ["small.js", "large.js", "missing.js"])
+def test_a_file_is_answered_to_the_byte_and_header_as_without_the_middleware(two_servers, name):
+    def ask(port, method="GET", **headers):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        conn.request(method, "/" + name, headers=headers)
+        reply = conn.getresponse()
+        try:
+            return reply.status, sorted((k, v) for k, v in reply.getheaders() if k != "Date"), reply.read()
+        finally:
+            conn.close()
+
+    etag = dict(ask(two_servers[0])[1]).get("ETag", '"x"')
+    for method, headers in [("GET", {}), ("HEAD", {}), ("GET", {"Range": "bytes=10-99"}), ("GET", {"Range": "bytes=999999999-"}),
+                            ("GET", {"If-None-Match": etag}), ("GET", {"Accept-Encoding": "gzip"})]:
+        without, with_it = (ask(port, method, **headers) for port in two_servers)
+        assert with_it == without, (method, headers)
 
 
 @pytest.fixture

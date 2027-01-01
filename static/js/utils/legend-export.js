@@ -63,8 +63,8 @@ export function unclipLegend(svg, fullLayout) {
         svg.setAttribute('height', String(grown));
         const vb = (svg.getAttribute('viewBox') || '').split(/[ ,]+/).map(Number);
         if (vb.length === 4 && vb.every(Number.isFinite)) svg.setAttribute('viewBox', `${vb[0]} ${vb[1]} ${vb[2]} ${vb[3] + extra}`);
-        // the white behind the plot (the snapshot's own rect) grows with it
-        const back = svg.querySelector(':scope > rect[fill][width][height]');
+        // the background behind the plot (Plotly's, or the snapshot's own rect) grows with it
+        const back = svg.querySelector(':scope > rect[width][height]');
         if (back && parseFloat(back.getAttribute('height')) === height) back.setAttribute('height', String(grown));
     }
     return extra;

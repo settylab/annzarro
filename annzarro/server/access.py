@@ -90,18 +90,21 @@ non-admin is answered 503 ``access_unavailable`` on the data routes until an
 admin repairs it (:func:`unavailable_reply`); admins keep working.
 """
 
+import contextlib
 import logging
 import os
 import threading
 import time
 import unicodedata
 import urllib.parse
+from functools import partial
 
-from flask import current_app, g, has_request_context, jsonify, request
+from flask import current_app, g, has_app_context, has_request_context, jsonify, request
 
 from ..core.remote import _Prefix, get_remote_policy, is_remote_path, validate_remote_url
-from . import atomic_store, confinement, permissions
+from . import atomic_store, confinement, disk_looks, permissions
 from annzarro.utils.host_words import hw
+from annzarro.utils.real_place import lasting, real_place
 
 logger = logging.getLogger(__name__)
 
@@ -149,6 +152,8 @@ GRANT_KINDS = ("dir", "store", "remote")
 #: Seconds a user's grants stay resolved (``realpath``) before they are resolved again, so a
 #: link re-pointed while the server runs cannot keep covering the old target for long.
 RESOLVE_TTL_S = 2.0
+#: chosen: seconds an administrator's view waits for the disks of the data folders
+ANSWER_S = 3
 
 
 def principals_of(user):
@@ -287,14 +292,19 @@ def canonical_spelling(path):
 
     ``realpath`` follows links and removes ``..`` but leaves a case or
     Unicode variant as typed, so a grant written ``/Srv/Atlas`` would never
-    equal the ``/srv/atlas/x.zarr`` a listing hands out.
+    equal the ``/srv/atlas/x.zarr`` a listing hands out. ``OSError`` where its place cannot be told.
     """
-    real = os.path.realpath(path)
+    real = real_place(path)
     out = os.sep
     for part in real.split(os.sep):
         if part:
             out = os.path.join(out, _name_on_disk(out, part))
     return out
+
+
+def told_spelling(path):
+    """:func:`canonical_spelling`, or ``disk_looks.Silent`` where the disk does not answer in time."""
+    return disk_looks.ask("grant", path, partial(canonical_spelling, path))
 
 
 def _inside(path, root):
@@ -335,7 +345,12 @@ def _resolve(grant, roots, policy):
     if not os.path.isabs(path):
         info["reason"] = "not_absolute"
         return info
-    real = canonical_spelling(path)
+    try:
+        real = told_spelling(path)
+    except OSError as exc:
+        _log_unfollowed(path, exc)
+        info.update(reason="not_followed" if lasting(exc) else "folder_silent", unfollowed=exc)
+        return info
     info.update(real=real, name=os.path.basename(real.rstrip(os.sep)) or real)
     if not any(_inside(real, root) for root in roots):
         info["reason"] = "outside_data_directories"
@@ -347,10 +362,20 @@ def _resolve(grant, roots, policy):
 class Grants:
     """The resolved grants of one user: what the gate and the listings read."""
 
-    def __init__(self, resolved):
+    def __init__(self, resolved, unfollowed=(), former=()):
         self.all = resolved
+        #: where the grants led that were taken away: they give nothing, and their names are no other grant's
+        self.former = tuple(former)
         self.local = frozenset(g["real"] for g in resolved if g["active"] and g["kind"] != "remote")
         self.remote = tuple(g["prefix"] for g in resolved if g["active"] and g["kind"] == "remote")
+        #: whether every look at a data folder (``unfollowed``: those that failed) and at a grant told where it lies; else the next may find more
+        self.settled = not unfollowed and all(lasting(g["unfollowed"]) for g in resolved if g.get("unfollowed"))
+
+    def names(self, path):
+        """Whether ``path``, as it is written, is a grant or below one that is active, or whose folder does not answer. Gives nothing: only which words a refusal has."""
+        text = os.path.abspath(os.path.expanduser(path))
+        return any(_inside(text, os.path.abspath(own)) for g in self.all if g["active"] and g["kind"] != "remote" or g["reason"] == "folder_silent"
+                   for own in (g["path"], g["real"]) if own)
 
     def allows_local(self, real):
         """Whether the real path ``real`` is a granted path or below one."""
@@ -388,6 +413,15 @@ def _overlay_stamp(config):
     return atomic_store.stamp(overlay.path(config))
 
 
+def _look_at_once(stored):
+    """Begin the looks at the places of several grants together: on a silent disk they cost the seconds of one."""
+    for grant in stored if len(stored) > 1 else ():
+        path = grant.get("path") if isinstance(grant, dict) and grant.get("kind") in ("dir", "store") else None
+        if isinstance(path, str) and os.path.isabs(path) and "\0" not in path and not disk_looks.answered(("grant", path)):
+            with contextlib.suppress(disk_looks.Silent):
+                disk_looks.begin("grant", path, partial(canonical_spelling, path))
+
+
 def grants_of(user, config=None):
     """The :class:`Grants` of ``user`` (none for a malformed or unreadable file).
 
@@ -406,17 +440,23 @@ def grants_of(user, config=None):
     if hit and hit[0] is principals and hit[1] == stamp and now - hit[2] < RESOLVE_TTL_S:
         grants = hit[3]
     else:
-        stored = []
+        stored, former = [], []
         if not error:
             for name in principals_of(user):
                 entry = principals.get(name)
                 raw = entry.get("grants") if isinstance(entry, dict) else None
                 if isinstance(raw, list):
                     stored.extend(raw)
-        roots = confinement.allowed_roots(config)
+                raw = entry.get("former") if isinstance(entry, dict) else None
+                if isinstance(raw, list):
+                    former += [one for one in raw if isinstance(one, str) and os.path.isabs(one)]
+        failed = []
+        roots = confinement.allowed_roots(config, failed)
         policy = get_remote_policy()
-        grants = Grants([_resolve(grant, roots, policy) for grant in stored])
-        _resolved[user] = (principals, stamp, now, grants)
+        _look_at_once(stored)
+        grants = Grants([_resolve(grant, roots, policy) for grant in stored], failed, former)
+        if grants.settled:      # else the next request asks again
+            _resolved[user] = (principals, stamp, disk_looks.oldest(now), grants)
     if memo is not None:
         memo[user] = grants
     return grants
@@ -426,8 +466,16 @@ def may_read(user, path):
     """Whether ``user`` may read ``path``: a local path (``realpath`` is applied here, first) or a remote URL.
 
     An unrestricted user and an admin may; a restricted one only what an
-    active grant covers. Anything this function cannot tell is refused.
+    active grant covers. Anything this function cannot tell is refused; the gate has other words for it (:func:`not_now`).
     """
+    may = may_read_or_not_known(user, path)
+    if may is None and has_request_context():
+        g.__dict__.setdefault("_access_not_known", set()).add(path)
+    return may is True
+
+
+def may_read_or_not_known(user, path):
+    """:func:`may_read`, or None where that is not known just now. Who may read everything is asked no disk."""
     if not is_restricted(user) or _is_admin(user):
         return True
     if not isinstance(path, str) or not path or "\x00" in path:
@@ -437,19 +485,33 @@ def may_read(user, path):
         return grants.allows_remote(path)
     if "://" in path:
         return False      # file:// and the like are not paths of ours
-    real = os.path.realpath(os.path.expanduser(path))
+    try:
+        real = confinement.told(os.path.expanduser(path))
+    except OSError as exc:
+        _log_unfollowed(path, exc)
+        return False if lasting(exc) else None
+    refused = False if grants.settled else None
     if grants.allows_local(real):
         return True
     # ``realpath`` keeps the case and Unicode form a link's target text or the configured data
     # directory was written in, which a case-insensitive volume (APFS) opens just the same. The
     # grants are spelled as the directories spell them, so spell the path that way too before
     # refusing. Every substitution is verified with samefile, so an unrelated name never maps.
-    spelled = _canonical_memo(real)
+    try:
+        spelled = _canonical_memo(real)
+    except OSError as exc:
+        _log_unfollowed(path, exc)
+        return False if lasting(exc) else None
     if spelled == real or not grants.allows_local(spelled):
-        return False
+        return refused
     # The remembered spelling is only a hint: it may make a path match a grant, so the two are checked to be the
     # same file now, and a wrong or stale entry can cause a refusal but never an allow.
-    return _same_where_it_exists(real, spelled)
+    try:
+        both = f"{real} = {spelled}"
+        return disk_looks.ask("same", both, partial(_same_where_it_exists, real, spelled))
+    except disk_looks.Silent as exc:
+        _log_unfollowed(path, exc)
+        return None
 
 
 def _same_where_it_exists(a, b):
@@ -471,7 +533,7 @@ def _canonical_memo(real):
     memo = g.__dict__.setdefault("_access_canonical", {}) if has_request_context() else None
     if memo is not None and real in memo:
         return memo[real]
-    spelled = canonical_spelling(real)
+    spelled = told_spelling(real)
     if memo is not None:
         memo[real] = spelled
     return spelled
@@ -505,7 +567,13 @@ def _resolve_name(config, value):
 
 
 def unreadable_dataset(user, data, config=None, sent=False):
-    """The first dataset of the stored panel set ``data`` that ``user`` may not read (as the set spells it), else None.
+    """The first of :func:`unreadable_datasets`, as the set spells it, else None."""
+    return next((value for value, _, _ in unreadable_datasets(user, data, config, sent)), None)
+
+
+def unreadable_datasets(user, data, config=None, sent=False, answers=None):
+    """The datasets of the stored panel set ``data`` that ``user`` may not read: ``(as the set spells it, path, known)``. ``known`` is False where
+    a disk did not tell; ``answers(path)`` (``confinement.answering``) is asked first where it is given, so that a list waits only so long.
 
     What opening the set would open must be readable. A path the set only
     remembers from another server (``datasetAbs``) counts only where it
@@ -513,28 +581,47 @@ def unreadable_dataset(user, data, config=None, sent=False):
     user's own: they are never given it, so it must not change an answer.
     ``sent``: the set is what this request sent, whoever it says it belongs to. A name in such a set, or in the user's own,
     is read as one of theirs; a set of another user names its datasets as that user was shown them.
+
+    Asked for a restricted user alone: nobody else is held to a list.
     """
     from . import path_display
     config = config or current_app.config
     named, hints, truncated = permissions.panelset_walk(data)
     if truncated:
-        return "(a panel set too large to check)"       # a path past the bound is never looked at: not readable
+        yield "(a panel set too large to check)", None, True       # a path past the bound is never looked at: not readable
+        return
     own = sent or (isinstance(data, dict) and data.get("owner") == user)
     for value in named:
         name = value if is_remote_path(value) or not own else path_display.name_read(value)
         # a name of theirs may be the one a grant is shown by, as in every request
         path = None if name is None else (path_display.resolve(user, name) if own else None) or _resolve_name(config, name)
-        if path is None or not may_read(user, path):
-            return value
+        may = False if path is None else _may_read_if_told(user, path, answers)
+        if not may:
+            yield value, path, may is not None
     if isinstance(data, dict) and data.get("owner") == user:
-        return None
-    roots = confinement.allowed_roots(config)
+        return
+    failed = []
+    roots = confinement.allowed_roots(config, failed)
     for value in hints:
         if not is_remote_path(value) and "://" not in value:
-            real = os.path.realpath(os.path.expanduser(value))
-            if any(_inside(real, root) for root in roots) and not may_read(user, real):
-                return value
-    return None
+            if answers and not answers(os.path.expanduser(value)):
+                yield value, value, False
+                continue
+            try:
+                real = confinement.told(os.path.expanduser(value))
+            except OSError as exc:
+                _log_unfollowed(value, exc)
+                yield value, value, lasting(exc)
+                continue
+            # where a data folder is not told, neither is whether this lies in it
+            if failed or any(_inside(real, root) for root in roots):
+                may = _may_read_if_told(user, real, answers)
+                if not may:
+                    yield value, real, may is not None
+
+
+def _may_read_if_told(user, path, answers):
+    return None if answers and not is_remote_path(path) and not answers(path) else may_read_or_not_known(user, path)
 
 
 def panelset_visible(user, data, owner=None):
@@ -542,11 +629,6 @@ def panelset_visible(user, data, owner=None):
     if owner is None and isinstance(data, dict):
         owner = data.get("owner")
     return (owner is not None and owner == user) or unreadable_dataset(user, data) is None
-
-
-def panelset_available(user, data):
-    """Whether every dataset of the panel set is readable to ``user`` (shown beside their own sets)."""
-    return unreadable_dataset(user, data) is None
 
 
 # -- writing access.json -----------------------------------------------------------------
@@ -604,11 +686,38 @@ def forget(config, user):
     update_entry(config, user, drop)
 
 
+#: said by the command where :func:`rights_of_name` finds some: as an account is removed, and as one is made
+RIGHTS_LEFT = "The access rights kept under '{}' could not be cleared. A new account of that name would have them."
+RIGHTS_TAKEN_OVER = "Access rights are already kept under '{}', and the new account has them. Look at them (annzarro user access {} --show)."
+RIGHTS_NOT_KNOWN = "The rights file cannot be read: an earlier account of this name may have left rights or limits. Look at this user's rights once it can be read."
+
+
+def rights_of_name(user, config=None):
+    """Whether something is kept under the name ``user`` (grants, restriction, settings of their own), whoever it was meant for; None where the
+    file cannot be read. Nothing is cleared for a new account: one with no entry reads everything."""
+    principals, error = _read(config)
+    entry = principals.get(principals_of(user)[0], {}) if not error else None
+    return None if error else not isinstance(entry, dict) or bool(set(entry) - {"former"})     # where a removed grant led gives and takes nothing
+
+
 def entry_of(user, config=None):
     """The stored entry of ``user`` as a copy (``{}`` if none)."""
     principals, _ = _read(config)
     entry = principals.get(principals_of(user)[0])
     return dict(entry) if isinstance(entry, dict) else {}
+
+
+def blank_note(path):
+    """What is added where ``path`` names nothing and begins or ends with a blank, which nobody sees; "" for any other. It is never cut off:
+    without it, it may be the name of something else."""
+    return " This path begins or ends with a blank." if path != path.strip() else ""
+
+
+def _must_answer(path):
+    try:
+        disk_looks.ask("press", path, partial(os.path.exists, path))
+    except disk_looks.Silent:
+        raise GrantError("not_known", f"{path} cannot be looked at now: its storage does not answer. Nothing was changed.") from None
 
 
 def normalise_grant(config, kind, path):
@@ -624,7 +733,6 @@ def normalise_grant(config, kind, path):
     """
     if not isinstance(path, str) or not path.strip():
         raise GrantError("bad_path", "A grant needs a path.")
-    path = path.strip()
     if kind == "auto":
         kind = "remote" if is_remote_path(path) else None
     if kind == "remote" or (kind is None and is_remote_path(path)):
@@ -639,9 +747,13 @@ def normalise_grant(config, kind, path):
     if kind not in (None, "dir", "store"):
         raise GrantError("bad_kind", f"A grant is a dir, a store or a remote prefix, not {kind!r}.")
     absolute = os.path.abspath(os.path.expanduser(path))
+    _must_answer(absolute)
     if not os.path.exists(absolute):
-        raise GrantError("not_found", f"{path} does not exist.")
-    real = canonical_spelling(absolute)
+        raise GrantError("not_found", f"{path} does not exist." + blank_note(path))
+    try:
+        real = canonical_spelling(absolute)
+    except OSError:
+        raise GrantError("not_known", f"Where {path} lies is not known now. Try again in a moment.") from None
     if not any(_inside(real, root) for root in confinement.allowed_roots(config)):
         raise GrantError("outside_data_roots", f"{path} is outside {hw('allDataFolders')}.")
     if kind is None:
@@ -671,8 +783,10 @@ def add_grant(config, user, kind, path, actor=None, now=None):
         grant = {"kind": kind, "path": stored, "added_by": actor,
                  "added_at": now or datetime.now().isoformat(timespec="seconds")}
         grants.append(grant)
+        _no_longer_former(entry, places)
         return grant
 
+    places = _places_of(kind, stored)
     return update_entry(config, user, add)
 
 
@@ -719,16 +833,168 @@ def add_stores_in(config, user, folder, actor=None, limit=None):
             added.append(path)
         if not grants:
             entry.pop("grants")
+        _no_longer_former(entry, set().union(*(places[path] for path in added)))
         return added
 
+    places = {path: _places_of("store", path) for path in wanted}
     return update_entry(config, user, add), skipped
 
 
-def remove_grant(config, user, path):
-    """Revoke ``path`` (as stored, or any spelling of the same real path); the removed grants."""
-    wanted = {path.strip(), os.path.abspath(os.path.expanduser(path.strip())), str(_prefix_or(path))}
-    wanted_real = canonical_spelling(os.path.abspath(os.path.expanduser(path.strip())))
+class Removed(list):
+    """The grants that went; ``not_known`` are the stored paths of which could not be told whether they are the same folder. They stay."""
+    not_known = ()
 
+
+#: what is said where a grant went and such paths stay
+MAY_BE_ANOTHER = ("Removed. A data folder does not answer: another grant in this list may be for the same folder. "
+                  "Look at the list, or restrict or remove the user.")
+
+
+def compare(follow, path, said):
+    """Put into ``said``, for each path it names, whether that leads where ``path`` does by ``follow``; one whose place is not told stays as it is.
+
+    What can be no path (a stored one with a zero byte) is another one: it raises nothing, for what was named may be gone already."""
+    try:
+        real = follow(path)
+    except OSError:
+        return None
+    except ValueError:
+        said.update(dict.fromkeys(said, False))
+        return None
+    for one in said:
+        try:
+            said[one] = follow(one) == real
+        except OSError:
+            pass
+        except ValueError:
+            said[one] = False
+    return real
+
+
+def remove_grant(config, user, path):
+    """Revoke ``path`` (as stored, or any spelling of the same real path); the :class:`Removed` grants.
+
+    What is stored as it was named goes at once. Other spellings need the disks, which are asked outside the file's lock; where one does not answer
+    then, what was named is gone and another spelling stays in the list. Where each led is kept beside the grants (:func:`_keep_former`)."""
+    removed = _remove(config, user, path)
+    links = [grant["path"] for grant in removed if grant.get("kind") != "remote" and "\0" not in grant["path"]]
+    if links:
+        led = in_time(lambda: [canonical_spelling(link) for link in links], "spelling") or []
+        if set(led) - set(links):           # the names were made of these
+            try:
+                update_entry(config, user, lambda entry: _keep_former(entry, led))
+            except Exception:       # noqa: BLE001  (the grant is gone, and that is said)
+                logger.exception("Where a removed grant led is not kept")
+    return removed
+
+
+def _remove(config, user, path):
+    typed = os.path.abspath(os.path.expanduser(path))
+    removed = Removed(_remove_stored(config, user, {path, typed, str(_prefix_or(path))}))
+    stored = [g.get("path") for g in entry_of(user, config).get("grants") or [] if isinstance(g, dict) and g.get("kind") != "remote"]
+    if not stored or is_remote_path(path):          # an address is no folder
+        return removed
+
+    said = {one: None for one in stored if isinstance(one, str)}
+
+    def ask():
+        """Whether each is the same folder; it stays None where that is not known."""
+        compare(canonical_spelling, typed, said)
+    in_time(ask, "spelling")
+    known = dict(said)          # what is answered later changes nothing
+    others, unknown = {one for one, same in known.items() if same}, [one for one, same in known.items() if same is None]
+    if unknown and not removed and not others:
+        raise GrantError("folder_silent", f"Whether the user has a grant for {path} is not known now: a data folder does not answer. Name it as it is listed.")
+    if others:
+        try:
+            removed.extend(_remove_stored(config, user, others))
+        except Exception:       # noqa: BLE001  (what was named is gone, and that is said)
+            if not removed:
+                raise
+            logger.exception("Other spellings of a removed grant stay")
+            unknown += sorted(others)
+    removed.not_known = tuple(unknown)
+    return removed
+
+
+class _Out:
+    """The one thread that may be out for a question to the data folders, and since when."""
+    def __init__(self):
+        self.lock, self.since = threading.Lock(), None
+
+
+#: One for each question: a disk that does not answer keeps the thread that asked it, so there is never a second one
+_out = {name: _Out() for name in ("folders", "table", "spelling", "roots", "stores", "places", "panel sets", "warnings")}
+
+
+def in_time(ask, question="folders", seconds=None):
+    """What ``ask`` gives, or None where a data folder's disk does not answer within ``seconds`` (:data:`ANSWER_S`); it is then asked on by itself.
+
+    One thread is out for each ``question``. Who comes meanwhile waits for it no longer than those seconds from its beginning, so after them not at all;
+    what it is answered is never theirs: they ask for themselves, or hear that it is not known. ``question`` may be an :class:`_Out` of the caller's own."""
+    out = _out[question] if isinstance(question, str) else question
+    since, seconds = out.since, ANSWER_S if seconds is None else seconds
+    if not out.lock.acquire(timeout=seconds if since is None else max(0, seconds - (time.monotonic() - since))):
+        return None
+    out.since = time.monotonic()
+    app, found = current_app._get_current_object() if has_app_context() else None, []
+
+    def done():
+        out.since = None
+        out.lock.release()
+
+    def work():
+        try:
+            with app.app_context() if app else contextlib.nullcontext():
+                said = ask()
+                found.append((None if app and disk_looks.waited_in_vain() else said, None))
+        except Exception as exc:        # noqa: BLE001  (raised where it was asked)
+            found.append((None, exc))
+        finally:
+            done()
+    asks = threading.Thread(target=work, daemon=True, name="annzarro-folders")
+    try:
+        asks.start()
+    except RuntimeError:        # no thread to be had: nobody would release it
+        done()
+        return None
+    asks.join(seconds)
+    if not found:
+        return None
+    said, failed = found[0]
+    if failed is not None:
+        raise failed
+    return said
+
+
+def _places_of(kind, stored):
+    """``stored`` and where it leads: what :func:`remove_grant` keeps of that grant."""
+    if kind == "remote":
+        return set()
+    with contextlib.suppress(OSError):
+        return {stored, canonical_spelling(stored)}
+    return {stored}
+
+
+def _no_longer_former(entry, places):
+    """A grant is given again: its names are its own as before."""
+    former = [place for place in entry.get("former") or [] if place not in places]
+    if former:
+        entry["former"] = former
+    else:
+        entry.pop("former", None)
+
+
+def _keep_former(entry, places):
+    """Keep ``places``, where grants led that are taken away, in ``entry``: a link or an address with the name of a dataset there
+    must not open one of another grant that would get that name (``path_display.anchors``)."""
+    former = entry.get("former")
+    former = former if isinstance(former, list) else []
+    entry["former"] = former + [place for place in dict.fromkeys(places) if place not in former]
+
+
+def _remove_stored(config, user, wanted):
+    """The grants of ``user`` that are stored as one of ``wanted``, taken away."""
     def remove(entry):
         grants = entry.get("grants")
         if not isinstance(grants, list):
@@ -736,14 +1002,13 @@ def remove_grant(config, user, path):
         kept, removed = [], []
         for grant in grants:
             stored = grant.get("path") if isinstance(grant, dict) else None
-            same = isinstance(stored, str) and (stored in wanted or (
-                grant.get("kind") != "remote" and canonical_spelling(stored) == wanted_real))
-            (removed if same else kept).append(grant)
+            (removed if isinstance(stored, str) and stored in wanted else kept).append(grant)
         if removed:
             if kept:
                 entry["grants"] = kept
             else:
                 entry.pop("grants", None)
+            _keep_former(entry, [grant["path"] for grant in removed if grant.get("kind") != "remote"])
         return removed
 
     return update_entry(config, user, remove)
@@ -751,7 +1016,7 @@ def remove_grant(config, user, path):
 
 def _prefix_or(path):
     try:
-        return _Prefix.parse(path.strip()) if is_remote_path(path.strip()) else ""
+        return _Prefix.parse(path) if is_remote_path(path) else ""
     except ValueError:
         return ""
 
@@ -886,6 +1151,20 @@ def not_found(path=None, segment=False, endpoint=None):
                     "reason": "not_found"}), 404
 
 
+def not_now():
+    """The reply for a path of the requester's own of which nothing is known just now."""
+    return jsonify({"error": "This cannot be checked just now. Try again; if it stays so, tell your administrator.", "reason": "busy"}), 503, {"Retry-After": "2"}
+
+
+def list_not_known(listed):
+    """:func:`not_now` in place of an empty list of a restricted user, where a place on a disk was given to them that cannot be told now; else None."""
+    user = None if listed else restricted_user()
+    grants = grants_of(user) if user else None
+    if grants and not grants.settled and any(one["kind"] != "remote" and not one["active"] for one in grants.all):
+        return not_now()
+    return None
+
+
 def _readable(user, value):
     """``may_read`` for a path or URL as the request spells it (a blank one names nothing)."""
     return True if not value else may_read(user, value)
@@ -932,8 +1211,13 @@ def enforce():
         return None
     user = permissions.current_user()[0]
     for value, segment in _named(endpoint):
-        if not _readable(user, value) or value in g.get("unclear_names", ()):
+        if not _readable(user, value) or value in g.get("unclear_names", ()) or value in g.get("names_not_known", ()):
             _log_refusal(user, spelled(value))
+            # below a grant of theirs, as it is written; or a name of theirs whose dataset is not told (path_display.py)
+            # (names_not_known holds only what no counting grant covers: every value in it is refused here, a readable one too)
+            if value in g.get("names_not_known", ()) or value in g.get("_access_not_known", ()) and value not in g.get("unclear_names", ()) \
+                    and grants_of(user).names(value):
+                return not_now()
             return not_found(value, segment=segment, endpoint=endpoint)
     return None
 
@@ -943,6 +1227,21 @@ LOG_BURST = 10
 LOG_WINDOW_S = 60
 _refusals = {}   # user: [window start, logged, suppressed]
 _refusals_lock = threading.Lock()
+
+
+_unfollowed_logged = {}     # path: when
+
+
+def _log_unfollowed(path, exc):
+    """Name a path that could not be followed and why, once a minute for each."""
+    now = time.monotonic()
+    with _refusals_lock:
+        if now - _unfollowed_logged.get(path, -LOG_WINDOW_S) < LOG_WINDOW_S:
+            return
+        if len(_unfollowed_logged) >= 1000:
+            _unfollowed_logged.clear()
+        _unfollowed_logged[path] = now
+    logger.warning("The place of %s cannot be told (%s): restricted users do not read it by that look", path, exc)
 
 
 def _log_refusal(user, value):

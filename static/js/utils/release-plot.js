@@ -79,6 +79,8 @@ export function releasePlot(gd) {
     try { releaseGl(gd); } catch (e) { console.warn('releasePlot: could not free the WebGL side', e); }
     if (typeof Plotly !== 'undefined' && Plotly.purge && gd._fullLayout) {
         try { Plotly.purge(gd); } catch { /* not a plot container */ }
+        // a draw still under way ends by telling the graph's listeners: here nobody is left to tell (the next draw into this div sets its own)
+        if (!gd.emit) gd.emit = () => {};
     }
 }
 
@@ -93,4 +95,18 @@ export function liveWebglContexts(root = typeof document !== 'undefined' ? docum
         }
     }
     return n;
+}
+
+/**
+ * What `ask` reads from a WebGL context of this page: that of a plot which draws now, for one more could empty the oldest plot; without such a
+ * plot, one made for the question and let go. `null` when the browser gives none.
+ */
+export function askWebgl(ask) {
+    for (const gd of document.querySelectorAll('.js-plotly-plot')) {
+        const live = reglsOf(gd).map((d) => d.regl._gl).find((gl) => gl && !gl.isContextLost());
+        if (live) return ask(live);
+    }
+    const own = document.createElement('canvas').getContext('webgl');
+    if (!own) return null;
+    try { return ask(own); } finally { own.getExtension('WEBGL_lose_context')?.loseContext(); }
 }

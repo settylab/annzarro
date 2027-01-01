@@ -35,6 +35,8 @@ from urllib.parse import quote
 
 from flask import current_app, g, has_request_context
 
+from annzarro.utils.real_place import lasting, real_place
+
 TEXT_TYPES = ("application/json", "text/")
 #: Hint keys of a stored panel set (the server that saved it): never given to, or taken from, a restricted user.
 HINT_KEYS = ("datasetAbs",)
@@ -124,8 +126,29 @@ def anchors_of(grants):
     """:func:`anchors` of a user's ``access.Grants``, worked out once for each such object (it never changes once it is made)."""
     known = grants.__dict__.get("_anchors")
     if known is None:
-        known = grants._anchors = anchors(grants.active())
+        known = grants._anchors = anchors(_named(grants))
     return known
+
+
+_places = {}        # a grant's path as it is stored: where it led when that was last told
+
+
+def _named(grants):
+    """The grants that names are made of: all that are stored, those that do not count now and those taken away among them. One that fell out
+    would leave its name to another one's dataset, and a link or an address of before would open that one. A link that cannot be followed keeps
+    the name of the place it led to last; was it never followed since the start, it is named by its path as far as that can be followed. Nothing
+    is given by it: what may be read, ``access`` asks of those that count."""
+    from . import confinement
+    local = [grant for grant in grants.all if grant["kind"] in ("dir", "store") and grant["reason"] not in ("malformed", "not_absolute")]
+    _places.update((grant["path"], grant["real"]) for grant in local if grant["real"])
+    grants._standing = [grant["real"] or _places.get(grant["path"]) or confinement.followed(grant["path"]) for grant in local]
+    return [{"real": place} for place in [*grants._standing, *grants.former]]
+
+
+def _not_known(path):
+    """``path``, which a name of the requester led to, could not be checked: it is refused in this request, in words that say so (``access.enforce``)."""
+    if has_request_context():
+        g.setdefault("names_not_known", set()).add(path)
 
 
 def _told_apart(kept):
@@ -169,7 +192,7 @@ def _whole_names(name):
 def _grant_rules(user):
     """``(a spelling of the part above a grant, the regex that cuts it from an absolute path under the grant)``
     (``/srv/d/pub/p1.zarr`` to ``pub/p1.zarr``)."""
-    from . import access
+    from . import access, confinement
     kept = anchors_of(access.grants_of(user))
     rules = []
     for real in kept:
@@ -184,7 +207,7 @@ def _grant_rules(user):
                       for form, end in _whole_names(name)]
             continue
         names = "|".join(re.escape(n) for n in sorted(_forms(name), key=len, reverse=True))
-        for lead in _forms(lead_text) | _forms(os.path.realpath(lead_text)):
+        for lead in _forms(lead_text) | _forms(confinement.followed(lead_text)):
             # the separator, then the grant's own name: the part above the grant is what goes
             rules.append((lead, re.compile(_BEHIND + re.escape(lead) + r"(?:[\\/]|%2F|%5C)+(?=(?:" + names + ")" + _AFTER + ")")))
     return rules
@@ -204,10 +227,10 @@ def _roots():
             named.append(str(fallback()))
         except Exception:                       # a default that cannot be worked out names nothing
             pass
-    found = set()
-    for root in confinement.allowed_roots(config) + [config.get("data_dir") or "", os.path.expanduser("~")] + named:
-        if root:
-            expanded = os.path.expanduser(str(root))
+    found = {os.path.expanduser(str(config.get("data_dir") or "")), *confinement.as_written(config), *confinement.allowed_roots(config)}
+    for own in [os.path.expanduser("~")] + named:
+        if own:
+            expanded = os.path.expanduser(str(own))
             found.update({expanded, os.path.abspath(expanded), os.path.realpath(expanded)})
     return sorted((r.rstrip("/\\") for r in found if r.strip("/\\")), key=len, reverse=True)
 
@@ -300,12 +323,14 @@ def candidates(user, value):
     if cleaned is None or os.path.isabs(cleaned):
         return []
     names = cleaned.split(os.sep)
-    found = []
-    for real, depth in anchors_of(access.grants_of(user)).items():
+    found, grants = [], access.grants_of(user)
+    for real, depth in anchors_of(grants).items():
         if names[:depth + 1] == real.split(os.sep)[-(depth + 1):]:
             candidate = above(real, depth) + os.sep + cleaned      # nothing is above a folder of the file system's root
             if candidate == real or candidate.startswith(real + os.sep):
                 found.append(candidate)
+                if not grants.settled and not grants.allows_local(candidate) and any(access._inside(candidate, at) for at in grants._standing):
+                    _not_known(candidate)       # the grant it is of does not count just now
     return found
 
 
@@ -324,18 +349,38 @@ def unclear(user, value, path):
     A grant's name gets longer or shorter when another is added or taken away. ``value`` then still ends the path of its grant.
     """
     from . import access
-    if not access.may_read(user, path) or not os.path.exists(path):
-        return False            # it is answered as a dataset that is not there, whatever the grants hold: no need to look at each
-    names = os.path.normpath(value).split(os.sep)
-    here = os.path.realpath(path)
+    names, others, here = os.path.normpath(value).split(os.sep), [], None
     for real in anchors_of(access.grants_of(user)):
         parts = [part for part in real.split(os.sep) if part]
-        for length in range(1, min(len(parts), len(names)) + 1):
-            if names[:length] == parts[-length:]:
-                other = os.path.join(real or os.sep, *names[length:])
-                if os.path.exists(other) and os.path.realpath(other) != here and access.may_read(user, other):
-                    return True
-    return False
+        others += [os.path.join(real or os.sep, *names[length:]) for length in range(1, min(len(parts), len(names)) + 1) if names[:length] == parts[-length:]]
+    try:
+        here = _theirs(user, path)      # where it is None, it is answered as a dataset that is not there, whatever the grants hold: no need to look at each
+        return here is not None and any(_theirs(user, other) not in (None, here) for other in others)
+    except NotFollowed:
+        if here is not None or access.grants_of(user).names(path):      # else the name opens nothing, and is answered as one that is not there
+            _not_known(path)
+        return True             # it may be the other one
+
+
+class NotFollowed(Exception):
+    """A look at a path failed: what is there is not known."""
+
+
+def _theirs(user, path):
+    """The real place of ``path`` where ``user`` may read it and it is there, else None. A failed look is :class:`NotFollowed`, not a no."""
+    from . import access
+    may = access.may_read_or_not_known(user, path)
+    try:
+        if may:
+            os.stat(path)       # first: one that is not there costs no look more
+            return real_place(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError as error:
+        may = False if lasting(error) else None
+    if may is None:
+        raise NotFollowed(path)
+    return None
 
 
 def scrub_panel_set(doc):

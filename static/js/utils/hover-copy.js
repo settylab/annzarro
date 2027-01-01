@@ -12,6 +12,7 @@
  * Ctrl, Cmd or Alt chord are left alone, so Cmd+C copies a selection as usual.
  */
 import { copyText, copyTextWith } from './clipboard.js';
+import { fromPlotlyText } from './escape-html.js';
 import { notify } from './notify.js';
 import { descriptorFor, VIEW_MIME } from './view-copy.js';
 import { viewSummary } from './view-descriptor.js';
@@ -46,7 +47,7 @@ export function hoverLines(trace, pt) {
   const source = template || '%{text}<br>x: %{x}<br>y: %{y}' + (pt.z !== undefined ? '<br>z: %{z}' : '');
   const filled = source.replace(/<extra>[\s\S]*?<\/extra>/g, '')
     .replace(/%\{([^}:]+)(?::([^}]*))?\}/g, (_, key, format) => formatValue(valueOf(trace, pt, key.trim()), format));
-  return filled.split(/<br\s*\/?>/i).map(s => s.trim()).filter(Boolean);
+  return filled.split(/<br\s*\/?>/i).map(s => fromPlotlyText(s).trim()).filter(Boolean);
 }
 
 /**

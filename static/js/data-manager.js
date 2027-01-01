@@ -3,6 +3,8 @@
  * Handles loading and processing data from the backend API
  */
 import { createOpenBefore } from './utils/open-before.js';
+import { askedAgain, leaveOthers } from './utils/ask-again.js';
+import { changedError, createMarks, tellChanged } from './utils/cells-mark.js';
 import { hw } from './utils/host-words.js';
 import { Config } from './config.js';
 import { subsetParam } from './utils/subset.js';
@@ -40,7 +42,7 @@ const DataManager = (function() {
     let _cells = null;
     // Bumped whenever the loaded cells/genes change (switch, revert, clear).
     // Plot data built under an older generation belongs to another dataset.
-    let _datasetGeneration = 0;
+    let _datasetGeneration = 0, _datasetOpening = 0;      // the second counts openings alone: other cells of the open dataset leave it
     // this page's id for the server: a newer subset request of the same page
     // stops the computation of an older one (core/subset.py claim); another
     // tab has its own, so tabs never stop each other's
@@ -84,6 +86,10 @@ const DataManager = (function() {
     const _CELL_AXIS_ROUTES = [Config.API.CELLS, Config.API.OBS, Config.API.X];
     const _CELL_AXIS_PREFIXES = [Config.API.OBSM, Config.API.OBSP, Config.API.LAYER].map(u => `${u}/`);
 
+    const _marks = createMarks();      // what the server knows the cells and genes shown by (utils/cells-mark.js)
+    /** What is known of the cells and genes shown, for a request on `datasetPath` for the cells of `subset` (its key, null: all). */
+    const placesOf = (datasetPath, subset) => _marks.places({ cells: _cells, genes: _genes, subset: getSubsetParam() }, datasetPath, subset);
+
     /** `params` plus the subset key, for a cell-axis read of the subset's dataset. */
     function _withSubset(url, params) {
         if (!_subset || params.subset !== undefined || params.dataset_path !== _subset.datasetPath) {
@@ -124,6 +130,11 @@ const DataManager = (function() {
     // joins that request instead of starting another; the short-lived
     // CacheManager entry then serves later callers.
     const _inflight = new Map();
+    // How often each dataset's replies were dropped (clearDatasetCache): an answer asked for before the last time is of the file before it.
+    const _drops = new Map();
+    const _datasetOf = (key) => new URLSearchParams(key.slice(key.indexOf('?') + 1)).get('dataset_path');
+    const _dropsOf = (key) => _drops.get(_datasetOf(key)) || 0;
+    const _keep = (key, value, asked, ttl) => { if (_dropsOf(key) === asked) CacheManager.set(key, value, ttl); };
     async function _readResponse(response) {
         if (!response.ok) {
             // Parse the error response to get the detailed error message
@@ -159,7 +170,7 @@ const DataManager = (function() {
      */
     async function _fetchRetrying(fullUrl, signal, init = {}) {
         let response = await fetch(fullUrl, { signal, ...init });
-        if (response.status === 503) {
+        if (response.status === 503 && !askedAgain(response)) {
             const after = Number(response.headers && response.headers.get('Retry-After'));
             // a load nobody wants any more does not sleep out the wait, and does not ask again
             await sleep(Math.min(Math.max(after || 1, 1), 10) * 1000, signal);
@@ -208,7 +219,7 @@ const DataManager = (function() {
     }
 
     function _startShared(fullUrl) {
-        const controller = new AbortController();
+        const controller = new AbortController(), asked = _dropsOf(fullUrl);
         const entry = { controller, waiters: 0, settled: false, promise: null, grace: null };
         entry.promise = (async () => {
             try {
@@ -222,7 +233,7 @@ const DataManager = (function() {
                 // /data/subset answers 200 {superseded: true} when the page has
                 // asked for another subset meanwhile: nothing to cache or show
                 if (data && data.superseded === true) throw new DOMException('Subset superseded', 'AbortError');
-                CacheManager.set(fullUrl, data);
+                _keep(fullUrl, data, asked);
                 return data;
             } finally {
                 entry.settled = true;
@@ -337,6 +348,9 @@ const DataManager = (function() {
      */
     function clearDatasetCache(datasetPath = _currentDataset) {
         if (!datasetPath) return 0;
+        // A request under way is let go of: who waits for it has its answer, the next to ask sends a new one.
+        _drops.set(datasetPath, (_drops.get(datasetPath) || 0) + 1);
+        for (const key of [..._inflight.keys()]) if (_datasetOf(key) === datasetPath) _inflight.delete(key);
         let dropped = 0;
         for (const key of CacheManager.keys()) {
             const query = key.indexOf('?');
@@ -355,7 +369,8 @@ const DataManager = (function() {
             return;
         }
         clearDatasetCache(datasetPath);
-        _cellRows = { datasetPath: null, rows: new Map(), hints: new Map() };
+        // a row known by now is a hint from here: its name is looked at before it is used (_confirmedHint)
+        if (_cellRows.datasetPath === datasetPath) _cellRows = { datasetPath, rows: new Map(), hints: new Map([..._cellRows.hints, ..._cellRows.rows]) };
         // The caches only: the header's Refresh then opens the dataset once (main.js _loadDataset), which reads the
         // structure and the names and tells the panels when they are there. Reading them here as well ran a second
         // load beside that one, and a Gene Plot drawn between the two found no gene names ("this dataset reported no
@@ -456,11 +471,9 @@ const DataManager = (function() {
     }
     
     /**
-     * Show other cells of the open dataset (a part step, a new seed or n):
-     * the subset requested with setSubsetRequest and its cell names, read
-     * again; the structure and the genes are the dataset's and stay. Bumps
-     * the dataset generation, so a load for the previous cells is dropped.
-     * On an error the previous cells stay and the error is thrown.
+     * Show other cells of the open dataset (a part step, a new seed or n): the subset requested with setSubsetRequest and its cell names, read
+     * again; the structure and the genes are the dataset's and stay. Bumps the dataset generation, so a load for the previous cells is dropped.
+     * On an error the previous cells stay and the error is thrown: they never left, so the generation stays too, and what is drawn of them is current.
      * @param {AbortSignal} [signal]
      * @returns {Promise<Object|null>} the new subset
      */
@@ -469,19 +482,24 @@ const DataManager = (function() {
         if (!datasetPath) throw new Error('No dataset is open');
         const previous = { cells: _cells, subset: _subset, reply: _subsetReply, generation: _datasetGeneration };
         const superseded = () => _currentDataset !== datasetPath || _datasetGeneration !== previous.generation;      // another dataset took over while the cells were read (a part step, then Back): neither the result nor the "before" may be written over its state
+        let reply = previous.reply;
+        if (!(reply && reply.mark)) refreshCacheForDataset(datasetPath);      // nothing says whether the file is the one that was read (a store on the network): its other cells use nothing kept, as an opening does
+        const asked = _drops.get(datasetPath);
         try {
-            const next = await _resolveSubset(datasetPath, previous.subset, signal);
+            const next = await _resolveSubset(datasetPath, previous.subset, signal); reply = _subsetReply;
+            if (superseded()) throw abortError('Subset change superseded by another dataset');       // its reply says nothing of the cells of the one that is open
+            if (!_marks.sameCells(reply)) { tellChanged(); throw changedError(); }
             const structure = await getDatasetStructure(datasetPath, signal);
             const nShown = next ? next.n : (structure && structure.n_obs);
-            const cells = await loadCells(datasetPath, signal, nShown, structure && structure.n_obs, next);
+            const cells = await loadCells(datasetPath, signal, nShown, structure && structure.n_obs, next, reply && reply.mark);
             if (signal && signal.aborted) throw new DOMException('Subset change aborted', 'AbortError');
             if (superseded()) throw abortError('Subset change superseded by another dataset');
-            _subset = next; _cells = cells; _datasetGeneration++;   // ONE swap: no load sees the new subset with the old cells, and loads begun before it are dropped
+            _marks.keep(cells, datasetPath, reply); _subset = next; _cells = cells; _datasetGeneration++; _openBefore.keep({ cells, subset: next, reply }); _openBefore.letIn(asked, _drops.get(datasetPath), false);   // ONE swap: no load sees the new subset with the old cells, and loads begun before it are dropped
             // what depends on the number of cells shown asks again (the memory guard's create tiles)
             if (typeof document !== 'undefined') document.dispatchEvent(new CustomEvent('cellsChanged', { detail: { n: cells ? cells.length : 0 } }));
             return _subset;
         } catch (error) {
-            if (!superseded()) { _datasetGeneration++; _cells = previous.cells; _subset = previous.subset; _subsetReply = previous.reply; }      // else the new dataset's state is not ours to restore
+            if (!superseded()) { _cells = previous.cells; _subset = previous.subset; if (_subsetReply === reply) _subsetReply = previous.reply; }      // a later change may have its own reply there; else the new dataset's state is not ours to restore
             throw error;
         }
     }
@@ -497,8 +515,9 @@ const DataManager = (function() {
     async function setCurrentDataset(datasetPath, silent = false, signal = null, keepCurrentOnError = true) {
         // Store the previous dataset in case we need to revert
         const previousDataset = _currentDataset;
-        const previousSubset = _subset;
-        const before = _openBefore.begin({ dataset: _currentDataset, cells: _cells, genes: _genes, subset: _subset, reply: _subsetReply, species: _taxonomyId, speciesFrom: _taxonomySource });
+        refreshCacheForDataset(datasetPath);      // an opening reads what it shows: a file written anew meanwhile has other cells, or other values
+        const asked = _drops.get(datasetPath);
+        const before = _openBefore.begin({ dataset: _currentDataset, cells: _cells, genes: _genes, subset: _subset, reply: _subsetReply, parts: _marks.parts, species: _taxonomyId, speciesFrom: _taxonomySource });
         let namesSettled = () => {};
         const namesLoading = _namesLoading = new Promise(resolve => { namesSettled = resolve; });
         const settleNames = () => {
@@ -506,8 +525,8 @@ const DataManager = (function() {
             if (_namesLoading === namesLoading) _namesLoading = null;
         };
         
-        const mine = { generation: _datasetGeneration };      // another load (or a switch) took over while this one was reading: nothing it read may be written over that dataset's state
-        const superseded = () => _currentDataset !== datasetPath || _datasetGeneration !== mine.generation;
+        const mine = { generation: null };      // another load (or a switch) took over while this one was reading: nothing it read may be written over that dataset's state. Till its own swap other cells of the same dataset may come: they take nothing from it
+        const superseded = () => _currentDataset !== datasetPath || _namesLoading !== namesLoading || (mine.generation !== null && _datasetGeneration !== mine.generation);
         try {
             // Update the current dataset path (will be reverted on error if keepCurrentOnError is true)
             _currentDataset = datasetPath;
@@ -533,7 +552,7 @@ const DataManager = (function() {
             }
             
             // Reset cells and genes before loading new ones
-            _datasetGeneration++;
+            _datasetGeneration++; _datasetOpening++;
             mine.generation = _datasetGeneration;
             _cells = null;
             _genes = null;
@@ -548,21 +567,23 @@ const DataManager = (function() {
             if (typeof _subsetRequest === 'function') {
                 _subsetRequest = _subsetRequest(_datasetStructure ? _datasetStructure.n_obs : null);
             }
-            const next = await _resolveSubset(datasetPath, previousSubset, signal);
-            // Load cells and genes; the subset and its cells are set together (no read sees the new subset with no cells)
+            const next = await _resolveSubset(datasetPath, _subset, signal);
+            const reply = _subsetReply, mark = reply && reply.mark;
+            _marks.opened(reply);
+            // Load cells and genes; they and the subset are set together (no read sees the new subset with no cells)
             const nShown = next ? next.n : (_datasetStructure && _datasetStructure.n_obs);
-            const shown = await loadCells(datasetPath, signal, nShown, _datasetStructure && _datasetStructure.n_obs, next);
+            const shown = await loadCells(datasetPath, signal, nShown, _datasetStructure && _datasetStructure.n_obs, next, mark);
             if (superseded() || (signal && signal.aborted)) throw abortError('Dataset load superseded');      // ended: its cells must not be taken for those on screen
-            _subset = next; _cells = shown;
             
             if (signal && signal.aborted) {
                 throw new DOMException("Dataset loading aborted", "AbortError");
             }
             
-            const genes = await loadGenes(datasetPath, signal);
+            const genes = await loadGenes(datasetPath, signal, mark);
             if (superseded() || (signal && signal.aborted)) throw abortError('Dataset load superseded');
-            _genes = genes;
-            _openBefore.end();
+            _marks.keep(shown, datasetPath, reply); _subset = next; _cells = shown; _genes = genes;      // ONE step with what was held by the places of before
+            _openBefore.letIn(asked, asked, true);
+            _openBefore.end(); leaveOthers(datasetPath);      // not before: where it does not open, the plots of the one that stands go on waiting
             // before datasetChanged: its listeners may draw at once
             settleNames();
             
@@ -581,6 +602,11 @@ const DataManager = (function() {
             
             return _datasetStructure;
         } catch (caught) {
+            const goBack = () => {
+                ({ dataset: _currentDataset, cells: _cells, genes: _genes, subset: _subset, reply: _subsetReply, parts: _marks.parts, species: _taxonomyId, speciesFrom: _taxonomySource } = before);
+                _datasetGeneration++; _datasetOpening++;
+                _openBefore.back();
+            };
             const error = asCancelled(caught, signal);      // a user's Cancel of the open is a failure to open (reverted below)
             if (!error || error.name !== 'AbortError') {
                 console.error('Error setting dataset:', error);
@@ -588,19 +614,16 @@ const DataManager = (function() {
                 if (!superseded()) _openBefore.end();
                 if (superseded()) { /* another dataset is current now: its state is not ours to revert or clear */ } else if (keepCurrentOnError && before.dataset) {
                     console.log('Reverting to previous dataset due to error');
-                    ({ dataset: _currentDataset, cells: _cells, genes: _genes, subset: _subset, reply: _subsetReply, species: _taxonomyId, speciesFrom: _taxonomySource } = before);
-                    _datasetGeneration++;
-                    
-                    // We're not dispatching datasetLoadError event here anymore
-                    // since the error is already handled in _loadDataset function in main.js.
-                    // This prevents duplicate error notifications.
+                    goBack();
+                    // no datasetLoadError event from here: _loadDataset (main.js) tells the user of the failure,
+                    // and a second notice would say the same
                 } else {
                     // If we're not keeping the current dataset, clear everything
                     _currentDataset = null;
                     _cells = null;
                     _genes = null;
                     _subset = null;
-                    _datasetGeneration++;
+                    _datasetGeneration++; _datasetOpening++;
                     
                     // Dispatch a datasetCleared event
                     if (!silent) {
@@ -613,12 +636,14 @@ const DataManager = (function() {
                         document.dispatchEvent(clearEvent);
                     }
                 }
-            } else if (Config.DEBUG_MODE) {
-                console.debug('Dataset loading aborted');
+            } else if (_namesLoading === namesLoading) {      // ended, and no newer load is under way: the name and the cells of one dataset again
+                _openBefore.end();
+                goBack();
             }
             throw error;
         } finally {
             settleNames();
+            if (!namesPending() && _openBefore.onEnd) _openBefore.onEnd();      // however it ended, unless another is under way: what waited for it asks now
         }
     }
     
@@ -746,36 +771,30 @@ const DataManager = (function() {
     }
     
     /**
-     * Load cell names from the dataset
-     * @param {string} datasetPath - Path to the dataset
-     * @param {AbortSignal} [signal=null] - Optional AbortSignal to allow cancellation
-     * @returns {Promise<Array<string>>} - List of cell names
-     * @throws {Error} If there's an error loading the cells
-     */
-    /**
      * The names of the cells shown, kept on the server (utils/remote-names.js):
      * one name by index from obs/_index, one index by name from /data/names.
      */
-    function _remoteNames(datasetPath, n, { canLoadAll = false } = {}) {
+    function _remoteNames(datasetPath, n, next, { canLoadAll = false } = {}) {
+        const own = next ? { subset: next.key } : {};       // the cells this list is of, also once the page shows others: a table keeps its rows until the new ones are there
         const fetchNames = async (indices) => {
-            const params = _withSubset(Config.API.OBS,
-                { dataset_path: datasetPath, columns: '_index', rows: indices.join(',') });
+            const byPlace = _marks.byPlace(list, _cells);
+            if (!byPlace) return [];
+            const params = { dataset_path: datasetPath, columns: '_index', rows: indices.join(','), ...own, ...byPlace };
             const body = await _readResponse(await fetch(`${Config.API.OBS}?${new URLSearchParams(params)}`));
             return (body && body.data && body.data._index) || [];
         };
         const lookup = async (name) => {
             const params = new URLSearchParams({ dataset_path: datasetPath, entity: 'cells', q: name,
-                mode: 'exact', limit: '1' });
-            if (_subset && _subset.datasetPath === datasetPath) params.set('subset', _subset.key);
+                mode: 'exact', limit: '1', ...own });
             const body = await _readResponse(await fetch(`${Config.API.NAMES}?${params}`));
             const hit = body && body.matches && body.matches[0];
             if (hit && hit.name === name && typeof hit.row === 'number') _learnRow(datasetPath, name, hit.row);
             return hit && hit.name === name ? hit.index : -1;
         };
         // every name, for what cannot do without them (a table sorted or
-        // searched on the names, an export): the cells of the subset in effect
-        const fetchAll = canLoadAll ? () => _downloadCellNames(datasetPath, null) : null;
-        return RemoteNames.wrap(new RemoteNames(n, fetchNames, lookup, { fetchAll }));
+        // searched on the names, an export)
+        const fetchAll = canLoadAll ? () => _downloadCellNames(datasetPath, null, false, next || null) : null;
+        const list = RemoteNames.wrap(new RemoteNames(n, fetchNames, lookup, { fetchAll })); return list;
     }
 
     /**
@@ -1253,7 +1272,7 @@ const DataManager = (function() {
      * @param {string[]} names
      */
     function cellRowHints(names) {
-        const known = _currentDataset ? _rowsFor(_currentDataset).rows : new Map();
+        const { rows, hints } = _currentDataset ? _rowsFor(_currentDataset) : { rows: new Map(), hints: new Map() }, known = new Map([...hints, ...rows]);
         const out = {};
         for (const name of names) {
             if (typeof name === 'string' && known.has(name)) out[name] = known.get(name);
@@ -1302,13 +1321,13 @@ const DataManager = (function() {
      * the cut copy the browser kept (it would be revalidated with a 304),
      * then it is an error.
      */
-    async function _downloadCellNames(datasetPath, signal, reload = false, next = undefined) {
+    async function _downloadCellNames(datasetPath, signal, reload = false, next = undefined, mark = undefined) {
         try {
-            return await _readCellNames(datasetPath, signal, reload, next);
+            return await _readCellNames(datasetPath, signal, reload, next, mark);
         } catch (error) {
             if (!reload && error && error.truncated) {
                 console.warn('Cell names: the reply was cut short; reading it again');
-                return _downloadCellNames(datasetPath, signal, true, next);
+                return _downloadCellNames(datasetPath, signal, true, next, mark);
             }
             throw error;
         }
@@ -1320,8 +1339,8 @@ const DataManager = (function() {
         return err;
     }
 
-    async function _readCellNames(datasetPath, signal, reload, next /* the subset a part step swaps to (null: all cells), named so _subset need not be set early */) {
-        const params = next === undefined ? _withSubset(Config.API.CELLS, { dataset_path: datasetPath }) : { dataset_path: datasetPath, ...(next ? { subset: next.key } : {}) };
+    async function _readCellNames(datasetPath, signal, reload, next /* the subset a part step swaps to (null: all cells), named so _subset need not be set early */, mark) {
+        const params = next === undefined ? _withSubset(Config.API.CELLS, { dataset_path: datasetPath }) : { dataset_path: datasetPath, ...(next ? { subset: next.key } : {}), ...(mark ? { mark } : {}) };
         const fullUrl = `${Config.API.CELLS}?${new URLSearchParams(params).toString()}`;
         // 503 read_busy (the server is sending as many full name lists as it
         // may) is waited out once, like the other reads
@@ -1361,7 +1380,8 @@ const DataManager = (function() {
         return cells;
     }
 
-    async function loadCells(datasetPath, signal = null, expected = null, total = null, next = undefined) {
+    /** The names of the cells of `datasetPath` that the page shows; throws where they cannot be loaded. */
+    async function loadCells(datasetPath, signal = null, expected = null, total = null, next = undefined, mark = undefined) {
         try {
             // Check for abort before making request
             if (signal && signal.aborted) {
@@ -1375,9 +1395,9 @@ const DataManager = (function() {
             const probe = () => _fetchWithCache(`${Config.API.NAMES}/duplicates`, { dataset_path: datasetPath });   // the server counts repeats of the whole obs index once; the page asks once per dataset
             const stay = namesStayOnServer(expected, total);
             if (stay !== 'none') {
-                return noteDuplicates(datasetPath, _remoteNames(datasetPath, expected, { canLoadAll: stay === 'huge' }), notify, probe);
+                return noteDuplicates(datasetPath, _remoteNames(datasetPath, expected, next, { canLoadAll: stay === 'huge' }), notify, probe);
             }
-            return await noteDuplicates(datasetPath, _downloadCellNames(datasetPath, signal, false, next), notify, probe);
+            return await noteDuplicates(datasetPath, _downloadCellNames(datasetPath, signal, false, next, mark), notify, probe);
         } catch (error) {
             // Only log non-abort errors
             if (!error || error.name !== 'AbortError') {
@@ -1391,21 +1411,15 @@ const DataManager = (function() {
         }
     }
 
-    /**
-     * Load gene names from the dataset
-     * @param {string} datasetPath - Path to the dataset
-     * @param {AbortSignal} [signal=null] - Optional AbortSignal to allow cancellation
-     * @returns {Promise<Array<string>>} - List of gene names
-     * @throws {Error} If there's an error loading the genes
-     */
-    async function loadGenes(datasetPath, signal = null) {
+    /** The names of the genes of `datasetPath`; throws where they cannot be loaded. */
+    async function loadGenes(datasetPath, signal = null, mark = undefined) {
         try {
             // Check for abort before making request
             if (signal && signal.aborted) {
                 throw new DOMException("Genes loading aborted", "AbortError");
             }
             
-            const data = await _fetchWithCache(Config.API.GENES, { dataset_path: datasetPath }, signal);
+            const data = await _fetchWithCache(Config.API.GENES, { dataset_path: datasetPath, ...(mark ? { mark } : {}) }, signal);
             
             // Check if response contains error information
             if (data && data.status === 'error') {
@@ -1680,6 +1694,7 @@ const DataManager = (function() {
             const single = (c) => query({ dataset_path: path, column_name: c });
             const pairParams = { dataset_path: path, cols: wanted.join(',') }, urls = wanted.map(single), pairUrl = query(pairParams);   // keys fixed NOW: a part step changes the subset during the await
             if (urls.every(u => CacheManager.get(u) !== undefined)) return false;
+            const asked = _dropsOf(pairUrl);
             const body = await _fetchWithCache(url, { ...pairParams, format: BINARY_FORMAT, ...also }, signal);
             // the block is not kept: its columns are (8 bytes per cell twice otherwise)
             CacheManager.remove(pairUrl);
@@ -1689,8 +1704,8 @@ const DataManager = (function() {
             wanted.forEach((c, k) => {
                 const values = new body.values.constructor(rows);
                 for (let r = 0; r < rows; r++) values[r] = body.values[r * width + k];
-                CacheManager.set(urls[k], { [BINARY_RESULT]: true, values, shape: [rows],
-                    dtype: body.dtype, encoding: 'dense' }, ttl);
+                _keep(urls[k], { [BINARY_RESULT]: true, values, shape: [rows],
+                    dtype: body.dtype, encoding: 'dense' }, asked, ttl);
             });
             return true;
         } catch (error) {
@@ -1718,7 +1733,7 @@ const DataManager = (function() {
         try {
             const info = await _fetchWithCache(Config.API.SUBSET,
                 { dataset_path: datasetPath, subset: subsetParam(spec), client: _clientId, priority: 'low' }, signal);
-            if (!info || !info.key) return null;
+            if (!info || !info.key || _currentDataset !== datasetPath || !_marks.sameCells(info)) return null;
             for (const e of embeddings || []) {
                 if (signal && signal.aborted) return null;
                 await prefetchObsmColumns({ datasetPath, obsmKey: e.key, columns: e.columns,
@@ -2195,7 +2210,7 @@ const DataManager = (function() {
      * @param {string} cellName - Cell name
      * @param {boolean} fromHistory - Whether this change is from navigating history
      */
-    function setFocusedCell(cellName, fromHistory = false) {
+    function setFocusedCell(cellName, fromHistory = false, byPage = false) {
         // Skip if same cell is already focused
         if (_focusedCell === cellName) return;
         
@@ -2220,7 +2235,7 @@ const DataManager = (function() {
         // Trigger event for components to update
         const event = new CustomEvent('focusedCellChanged', {
             detail: { 
-                cell: cellName,
+                cell: cellName, byPage,
                 fromHistory: fromHistory,
                 canGoBack: _cellHistoryIndex > 0,
                 canGoForward: _cellHistoryIndex < _cellHistory.length - 1,
@@ -2284,7 +2299,7 @@ const DataManager = (function() {
      * @param {string} geneName - Gene name
      * @param {boolean} fromHistory - Whether this change is from navigating history
      */
-    function setFocusedGene(geneName, fromHistory = false) {
+    function setFocusedGene(geneName, fromHistory = false, byPage = false) {      // byPage: the page set it, not the user
         // Skip if same gene is already focused
         if (_focusedGene === geneName) return;
         
@@ -2307,7 +2322,7 @@ const DataManager = (function() {
         // Trigger event for components to update
         const event = new CustomEvent('focusedGeneChanged', {
             detail: { 
-                gene: geneName,
+                gene: geneName, byPage,
                 fromHistory: fromHistory,
                 canGoBack: _geneHistoryIndex > 0,
                 canGoForward: _geneHistoryIndex < _geneHistory.length - 1,
@@ -2373,14 +2388,14 @@ const DataManager = (function() {
      *   from the dataset (the gene set panel), so a user's or a link's choice
      *   stays distinguishable from a guess
      */
-    function setTaxonomyId(taxId, { source = 'explicit' } = {}) {
+    function setTaxonomyId(taxId, { source = 'explicit', byPage = false } = {}) {
         _taxonomyId = taxId;
         _taxonomySource = source;
         
         // Trigger event for components to update
         const event = new CustomEvent('taxonomyIdChanged', {
             detail: { 
-                taxonomyId: taxId,
+                taxonomyId: taxId, byPage,
                 species: Config.DEFAULTS.TAXONOMY_SPECIES[taxId] || 'Custom',
                 isCustom: !Config.DEFAULTS.TAXONOMY_SPECIES[taxId],
                 source
@@ -2471,7 +2486,7 @@ const DataManager = (function() {
         // shared like _startShared's requests: it stops when its last caller leaves
         let entry = _inflight.get(key);
         if (!entry) {
-            const controller = new AbortController();
+            const controller = new AbortController(), asked = _dropsOf(key);
             entry = { controller, waiters: 0, settled: false, promise: null };
             entry.promise = (async () => {
                 try {
@@ -2484,7 +2499,7 @@ const DataManager = (function() {
                     const result = isBinaryResponse(response)
                         ? _categoryCodesFromBinary(decodeVector(await response.arrayBuffer(), response.headers), response.headers)
                         : await categoryCodesFromJSON(response, column, (_cells || []).length);
-                    CacheManager.set(key, result);
+                    _keep(key, result, asked);
                     return result;
                 } finally {
                     entry.settled = true;
@@ -2659,9 +2674,12 @@ const DataManager = (function() {
         getCurrentDataset,
         setDatasetGoneHandler,
         setDatasetLeavingHandler,
-        getDatasetGeneration: () => _datasetGeneration,
+        setCellsBackHandler: (fn) => { _openBefore.onBack = fn; }, setReadAgainHandler: (fn, ended) => { _openBefore.onLetIn = fn; _openBefore.onEnd = ended; },
+        getDatasetGeneration: () => _datasetGeneration, getDatasetOpening: () => _datasetOpening, isOpening: _openBefore.loading,
         getDatasetStructure,
         getCells,
+        datasetHeld: () => _marks.held(_currentDataset, _cells),      // the open dataset and the mark of its cells shown (utils/held-dataset.js)
+        cellsHeld: () => _cells, genesHeld: () => _genes,        // the list itself, to ask whether it is still the same one: not to be changed
         namesPending,
         whenNamesLoaded,
         getSortedCells,
@@ -2700,7 +2718,7 @@ const DataManager = (function() {
         setSubsetRequest,
         previewSubset,
         getSubset,
-        getSubsetParam,
+        getSubsetParam, placesOf,
         getSubsetForView,
         getSubsetReply,
         getSubsetDefaults,

@@ -37,6 +37,8 @@ import os
 import tempfile
 import threading
 import time
+
+from annzarro.utils import json_bounds
 from contextlib import contextmanager
 
 try:
@@ -120,6 +122,53 @@ def locked(path, timeout=None):
             thread_lock.release()
 
 
+#: What :func:`locked_between_servers` could not hold: said once each
+_not_locked = set()
+#: What a reader waited for in vain -> until when the next one does not wait for it
+_in_vain = {}
+
+
+@contextmanager
+def locked_between_servers(name, shared=False, timeout=None):
+    """Hold the file ``name``, one that is there and is never written or replaced by us, against every other server, also one whose lock
+    files lie elsewhere (another state directory, another machine on the same storage; a lock of a folder is not seen there, and a lock
+    file that is removed at the end lives on in the other's cache). ``shared``: beside others who read, and
+    without it after ``timeout``: a save is short, and a machine that was lost in one may keep the lock. Where we may not write the file it
+    is locked as one to read, which a network storage may refuse; where that or any lock is refused, nothing is held, and the log says so.
+    Yields False to one who reads without it."""
+    timeout = DEFAULT_LOCK_TIMEOUT if timeout is None else timeout
+    if shared and _in_vain.get(name, 0) > time.monotonic():
+        timeout = 0
+    deadline, fd, got = time.monotonic() + timeout, None, True
+    try:
+        while fcntl is not None:
+            try:
+                fd = os.open(name, os.O_RDONLY if shared or not os.access(name, os.W_OK) else os.O_RDWR) if fd is None else fd
+                fcntl.flock(fd, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+                _in_vain.pop(name, None)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    if shared:
+                        if timeout:
+                            _in_vain[name] = time.monotonic() + 60
+                            logger.warning("%s is held by another server for more than %g s: its panel sets are read all the same", name, timeout)
+                        got = False
+                        break
+                    raise LockTimeout(f"{name} is held by another server (waited {timeout:g} s)") from None
+                time.sleep(0.01)
+            except OSError as exc:
+                if name not in _not_locked:
+                    _not_locked.add(name)
+                    logger.warning("%s cannot be locked (%s): panel sets that two servers save into this dataset at the same moment may be lost.",
+                                   name, exc)
+                break
+        yield got
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
 def stamp(path):
     """``(inode, mtime_ns, size)`` of ``path``, or None if it does not exist."""
     try:
@@ -166,7 +215,11 @@ def write_json(path, data, mode=0o600, indent=2, durable=True):
     fd, tmp = tempfile.mkstemp(prefix=f".{os.path.basename(path)}_", suffix=".tmp", dir=directory)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=indent)
+            indent = json_bounds.layout(data, indent)
+            if indent is None:
+                f.write(json.dumps(data))          # json.dump would write it through the slower, recursive encoder
+            else:
+                json.dump(data, f, indent=indent)
             f.flush()
             if durable:
                 os.fsync(f.fileno())

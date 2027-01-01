@@ -11,11 +11,12 @@
  *   at the draw      is a draw of this graph running?          `plotContainer.__azUpdates` (plot-update.js
  *                    updatePlotElements), which merges draws that queue behind a draw
  *
- * This module is a leaf (it imports load-scope only), so Node tests drive it with fakes.
+ * This module is a leaf (it imports load-scope and settle-bus only), so Node tests drive it with fakes.
  */
 import {
-    beginLoad, endLoad, onFullLoadEnd, hasLoads, pendingPartial, commitOrStop, nextTask, isAbort, wasCancelled
+    beginLoad, endLoad, onFullLoadEnd, hasLoads, pendingPartial, commitOrStop, endedUndrawn, nextTask, isAbort, wasCancelled
 } from '../../utils/load-scope.js';
+import { beginWork, duringWork } from '../../utils/settle-bus.js';
 
 /** The load-scope kind of each role. */
 const KIND = { x: 'axis:x', y: 'axis:y', z: 'axis:z', color: 'colour' };
@@ -73,12 +74,17 @@ export function requestUpdate(host, roles) {
     const running = [];
     for (const role of roles) {
         if (!KIND[role]) continue;
-        if (plot.declined && plot.declined(role)) continue;
+        if (plot.declined && plot.declined(role)) { endedUndrawn(host, plot.notShown); continue; }
         const signal = beginLoad(host, KIND[role]);
         if (plot.busy) plot.busy(role);
         running.push(_one(host, rec, role, signal));
     }
     return Promise.all(running).then(() => undefined);
+}
+
+/** What `ask` reads between a change of the settings of `host` and its drawing: the plot is not saved meanwhile, and where it fails (null) not until it shows them. */
+export async function beforeDrawing(host, ask) {
+    try { return await duringWork('the list of what can be drawn', ask, host); } catch { if (_plots.has(host)) endedUndrawn(host, _plots.get(host).plot.notShown); return null; }
 }
 
 async function _one(host, rec, role, signal) {
@@ -97,8 +103,9 @@ async function _one(host, rec, role, signal) {
         if (!isAbort(error)) {
             rec.landed = {};
             then = () => (plot.failed ? plot.failed(error, role) : plot.fullLoad());
-        } else if (wasCancelled(signal) && plot.cancelled) {
-            plot.cancelled(signal);
+        } else {
+            endedUndrawn(host, plot.notShown);
+            if (wasCancelled(signal) && plot.cancelled) plot.cancelled(signal);
         }
     } finally {
         endLoad(host, signal);
@@ -118,10 +125,15 @@ function flushLanded(host) {
     return rec ? _flush(host, rec) : undefined;
 }
 
-/** A full load has read the series afresh: what partial updates had landed before is in its draw, so nothing is owed for it. */
-export function landedAreDrawn(host) {
-    const rec = _plots.get(host);
+/**
+ * A draw of the whole plot, or one in place that comes while a sibling is still read, draws what is in `data`: also what partial updates
+ * had landed there. So it takes their flags along, their names are written with their values, and nothing is owed for them.
+ * @returns {object} the flags of what had landed
+ */
+export function takeLanded(host) {
+    const rec = _plots.get(host), landed = rec ? rec.landed : {};
     if (rec) rec.landed = {};
+    return landed;
 }
 
 /** The one place that draws a partial update. */
@@ -129,10 +141,16 @@ async function _flush(host, rec) {
     if (pendingPartial(host) > 0) return;            // a sibling is still reading: it will flush
     if (hasLoads(host)) return;                      // a full load took over: it draws everything
     if (!Object.keys(rec.landed).length) return;
-    await nextTask();                                // let queued changes in before the draw
-    if (pendingPartial(host) > 0 || hasLoads(host)) return;   // one arrived: it will flush
-    if (!Object.keys(rec.landed).length) return;     // a flush that waited beside this one drew it already
-    const flags = rec.landed;
-    rec.landed = {};
-    return rec.plot.draw(flags);
+    const drawn = beginWork('a plot to draw again', host);      // the load is over and the plot still shows what was before it
+    try {
+        await nextTask();                            // let queued changes in before the draw
+        if (pendingPartial(host) > 0 || hasLoads(host)) return;   // one arrived: it will flush
+        if (!Object.keys(rec.landed).length) return; // a flush that waited beside this one drew it already
+        const flags = rec.landed;
+        rec.landed = {};
+        const out = await rec.plot.draw(flags), { owes, notShown } = rec.plot;
+        if (owes && owes()) endedUndrawn(host, notShown);       // it failed, or was dropped: what was read is not on screen
+        else if (notShown && !notShown()) endedUndrawn(host);
+        return out;
+    } finally { drawn(); }
 }

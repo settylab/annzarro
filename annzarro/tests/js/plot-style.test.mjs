@@ -440,3 +440,14 @@ test('legend length on the Cell-Gene Plot: "all" wraps into more columns than a 
     assert.ok(new Set(all.x).size > new Set(number.x).size, 'all takes more');
     assert.ok(new Set(all.x).size <= 8);
 });
+
+test('a box figure with a title of its own has the room for it, one without is as before, and a matrix keeps the room it makes itself', async () => {
+    const { boxFigure } = await import('../../../static/js/panels/cell-gene/draw-box.js'), { summarize } = await import('../../../static/js/utils/box-summary.js');
+    const item = { label: 'A', section: { index: 0, title: '' }, record: summarize(Float64Array.from([0, 1, 2])), count: 3, unit: 'cells' };
+    const top = (plotTitle, look = {}) => P.applyPlotStyle(boxFigure({ mode: 'box', items: [item], pixels: { width: 900, height: 600 }, plotTitle }, LIGHT), S.resolveStyle({ look, titles: { plot: plotTitle } }, 'cell-gene'), 'cell-gene').layout.margin.t;
+    const none = top(undefined);
+    assert.equal(top('T', { fontSize: 12 }) - none, 12 + 4 + 16);
+    assert.equal(top('T', { fontSize: 21 }) - none, 21 + 4 + 16);
+    const matrix = { data: [], layout: { margin: { t: 40, l: 0, r: 0, b: 0 }, title: { text: 'T' } } };
+    assert.equal(P.applyPlotStyle(matrix, S.resolveStyle({ titles: { plot: 'T' } }, 'cell-gene'), 'cell-gene').layout.margin.t, 40);
+});

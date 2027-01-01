@@ -100,7 +100,7 @@ export function createTableUndo({ root, settings, extra = () => ({}), restore, b
         restore,
         label: (before, after) => labelByKeys(before, after, TABLE_STEP_NAMES)
     });
-    let timer = null;
+    let timer = null, disposed = false;
     const events = ['click', 'keyup', 'input', 'change', 'pointerup'];
     const onEvent = (event) => {
         if (!root.isConnected || !ours(event.target)) return;
@@ -113,7 +113,14 @@ export function createTableUndo({ root, settings, extra = () => ({}), restore, b
     const dtEvents = 'draw.dt.azUndo searchBuilder.dtsb.azUndo search.dt.azUndo';
     if (jq) jq(root).on(dtEvents, onEvent);
     return Object.assign(undo, {
+        /** Run `build`, a build of the table the user did not ask for: what it makes of the settings is no step. */
+        async over(build) {
+            undo.observe();              // what the user changed before it is
+            await build();
+            if (!disposed) undo.absorb();
+        },
         dispose() {
+            disposed = true;
             clearTimeout(timer);
             for (const type of events) document.removeEventListener(type, onEvent, true);
             if (jq) jq(root).off('.azUndo');

@@ -83,6 +83,18 @@ Collaborators who already have the dataset open get the new values once their pa
 dataset again; a **Refresh dataset** in their own tab does that at once and adds the new column
 to their pickers.
 
+If you wrote the file anew with other cells or genes, or in another order, their page says **The
+dataset has changed. Refresh it.** as soon as it reads from it, and what they had on screen stays until they change it.
+The names of the cells and genes tell, not their values: values written under the same names are
+read as above. Of a store on the network the times or tags of a few files tell, so its page is
+asked to refresh for the same cells too, and a change in other files alone is not seen.
+Where several web servers give out one remote dataset and take up a new file one after another,
+AnnZarro may tell of one change and of no later one until it is started again. After a change there,
+press **Refresh dataset** once all of them have the new file.
+A page that was opened only
+seconds before may be asked to refresh for the same cells too, for their names were not read yet. `server.watch_names: false` in
+the server's configuration turns this off.
+
 ## 3. Share the view
 
 Build the view that shows the result (say, a UMAP coloured by `mhc1_score` next to a cell table

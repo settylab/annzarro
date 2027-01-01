@@ -80,19 +80,19 @@ def _noted_body(value, kind):
 def unjudged(hosted, monkeypatch):  # noqa: F811
     """``unjudged()``: ask every public and panel-set route (or the ``only`` one) as bob; ``{(route, argument)}`` read unjudged."""
     found, judged, judging, asked = set(), set(), [], set()
-    judge = access.unreadable_dataset
+    judge = access.unreadable_datasets
 
     def judge_and_remember(user, data, *how, **more):
         judging.append(1)
         try:
-            refused = judge(user, data, *how, **more)
-            if refused is None:
+            refused = list(judge(user, data, *how, **more))
+            if not refused:
                 named, hints, _ = permissions.panelset_walk(data)
                 judged.update(named + hints)
             return refused
         finally:
             judging.pop()
-    monkeypatch.setattr(access, "unreadable_dataset", judge_and_remember)
+    monkeypatch.setattr(access, "unreadable_datasets", judge_and_remember)
     drop = path_display.scrub_panel_set
 
     def drop_unread(doc):
@@ -138,7 +138,7 @@ def unjudged(hosted, monkeypatch):  # noqa: F811
         paths = {name: f"in.zarr/{name}" for name in NAMES if name != "store"}
         paths["store"] = {"path": "in.zarr/p", "abs": "in.zarr/a"}
         sets = {"name": "set", "old_name": "set", "source_name": "set", "new_name": "other"}
-        body = {**paths, **sets, "view": {"store": dict(paths["store"])}, "session": dict(paths), "paths": ["in.zarr/listed"]}
+        body = {**paths, **sets, "view": {"store": dict(paths["store"])}, "session": dict(paths), "paths": ["in.zarr/listed"], "overwrite": True}
         address = {**sets, **paths, "store": "in.zarr/store"}
         rules = [rule for rule in app.url_map.iter_rules() if access.gate_of(app, rule.endpoint) in KINDS and only in (None, str(rule))]
         assert rules

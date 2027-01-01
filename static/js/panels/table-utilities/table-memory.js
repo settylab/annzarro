@@ -11,15 +11,27 @@ import { DEFAULT_LARGE_PLOT_POINTS } from '../../utils/subset-presets.js';
 import { drawPlaceholder } from '../../utils/panel-surface.js';
 
 /**
- * Whether the table `id` may load its rows; when not, its container says why.
+ * container -> the list of cells or genes the user loaded its table on although the guard said no. The table asks again on any other
+ * list (other cells, another dataset, a Refresh), which ends it, and when it is opened anew, in a new container.
+ */
+const _loadedAnyway = new WeakMap();
+
+/**
+ * Whether the table `id` is refused its rows: its container says why then.
  * @param {HTMLElement} container - the table container
  * @param {string} id
  * @param {'cell-table'|'gene-table'} kind
  * @param {Function} [letGo] - frees the rows shown now (called before the refusal is drawn)
- * @returns {boolean}
+ * @returns {string} '' when it may load; else which buttons of the table lead out, for what depends on it
  */
-export function tableMayLoad(container, id, kind, letGo = () => {}) {
-    if (takeOverride(id)) return true;
+export function tableRefused(container, id, kind, letGo = () => {}) {
+    const list = kind === 'cell-table' ? DataManager.cellsHeld() : DataManager.genesHeld();
+    if (takeOverride(id)) {
+        if (list) _loadedAnyway.set(container, list);
+        return '';
+    }
+    if (list && _loadedAnyway.get(container) === list) return '';       // the builds after it: a filter's column that comes later builds the table once more
+    _loadedAnyway.delete(container);
     const rows = kind === 'cell-table' ? DataManager.getCells() : DataManager.getGenes();
     const n = Array.isArray(rows) ? rows.length : Number(rows && rows.length) || 0;
     let result;
@@ -28,9 +40,9 @@ export function tableMayLoad(container, id, kind, letGo = () => {}) {
     } catch (error) {
         // the guard must never be why a table is not shown
         console.warn('Browser memory check failed; loading the table without it', error);
-        return true;
+        return '';
     }
-    if (result.verdict !== 'block') return true;
+    if (result.verdict !== 'block') return '';
     letGo();
     const unit = kind === 'cell-table' ? 'cells' : 'genes';
     const refusal = refusalPanel({ result, kind, n, checkAt: m => tableCheck({ id, kind, n: m }), anyway: 'Load anyway', cap: tableCellCap() });
@@ -38,7 +50,9 @@ export function tableMayLoad(container, id, kind, letGo = () => {}) {
         actions: refusal.actions,
         say: { severity: 'warning', headline: refusal.headline, lines: [refusal.why, refusal.risk].filter(Boolean) }
     });
-    return false;
+    const ways = refusal.actions.filter(([key]) => /^(subset-|draw-anyway)/.test(key)).map(([, label]) => label).reverse();
+    if (ways.length) return `At the table, press ${ways.join(' or ')}.`;
+    return unit === 'cells' ? 'Choose fewer cells, or close other plots.' : 'This browser has not enough memory for every gene of the dataset.';
 }
 
 /**

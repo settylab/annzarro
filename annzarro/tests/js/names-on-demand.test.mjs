@@ -44,6 +44,15 @@ test('a token stands for the cell at a position, and no name looks like one', ()
     assert.equal(names.tokens(), tokens, 'built once');
 });
 
+test('a token leads to the list that made it, also once there is a newer one', () => {
+    const { names: before } = remote(), { names: after } = remote();
+    before.remember('of before', 3);
+    after.remember('of after', 3);
+    assert.equal(RemoteNames.listOf(before.tokenAt(3)).peek(3), 'of before');
+    assert.equal(RemoteNames.listOf(after.tokenAt(3)).peek(3), 'of after');
+    assert.equal(RemoteNames.listOf('AAAC_3-1'), undefined);
+});
+
 test('names are fetched for the cells asked for only, together, and once', async () => {
     const { names, asked } = remote();
     assert.equal(names[5], undefined, 'not fetched yet');
@@ -127,4 +136,27 @@ test('the part to step from is the one asked for, not the one the reply already 
     // from the shown part itself, the same target is nothing to do
     assert.equal(partSpec(info, 2), null);
     assert.equal(partSpec(info, 4, false, 3), null, 'past the last part');
+});
+
+test('a filter on the names of the cells waits until all are loaded, and says when they cannot be', async () => {
+    const { namesGate, describeHeldRows } = await import('../../../static/js/utils/score-column.js');
+    const { RemoteNames: Names } = await import('../../../static/js/utils/remote-names.js');
+    const on = (origData, condition = '!=') => ({ logic: 'AND', criteria: [{ logic: 'OR', criteria: [{ data: 'x', origData, condition, value: ['c1'] }] }] });
+    let answer = () => Promise.reject(new Error('no connection'));
+    const list = Names.wrap(new Names(2, async () => [], async () => -1, { fetchAll: () => answer() }));
+    assert.equal(namesGate(on('obs_words_main'), list), null, 'no condition on the names');
+    assert.equal(namesGate(on('_index', ''), list), null, 'not finished');
+    assert.equal(namesGate(on('_index'), ['c1', 'c2']), null, 'the names are here');
+    const waits = namesGate(on('_index'), list);
+    assert.equal(waits.state, 'waiting');
+    assert.deepEqual(describeHeldRows(waits), { headline: "Filter on 'Cell ID' not applied yet.", text: 'Rows appear when the cell names are loaded.' });
+    await assert.rejects(list.all(), /no connection/);
+    const failed = namesGate(on('_index'), list);
+    assert.equal(failed.state, 'failed');
+    assert.match(describeHeldRows(failed).text, /could not be loaded: no connection/);
+    answer = () => Promise.resolve(['c1', 'c2']);
+    const again = list.all();
+    assert.equal(namesGate(on('_index'), list).state, 'waiting', 'asked again');
+    await again;
+    assert.equal(namesGate(on('_index'), list), null);
 });

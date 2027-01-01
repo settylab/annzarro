@@ -66,7 +66,7 @@ def test_open_settled_and_export_make_the_buttons_images(page):
     # the recipe names the browser the run drew in
     recipe = json.loads(svg_recipe_text(images["svg"]))
     assert recipe["browser"] == "Chrome/999.1.2"
-    assert recipe["export"]["scale"] == 1, "an SVG is vector: scale 1, as the button makes it"
+    assert recipe["export"]["scale"] == 2, "the plot's own Scale, at which the points of the SVG were drawn"
 
     # overrides replace the panel's own size
     small = page.evaluate("(id) => window.annzarroHeadless.exportPanel(id, {formats: ['svg'], width: 640, height: 480})", A)

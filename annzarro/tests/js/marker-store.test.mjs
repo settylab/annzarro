@@ -45,7 +45,7 @@ test('a page that goes takes the window off its own marker, and writes it no mor
     t2.dispatchEvent(new Event('pagehide'));
     assert.equal(one.read().wid, 'w1', "another page's is left alone");
     t1.dispatchEvent(new Event('pagehide'));
-    assert.deepEqual(one.read(), { page: 'p1', at: 1 });
+    assert.deepEqual(one.read(), { page: 'p1', at: 1, left: true });
     one.write({ page: 'p1', at: 2 });
     assert.deepEqual(one.read(), { page: 'p1', at: 2 }, 'in the back/forward cache it may have lost its lock');
 });

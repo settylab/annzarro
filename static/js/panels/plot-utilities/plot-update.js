@@ -1,6 +1,6 @@
 import { duringWork } from '../../utils/settle-bus.js';
 import { wait } from '../../utils/wait.js';
-import { cancelLoads } from '../../utils/load-scope.js';
+import { cancelLoads, hasLoads } from '../../utils/load-scope.js';
 import { WAIT } from '../../utils/wait-words.js';
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { sweepStaleRecords } from '../../utils/host-binding.js';
@@ -10,7 +10,7 @@ import { plotColour, constantColour } from '../../utils/plot-theme.js';
 import { RemoteNames } from '../../utils/remote-names.js';
 import { 
   loadAxisData, 
-  createFilterMask, 
+  createFilterMask, drawsRange,
   applyFilterMask, 
   updateTableEntities,
   panelLoadCoverage,
@@ -36,16 +36,16 @@ import { applyAllAestheticSettings } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
 import { Coverage, classifyFilterStats, compactCount } from '../../utils/coverage.js';
 import { renderCoverageNotice, setStatusTag, withCoverageAnnotation, showCancelled } from '../../utils/panel-surface.js';
-import { registerPlot, requestUpdate } from './request-update.js';
+import { registerPlot, requestUpdate, takeLanded } from './request-update.js';
 import { withPlotlyBatch } from '../../utils/plotly-batch.js';
 import { setGlMarkers, setGlPoint } from '../../utils/gl-markers.js';
 import { recordLoad } from '../../utils/subset-presets.js';
 import { recolourCheck, refusalText, bindingLabel } from '../../utils/memory-guard-ui.js';
 import { MEMORY_ADVICE } from '../../utils/memory-guard.js';
-import { colourTitle } from '../../utils/plot-titles.js';
+import { colourTitle } from '../../utils/plot-titles.js'; import { drawsSources, notShown, settingsDrawn, noteSources, sourcesAsked, sourcesRead } from '../../utils/drawn-sources.js';
 import { legendUirevision } from '../../utils/legend-entries.js';
 import { legendTitleText, legendTitleFontSize } from '../../utils/legend-options.js';
-import { highlightLargeFocus, clearLargeFocus, restyleLargeFocus } from './large-interact.js';
+import { highlightLargeFocus, clearLargeFocus, restyleLargeFocus } from './large-interact.js'; import { dropLargeDrawWithout } from './large-plot.js';
 import { large3dPointSize, large3dOpacity, large3dLookTags } from '../../utils/large-3d-look.js';
 import { discCanaryLimit } from '../../utils/disc-canary.js';
 import { Config } from '../../config.js';
@@ -76,6 +76,14 @@ export function isPlotDataCurrent(data) {
         && data.generation === DataManager.getDatasetGeneration()
         && data.x && data.y && data.x.values && data.y.values);
 }
+
+/** The data are not those of the picture (a load was canceled, an opening did not come), and nothing under way will draw them. While a dataset
+ *  opens, a load begun here waits for its end and reads the dataset that is open then; after an opening that was ended alone there is none. */
+const leftUndrawn = (host, data) => !isPlotDataCurrent(data) && !!host && !hasLoads(host) && (!DataManager.isOpening() || DataManager.namesPending());
+
+/** A change the user makes in a plot's options: drawn in place, or by a load where there is nothing current to draw it from, or a large plot is being drawn without it. */
+export const updateByUser = (host, data, settings, refreshPlot, options) =>
+    (dropLargeDrawWithout(host) || leftUndrawn(host, data) ? Promise.resolve(refreshPlot()) : updatePlotElements(host, data, settings, refreshPlot, options));
 
 /**
  * Where each name is in `entities`, as a function, from one pass over the list.
@@ -119,7 +127,9 @@ export function positionLookup(entities) {
  * @param {boolean} options.filter - Whether to update filtering (hide outliers).
  * @returns {Promise<void>} A promise that resolves when the update is complete.
  */
-export const updatePlotElements = (...args) => duringWork('a plot being drawn', () => queueUpdate(...args), args[0]);
+export const updatePlotElements = (...args) => duringWork('a plot being drawn', async () => { const done = await queueUpdate(...args); shownAgain(...args); return done; }, args[0]);
+const shownAgain = (host, data, settings) => { if (host && isPlotDataCurrent(data) && !differs(host, data, settings)) setStatusTag(host, 'cancelled', null); };      // the word says that a plot may not match its settings
+const differs = (host, data, settings) => notShown(host, data, settings, !isPlotDataCurrent(data) || drawsRange(host, data, settings));
 function queueUpdate(plotContainer, data, settings, refreshPlot, options = {}) {
     // an axis set to another source says nothing of the one it left: a refusal never changes, so nothing else would clear it
     if (plotContainer) sweepStaleRecords(plotContainer);
@@ -187,11 +197,11 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         return;
     }
 
-    // A reload is rebuilding the series (or they are from the previous
-    // dataset): leave the plot to that reload, which draws current settings.
-    if (!isPlotDataCurrent(data)) {
-        return;
-    }
+    // A reload is rebuilding the series (or they are from the previous dataset): leave the plot to that reload, which draws current settings.
+    if (!isPlotDataCurrent(data)) return;
+    // what has landed is drawn with this (request-update.js), and the names written from here on are its own
+    Object.assign(updateOptions, takeLanded(plotContainer));
+    const before = updateOptions.layout ? noteSources(plotContainer, data) : plotContainer.__azDrawnSources, named = settingsDrawn(plotContainer, settings);
     
     // Every Plotly edit in apply() goes to a copy of the figure, drawn once
     // at the end (utils/plotly-batch.js): one recalculation of the points
@@ -409,7 +419,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                         reversescale: settings.colorReversed,
                         cmin: drawnRange[0],
                         cmax: drawnRange[1],
-                        colorbar: colourBar(settings, colourTitle(settings.color)),
+                        colorbar: colourBar(settings, colourTitle(named.color)),
                         showscale: true
                     },
                     showlegend: false
@@ -434,7 +444,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 // Try to load custom colors from uns if categoryPalette is set to "uns"
                 // (read whichever palette is chosen: the menu offers Dataset colors while the column has some)
                 if (!customColors) {
-                    const colorKey = `${settings.color.key}_colors`;
+                    const colorKey = `${named.color.key}_colors`;
                     const datasetPath = DataManager.getCurrentDataset();
                     try {
                         // DataManager.loadUns is async
@@ -478,7 +488,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 Plotly.relayout(plotContainer, {
                     'legend.uirevision': legendUirevision(
                         (plotContainer.layout && plotContainer.layout.uirevision) || 'view', settings.color),
-                    'legend.title.text': legendTitleText(settings),
+                    'legend.title.text': legendTitleText(named),
                     'legend.title.font': { 
                         size: legendTitleFontSize(settings),
                         family: settings.fontFamily || DEFAULT_FONT,
@@ -615,7 +625,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                         reversescale: settings.colorReversed,
                         cmin,
                         cmax,
-                        colorbar: colourBar(settings, colourTitle(settings.color)),
+                        colorbar: colourBar(settings, colourTitle(named.color)),
                         showscale: true
                       },
                       showlegend: false
@@ -876,7 +886,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
             
             if (settings && settings.color && settings.color.type && settings.color.key) {
                 if (data.colorType === 'numerical') {
-                    const colorbar = colourBar(settings, colourTitle(settings.color));
+                    const colorbar = colourBar(settings, colourTitle(named.color));
                     const restyleUpdate = {
                         'marker.colorbar': colorbar,
                         'marker.showscale': true,
@@ -886,7 +896,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 } else if (data.colorType === 'categorical') {
                     // Update the legend title for categorical data
                     Plotly.relayout(plotContainer, {
-                        'legend.title.text': legendTitleText(settings),
+                        'legend.title.text': legendTitleText(named),
                         'legend.title.font': { 
                             size: legendTitleFontSize(settings),
                             family: settings.fontFamily || DEFAULT_FONT,
@@ -915,10 +925,8 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
     try {
         await withPlotlyBatch(plotContainer, apply);
     } catch (error) {
-        if (!(error instanceof RefreshNeeded)) {
-            console.error("Error updating plot:", error);
-            console.log("Falling back to recreating the plot");
-        }
+        plotContainer.__azDrawnSources = before;        // nothing of it was drawn
+        if (!(error instanceof RefreshNeeded)) console.error('Error updating plot, falling back to recreating it:', error);
         refreshPlot();
     }
 }
@@ -965,6 +973,7 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
     // store the category colours (uns.<key>_colors) took seconds more, and the plot sat on the old colours with nothing
     // saying why. Not until the update's tail is done: after the colours are drawn, drawing order, hover labels and the
     // like take another second at 1M points, with the new colours already on screen.
+    const asked = {};           // by role: the source its series is read from
     let owed = false;           // colours have landed in `data` and are not drawn yet
     let listening = false;      // hideDisplay waits for a drawn event
     let started = 0;
@@ -975,7 +984,9 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
         for (const ev of DRAWN_EVENTS) if (plotContainer.removeListener) plotContainer.removeListener(ev, hideDisplay);
     };
     return {
-        needsFull: () => !!(plotContainer && plotContainer.__azRefused) || !data || data.generation == null || !!data.large,
+        notShown: () => differs(plotContainer, data, settings),
+        owes: () => !!data && !!data.sources && !drawsSources(plotContainer, data.sources),
+        needsFull: () => !!(plotContainer && plotContainer.__azRefused) || !data || data.generation == null || !!data.large || !!data.givenUp,
         fullLoad: () => refreshPlot(),
         declined: (role) => {
             if (role !== 'color') return false;
@@ -987,7 +998,7 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
                     title: why, pop: { text: why, actions: [['subset', 'Subset\u2026']] } });
                 return true;
             }
-            setStatusTag(plotContainer, 'memory', null);
+            setStatusTag(plotContainer, 'memory', null); plotContainer.__azNoMemory = '';
             clearColourTags(plotContainer);
             return false;
         },
@@ -1003,9 +1014,11 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
             if (role !== 'color' || owed) return;
             wait(plotContainer, null, 'recolour');
         },
-        load: (role, signal) => (role === 'color'
-            ? loadAxisData(settings.color, data.entities, plotContainer, { role: 'colour', panel: settings, signal, axis: 'color' })
-            : loadAxisData(settings[role], plotType, plotContainer, { signal, axis: role })),
+        load: (role, signal) => {
+            asked[role] = sourcesAsked(settings, DataManager.getCurrentDataset());
+            return role === 'color' ? loadAxisData(settings.color, data.entities, plotContainer, { role: 'colour', panel: settings, signal, axis: 'color' })
+                : loadAxisData(settings[role], plotType, plotContainer, { signal, axis: role });
+        },
         write: (role, loaded) => {
             // never filed: a series of another length than the cells, or under another subset or generation than the plot's data (the full load decides again)
             if (!isPlotDataCurrent(data) || (data.entities === 'cells' && (data.subsetKey ?? null) !== DataManager.getSubsetParam())) return null;
@@ -1016,7 +1029,7 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
             }
             if (role !== 'color') {
                 if (!loaded || !loaded.values) return null;
-                data[role] = loaded;
+                data[role] = loaded; Object.assign(data.sources ||= {}, sourcesRead(asked[role], settings, [role]));
                 return { [`${role}Axis`]: true, layout: true };
             }
             if (!loaded || !loaded.values) {
@@ -1024,7 +1037,7 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
                 return null;
             }
             // Update the data cache with new color information.
-            data.color = loaded.values;
+            data.color = loaded.values; Object.assign(data.sources ||= {}, sourcesRead(asked.color, settings, ['color']));
             data.colorType = loaded.type;
             applyLogColor(data, settings);
             data.colorCategories = loaded.categories;
@@ -1052,10 +1065,8 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
                     recordLoad({ n: data.color.length, seconds: (performance.now() - started) / 1000, kind: 'recolour' });
                 }
             } catch (error) {
-                if (!recolour) {
-                    console.error('Error updating the plot:', error);
-                    refreshPlot();
-                }
+                console.error('Error updating the plot:', error);
+                refreshPlot();
             } finally {
                 hideDisplay();
             }
@@ -1129,8 +1140,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
   if (data && data.large) return duringWork('the focused cell', () => highlightLargeFocus(plotContainer, settings));
   // Capture current view state before making changes
   let currentLayout = null;
-  let newXTitle = axisTitle(settings, 'x');
-  let newYTitle = axisTitle(settings, 'y');
+  const newXTitle = axisTitle(settingsDrawn(plotContainer, settings), 'x'), newYTitle = axisTitle(settingsDrawn(plotContainer, settings), 'y');
   if (plotContainer && plotContainer.layout) {
     // Store current view state as a deep copy
     currentLayout = JSON.parse(JSON.stringify(plotContainer.layout));
@@ -1138,8 +1148,8 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
 
   // Determine which property to use: cells or genes.
   entityType = entityType || data.entities
-  if (!plotContainer || !data || !data[entityType] || !data.x || !data.y ||
-      !data.x.values || !data.y.values) {
+  if (data && data.generation === null) return removeHighlight(plotContainer);      // read and not drawn, or canceled: its place is not on the axes shown
+  if (!plotContainer || !data || !data[entityType] || !data.x || !data.y || !data.x.values || !data.y.values) {
     console.warn(`Missing required data for highlighting ${entityType}`);
     return;
   }
@@ -1354,6 +1364,7 @@ const RING_AXIS_TYPES = new Set(['obs', 'obsm', 'layer']);
  * @returns {Promise<void>}
  */
 export async function drawOutsideRing(plotContainer, data, settings, name) {
+  settings = settingsDrawn(plotContainer, settings);      // its place is on the axes drawn
   // the latest call wins: a redraw and a focus change can overlap
   const seq = plotContainer.__ringSeq = (plotContainer.__ringSeq || 0) + 1;
   const axes = settings.z ? [settings.x, settings.y, settings.z] : [settings.x, settings.y];
@@ -1686,10 +1697,7 @@ async function maskAgain(plotContainer, data, settings, refreshPlot) {
   // panel updates at a time, panel-manager.js): the series here are half
   // built, or still the previous cells'. Load them again, table and all.
   const cellPlot = settings && settings.highlightFocusedGene === undefined;
-  if (cellPlot && (!isPlotDataCurrent(data) || data.subsetKey !== DataManager.getSubsetParam())) {
-    return refreshPlot();
-  }
-  
+  if (cellPlot ? !isPlotDataCurrent(data) || data.subsetKey !== DataManager.getSubsetParam() : leftUndrawn(plotContainer, data)) return refreshPlot();
   // Use the new updateTableEntities function to efficiently update table entities
   const wasEmpty = plotContainer.__azTableEmpty != null;
   const tableEntitiesChanged = await updateTableEntities(data, settings, plotContainer);
@@ -1698,17 +1706,8 @@ async function maskAgain(plotContainer, data, settings, refreshPlot) {
   // the data again: the incremental restyles below keep the traces of the
   // rows that passed (an "in table" colour on cells that do not) and cannot
   // bring back a plot the empty state replaced by its placeholder
-  if (tableEntitiesChanged && (wasEmpty || data.tableFilterEmpty != null)) {
-    return refreshPlot();
-  }
-  
-  // If table entities didn't change, no need to update the plot
-  if (!tableEntitiesChanged) {
-    return Promise.resolve();
-  }
-  
-  console.log("Table entities changed, updating plot");
-  
+  if (tableEntitiesChanged && (wasEmpty || data.tableFilterEmpty != null)) return refreshPlot();
+  if (!tableEntitiesChanged) return Promise.resolve();
   // First only update color since this may resplit the trace"
   return updatePlotElements(plotContainer, data, settings, refreshPlot, { 
     filter: true, // Always apply filtering when table entities change 

@@ -31,8 +31,8 @@ def world(tmp_path):
     _stop(server, thread)
 
 
-def _answer(page, results, index=None):
-    body = json.dumps({"results": results, "more": 0, "partial": False, "index": index or {"complete": True, "names": {"state": "ready"}}})
+def _answer(page, results, index=None, partial=False):
+    body = json.dumps({"results": results, "more": 0, "partial": partial, "index": index or {"complete": True, "names": {"state": "ready"}}})
     page.route(TEXT_REQUEST, lambda route: route.fulfill(status=200, content_type="application/json", body=body))
 
 
@@ -159,6 +159,24 @@ def test_no_hit_while_the_index_is_building_and_after(world):
         open_browser(page)
         _type(page, "donr")
         page.wait_for_function("() => /No dataset matches yet: field names are still being indexed/.test(document.querySelector('#dsb-table-wrap').innerText)", timeout=20_000)
+        page.unroute(TEXT_REQUEST)
+        _answer(page, [])
+        _type(page, "donrr")
+        page.wait_for_function("() => document.querySelector('#dsb-table-wrap').innerText.includes(\"No dataset has a name, description or field matching 'donrr'.\")", timeout=20_000)
+    finally:
+        s.close()
+
+
+def test_a_search_that_stopped_at_its_limit_does_not_say_that_there_is_none(world):
+    s = _open_with(world, "bm_aging.zarr")
+    try:
+        page = s.page
+        _answer(page, [], partial=True)
+        open_browser(page)
+        _type(page, "donr")
+        page.wait_for_function("() => document.querySelector('#dsb-table-wrap').innerText.includes('The description search stopped at its limit') && !/Searching/.test(document.querySelector('#dsb-table-wrap').innerText)", timeout=20_000)
+        said = page.inner_text("#dsb-table-wrap")
+        assert "None found so far." in said and "No dataset" not in said, said
         page.unroute(TEXT_REQUEST)
         _answer(page, [])
         _type(page, "donrr")

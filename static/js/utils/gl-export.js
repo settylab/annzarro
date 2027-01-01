@@ -10,6 +10,7 @@
 import { Config } from '../config.js';
 import { exportCheck } from './memory-guard-ui.js';
 import { canSnapshot } from './plot-export.js';
+import { askWebgl } from './release-plot.js';
 
 /** The most pixels per side any browser's canvas keeps (Chrome 16,384). A WebGL context reports its own, which may be less. */
 const SIDE_CEILING = 16384;
@@ -21,11 +22,10 @@ function glSide() {
     if (_side) return _side;
     let side = SIDE_CEILING;
     try {
-        const gl = document.createElement('canvas').getContext('webgl');
-        if (gl) {
+        askWebgl((gl) => {
             const view = gl.getParameter(gl.MAX_VIEWPORT_DIMS) || [];
             side = Math.min(side, gl.getParameter(gl.MAX_TEXTURE_SIZE) || side, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || side, view[0] || side, view[1] || side);
-        }
+        });
     } catch { /* no context: the ceiling */ }
     _side = side;
     return side;

@@ -75,9 +75,12 @@ let secret = null;
 
 const say = (message, level = 'success') => { if (toastRef) toastRef(message, level); };
 
-/** The change was made but the server could not write its audit record (it is in the server log). */
+/** The change was made, but something that belongs to it was not. */
 function warnIfUnaudited(reply) {
     if (reply && reply.audit_failed) say('The change was made, but the audit record could not be written. Tell the operator (see the server log).', 'warning');
+    if (reply && reply.rights_left) say(`The access rights kept under "${reply.removed}" could not be cleared. A new account of that name would have them.`, 'warning');
+    if (reply && reply.rights_taken_over) say(`Access rights are already kept under "${reply.username}", and the new account has them: check them now.`, 'warning');
+    if (reply && reply.rights_not_known) say('The rights file cannot be read: an earlier account of this name may have left rights or limits. Look at this user\'s rights once it can be read.', 'warning');
     if (reply && reply.reassign_failed) say('The user was removed, but their panel sets could not be handed over.', 'warning');
     return reply;
 }
@@ -179,10 +182,11 @@ function addPanel() {
                     controlHelp('user.admin', { describes: [admin] }))),
             h('div', { class: 'col-md-2 text-end' }, create,
                 h('button', { type: 'button', class: 'btn btn-outline-secondary btn-sm ms-1', text: 'Cancel', onclick: () => { open = null; draw(); } }))),
+        h('p', { class: 'small text-muted mt-2 mb-0', text: 'A new account reads every dataset until you restrict it under Access.' }),
         err);
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
-        const username = name.value.trim();
+        const username = name.value;
         if (!isValidUsername(username)) {
             err.textContent = 'Usernames use letters, digits and . _ @ - (up to 64 characters).';
             err.hidden = false;

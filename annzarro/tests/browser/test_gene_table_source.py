@@ -76,10 +76,10 @@ def page(served):
             browser.close()
 
 
-def _open_table_link(page, served, table=None, table_open=True, plots=None, **view):
+def _open_table_link(page, served, table=None, table_open=True, plots=None, also=(), **view):
     """A link: a Cell Plot coloured by the table's score, and the table open or closed."""
     plot = _cell(color=TABLE_SCORE)
-    open_ids = ["cell-plot-C"] + ([TAB] if table_open else [])
+    open_ids = ["cell-plot-C"] + ([TAB] if table_open else []) + list(also)
     page.goto(_url(served, open_ids, {"cell-plot-C": plot, TAB: table or _table(), **(plots or {})}, **view))
     page.wait_for_selector(f"{C} .js-plotly-plot, {C} .coverage-placeholder", timeout=30000)
 

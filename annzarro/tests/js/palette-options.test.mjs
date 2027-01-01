@@ -72,12 +72,13 @@ test('a stored id no list has is shown as the current choice, with its reason', 
 test('the notes: past the palette, past the checked colors, past 64', () => {
     assert.equal(paletteNote('', 10, 'Groups'), null);
     assert.equal(paletteNote('default', 10, 'Groups'), null);
-    assert.equal(paletteNote('', 12, 'Levels'), 'The first 10 colors are colorblind-checked. Levels 11 to 12 are not.');
+    assert.equal(paletteNote('', 24, 'Levels'), null, 'the first 24 are colorblind-checked');
+    assert.equal(paletteNote('', 30, 'Levels'), 'The first 24 colors are colorblind-checked. Levels 25 to 30 are not.');
     assert.equal(paletteNote('tol-muted', 9, 'Levels'), null);
     assert.equal(paletteNote('tol-muted', 10, 'Groups'), 'Tol muted has 9 colors. Group 10 takes a generated color, which is not colorblind-checked.');
     assert.equal(paletteNote('tol-muted', 12, 'Groups'), 'Tol muted has 9 colors. Groups 10 to 12 take generated colors, which are not colorblind-checked.');
     assert.equal(paletteNote('classic', 21, 'Levels'), 'Classic has 20 colors. Level 21 takes a generated color.');
-    assert.equal(paletteNote('', 11, 'Levels'), 'The first 10 colors are colorblind-checked. Level 11 is not.');
+    assert.equal(paletteNote('', 25, 'Levels'), 'The first 24 colors are colorblind-checked. Level 25 is not.');
     assert.equal(paletteNote('classic', 25, 'Levels'), 'Classic has 20 colors. Levels 21 to 25 take generated colors.');
     assert.equal(paletteNote('', 70, 'Groups'), 'More than 64 groups: colors repeat every 64.');
     assert.equal(paletteNote('Set1', 5, 'Levels'), null, 'a stock palette has no note of its own');
@@ -87,7 +88,7 @@ test('the notes: past the palette, past the checked colors, past 64', () => {
 
 // ------------------------------------------------------------------------------------------------ the strips (design 10)
 
-const { paletteStrip, paletteColours, PALETTES, STRIP_MAX_BLOCKS } = await import('../../../static/js/utils/palettes.js');
+const { paletteStrip, PALETTES, STRIP_MAX_BLOCKS } = await import('../../../static/js/utils/palettes.js');
 const entryOf = (entries, value) => entries.find((e) => e.value === value);
 const STOCK = { Set1: ['#e41a1c', '#377eb8', '#4daf4a'] };
 
@@ -102,16 +103,17 @@ test('every entry says what its strip shows: kind', () => {
     assert.ok(paletteOptions({ binned: true, firstValue: '', continuous: ['plasma'] }).every((e) => e.kind === 'sampled'));
 });
 
-test('the default: its 13 colors, then the 4 generated ones that follow, the first 10 checked', () => {
+test('the default: its 64 colors shown as 20 blocks then "+44", no tail, the shown 20 of 24 checked', () => {
     const entries = paletteOptions({ first: 'default', firstValue: '' });
     const strip = paletteStrip(entries[0]);
-    assert.deepEqual(strip.blocks, PALETTES.default.colours);
-    assert.equal(strip.blocks.length, 13);
-    assert.deepEqual(strip.tail, paletteColours('default', 17).slice(13));
-    assert.equal(strip.tail.length, 4);
-    assert.equal(strip.checked, 10);
-    assert.equal(strip.count, 13);
-    assert.equal(strip.plus, true);
+    assert.deepEqual(strip.blocks, PALETTES.default.colours.slice(0, STRIP_MAX_BLOCKS));
+    assert.equal(strip.blocks.length, STRIP_MAX_BLOCKS);
+    assert.deepEqual(strip.tail, []);
+    assert.equal(strip.plus, false);
+    assert.equal(strip.checked, STRIP_MAX_BLOCKS);   // the underline ends at the 20 blocks shown
+    assert.equal(strip.checkedCount, 24);            // the name cites all 24 colorblind-checked
+    assert.equal(strip.count, 64);
+    assert.equal(strip.more, 44);
     assert.deepEqual(paletteStrip(entryOf(paletteOptions({ first: 'dataset', firstValue: 'uns' }), 'default')), strip);   // the explicit default is the same strip
 });
 
@@ -156,11 +158,11 @@ test('the words of a strip: the count column and the accessible name', () => {
     const entries = paletteOptions({ first: 'default', firstValue: '', discrete: ['Set1'], continuous: ['viridis'], current: 'future' });
     const count = (id, ctx) => W.countText(paletteStrip(entryOf(entries, id), ctx));
     const name = (id, text, ctx) => W.optionName(text, paletteStrip(entryOf(entries, id), ctx));
-    assert.equal(count(''), '13 +');
+    assert.equal(count(''), '64');
     assert.equal(count('tol-muted'), '9');
     assert.equal(count('classic'), '20');
     assert.equal(count('viridis'), 'any');
-    assert.equal(name('', 'Default colors'), 'Default colors, 13 colors, the first 10 colorblind-checked, then generated');
+    assert.equal(name('', 'Default colors'), 'Default colors, 64 colors, the first 24 colorblind-checked');
     assert.equal(name('tol-muted', 'Tol muted'), 'Tol muted, 9 colors, colorblind-checked');
     assert.equal(name('classic', 'Classic'), 'Classic, 20 colors');
     assert.equal(name('viridis', 'viridis'), 'viridis, any number of colors');

@@ -299,7 +299,7 @@ test("panel sets: messages say what happened and warn about the quota", () => {
   assert.equal(deleteMessage({ deleted: 2, missing: ["x"] }), "2 panel sets deleted, 1 were already gone.");
 });
 
-test("panel sets: selecting rows reassigns them; delete asks twice", async () => {
+test("panel sets: selecting rows reassigns them; delete asks twice", async (t) => {
   const { nav, view } = page();
   const sent = [];
   const toasts = [];
@@ -326,9 +326,13 @@ test("panel sets: selecting rows reassigns them; delete asks twice", async () =>
   const again = findAll(view, (n) => n.classes().includes("ps-row"));
   again[1].checked = true;
   await again[1].dispatch("change");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   await byId("ps-delete").dispatch("click");
   assert.equal(sent.length, 1);
   assert.match(byId("ps-actions").textContent, /Delete 1 for good/);
+  await byId("ps-delete-confirm").dispatch("click");
+  assert.equal(sent.length, 1, "a press that comes with the question is no answer");
+  t.mock.timers.tick(600);
   await byId("ps-delete-confirm").dispatch("click");
   assert.deepEqual(sent[1], ["delete", ["overview"]]);
 });

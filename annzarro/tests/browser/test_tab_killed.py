@@ -7,10 +7,12 @@ Web Locks (a plain http address) there is none, and a page does what it did befo
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import json
+
 import pytest
 
 from annzarro.tests.browser.killed_tab import (  # noqa: F401  (ctx, server: fixtures)
-    A, OTHER, QUIET, KilledTab, ctx, drawing, drawn, held_back, link_to, server)
+    A, FIRST, OTHER, QUIET, KilledTab, ctx, drawing, drawn, held_back, link_to, server)
 
 NOTE = "() => (JSON.parse(sessionStorage.getItem('annzarro_drawing')) || {}).page || null"
 #: init scripts: a browser without Web Locks, and one that never says which locks are held
@@ -33,6 +35,25 @@ def test_a_tab_killed_while_it_draws_is_held_back_at_once(ctx, server):
     held_back(tab.reload())
     assert tab.value("localStorage.getItem('annzarro_restoring')") is None, "the marker is spent"
     held_back(tab.reload())
+
+
+def _until(tab, what):
+    """Until the expression `what` holds in the tab (playwright has given its page up)."""
+    print("UNTIL", what, "|", tab.value("JSON.stringify([history.length, history.state && history.state.azIdx, location.search, location.hash.slice(0, 12)])"))
+    tab.value(f"new Promise((done) => {{ const look = () => (({what}) ? done(true) : setTimeout(look, 50)); look(); }})")
+
+
+def test_back_leads_to_the_view_that_killed_the_tab_after_another_dataset_was_opened(ctx, server):
+    """The user sees the start page after the crash, opens another dataset there, and presses Back: the link's view has kept its own entry."""
+    tab = KilledTab(drawing(ctx, server))
+    held_back(tab.reload())
+    entries = tab.value("history.length")
+    tab.value(f"void window.annzarro.openDataset({json.dumps(str(server[1] / OTHER))})")
+    _until(tab, f"window.annzarro.getDataset().status === 'open' && location.search.includes('{OTHER}')")
+    assert tab.value("history.length") == entries + 1, "AT THE QUESTION: what was opened is an entry of its own"
+    tab.value("history.back()")
+    _until(tab, f"window.annzarro.getDataset().status === 'open' && location.search.includes('{FIRST}') && location.hash.startsWith('#view=')"
+                f" && !!document.querySelector('.tile[data-tile-id=\"{A}\"] .js-plotly-plot .main-svg')")
 
 
 def test_it_is_held_back_where_the_address_has_changed_since_the_draw_began(ctx, server):

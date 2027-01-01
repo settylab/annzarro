@@ -31,7 +31,7 @@ import { createZeroDefault } from './zero-default.js';
 import { withSlicesNotice, focusPlotOption } from './slices-notice.js';
 import { isGroupingAxis } from './levels.js';
 import { orderSections, binsGroupingSection } from './controls-order.js';
-import { createRingMenu, paintRingColours } from './controls-rings.js';
+import { createRingMenu, paintRingColours, ringsDrawn } from './controls-rings.js';
 import { createLevelChooser } from './levels-ui.js';
 import { chooseLinkText, LEVEL_LIMIT_WORDS as L } from '../../utils/level-limit-words.js';
 import { levelState } from '../../utils/plot-levels.js';
@@ -42,7 +42,7 @@ import { createPlotToolbar } from '../../ui/plot-toolbar.js';
 import { Config } from '../../config.js';
 import { scaleOptionLabel } from '../../utils/color-scales.js';
 import { listAvailableColormaps } from '../plot-utilities/colors.js';
-import { buildPaletteMenu } from '../../ui/palette-select.js';
+import { buildPaletteMenu, applyPaletteSource } from '../../ui/palette-select.js';
 import { createPaletteMenu } from '../../ui/palette-picker.js';
 import { paletteNote, isDefaultPalette } from '../../utils/palettes.js';
 import { DEFAULT_COLORSCALE, resolvedScale, scaleFallbackOf } from './colour.js';
@@ -1067,6 +1067,8 @@ export function createControls({ D, id, model, on }) {
         }
         v.paletteSection.details.hidden = !use.palette;
         if (use.palette) {
+            // first what the menu lists (its first entry follows the drawing; rings grey it: no Dataset colors there), then the choice
+            if (ringsDrawn(m)) applyPaletteSource(v.palette, 'default', null); else applyPaletteSource(v.palette, m.paletteSource || 'default', m.paletteColours || null);
             // a palette no list has (a link from a newer version) is still shown, as the current choice
             if (c.palette && !isDefaultPalette(c.palette) && ![...v.palette.options].some((o) => o.value === c.palette)) buildPaletteMenu(v.palette, v.palette._paletteModel, c.palette);
             v.palette.value = c.palette || '';

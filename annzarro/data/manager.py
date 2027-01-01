@@ -38,7 +38,7 @@ class DataManager:
         self.truncated = False
 
     def discover_datasets(self, data_dir: Union[str, Path, None] = None, recursive: bool = True, follow_symlinks: bool = True,
-                          max_entries: int = DEFAULT_MAX_ENTRIES) -> List[Dict[str, str]]:
+                          max_entries: int = DEFAULT_MAX_ENTRIES, answers=None) -> List[Dict[str, str]]:
         """
         Discover available zarr datasets in the specified directory.
         
@@ -47,6 +47,7 @@ class DataManager:
             recursive: Whether to scan directories recursively
             follow_symlinks: Whether to follow symbolic links
             max_entries: Directory entries to read before stopping (``self.truncated`` says it did)
+            answers: Asked of each folder and link: does its storage answer (``scan_stores``)
             
         Returns:
             List of dataset information dictionaries
@@ -58,7 +59,7 @@ class DataManager:
             
         # Find the .zarr directories, never walking a store's own chunks (data/scan.py)
         zarr_dirs, self.truncated = scan_stores(str(data_dir), recursive=recursive,
-                                                follow_symlinks=follow_symlinks, max_entries=max_entries)
+                                                follow_symlinks=follow_symlinks, max_entries=max_entries, answers=answers)
         if self.truncated:
             logger.warning("Dataset scan of %s stopped after %s directory entries (server.dataset_scan_max_entries)",
                            data_dir, max_entries)
@@ -84,7 +85,7 @@ class DataManager:
         return dataset_info
         
     def list_datasets(self, directory: Optional[str] = None, recursive: bool = True, follow_symlinks: bool = True,
-                      max_entries: int = DEFAULT_MAX_ENTRIES) -> List[Dict[str, str]]:
+                      max_entries: int = DEFAULT_MAX_ENTRIES, answers=None) -> List[Dict[str, str]]:
         """
         List available datasets, optionally from a specific directory.
         
@@ -98,11 +99,11 @@ class DataManager:
         """
         if directory:
             return self.discover_datasets(directory, recursive=recursive, follow_symlinks=follow_symlinks,
-                                          max_entries=max_entries)
+                                          max_entries=max_entries, answers=answers)
         elif self.datasets:
             return list(self.datasets.values())
         else:
-            return self.discover_datasets(recursive=recursive, follow_symlinks=follow_symlinks, max_entries=max_entries)
+            return self.discover_datasets(recursive=recursive, follow_symlinks=follow_symlinks, max_entries=max_entries, answers=answers)
             
     def get_dataset_info(self, dataset_path: str) -> Dict[str, Any]:
         """

@@ -15,6 +15,7 @@ import pytest
 
 from annzarro.tests.core.panel_sets_store import make_store, sample_set
 from annzarro.tests.browser.loading_helpers import start_server
+from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.ui_helpers import wait_for_open
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -189,6 +190,108 @@ def test_load_opens_the_sets_panels_on_this_dataset_and_ignores_what_it_names(se
     assert page.evaluate("() => window.annzarro.getDataset().path").endswith("atlas.zarr")
     assert not page.seen["errors"] and not page.seen["dialogs"]
     _api("", "/delete", {"key": "FromDataset"})
+
+
+#: presses the answer of the card's question with these words by script the moment it is there, and again after so many ms
+AT_ONCE = """([words, ms]) => { const yes = () => [...document.querySelectorAll('.session-card-ask')].filter((a) => a.textContent.includes(words)).map((a) => a.querySelector('.btn-danger'))[0];
+    const press = () => { const b = yes(); if (b) b.click(); window.__pressed = (window.__pressed || 0) + 1; };
+    new MutationObserver((_, seen) => { if (yes()) { seen.disconnect(); press(); setTimeout(press, ms); } }).observe(document.body, { childList: true, subtree: true }); }"""
+
+
+@pytest.mark.parametrize("what", ["delete the dataset's", "copy over the user's", "delete the user's"])
+def test_a_card_is_answered_by_a_press_begun_after_its_question(server, page, what):
+    """What belongs to the click that asked, a double click say, is no answer."""
+    _api("", "/save", {"name": "Answered", "set": sample_set("Answered"), "overwrite": True, "default": False})
+    _open(page, server)
+    section = _dialog(page)
+    card = _ready(_card(section, "Answered"))
+    mine = page.locator("#session-grid .session-card[data-session-name='Answered']")
+    if not mine.count():
+        card.locator(".session-load-copy").click()
+        mine.wait_for(timeout=30000)
+    kept = _mine(page, "Answered")
+    button = {"delete the dataset's": card.locator(".session-delete"), "copy over the user's": card.locator(".session-load-copy"), "delete the user's": mine.locator(".session-delete")}[what]
+    page.evaluate(AT_ONCE, ["", 300])
+    button.click()
+    page.wait_for_function("() => window.__pressed === 2")
+    ask = page.locator(".session-card-ask")
+    expect_stays(lambda: ask.is_visible(), "the question stands unanswered", page=page)
+    assert "Answered" in [s["key"] for s in _api("")["sets"]] and _mine(page, "Answered") == kept
+    ask.locator(".btn-danger").click()
+    ask.wait_for(state="detached", timeout=30000)
+
+
+def test_a_double_click_on_delete_does_not_answer_the_question_that_follows(server, page):
+    """The server asks once more, "Delete anyway", at the same place."""
+    _api("", "/save", {"name": "Twice", "set": sample_set("Twice"), "overwrite": False, "default": False})
+    _open(page, server)
+    card = _ready(_card(_dialog(page), "Twice"))
+    asked = []
+
+    def once_more(route):
+        body = route.request.post_data_json
+        asked.append(body.get("confirm_unlocked", False))
+        if asked[-1]:
+            return route.continue_()
+        words = "Another program may be writing it."
+        return route.fulfill(status=409, content_type="application/json",
+                             body=json.dumps({"error": words, "reason": "confirm_needed", "confirm": {"message": words}}))
+    page.route("**/dataset/panel-sets/delete*", once_more)
+    card.locator(".session-delete").click()
+    ask = card.locator(".session-card-ask")
+    ask.wait_for()
+    page.evaluate(AT_ONCE, ["Another program", 300])
+    ask.locator(".btn-danger").click()
+    page.wait_for_function("() => window.__pressed === 2")
+    expect_stays(lambda: ask.is_visible(), "the second question stands unanswered", page=page)
+    assert asked == [False] and "Twice" in [s["key"] for s in _api("")["sets"]]
+    ask.locator(".btn-danger", has_text="Delete anyway").click()
+    card.wait_for(state="detached", timeout=30000)
+    assert asked == [False, True]
+
+
+@pytest.mark.parametrize("meanwhile", ["another set", "gone"])
+def test_a_yes_to_delete_is_for_the_set_that_was_asked_about(server, page, meanwhile):
+    stored = lambda: [s["timestamp"] for s in _api("")["sets"] if s["key"] == "Asked"]      # noqa: E731
+    save = lambda when: _api("", "/save", {"name": "Asked", "set": {**sample_set("Asked"), "timestamp": when}, "overwrite": True, "default": False})      # noqa: E731
+    save("2030-01-01T00:00:00.000Z")
+    _open(page, server)
+    card = _ready(_card(_dialog(page), "Asked"))
+    card.locator(".session-delete").click()
+    yes = card.locator(".session-card-ask .btn-danger")
+    yes.wait_for()
+    if meanwhile == "gone":
+        _api("", "/delete", {"key": "Asked"})
+        yes.click()
+        card.locator(".dialog-note", has_text="This dataset has no panel set with that name.").wait_for(timeout=30000)
+        return
+    save("2031-01-01T00:00:00.000Z")
+    yes.click()
+    card.locator(".session-card-ask", has_text="This panel set was changed in the dataset meanwhile.").wait_for(timeout=30000)
+    assert stored() == ["2031-01-01T00:00:00.000Z"], "the newer set stands until the user has said yes to it"
+    yes.click()
+    card.wait_for(state="detached", timeout=30000)
+    assert stored() == []
+
+
+def test_a_double_click_on_delete_does_not_answer_for_the_set_that_came_meanwhile(server, page):
+    stands = lambda: [s["timestamp"] for s in _api("")["sets"] if s["key"] == "Newer"]      # noqa: E731
+    save = lambda when: _api("", "/save", {"name": "Newer", "set": {**sample_set("Newer"), "timestamp": when}, "overwrite": True, "default": False})      # noqa: E731
+    save("2030-01-01T00:00:00.000Z")
+    _open(page, server)
+    card = _ready(_card(_dialog(page), "Newer"))
+    card.locator(".session-delete").click()
+    ask = card.locator(".session-card-ask")
+    ask.wait_for()
+    save("2031-01-01T00:00:00.000Z")
+    page.evaluate(AT_ONCE, ["changed in the dataset meanwhile", 300])
+    ask.locator(".btn-danger").click()
+    page.wait_for_function("() => window.__pressed === 2")
+    expect_stays(lambda: ask.is_visible(), "the second question stands unanswered", page=page)
+    assert stands() == ["2031-01-01T00:00:00.000Z"]
+    ask.locator(".btn-danger").click()
+    card.wait_for(state="detached", timeout=30000)
+    assert stands() == []
 
 
 def test_copy_to_my_panel_sets_and_a_second_copy_asks_before_it_replaces(server, page):

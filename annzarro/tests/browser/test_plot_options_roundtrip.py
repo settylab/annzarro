@@ -455,7 +455,8 @@ def _route(route, page, ctx, browser, root, store, scheme_to):
         ctx2 = _context(browser, scheme_to)
         page2 = ctx2.new_page()
         if route == "panel-set":
-            name = f"roundtrip-{scheme_to}"
+            scheme_from = page.evaluate("() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'")
+            name = f"roundtrip-{scheme_from}-{scheme_to}"      # one of its own: a stored set is not replaced unasked
             saved = page.evaluate("(n) => window.sessionManager.saveSession(n)", name)
             assert saved["status"] == "success", saved
         else:

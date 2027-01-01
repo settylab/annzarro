@@ -52,7 +52,7 @@ The name is stored with spaces replaced by underscores (`HSC_distance_and_H2-Q7_
 server keeps only letters, digits, spaces, `_` and `-`. Saving under a name that exists already
 turns **Save on this server** into **Overwrite** and says so under the name box; press it to replace the set, or
 type another name. On a server with login, if the existing panel set belongs to someone else, the
-name box says so and the dialog stays open. A save, load, import or delete that the server refuses
+dialog says so and stays open. A save, load, import or delete that the server refuses
 is reported in the dialog, on the card it concerns.
 
 ### Download instead of saving
@@ -228,7 +228,7 @@ the interface yet.
 
 ```{warning}
 On a server that other people can reach with login switched off, everyone is the same anonymous
-user: anyone can overwrite or delete every panel set. The server logs a warning at startup in that
+user: anyone can overwrite (after the same question) or delete every panel set, whoever saved it. The server logs a warning at startup in that
 case ({doc}`../deployment/hosting-checklist`).
 ```
 
@@ -283,6 +283,8 @@ When a page restores the autosave by itself is set by `ui.autosave.auto_restore`
 Whatever the setting, a session that did not finish loading is never restored by itself, and a
 reload of the tab that ended does not redraw the view in its address either. Once a session is
 restored, the address names its dataset and view, so the next reload opens them from the address.
+Reloading within about half a second of a change can bring the page back without it: **Load panel
+set** > **Last session** has it.
 A new visit to the bare address opens no dataset and starts on the server's default subset
 ({ref}`subset-size-carried`). A link with a view
 (`?dataset_path=...#view=...`) opens what it names; the in-app refresh button (next to the
@@ -388,6 +390,9 @@ folder: it says so in its log, on the admin **Health** page and in `annzarro pat
 by itself. To move them, copy them with `annzarro panel-sets migrate` ({doc}`../reference/cli`),
 which verifies every copy, overwrites nothing and deletes nothing; afterwards the server uses the
 new folder, and you can delete the old `sessions` folder yourself.
+
+If your panel sets are still in `sessions` in the data directory, run `annzarro panel-sets migrate` once: from then on a
+data directory that is not mounted for a moment cannot hide them.
 
 A set stored in the dataset can also be exported as image files from the command line, by name or as the default
 set, with `annzarro export DATASET --panel-set NAME` ({doc}`headless-export`).

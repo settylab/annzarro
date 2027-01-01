@@ -20,7 +20,7 @@ import assert from 'node:assert/strict';
 import { Coverage, GAP } from '../../../static/js/utils/coverage.js';
 import {
     renderCoverageNotice, drawPlaceholder, drawPlot,
-    coverageAnnotation, withCoverageAnnotation, exportWithCoverage, withCoverageExportButton
+    coverageAnnotation, withCoverageAnnotation, exportWithCoverage, withCoverageExportButton, partUnread
 } from '../../../static/js/utils/panel-surface.js';
 
 // --- minimal DOM ---------------------------------------------------------
@@ -146,6 +146,21 @@ test('reason text is HTML-escaped', () => {
 
 // --- drawPlaceholder -----------------------------------------------------
 
+test('what a drawing lacks is said by its reason, and a color can be chosen anew', () => {
+    const { host } = installDom();
+    const lacks = (reason, kind = '', color = true) => {
+        const gap = Coverage.missing(reason, 'Its own words.', { source: 'obs.kind', unit: 'cells', total: 10, kind });
+        renderCoverageNotice(host, color ? gap.asDescribing() : gap, 'cells');
+        return partUnread(host);
+    };
+    assert.equal(lacks(GAP.FAILED), 'Some of its data could not be read. Its own words.');
+    assert.match(lacks(GAP.UNAVAILABLE), /^The view asks for something that is not there: Its own words\. Choose another color, or none\.$/);
+    assert.doesNotMatch(lacks(GAP.UNAVAILABLE, '', false), /color/);
+    assert.equal(lacks(GAP.UNAVAILABLE, 'mode'), 'Its own words.', 'the dataset has it');
+    assert.equal(lacks(GAP.UNAVAILABLE, 'unmapped'), '');
+    assert.equal(lacks(GAP.EMPTY), '');
+});
+
 test('drawPlaceholder writes headline and reasons into the host', () => {
     const { host } = installDom();
     installPlotly();
@@ -202,7 +217,7 @@ test('on screen the banner states the gap; the in-plot box is for exports only',
 
     // an export shows it, with room above the plot, then hides it again
     const relayouts = [];
-    globalThis.Plotly = { relayout: async (gd, u) => { relayouts.push(u); } };
+    globalThis.Plotly = { relayout: async (gd, u) => { relayouts.push(u); if (u['margin.t'] !== undefined) gd.layout.margin.t = u['margin.t']; } };
     const gd = { layout: layout };
     const seen = await exportWithCoverage(gd, async () => 'png');
     assert.equal(seen, 'png');
@@ -211,6 +226,30 @@ test('on screen the banner states the gap; the in-plot box is for exports only',
     assert.ok(relayouts[0]['margin.t'] >= 15 * ann.text.split('<br>').length);
     assert.equal(relayouts[1][`annotations[${i}].visible`], false);
     assert.equal(relayouts[1]['margin.t'], 20);
+});
+
+test('a plot closed while its image is made leaves the image as it is', async () => {
+    const cov = Coverage.partial(3412, 75000, GAP.FILTERED, 'points with no x value', { source: 'x-axis', unit: 'cells' });
+    const gd = { layout: withCoverageAnnotation({ margin: { t: 20 } }, cov) };
+    globalThis.Plotly = { relayout: async (plot) => { if (!plot.layout) throw new Error('nothing drawn here'); } };
+    const seen = await exportWithCoverage(gd, async () => { delete gd.layout; return 'png'; });      // what Plotly.purge takes away
+    assert.equal(seen, 'png');
+});
+
+test('a plot drawn anew while its image is made keeps its own notes and margin', async () => {
+    const cov = Coverage.partial(3412, 75000, GAP.FILTERED, 'points with no x value', { source: 'x-axis', unit: 'cells' });
+    const relayouts = [], own = { name: 'own', visible: true };
+    globalThis.Plotly = { relayout: async (plot, u) => { relayouts.push(u); if (u['margin.t'] !== undefined) plot.layout.margin.t = u['margin.t']; } };
+    const during = async (after) => {
+        const gd = { layout: withCoverageAnnotation({ margin: { t: 20 } }, cov) };
+        relayouts.length = 0;
+        await exportWithCoverage(gd, async () => { gd.layout = after; return 'png'; });
+        return relayouts.slice(1);
+    };
+    assert.deepEqual(await during({ margin: { t: 60 }, annotations: [own] }), [], 'another note, another margin: nothing is touched');
+    const moved = withCoverageAnnotation({ margin: { t: 60 }, annotations: [own] }, cov), at = moved.annotations.findIndex((a) => a.name === 'coverage-notice');
+    assert.equal(at, 1, 'the case: the sentence has another place');
+    assert.deepEqual(await during(moved), [{ 'annotations[1].visible': false }]);
 });
 
 test('the modebar camera exports through exportWithCoverage', () => {

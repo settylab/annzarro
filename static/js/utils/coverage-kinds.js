@@ -18,13 +18,20 @@ export const KIND_LABEL = Object.freeze({
     stopped: 'not available',
     // a gene signature's banner: the dataset's genes that are not ticked ("5 of 3,000 genes selected")
     unselected: 'not selected',
+    // points a plot leaves out beside the cells it shows: a line of its own
+    points: (g) => g.detail,
     // a Count Plot's cells that are not counted, each with its own cause: the row says it in its detail, after the input's name
     ...Object.fromEntries(['no-group', 'no-value', 'not-positive', 'range', 'left-out', 'groups-off'].map((k) => [k, (g) => g.detail]))
 });
 
+/** What hides the points a table's filter leaves out: the filter, or that it is out of date (a closed table that does not know these cells). */
+export const tableGap = (stats) => (stats.tableFilterStale
+    ? ['table filter out of date', 'points the table did not have when it was closed, or that did not pass']
+    : ['table filter', 'points not in the linked table']);
+
 /** Short chip text per kind of hidden point (or a function of the gap); see `breakdown`. */
 export const KIND_CHIP = Object.freeze({
-    coords: 'no coordinates', table: 'table filter', nan: 'NaN hidden', outliers: 'outliers hidden', off: 'group off', unselected: 'not selected',
+    coords: 'no coordinates', table: (g) => g.source, nan: 'NaN hidden', outliers: 'outliers hidden', off: 'group off', unselected: 'not selected',
     unmapped: (g) => `not found in ${g.source || 'the service'}`,
     ...Object.fromEntries(['no-group', 'no-value', 'not-positive', 'range', 'left-out', 'groups-off'].map((k) => [k, (g) => g.detail]))
 });

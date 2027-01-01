@@ -58,3 +58,42 @@ test('aborts are outcomes, not reported errors; panels without onDataUpdate are 
     assert.deepEqual(outcomes.map(o => [o.id, o.ok]), [['x', false], ['y', true]]);
     assert.deepEqual(reported, []);
 });
+
+/** A panel that waits out of sight until `draw` is called, or until its batch is stopped. */
+function below(id, restsUnseen, log) {
+    const mine = { getId: () => id, onDataUpdate(type, data) {
+        log.push(`${id} ${type}`);
+        if (type === 'tableFiltered') return undefined;
+        return new Promise((resolve, reject) => {
+            mine.draw = resolve;
+            data._abortSignal.addEventListener('abort', () => { log.push(`${id} stopped`); reject(new DOMException('aborted', 'AbortError')); });
+            restsUnseen(id);
+        });
+    } };
+    return mine;
+}
+
+test('a panel that rests out of sight counts as told: it is stopped by the next change and has the last of the smaller notices once it has drawn', async () => {
+    const { createRests } = await import('../../../static/js/utils/notify-panels.js');
+    const { restsUnseen } = await import('../../../static/js/utils/rests-unseen.js');
+    const log = [], q = below('q', restsUnseen, log), p = panel('p', 'slow', log), all = [q, p];
+    const rests = createRests(() => new Map([['q', q], ['p', p]]));
+    const tell = async () => {
+        const controller = new AbortController(), outcomes = await notifyEach(all, 'subsetChanged', { _abortSignal: controller.signal });
+        assert.deepEqual(outcomes.map(({ id, ok, whole }) => [id, ok, !!whole]), [['q', true, true], ['p', true, false]]);
+        rests.note(outcomes, controller);
+    };
+    await tell();
+    assert.ok(log.includes('done p'), 'the panel in sight is waited for');
+    assert.deepEqual(rests.awake(all, 'tableFiltered', { id: 't', n: 1 }), [p]);
+    assert.equal(rests.end(), true);
+    assert.ok(log.includes('q stopped'));
+    assert.equal(rests.end(), false, 'nothing rests any more');
+    await tell();
+    for (const n of [2, 3]) assert.deepEqual(rests.awake(all, 'tableFiltered', { id: 't', n }), [p]);
+    log.length = 0;
+    q.draw();
+    await new Promise((done) => setTimeout(done, 5));
+    assert.deepEqual(log, ['q tableFiltered'], 'the notices of the change that was stopped are not brought, of the others the last');
+    assert.deepEqual(rests.awake(all, 'tableFiltered', { id: 't' }), all);
+});

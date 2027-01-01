@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from flask import request, jsonify, current_app as app
 
-from .. import access
+from .. import access, confinement, disk_looks, storage_look
 from . import dataset_folders
 from ..forwarded import came_through_proxy
 from ...data.manager import data_manager
@@ -67,14 +67,15 @@ def register_core_routes(app, api_version):
         if restricted and "dir" not in request.args:
             # no folder named: what the user is granted, never the data directory
             datasets, truncated = _granted_datasets(restricted, recursive, follow_symlinks)
+        elif "dir" not in request.args and data_dir and not disk_looks.stands(data_dir):
+            return storage_look.does_not_answer()
         else:
             datasets = data_manager.list_datasets(data_dir, recursive=recursive, follow_symlinks=follow_symlinks,
-                                                  max_entries=_scan_limit())
+                                                  max_entries=_scan_limit(), answers=confinement.answering())
             truncated = data_manager.truncated
         # Not offered when hosted: anything a link leads to outside the roots
-        from ..confinement import listable
         datasets = [d for d in datasets
-                    if not isinstance(d, dict) or not d.get("path") or listable(app.config, d["path"])]
+                    if not isinstance(d, dict) or not d.get("path") or confinement.listable(app.config, d["path"])]
         datasets = access.filter_entries(datasets)
         
         reply = {"datasets": datasets}
@@ -82,16 +83,18 @@ def register_core_routes(app, api_version):
             reply.update({"truncated": True, "reason": "scan_limit",
                           "note": f"The directory has more than {_scan_limit():,} entries "
                                   "(server.dataset_scan_max_entries); only the stores found before that are listed."})
-        return jsonify(reply)
+        return "dir" not in request.args and access.list_not_known(datasets) or jsonify(reply)
 
     def _granted_datasets(user, recursive, follow_symlinks):
         """The stores a restricted user is granted: each granted store, and those found under each granted folder."""
-        found, truncated, seen = [], False, set()
+        found, truncated, seen, stands = [], False, set(), confinement.answering()
         for grant in access.grants_of(user).active():
             real = grant["real"]
+            if not stands(real):
+                continue
             if os.path.isdir(real) and not dataset_folders.is_store_dir(real, grant["name"]):
                 stores = data_manager.discover_datasets(real, recursive=recursive, follow_symlinks=follow_symlinks,
-                                                        max_entries=_scan_limit())
+                                                        max_entries=_scan_limit(), answers=stands)
                 truncated = truncated or data_manager.truncated
             elif os.path.isdir(real) or (real.endswith(".h5ad") and os.path.isfile(real)):
                 stores = [{"id": Path(real).stem, "name": Path(real).stem.replace("_", " ").title(),
@@ -258,7 +261,7 @@ def register_core_routes(app, api_version):
 
     _count_cache = {}
 
-    def _store_count(data_dir):
+    def _store_count(data_dir, answers):
         """(stores under the data directory, whether the count was cut short),
         counted at most every STATUS_COUNT_TTL_S: /status is open to every
         client, and the walk visits up to dataset_scan_max_entries entries."""
@@ -266,7 +269,7 @@ def register_core_routes(app, api_version):
         hit = _count_cache.get(data_dir)
         if hit is not None and now - hit[0] < STATUS_COUNT_TTL_S:
             return hit[1]
-        result = count_stores(data_dir, _scan_limit())
+        result = count_stores(data_dir, _scan_limit(), answers)
         _count_cache[data_dir] = (now, result)
         return result
 
@@ -335,14 +338,15 @@ def register_core_routes(app, api_version):
             
             # Check data directory
             data_dir = app.config.get("data_dir")
-            data_dir_exists = os.path.exists(data_dir)
-            data_dir_is_readable = os.access(data_dir, os.R_OK)
-            data_dir_is_writable = os.access(data_dir, os.W_OK)
+            stands = confinement.answering()
+            data_dir_exists = stands(data_dir) and os.path.exists(data_dir)
+            data_dir_is_readable = data_dir_exists and os.access(data_dir, os.R_OK)
+            data_dir_is_writable = data_dir_exists and os.access(data_dir, os.W_OK)
             
             # Count files in data directory
             zarr_count, count_truncated = (0, False)
             if data_dir_exists and data_dir_is_readable:
-                zarr_count, count_truncated = _store_count(data_dir)
+                zarr_count, count_truncated = _store_count(data_dir, stands)
             
             version = _version()
 

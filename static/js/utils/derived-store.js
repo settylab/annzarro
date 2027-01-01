@@ -36,9 +36,9 @@
  * The tiers are read from the estimate reply (`auto_max_s`, `max_s`), never
  * written here. The page computes at most `maxActive` values at once across
  * every store: stores of different kinds share one limiter (`createLimiter`).
- * Within a store, jobs with a dependant on screen go first; a job none of
- * whose dependants is visible waits.
+ * Within a store, jobs with a dependant on screen go first; a job none of whose dependants is visible waits.
  */
+import { allOf } from './held-dataset.js';
 import { hw } from './host-words.js';
 import { VOCABULARY } from './vocabulary.js';
 import { askPolicy } from './ask-policy.js';
@@ -56,7 +56,7 @@ export const WORKING = Object.freeze(['estimating', 'queued', 'computing']);
 
 /** The key of an estimate: the cost does not depend on the cells shown (nor on the dataset's subset). */
 export function estimateKey({ hash, dataset }) {
-    return `${hash}\u0001${dataset || ''}`;
+    return `${hash}\u0001${allOf(dataset)}`;
 }
 
 /**
@@ -156,12 +156,12 @@ export class ByteCache {
  * one after the last told first, so no store keeps the slots.
  * @param {number} [max]
  */
-export function createLimiter(max = DEFAULT_MAX_ACTIVE) {
+export function createLimiter(max = DEFAULT_MAX_ACTIVE, shut = () => false) {
     const waiters = [];
     let active = 0;
     let next = 0;
     return {
-        get max() { return max; },
+        get max() { return max; }, shut,      // while it says so nothing leaves; who waits is poked after it
         get active() { return active; },
         /** @returns {boolean} whether a slot was free (and is now taken) */
         tryTake() {
@@ -421,7 +421,7 @@ export function createDerivedStore({
             } else if (error && error.reason === 'try_time_exceeded') {
                 // the server's own deadline for a tried run: nothing partial was sent
                 setState(job, 'stopped', { message: errorText(error), reason: error.reason, limitS: error.limit_s });
-            } else if (error && error.status === 409) {
+            } else if (error && error.status === 409 && error.reason !== 'cells_changed') {
                 job.estimate = error.estimate || job.estimate;
                 job.confirmed = false;
                 setState(job, 'awaiting');
@@ -451,7 +451,7 @@ export function createDerivedStore({
         try {
             do {
                 pumpAgain = false;
-                pumpOnce();
+                if (!slots.shut()) pumpOnce();
             } while (pumpAgain);
         } finally {
             pumping = false;
@@ -601,9 +601,8 @@ export function createDerivedStore({
         retry(key) {
             const job = jobs.get(key);
             if (!job || !['failed', 'cancelled', 'noscore'].includes(job.state)) return false;
-            Object.assign(job, { message: null, reason: null });
             estimates.delete(estimateKey({ hash: job.hash, dataset: job.dataset }));
-            setState(job, 'idle');
+            setState(job, 'idle', { message: null, reason: null });
             pump();
             return true;
         },
@@ -621,24 +620,25 @@ export function createDerivedStore({
 
         /** The page's visible dependants changed: something may start. */
         poke: pump,
-
         estimateFor,
         forgetEstimate: (dataset, hash) => { estimates.delete(estimateKey({ hash, dataset })); },
 
         /** Stop every request (a new link opens, the dataset closes). A dependant still waiting sees it cancelled. */
         abortAll() {
             for (const job of jobs.values()) {
-                if (WORKING.includes(job.state)) {
-                    stop(job);
-                    setState(job, 'cancelled', { progress: null });
-                }
+                if (!WORKING.includes(job.state)) continue;
+                stop(job);
+                setState(job, 'cancelled', { progress: null });
             }
         },
 
-        /** Forget cached scores (a refresh that re-reads the disk). */
+        /** Forget cached scores (a refresh that re-reads the disk). What is being computed, or ended without a value, begins again for who waits. */
         clear() {
-            cache.clear();
-            estimates.clear();
+            [cache, estimates].forEach((kept) => kept.clear());
+            const under = [...jobs.values()].filter((job) => job.abort || ['noscore', 'refused', 'failed'].includes(job.state));
+            under.forEach(stop);                                  // all of them first: jobs of one request share it till the last has left
+            under.forEach((job) => setState(job, 'idle', { progress: null, message: null, reason: null, header: null }));
+            pump();
         },
 
         stats() {

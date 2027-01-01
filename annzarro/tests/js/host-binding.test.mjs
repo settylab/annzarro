@@ -525,3 +525,24 @@ test('a plot is said to be off screen only once its observer has reported that',
     time.advance(500);
     assert.notEqual(tag(), 'Not on screen');
 });
+
+test('a plot off screen that is not drawn from what its source has says so when it is asked for itself, and holds nobody else', () => {
+    const seen = new Map(), was = globalThis.IntersectionObserver;
+    globalThis.IntersectionObserver = class { constructor(fn) { this.fn = fn; } observe(h) { seen.set(h, (on) => this.fn([{ isIntersecting: on }])); } disconnect() {} };
+    try {
+        const { b, src } = binding(), h = host('hidden'), other = host('other');
+        b.recordFor(h, 'color', { key: 'G1' }).drawnKey = 'G1:1';
+        const now = { state: 'ready', title: 'G1', key: 'G1:1', values: [1] }, waits = (of) => workUnderWay(of).filter((why) => why.includes('once this plot is on screen')).length;
+        src.handles[0].snap = now;
+        seen.get(h)(false);
+        assert.equal(waits(h), 0, 'off screen, and drawn from what its source has');
+        src.handles[0].snap = { ...now, key: 'G1:2', values: [2] };
+        assert.deepEqual([waits(h), waits(other), waits(null)], [1, 0, 0], 'its source has newer values, not drawn yet');
+        b.recordsOf(h).get('color').drawnKey = 'G1:2';
+        assert.equal(waits(h), 0, 'drawn');
+        src.handles[0].snap = now;
+        seen.get(h)(true);
+        assert.equal(waits(h), 0, 'on screen it is the page that says it');
+        b.releaseHost(h);
+    } finally { globalThis.IntersectionObserver = was; }
+});

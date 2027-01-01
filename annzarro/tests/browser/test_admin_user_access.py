@@ -24,8 +24,10 @@ else:
 
 from werkzeug.serving import make_server  # noqa: E402
 
+from annzarro.server.admin import data_roots  # noqa: E402
 from annzarro.server.auth import AuthManager  # noqa: E402
 from annzarro.server.core import create_app  # noqa: E402
+from annzarro.tests.browser.test_gene_plot_while_other_cells_are_chosen import page  # noqa: E402,F401  (a fixture: every engine)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURE = os.path.join(os.path.dirname(HERE), "data", "fixture_small.zarr")
@@ -86,6 +88,39 @@ def listing(page):
 
 def user_row(page, name):
     return page.locator("#admin-main tbody tr").filter(has=page.locator("td", has_text=name)).first
+
+
+def test_the_list_of_folders_beside_a_silent_one_says_why_it_is_empty(served, page, monkeypatch):  # noqa: F811
+    """One data folder does not answer as the administrator browses; it answers, and the same button lists the folders."""
+    base, data = served
+    answers, real = threading.Event(), data_roots.effective_roots
+
+    def waits(config):
+        answers.wait(60)
+        return real(config)
+    admin, errors = sign_in(page.context.browser, base, "alice", "/admin#users")
+    user_row(admin, "bob").locator('button[data-action="access"]').click()
+    browse, box = admin.locator('#user-access button[data-action="browse"]'), admin.locator("#access-browse")
+    browse.wait_for()
+    errors.clear()          # those of the start page, which was left while it still loaded
+    monkeypatch.setattr(data_roots, "effective_roots", waits)
+    try:
+        browse.click()
+        box.wait_for(state="attached")
+        print("BESIDE A SILENT FOLDER |" + box.inner_text() + "|")
+        assert box.inner_text().strip() == "A data folder does not answer, so the folders cannot be listed now. Type the path, or try again later."
+        answers.set()
+        folder = box.locator('button[data-action="open-dir"]', has_text=data)
+        for _ in range(20):         # the question that waited is over a moment later
+            browse.click()
+            admin.wait_for_load_state("networkidle")
+            if folder.count():
+                break
+        assert folder.count() == 1 and "does not answer" not in box.inner_text()
+    finally:
+        answers.set()
+        admin.context.close()
+    assert not errors, errors
 
 
 def test_grant_a_collaborator_see_only_the_grants_then_revoke(served):

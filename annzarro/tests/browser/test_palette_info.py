@@ -85,11 +85,11 @@ def test_hovering_a_row_opens_the_flyout_beside_the_menu_on_the_pop_over_surface
     assert page.evaluate("() => getComputedStyle(document.querySelector('.az-info-tip')).pointerEvents") == "none"
 
 
-def test_the_default_explains_its_smaller_blocks_and_no_row_has_a_native_title(page, served):
+def test_the_default_says_what_its_colors_are_and_no_row_has_a_native_title(page, served):
     _open_cell_menu(page, served)
     page.hover(_row("default"))
-    _tip_says(page, "smaller blocks after the gap")
-    assert "Okabe-Ito" in _tip_text(page)
+    _tip_says(page, "Okabe-Ito")
+    assert "64 colors" in _tip_text(page) and "generated" not in _tip_text(page), _tip_text(page)
     titled = page.evaluate("(l) => [...document.querySelectorAll(l + ' [role=option], ' + l + ' [data-az-toggle]')].filter((o) => o.hasAttribute('title')).length", LIST)
     assert titled == 0
     assert page.get_attribute(BUTTON, "title") is None

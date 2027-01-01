@@ -44,11 +44,11 @@ test('Before, After, Equals and Between work on days, with times in the cells', 
     assert.equal(run('<', '2024-2-5', '2024-02-10'), true);                         // unpadded cells, no text comparison
 });
 
-test('an empty or unreadable cell matches no comparison; an unreadable typed value matches nothing', () => {
+test('an empty or unreadable cell matches no comparison but Not; an unreadable typed value matches nothing', () => {
     for (const c of ['=', '!=', '<', '>']) {
-        assert.equal(run(c, '', '2024-02-10'), false, c);
-        assert.equal(run(c, 'x', '2024-02-10'), false, c);
-        assert.equal(run(c, '2024-02-10', 'garbage'), false, c);
+        assert.equal(run(c, '', '2024-02-10'), c === '!=', c);
+        assert.equal(run(c, 'x', '2024-02-10'), c === '!=', c);
+        for (const cell of ['2024-02-10', '', 'x']) assert.deepEqual([run(c, cell, 'garbage'), run(c, cell)], [false, false], `${c} ${cell}`);
     }
     assert.equal(run('!between', '', '2024-02-01', '2024-02-10'), false);
     assert.equal(run('between', '2024-02-05', '2024-02-01', 'garbage'), false);

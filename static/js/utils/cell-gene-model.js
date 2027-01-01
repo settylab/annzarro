@@ -180,13 +180,13 @@ function spreadOf(n, sum, sumsq) {
 
 /**
  * A fraction (0 to 1) as text: `digits` decimals, 2 in legends and ticks (`0.25`), 3 in hover (`0.342`); exactly 0 and 1 are
- * `0` and `1`; trailing zeros are dropped unless `keepZeros` (a table column, for alignment). Never a % sign.
+ * `0` and `1`, and one that the decimals would make 0 has two digits (`0.0002`); trailing zeros are dropped unless `keepZeros` (a table column, for alignment). Never a % sign.
  */
 export function formatFraction(v, digits = 2, keepZeros = false) {
     if (!Number.isFinite(v)) return '';
     if (v === 0 || v === 1) return String(v);
     const text = v.toFixed(digits);
-    return keepZeros ? text : text.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+    return Number(text) === 0 ? String(Number(v.toPrecision(2))) : keepZeros ? text : text.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
 }
 
 /** One statistic of one group from its five moments at `o`; NaN when the group has no value. */

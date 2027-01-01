@@ -1,13 +1,15 @@
 /**
  * Utilities for loading and processing table data
  */
-import { filterBarOf } from './table-filter-bar.js';
+import { filterBarOf, takeTyped } from './table-filter-bar.js';
 import { CONDITION_NAMES } from './condition-names.js';
 import { notify } from '../../utils/notify.js';
+import { conditionsOf, describeHeldRows } from '../../utils/score-column.js';
 import { refuseFile } from '../../utils/load-scope.js';
 import { removedColumnsNotice } from '../../utils/notice-rules.js';
-import { searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, impossibleDayType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, rebuildWithoutFilter, retryWith, markLogicButtons, fastSelectConditions, installCriteriaChanges } from '../../utils/search-builder.js';
-import { VALUE_LIST_MAX } from '../../utils/categories.js';
+import { asSaved, FAILED, namesIn, savedAsWritten, standsAsWritten } from '../../utils/saved-names.js';
+import { blankAsNone, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, impossibleDayType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, markLogicButtons, fastSelectConditions, installCriteriaChanges } from '../../utils/search-builder.js';
+import { VALUE_LIST_MAX, categoryCount } from '../../utils/categories.js';
 import { isDerived, derivedColumn, sameExpr, sameColumn, numberCriterion, addCriterion, configDepth, referencedKeys, orphanedDerived } from '../../utils/line-select.js';
 import { DataManager } from '../../data-manager.js';
 import { RemoteNames } from '../../utils/remote-names.js';
@@ -20,10 +22,38 @@ import { TableResolver } from '../../utils/table-resolver.js';
 import { bindNameFocus } from './name-focus.js';
 import { TableColumns } from './table-columns.js';
 import { bindColumns, FILTER_COLUMNS } from './table-score-ui.js';
-import { columnDefinition, escapeAttr, heldAsSaved, heldPending } from './table-definitions.js';
+import { columnDefinition, escapeAttr, heldAsSaved, heldPending, searchedAsWritten } from './table-definitions.js';
 import { FOCUSED_CELL_COLUMNS, FOCUSED_GENE_COLUMNS, getColumnDisplayName } from './column-read.js';
 import { Coverage, GAP } from '../../utils/coverage.js';
 import { emptySubsetCoverage } from '../plot-utilities/subset-coverage.js';
+
+/** The dataset's structure where a filter's names are asked of it (`tellKnown`), else null; a load that is given up ends the wait at once. */
+async function structureFor(settings, entityType, signal) {
+    if (entityType !== 'cells' || !DataManager.getSubset() || !settings.searchBuilderConfig?.criteria?.length) return null;
+    const givenUp = () => new DOMException('Table data loading aborted before completion', 'AbortError');      // closed or built anew meanwhile
+    const structure = await Promise.race([DataManager.getDatasetStructure(DataManager.getCurrentDataset()).catch(() => null),
+        new Promise((done) => setTimeout(done, 1000, null)),      // read as the dataset was opened; the table does not wait for one that does not come
+        new Promise((_, fail) => signal?.addEventListener('abort', () => fail(givenUp()), { once: true }))]);
+    if (signal?.aborted) throw givenUp();
+    return structure;
+}
+
+/** Tell each column's reader whether the names it holds are the whole column's: with a subset shown, only where as many were read as it has. */
+function tellKnown(id, columns, entityType, structure) {
+    const part = entityType === 'cells' && !!DataManager.getSubset();
+    for (const column of columns) {
+        const reader = TableColumns.entry(id, column).reader;
+        const n = reader.names()?.filter((name) => name !== '').length;
+        reader.known = !part ? 'all' : column.type === 'obs' && n && categoryCount(structure, 'obs', column.key) === n ? 'names' : '';
+    }
+}
+
+/**
+ * The columns take the values of the cells shown now, and what is known of their names in the same step: whatever has to be waited for is
+ * waited for before it, while the table has its old values, so that no Cancel leaves old rows beside new values. `loadTableData` comes next.
+ */
+export const swapColumns = (settings, entityType, signal) => TableColumns.swap(settings.id, settings.columns, entityType, signal,
+    structureFor(settings, entityType, signal), (structure) => tellKnown(settings.id, settings.columns, entityType, structure));
 
 /**
  * The table's data: the rows (the names of the cells or genes) and a DataTables column for each of the table's columns, made at once
@@ -32,9 +62,10 @@ import { emptySubsetCoverage } from '../plot-utilities/subset-coverage.js';
  * @param {Object} settings - The table settings
  * @param {string} entityType - Type of entities ('cells' or 'genes')
  * @param {AbortSignal} [signal] - Optional abort signal to allow cancellation
+ * @param {?ArrayLike<string>} [known] - what `swapColumns` gave just before: the page's list the values were asked for
  * @returns {Promise<Object>} - The table data with column definitions
  */
-export async function loadTableData(settings, entityType, signal = null) {
+export async function loadTableData(settings, entityType, signal = null, known = null) {
     try {
         if (signal && signal.aborted) {
             throw new DOMException('Table data loading aborted', 'AbortError');
@@ -55,18 +86,19 @@ export async function loadTableData(settings, entityType, signal = null) {
                 { source: `${entityType} names`, unit: entityType });
             throw err;
         }
-        const data = entityIndex.map(entity => ({ "_index": entity }));
+        const data = entityIndex.map(entity => ({ "_index": entity })), of = known || (entityType === 'cells' ? DataManager.cellsHeld() : DataManager.genesHeld());
         const columnDefinitions = [{
             title: entityType === 'cells' ? 'Cell ID' : 'Gene ID',
             data: '_index',
             className: 'entity-index',
+            // a cell or a gene has a name, also where all of them are numbers; undefined while it is not in the browser
+            nameAt: (row, { aoData }) => { const it = aoData[row]._aData._index; return RemoteNames.isToken(it) ? RemoteNames.listOf(it)?.peek(RemoteNames.tokenIndex(it)) : it; },
             render: function(data, type) {
                 // a token: the name if it is in the browser, else filled in
                 // when the row is shown. Live, not captured: the rows are
                 // replaced in place on a part step with the same column.
                 if (RemoteNames.isToken(data)) {
-                    const cells = DataManager.getCells();
-                    const name = cells instanceof RemoteNames ? cells.peek(RemoteNames.tokenIndex(data)) : undefined;
+                    const name = RemoteNames.listOf(data)?.peek(RemoteNames.tokenIndex(data));
                     if (type === 'display') {
                         const text = name === undefined ? '' : escapeAttr(name);
                         return `<span class="entity-index-value" role="button" tabindex="0" data-token="${escapeAttr(data)}" data-entity="${text}">${text || '&hellip;'}</span>`;
@@ -87,17 +119,20 @@ export async function loadTableData(settings, entityType, signal = null) {
 
         const id = settings.id || settings._tableId || '';
         TableColumns.use(id, entityType);
-        const out = { booleans: [], held: new Map(), keys: new Set((settings.columns || []).map(getColumnKey)) };
-        for (const column of settings.columns || []) {
-            TableColumns.readerOf(id, column);
+        const columns = [...(settings.columns || [])];
+        const out = { booleans: [], held: new Map(), keys: new Set(columns.map(getColumnKey)) };
+        // asked for while the structure is awaited; what an open table shows stays till then, and goes over to the new rows in one step
+        for (const column of columns) if (!TableColumns.entry(id, column)) TableColumns.readerOf(id, column);
+        const structure = known ? null : await structureFor(settings, entityType, signal);
+        if (!known) TableColumns.adopt(id);
+        for (const column of columns) TableColumns.readerOf(id, column);
+        if (!known) tellKnown(id, columns, entityType, structure);
+        for (const column of columns) {
             columnDefinitions.push(columnDefinition(column, getColumnKey(column), TableColumns.entry(id, column), settings.searchBuilderConfig, out));
         }
-        if (signal && signal.aborted) {
-            throw new DOMException('Table data loading aborted before completion', 'AbortError');
-        }
         return {
-            coverage: TableColumns.coverageOf(id, settings.columns || [], entityIndex.length, entityType),
-            data: data,
+            coverage: TableColumns.coverageOf(id, columns, entityIndex.length, entityType),
+            data, of,
             columns: columnDefinitions,
             booleanColumns: out.booleans,
             heldTypes: out.held,
@@ -327,11 +362,10 @@ function trackSearchBuilder() {
  * @param {Object} [opts] - freezeTableState's options
  */
 export function releaseTable(dataTable, settings, opts = {}) {
+    takeTyped(dataTable);
     // a table closed while its rows are held (a column its filter reads is not there) keeps no selection: those rows are not its filter's
-    if (opts.rowNames && settings.id && TableColumns.gateFor(settings.id, settings)) {
-        opts = { ...opts, rowNames: null };
-        if (!selectionStands(settings.id, settings)) settings.closedSelection = null;
-    }
+    if (opts.rowNames && settings.id && TableColumns.gateFor(settings.id, settings)) opts = { ...opts, rowNames: null };
+    if (!opts.rowNames && settings.id && !selectionStands(settings.id, settings)) settings.closedSelection = null;
     freezeTableState(settings, opts);
     if (settings.id) TableColumns.setShown(settings.id, null);
     let st = null;
@@ -435,8 +469,11 @@ export function searchSmart(regex, smart) {
  * @param {string} entityType - 'cells' or 'genes'
  * @param {{headless?: boolean}} [options]
  */
-export function initializeDataTable(tableContainer, tableData, settings, entityType, { headless = false, retry = false, rebuild = null } = {}) {
+export function initializeDataTable(tableContainer, tableData, settings, entityType, { headless = false, rebuild = null } = {}) {
     trackSearchBuilder();
+    const savedFilter = settings.searchBuilderConfig;      // as values: below it becomes the table's live view
+    const builtFilter = savedAsWritten(savedFilter, namesIn(tableData.columns, true));
+    FAILED.delete(savedFilter);
     // Clear the container and add a table element
     tableContainer.innerHTML = '<table class="table table-sm table-striped" style="width:100%"></table>';
     const table = tableContainer.querySelector('table');
@@ -458,7 +495,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
     // Configure DataTables options
     const tableOptions = {
         data: tableData.data,
-        columns: tableData.columns,
+        columns: searchedAsWritten(tableData.columns),
         // rows become DOM nodes only when a page shows them: without this,
         // DataTables builds a <tr> for every row up front (GBs at 1M cells)
         deferRender: true,
@@ -525,12 +562,13 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
                     // numbers to 4 decimals and wraps ids in HTML. The column
                     // renders return the raw value for any type but 'display'.
                     // a score column's header names its method and layer, always (the header cell carries it)
-                    // a header's text, not its markup
-                    exportOptions: { orthogonal: 'export', format: { header: (data, idx, node) => (node ? node.dataset.exportTitle || node.textContent : data) } },
+                    // a header's text; a cell as it is: the library's own formatter would change a name
+                    // (a part in <...>, blanks at the edges, line ends)
+                    exportOptions: { orthogonal: 'export', format: { header: (data, idx, node) => (node ? node.dataset.exportTitle || node.textContent : data), body: (data) => data } },
                     filename: function() {
                         // 'this' here refers to the DataTable API instance.
                         // Return the dynamically set property or fallback to a default name.
-                        return `${settings.title.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0,10)}`;
+                        return `${(settings.title || 'Table').replace(/\s+/g, '_')}_${new Date().toISOString().slice(0,10)}`;
                       }
                 }
             ]
@@ -541,7 +579,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
                 columns: FILTER_COLUMNS,
                 // criteria AND top-level logic (an OR came back as AND), with
                 // boolean conditions saved as num 'true' translated to Yes/No
-                preDefined: searchBuilderPreDefined(settings.searchBuilderConfig, tableData.booleanColumns || []),
+                preDefined: searchBuilderPreDefined(builtFilter, tableData.booleanColumns || []),
                 display: 'block', // Always display
                 // "Equals" lists the values in one pass; typed for columns
                 // with too many values to list (text, or numbers keeping
@@ -654,13 +692,11 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         if (!headless) setTimeout(() => markLogicButtons($, builderBox || tableContainer), 100);
         
     } catch (error) {
+        if (headless) throw error;          // who had it built says so
         console.error('Error initializing DataTable with SearchBuilder criteria:', error);
-        // a saved filter that cannot be built is dropped: built again with an empty, working filter editor
-        const rebuilt = retry ? null : rebuildWithoutFilter(settings, error, tableContainer,
-            retryWith(initializeDataTable, tableContainer, tableData, settings, entityType, { headless, retry: true, rebuild }));
-        if (rebuilt) return rebuilt;
-        failedFilterNotice(tableContainer, error);
         dataTable = $(table).DataTable();
+        if (conditionsOf(savedFilter).length) { FAILED.add(savedFilter); dataTable.clear().draw(); }       // held: no row passes a filter that is not applied
+        else failedFilterNotice(tableContainer, error);
     }
 
     // a background build reads the rows from the DataTable itself and leaves the settings alone
@@ -671,11 +707,18 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         get() {
           // this function will run each time someone does `settings.searchBuilderConfig`
           try {
-            return dataTable.searchBuilder ? heldAsSaved(dataTable.searchBuilder.getDetails(), tableData.heldTypes) : {};
+            if (FAILED.has(savedFilter)) return savedFilter;
+            return dataTable.searchBuilder ? asSaved(heldAsSaved(blankAsNone(dataTable.searchBuilder.getDetails()), tableData.heldTypes, savedFilter), savedFilter, builtFilter) : {};
           } catch (error) {
             console.warn('Failed to get searchBuilder details, returning empty object', error);
             return {};
           }
+        },
+        // of a table that could not be built with its filter: another one, and it is built again (the same one handed back is no other)
+        set: !FAILED.has(savedFilter) ? undefined : (value) => {
+            if (value === savedFilter) return;
+            Object.defineProperty(settings, 'searchBuilderConfig', { value, writable: true, configurable: true, enumerable: true });
+            rebuild?.();
         }
       });
 
@@ -698,6 +741,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
     // Keep track of previous entries to detect changes
     let previousEntries = [];
     
+    TableColumns.standOn(settings.id, tableData.of);
     Object.defineProperty(settings, 'currentEntries', {
         configurable: true,
         get() {
@@ -723,6 +767,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
             if (needsAllNames(dataTable)) loadAllCellNames(dataTable);
         });
         showCellNames(dataTable).then(() => dataTable.settings()[0]?._azFitNames?.());
+        if (needsAllNames(dataTable)) loadAllCellNames(dataTable);         // a saved filter on them: no draw need come
     }
 
     // Initialize previousEntries with a deep copy
@@ -737,14 +782,13 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
     dataTable.on('draw.dt', function() {
         // Get the current entries (deep copy since toArray() is already made in the getter)
         const currentEntries = [...settings.currentEntries];
-        
-        // Check if the entries have changed
-        let entriesChanged = false;
-        
+        // Check if the entries have changed; after an exchange the same numbers are of other cells
+        const st = dataTable.settings()[0];
+        let entriesChanged = st._azExchanged === true;
+        st._azExchanged = false;
         if (previousEntries.length !== currentEntries.length) {
             entriesChanged = true;
         } else {
-            // Compare the entries arrays - they should be in the same order
             for (let i = 0; i < currentEntries.length; i++) {
                 if (currentEntries[i] !== previousEntries[i]) {
                     entriesChanged = true;
@@ -784,14 +828,17 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
     return dataTable;
 }
 
+/** The list of names on the server the table's rows are of, which is not the page's while other cells are read; undefined where the rows hold names. */
+const namesOf = (dataTable) => RemoteNames.listOf(dataTable.row(0).data()?._index);
+
 /**
  * Write the names of the cells on the page into their Cell ID spans: those
  * in the browser at once, the others after one request for exactly these.
  * @param {Object} dataTable - DataTables API instance
  */
 export function showCellNames(dataTable) {
-    const cells = DataManager.getCells();
-    if (!(cells instanceof RemoteNames)) return Promise.resolve();
+    const cells = namesOf(dataTable);
+    if (!cells) return Promise.resolve();
     let body;
     try {
         body = dataTable.table().body();
@@ -800,7 +847,7 @@ export function showCellNames(dataTable) {
     }
     const fill = () => {
         for (const span of body.querySelectorAll('.entity-index-value[data-token]')) {
-            const name = cells.peek(RemoteNames.tokenIndex(span.getAttribute('data-token')));
+            const token = span.getAttribute('data-token'), name = RemoteNames.listOf(token)?.peek(RemoteNames.tokenIndex(token));
             if (name !== undefined && span.getAttribute('data-entity') !== name) {
                 span.setAttribute('data-entity', name);
                 span.textContent = name;
@@ -826,8 +873,8 @@ export function showCellNames(dataTable) {
  * @param {Object} dataTable - DataTables API instance
  */
 export function needsAllNames(dataTable) {
-    const cells = DataManager.getCells();
-    if (!(cells instanceof RemoteNames) || cells.allLoaded || !cells.canLoadAll) return false;
+    const cells = namesOf(dataTable);
+    if (!cells || cells.allLoaded || !cells.canLoadAll) return false;
     try {
         if (dataTable.search()) return true;
         if ((dataTable.order() || []).some(o => o[0] === 0)) return true;
@@ -846,8 +893,8 @@ export function needsAllNames(dataTable) {
  * @returns {Promise<boolean>} whether the names are all here now
  */
 export async function loadAllCellNames(dataTable) {
-    const cells = DataManager.getCells();
-    if (!(cells instanceof RemoteNames) || cells.allLoaded) return true;
+    const cells = namesOf(dataTable);
+    if (!cells || cells.allLoaded) return true;
     const container = dataTable.table().container();
     container.classList.add('az-names-loading');
     let note = container.querySelector('.az-names-note');
@@ -862,6 +909,7 @@ export async function loadAllCellNames(dataTable) {
     } catch (error) {
         note.textContent = `Cell names could not be loaded: ${error && error.message ? error.message : error}`;
         container.classList.remove('az-names-loading');
+        dataTable.settings()[0]?._azHoldAgain?.();          // a filter on the names says so, and so do its plots
         return false;
     }
     try {
@@ -897,18 +945,25 @@ function watchPanelSize(container, dataTable) {
 /**
  * Put new rows into a table that has the same columns, keeping the table:
  * its search, sort order, page length and scroll stay where the user left
- * them. False when the columns differ (the caller rebuilds the table).
+ * them. False when the columns differ, or what its filter means (the caller rebuilds the table).
  * @param {Object} dataTable - DataTables API instance
  * @param {{data: Array, columns: Array}} tableData - from loadTableData
  * @returns {boolean} whether the rows were replaced
  */
-export function replaceRowsInPlace(dataTable, tableData) {
+export function replaceRowsInPlace(dataTable, tableData, settings, view) {
     if (!dataTable || !tableData || !Array.isArray(tableData.data) || !tableData.data.length) return false;
     const have = (dataTable.settings()[0].aoColumns || []).map(c => `${c.mData}|${c.sTitle}`);
     const want = (tableData.columns || []).map(c => `${c.data}|${c.title}`);
     if (have.length !== want.length || have.some((h, i) => h !== want[i])) return false;
+    if (!standsAsWritten(dataTable.searchBuilder?.getDetails(), settings.searchBuilderConfig, namesIn(tableData.columns, true))) {
+        view.carry();
+        filterBarOf(settings.id)?.keepFocus();      // the new table's filter has the field that is being typed in
+        return false;
+    }
     dataTable.clear();
     dataTable.rows.add(tableData.data);
+    TableColumns.standOn(settings.id, tableData.of);
+    dataTable.settings()[0]._azExchanged = true;
     dataTable.draw(false);
     return true;
 }
@@ -976,20 +1031,30 @@ export async function exportTableToCsv(dataTable) {
         // a score column that is not ready has no values to write: say which, and write nothing
         const live = typeof dataTable.api === 'function' ? dataTable.api() : dataTable;
         const owner = live.settings()[0]._panelSettings;
+        const old = () => refuseFile(owner && owner.id ? document.getElementById(`table-container-${owner.id}`) : null);
+        // rows of other cells than the page's: no file, by the sentence of every reader of them
+        const others = () => !!(owner && owner.id && TableColumns.ofOtherCells(owner.id)) && (old() || (notify('Not downloaded', TableColumns.otherRows(owner.id), 'warning'), true));
+        // rows held while the filter waits or is refused are not the filter's: no file, by the words that stand over the table
+        const held = () => {
+            const gate = owner && owner.id ? TableColumns.gateFor(owner.id, owner, { own: true }) : null;
+            const words = gate && describeHeldRows(gate);
+            if (words) notify('Not downloaded', `${words.headline} ${words.text}`, 'warning');
+            return !!words;
+        };
+        if (others()) return;
         const blocked = owner && owner.id ? TableColumns.entries(owner.id).find(e => !e.reader.view.exportable) : null;
         if (blocked) {
             notify('CSV export is not available', blocked.reader.view.exportNote, 'warning');
             return;
         }
-        const old = () => refuseFile(owner && owner.id ? document.getElementById(`table-container-${owner.id}`) : null);
-        if (old()) return;
+        if (old() || held()) return;
         // the file names every row: names of cells fetched when needed are loaded for it
         let table = dataTable;
         if (typeof table.api === 'function') table = table.api();
         const cellTable = table.column && table.column(0).header() && table.column(0).header().textContent === 'Cell ID';
         if (cellTable && DataManager.cellNamesOnDemand() && table.table) {
             await loadAllCellNames(table);
-            if (old()) return;          // a change made while the names were read
+            if (others() || old() || held()) return;          // a change made while the names were read
         }
         // Get DataTables API object
         let api;

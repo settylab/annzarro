@@ -13,6 +13,8 @@
     {%- endif %}
     <!-- The login's CSRF token for fetches that change state ("" with login off); see static/js/utils/csrf.js -->
     <meta name="annzarro-csrf" content="{{ csrf_token }}">
+    <!-- Whom the page was made for ("" with login off); a page brought back from the browser's memory asks whether it still is, see static/js/page-return.js -->
+    <meta name="annzarro-user" content="{{ page_user }}">
     <title>{{ app_name|default('AnnZarro') }} - {{ project_description|default('Zarr-based AnnData Visualization') }}</title>
     
     <!-- Favicons -->
@@ -25,6 +27,7 @@
     <script src="{{ static_url('js/theme-init.js') }}"></script>
     <!-- Which bundled libraries fail to load, for the message if they do; see static/js/vendor-watch.js -->
     <script src="{{ static_url('js/vendor-watch.js') }}"></script>
+    <script src="{{ static_url('js/page-return.js') }}"></script>
 
     <link rel="stylesheet" href="{{ static_url('css/fonts.css') }}">
     <!-- External Dependencies (local for offline use) -->
@@ -78,7 +81,6 @@
     <link rel="stylesheet" href="{{ static_url('css/cards.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/panel-entry.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/panel-move.css') }}">
-    <link rel="stylesheet" href="{{ static_url('css/view-motion.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/level-list.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/cell-grouping.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/partition-options.css') }}">

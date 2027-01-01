@@ -53,7 +53,7 @@ def test_a_user_cannot_keep_more_sets_than_the_limit(tmp_path):
     assert "max_sessions_per_user" in body["error"]
     assert not os.path.exists(os.path.join(panel_sets.directory(app.config), "a3.json"))
     # her own sets can still be overwritten, and another user has their own allowance
-    assert _save(alice, "a0", note="again").status_code == 200
+    assert _save(alice, "a0", note="again", overwrite=True).status_code == 200
     assert _save(bob, "b0").status_code == 200
     # deleting frees a place
     assert alice.delete(f"{API}/delete", query_string={"name": "a1"}).status_code == 200
@@ -88,8 +88,8 @@ def test_the_server_wide_count_and_size_are_limited(tmp_path):
     refused = _save(anyone, "s3", padding="x" * 4000)
     assert refused.status_code == 409 and refused.get_json()["reason"] == "session_quota_total"
     # overwriting counts the new size against the old one, not both
-    assert _save(anyone, "s1", padding="y" * 4000).status_code == 200
-    grown = _save(anyone, "s1", padding="y" * 9000)
+    assert _save(anyone, "s1", padding="y" * 4000, overwrite=True).status_code == 200
+    grown = _save(anyone, "s1", padding="y" * 9000, overwrite=True)
     assert grown.status_code == 409
 
 
@@ -113,7 +113,7 @@ def test_the_list_parses_a_file_only_when_it_changed(tmp_path):
         first = spy.load.call_count
         assert first == 5 and sorted(names) == [f"s{i}" for i in range(5)]
         assert client.get(f"{API}/list").get_json() and spy.load.call_count == first
-        _save(client, "s2", changed=True)
+        _save(client, "s2", changed=True, overwrite=True)
         client.get(f"{API}/list")
         assert spy.load.call_count == first + 1
 

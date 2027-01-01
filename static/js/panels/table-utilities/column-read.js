@@ -379,9 +379,10 @@ export function getColumnDisplayName(column) {
  * The series a column's values make, the form its reader holds (table-columns.js): numbers as one Float64Array (a missing value is NaN, the
  * precision the values came with), Yes/No as codes over ['No', 'Yes'], anything else as codes over its distinct texts.
  * @param {ArrayLike<*>} values
+ * @param {boolean} [names] - what a column without a single value is one of: names (true) or numbers
  * @returns {{values: Float64Array}|{codes: Uint32Array, categories: string[], MISSING: number, rank?: number[], boolean?: boolean}}
  */
-export function seriesOfValues(values) {
+export function seriesOfValues(values, names = false) {
     const n = values.length;
     let numbers = true, booleans = true, seen = false;
     for (let i = 0; i < n && (numbers || booleans); i++) {
@@ -391,13 +392,13 @@ export function seriesOfValues(values) {
         if (typeof v !== 'number') numbers = false;
         if (typeof v !== 'boolean') booleans = false;
     }
-    if (numbers && (!seen || !booleans)) {
+    if (numbers && (seen ? !booleans : !names)) {
         const out = new Float64Array(n);
         for (let i = 0; i < n; i++) { const v = values[i]; out[i] = v === null || v === undefined ? NaN : v; }
         return { values: out };
     }
     const codes = new Uint32Array(n);
-    if (booleans) {
+    if (booleans && seen) {
         for (let i = 0; i < n; i++) { const v = values[i]; codes[i] = v === null || v === undefined ? 2 : v ? 1 : 0; }
         return { codes, categories: ['No', 'Yes'], MISSING: 2, rank: [0, 1], boolean: true };
     }

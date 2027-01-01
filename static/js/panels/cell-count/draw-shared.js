@@ -23,8 +23,8 @@ const FRACTION_STATS = Object.freeze(['fraction_of_cells']);
 /** A fraction (0 to 1) as text: hover and labels read `0.25`, `0.342` (utils/cell-gene-model.js formatFraction). */
 export const frac = (f) => formatFraction(f, 3);
 export const measureShow = (stat) => (FRACTION_STATS.includes(stat) ? frac : num);
-/** The tick format of an axis or a colour bar of fractions: two decimals, no trailing zeros, no % sign. */
-export const FRACTION_TICKS = '.2~f';
+/** The `exponentformat` of an axis or a colour bar of fractions: ticks as Plotly rounds them, to the step between two, a small one written `0.0002` and not `200μ`. */
+export const FRACTION_TICKS = 'none';
 export const axisOf = (table, input) => table.axes.findIndex((a) => a.input === input);
 
 // --- what is drawn: the value and its words --------------------------------------------------------------------------

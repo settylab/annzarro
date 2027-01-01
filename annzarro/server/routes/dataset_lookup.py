@@ -27,7 +27,7 @@ from collections import OrderedDict
 
 from flask import jsonify, request
 
-from .. import access, confinement, listing_probes, path_display, request_body
+from .. import access, confinement, disk_looks, listing_probes, path_display, request_body, storage_look
 from ...core.remote import is_remote_path
 
 logger = logging.getLogger(__name__)
@@ -140,7 +140,11 @@ def _remote_entry(url, probes):
 def _local_result(config, path):
     """The entry of the local store at ``path``, or its ``unavailable`` answer."""
     try:
+        for place in storage_look.places(config, path, access.restricted_user()) if os.path.isabs(path) else ():
+            storage_look.look(config, place)
         found = _local_entry(config, path)
+    except disk_looks.Silent:
+        return _unavailable(path) if access.restricted_user() else {"path": path, "status": "unchecked"}
     except (OSError, ValueError):
         found = None
     return found if found is not None else _unavailable(path)

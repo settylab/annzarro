@@ -162,3 +162,23 @@ test('a sentence of the loading display made from a name reads as a sentence, ti
     }
     assert.equal(SN.describeSource({ state: 'computing', key: 'k' }, {}, vocabularies[3]).wait.text, 'Counting…');
 });
+
+test('a grouping or a score its table refuses says the table\'s own reason; a refusal for its size keeps its sentence', async () => {
+    const { gateState } = await import('../../../static/js/utils/score-source-panels.js');
+    const own = { cells: 'The table shows the cells chosen before.', score: "'words' has no values.", memory: 'At the table, press Load anyway.' };
+    for (const [reason, detail] of Object.entries(own)) {
+        const status = { state: 'refused', reason, detail, ...(reason === 'cells' ? { said: { text: detail } } : {}) };
+        const grouping = SN.describeSource({ ...status, title: 'G1', table: 'cell-table-1', message: detail }, {}, GROUPING);
+        const score = N.describeScore({ kind: 'table', title: 'G1', ...gateState(status) });
+        for (const note of [grouping, score]) {
+            assert.equal(note.headline, "'G1' was not computed.");
+            assert.ok(note.text.endsWith(detail), note.text);
+            assert.doesNotMatch(`${note.tag.text} ${note.tag.title} ${note.text}`, /too large/);
+        }
+        assert.equal(grouping.tag.text, 'Grouping refused');
+    }
+    const large = "'G1' is too large to compute here, so it was not run.";
+    assert.equal(SN.describeSource({ state: 'refused', reason: 'size', title: 'G1', table: 'cell-table-1', message: 'size' }, {}, GROUPING).headline, large);
+    assert.equal(N.describeScore({ kind: 'table', title: 'G1', ...gateState({ state: 'refused', reason: 'size', rows: 5000000 }) }).headline, large);
+    assert.equal(SN.describeSource({ state: 'refused', title: 'G1' }, {}, GROUPING).headline, large);
+});

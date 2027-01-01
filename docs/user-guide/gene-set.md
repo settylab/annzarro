@@ -245,7 +245,7 @@ services turned off, offline, and in the desktop app (links open in the system b
   reason. **Show list** lists every gene with one link per resource (choose them under
   **Columns**), 50 per page, in a table that scrolls on its own; **Hide list** is above and below
   it. Click a gene to focus it. **Copy ids** and **Download links CSV**
-  take the whole list.
+  take the whole list. For genes of a table, both keep the order of the table: when it is sorted upwards, genes without a value stand first; a "Not empty" condition in the table leaves them out.
 
 ```{figure} ../_static/screens/user-guide/geneset-links.png
 :class: screenshot

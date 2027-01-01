@@ -142,7 +142,7 @@ test('a superseded part is dropped quietly: no console error, no notice, nothing
             asked.push(part);
             // the server answers the older part as superseded (200, not 409)
             if (part === 1) return json({ superseded: true, reason: 'subset_superseded', error: 'newer subset asked' });
-            return json({ subset: { n: 2, seed: 0, part }, key: JSON.stringify({ n: 2, seed: 0, part }), n: 2,
+            return json({ mark: 'n.r', subset: { n: 2, seed: 0, part }, key: JSON.stringify({ n: 2, seed: 0, part }), n: 2,
                           n_total: 4, n_eligible: 4, defaults: { threshold: 3, size: 2, seed: 0 } });
         }
         return real(url, init);

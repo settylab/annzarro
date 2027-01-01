@@ -59,8 +59,10 @@ def load_hosted_config(config_path=None, env=None):
         raise RuntimeError("Invalid AnnZarro configuration: " + "; ".join(errors))
 
     from annzarro.utils.paths import state_dir_warnings
-    for warning in state_dir_warnings(merged.get("server") or {}):
-        logger.warning(warning)
+    # beside the start: it asks where each configured folder really lies
+    from annzarro.server.confinement import beside_the_start
+    beside_the_start(lambda: [logger.warning(w) for w in state_dir_warnings(merged.get("server") or {})],
+                     "the check of where the state is kept")
 
     flask_config = manager.to_flask_config()
     flask_config.pop("__using_config_manager", None)

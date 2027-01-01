@@ -53,6 +53,7 @@ from . import binning as bn
 from . import cell_sources as cs
 from . import cost_limits
 from . import gene_score as gs
+from . import subset
 from .remote import is_remote_path
 
 ALGORITHM_VERSION = 1
@@ -669,7 +670,7 @@ def plan(reader, dataset_path: str, request: Request) -> Plan:
     lane = "light" if seconds <= gs.LIGHT_LANE_S and not any(p.whole_matrix for p in parts) else "heavy"
     # the group limit decides whether a grouping is refused, so a grouping resolved under another is another entry
     key = json.dumps({"v": ALGORITHM_VERSION, "shape": request.shape, "grouping": top.describe(request),
-                      "subset": request.subset, "limits": grouping_limits()}, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+                      "subset": subset.kept_as(dataset_path, request.subset), "limits": grouping_limits()}, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return Plan(reader=reader, dataset_path=dataset_path, request=request, top=top, n_cells=n_cells,
                 seconds=seconds, entries=entries, layout=layouts[0] if len(layouts) == 1 else
                 ("mixed" if layouts else "column"), tier=tier, lane=lane,

@@ -79,7 +79,7 @@ const NO_PAGE = { doc: { getElementById: () => null }, win: {} };
 function entries({ save, enabled = true, href = 'u', log = [] } = {}) {
     return { log, ...pageEntries({ shortcuts() {}, panels: { createPanelInLayout: () => null }, policy: { panelEnabled: () => true },
         sessions: { saveToLocalStorage: save || (async () => { log.push('save'); }) }, autosave: { ENABLED: enabled },
-        history: () => ({ writeNow: () => log.push('flush') }), location: { href }, ...NO_PAGE }) };
+        history: () => ({ flush: () => log.push('flush') }), location: { href }, ...NO_PAGE }) };
 }
 
 test('leave saves, writes the address and answers with it; viewUrl only writes and answers', async () => {
@@ -89,7 +89,7 @@ test('leave saves, writes the address and answers with it; viewUrl only writes a
     e.log.length = 0;
     assert.equal(await e.viewUrl(), 'http://x/?a=1#view=2', 'without an encoder: the address');
     assert.deepEqual(e.log, ['flush']);
-    const shared = pageEntries({ shortcuts() {}, panels: {}, policy: {}, sessions: {}, autosave: { ENABLED: false }, history: () => ({ writeNow() {} }),
+    const shared = pageEntries({ shortcuts() {}, panels: {}, policy: {}, sessions: {}, autosave: { ENABLED: false }, history: () => ({ flush() {} }),
         shareUrl: async () => 'http://x/?dataset_path=d#view=portable', location: { href: 'http://x/#view=with-abs' }, ...NO_PAGE });
     assert.equal(await shared.viewUrl(), 'http://x/?dataset_path=d#view=portable', 'the share link encoder, not the address bar');
 });
@@ -107,7 +107,7 @@ test('leave does not wait longer than LEAVE_MS for a save that hangs, a failing 
 test('add-panel through the entries: only an enabled type that the panels could create', () => {
     const made = [];
     const e = pageEntries({ shortcuts() {}, panels: { createPanelInLayout: (t) => { made.push(t); return t === 'cell-plot' ? {} : null; } },
-        policy: { panelEnabled: (t) => t !== 'off' }, sessions: {}, autosave: { ENABLED: false }, history: () => ({ writeNow() {} }), location: { href: '' }, ...NO_PAGE });
+        policy: { panelEnabled: (t) => t !== 'off' }, sessions: {}, autosave: { ENABLED: false }, history: () => ({ flush() {} }), location: { href: '' }, ...NO_PAGE });
     assert.equal(e.run('add-panel', 'cell-plot'), true);
     assert.equal(e.run('add-panel', 'off'), false);
     assert.equal(e.run('add-panel', 'other'), false);

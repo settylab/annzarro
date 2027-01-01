@@ -374,6 +374,8 @@ def _a_test_may_ask_for_the_link_question(request):
 # stateless copy, and the map that follows is refused by the browser. So an init script that calls import() is run once the map is
 # registered (or, on a page without one, when the document has loaded). Others run as they always did.
 _IMPORTS = re.compile(r"\bimport\(")
+# WebKit resolves such an import against the inspector the script came by ("web-inspector://"), not the page: it is given the page's origin
+_ROOTED = re.compile(r"\bimport\((?=['\"]/)(['\"])/")
 _AFTER_THE_MAP = """(() => {
   let ran = false;
   const go = () => { if (ran) return; ran = true;
@@ -404,13 +406,36 @@ def _init_scripts_that_import_wait_for_the_import_map():
 
         async def add_init_script(self, script=None, path=None, _original=original):
             if isinstance(script, str) and _IMPORTS.search(script):
-                script = _AFTER_THE_MAP % script
+                script = _AFTER_THE_MAP % _ROOTED.sub(r"import(location.origin + \1/", script)
             return await _original(self, script=script, path=path)
 
         cls.add_init_script = add_init_script
     yield
     for cls, original in originals:
         cls.add_init_script = original
+
+
+# ---- what only Chromium's own tool can do (the DevTools protocol) is not asked of another engine --------------------------------
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _chromiums_own_tool_is_asked_of_chromium_alone():
+    try:
+        from playwright.sync_api import BrowserContext
+    except ImportError:
+        yield
+        return
+    original = BrowserContext.new_cdp_session
+
+    def new_cdp_session(self, *args, **kwargs):
+        name = self.browser.browser_type.name if self.browser else "chromium"
+        if name != "chromium":
+            pytest.skip(f"NOT ASKED in {name}: the row needs Chromium's own tool (a CDP session)")
+        return original(self, *args, **kwargs)
+
+    BrowserContext.new_cdp_session = new_cdp_session
+    yield
+    BrowserContext.new_cdp_session = original
 
 
 # ---- wait_for_function under the app page's script-src 'self' (no 'unsafe-eval') ----------------------------------------------

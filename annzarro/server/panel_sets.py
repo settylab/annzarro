@@ -13,29 +13,39 @@ which; every route and admin page asks it.
 3. Otherwise ``<state_dir>/panel-sets``, created 0700 on the first save.
 
 Once the new directory holds a file, rule 3 applies and rule 2 no longer can.
+
+The data directory is looked at only where rule 2 may apply. Where one of the two folders gives no
+answer, or an error, it is not known which rule holds: :func:`directory` raises :class:`NotKnown`,
+and nothing is listed or saved, for a set saved in the wrong one would hide those of the other.
 """
 
 import contextlib
 import logging
 import os
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import partial
 from typing import List, Optional
 
-from annzarro.server import session_store
+from annzarro.server import disk_looks, session_store
 from annzarro.utils import paths
 from annzarro.utils import private_files
+from annzarro.utils.real_place import lasting
 
 logger = logging.getLogger(__name__)
 
 LEGACY_NAME = "sessions"
-EXPLICIT, LEGACY, STATE = "explicit", "legacy", "state"
+EXPLICIT, LEGACY, STATE, UNKNOWN = "explicit", "legacy", "state", "unknown"
+
+
+class NotKnown(session_store.Unsure):
+    """Whether a folder holds panel sets is not known now, so neither is the folder they are kept in."""
 
 
 @dataclass(frozen=True)
 class Location:
     path: str
-    mode: str                 # EXPLICIT, LEGACY or STATE
+    mode: str                 # EXPLICIT, LEGACY or STATE; UNKNOWN only from resolve()
     new_path: str             # where the sets go once copied (state mode and the target of migrate)
     legacy_path: str          # <data_dir>/sessions
     note: Optional[str] = None
@@ -48,12 +58,20 @@ def legacy_dir(config) -> str:
 
 
 def holds_sets(directory: str) -> bool:
-    """Whether ``directory`` holds at least one ``*.json`` file."""
+    """Whether ``directory`` holds at least one ``*.json`` file; :class:`NotKnown` where its disk does not say."""
     try:
-        with os.scandir(directory) as it:
-            return any(e.name.endswith(".json") and e.is_file() for e in it)
-    except OSError:
+        return disk_looks.ask("sets", directory, partial(_holds_sets, directory))
+    except (FileNotFoundError, NotADirectoryError):
         return False
+    except OSError as error:
+        if lasting(error):          # such as a folder this account may not read
+            return False
+        raise NotKnown(error.errno, "it cannot be told whether the folder holds panel sets", directory) from error
+
+
+def _holds_sets(directory):
+    with os.scandir(directory) as it:
+        return any(e.name.endswith(".json") and e.is_file() for e in it)
 
 
 def _explicit(config) -> bool:
@@ -78,15 +96,24 @@ def _new_dir(config) -> str:
 
 
 def resolve(config) -> Location:
-    """The panel-sets directory for ``config`` (the flat server configuration), and why."""
+    """The panel-sets directory for ``config`` (the flat server configuration), and why: for a report, so it says what is not known."""
+    legacy, new = legacy_dir(config), _new_dir(config)
+    try:
+        location = _where(config)
+        if location.mode == EXPLICIT and holds_sets(legacy) and os.path.realpath(legacy) != os.path.realpath(new):
+            return replace(location, note=f"panel sets also exist in {legacy}; they are not used. "
+                                          "Run `annzarro panel-sets migrate` to copy them to " + new)
+        return location
+    except NotKnown as error:
+        return Location(new, EXPLICIT if _explicit(config) else UNKNOWN, new, legacy,
+                        f"whether {error.filename} holds panel sets is not known now: its storage does not answer or gives an error")
+
+
+def _where(config) -> Location:
     legacy, new = legacy_dir(config), _new_dir(config)
     if _explicit(config):
-        note = None
-        if holds_sets(legacy) and os.path.realpath(legacy) != os.path.realpath(new):
-            note = (f"panel sets also exist in {legacy}; they are not used. "
-                    "Run `annzarro panel-sets migrate` to copy them to " + new)
-        return Location(new, EXPLICIT, new, legacy, note)
-    if holds_sets(legacy) and not holds_sets(new):
+        return Location(new, EXPLICIT, new, legacy)
+    if not holds_sets(new) and holds_sets(legacy):
         return Location(legacy, LEGACY, new, legacy,
                         f"panel sets are read from and saved to {legacy} (legacy location); "
                         f"run `annzarro panel-sets migrate` to copy them to {new}")
@@ -94,19 +121,22 @@ def resolve(config) -> Location:
 
 
 def directory(config) -> str:
-    """The directory panel sets are read from and saved to."""
-    return resolve(config).path
+    """The directory panel sets are read from and saved to; raises :class:`NotKnown`."""
+    return _where(config).path
 
 
 def is_legacy(config) -> bool:
-    return resolve(config).mode == LEGACY
+    return _where(config).mode == LEGACY
 
 
 def top_level_skip(config) -> tuple:
     """Folder names a listing of the data directory's top level leaves out: ``sessions`` while it
     holds panel-set files, whether they are still in use (legacy) or a copy left after
-    ``annzarro panel-sets migrate``. Empty, or without ``*.json``, it lists like any folder."""
-    return (LEGACY_NAME,) if holds_sets(legacy_dir(config)) else ()
+    ``annzarro panel-sets migrate``, or while nobody can say. Empty, or without ``*.json``, it lists like any folder."""
+    try:
+        return (LEGACY_NAME,) if holds_sets(legacy_dir(config)) else ()
+    except NotKnown:
+        return (LEGACY_NAME,)
 
 
 def state_folders_in(config, folder, names=None) -> tuple:
@@ -127,7 +157,7 @@ def state_folders_in(config, folder, names=None) -> tuple:
 
 def ensure(config) -> str:
     """:func:`directory`, created when absent (0700 in the state directory)."""
-    location = resolve(config)
+    location = _where(config)
     if location.mode == STATE:
         private_files.private_dir(location.path)
     elif not os.path.isdir(location.path):
@@ -146,7 +176,7 @@ def log_startup(config) -> None:
     """Say once at start-up where panel sets live when that deserves a word."""
     location = resolve(config)
     if location.note:
-        (logger.warning if location.mode == EXPLICIT else logger.info)(location.note)
+        (logger.info if location.mode == LEGACY else logger.warning)(location.note)
 
 
 # --- annzarro panel-sets migrate -------------------------------------------------------------

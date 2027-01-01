@@ -8,7 +8,7 @@ import { exportTableToCsv } from './table-data.js';
  * Set up event listeners for table panels
  * @param {Object} options - Options for setting up listeners
  * @param {string} options.id - Panel ID
- * @param {Object} options.dataTable - DataTable instance
+ * @param {() => (Object|null)} options.dataTable - the panel's DataTable of now: none while it is closed, refused or not built
  * @param {Function} options.refreshTable - Function to refresh the table
  * @returns {Function} - Removes every listener this call registered
  */
@@ -36,9 +36,8 @@ export function setupTableEventListeners({ id, dataTable, refreshTable }) {
 
     // Listen for export CSV request
     document.addEventListener('exportTableToCsv', (e) => {
-        if (e.detail.id === id && dataTable) {
-            exportTableToCsv(dataTable);
-        }
+        const table = e.detail.id === id && dataTable();
+        if (table) exportTableToCsv(table);
     }, { signal });
 
     // Listen for refresh table request
@@ -49,11 +48,5 @@ export function setupTableEventListeners({ id, dataTable, refreshTable }) {
     }, { signal });
 
     // Return a cleanup function that can be called when refreshing the table
-    return function cleanupListeners() {
-        controller.abort();
-        // Remove SearchBuilder event listener if dataTable exists
-        if (dataTable && dataTable.table) {
-            $(dataTable.table().node()).off('searchBuilder.dtsb');
-        }
-    };
+    return () => controller.abort();
 }

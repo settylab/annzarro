@@ -225,7 +225,7 @@ export function applyPlotStyle(figure, style, kind) {
     const base = (side, dflt) => (typeof m[side] === 'number' ? m[side] : dflt);
     L.margin = { ...m, t: base('t', 100) + (s.marginTop || 0), r: base('r', 80) + (s.marginRight || 0),
         b: base('b', 80) + (s.marginBottom || 0), l: base('l', 80) + (s.marginLeft || 0) };
-    if (kind === 'cell-count' && s.plotTitle) L.margin.t += titleSizeOf(s) + 16;
+    if ((kind === 'cell-count' && s.plotTitle) || figure.titleAbove) L.margin.t += titleSizeOf(s) + 16;
 
     // Legend
     if (kind === 'cell-count') figure.legendShown = countLegend(figure, s);

@@ -195,7 +195,8 @@ half that is left, with its toggle and **Split** back (one **Undo** restores the
 
 - The **title** is renamed from **⋯ ▸ Rename**, in place: **Enter** or **✓** saves, **Escape** or **✕** cancels, and an
   empty name goes back to the source's title (the default). In the plot the title is a bracket over the section's rows.
-- Genes are in the source's order (a signature's list order, a table's current sort) unless clustering reorders them.
+- The genes of a signature or a table are in the order of their names, the up genes of a signature before its down genes, whatever the table is
+  sorted by, unless clustering reorders them.
   The same source can appear in any number of sections, and a gene in two sections is drawn in both.
 - Genes the dataset does not have are left out and counted on the row: "48 genes · 3 not in this dataset". A section
   with no gene the dataset has says so in the plot.
@@ -327,8 +328,10 @@ boxes on their side. **Cluster** orders the genes and groups as in Dots.
 
 Whiskers follow Tukey's rule by default: the lowest value at or above Q1 − 1.5 × IQR and the highest at or below Q3 + 1.5 × IQR, never inside
 the box (the rule of matplotlib, seaborn and scanpy); values beyond are drawn as points. Quartiles are the usual linear quantiles, so they equal
-numpy's and pandas'. A plot draws at most 20,000 outlier points, the most extreme of each box first; the status strip then says **Outliers capped**,
-and the hover still counts them all. Groups or genes with no value are left out of a box and counted in its hover (`48 of 50 groups`).
+numpy's and pandas'. Not every outlier is always drawn. A box of single cells, and a box the server computes past the matrix limit, draws at most its 20
+lowest and its 20 highest values as outliers, and a plot draws at most 20,000 in all, the most extreme of each box first. The box, the
+median and the whiskers still count every value, and the hover says how many outliers there are and how many are drawn. The status
+strip then says **Outliers capped**, and an image of the plot has a line with the number that is not drawn. Groups or genes with no value are left out of a box and counted in its hover (`48 of 50 groups`).
 
 **Values ▾** is the **Value axis** only: its **Min** and **Max** (a value outside is clipped by the axis, not removed from its box) and, for a Box, a **Log scale**. A log axis needs every value drawn to be above 0; when it is not (a z-score, or a gene that is 0 in a group) the box is greyed with the lowest value, the plot stays linear and your choice is kept for when the data allows. A Violin has none: its shape is a density in linear values. **Reference line**, in Box, Violin and Swarm, draws a dashed line at a value you type or set with its own slider over the axis as drawn; the tick box beside its title turns the line on and off. Unticking hides the line and keeps its value (the thumb is hollow and says "Off, at 0"), ticking draws it again there; dragging the thumb or typing a number ticks the box. To forget the value, empty the box, press ↺ or double-click the thumb: the next tick starts at 0 (or mid-axis when the axis has no 0). The slider's mark nearest 0 reads exactly 0. With no line the thumb is hollow and says "No line". The slider is vertical with **Swap axes**, and is not drawn at or below 0 on a log axis. **Print medians** writes each box's median beside the box. **Mean marker**, in **Plot options ▸ Boxes**, puts a diamond at each box's mean. The quartiles, whiskers and outliers of a Box are order statistics, so on a log axis they are exactly where they are on a linear one, and a Min at or below 0 is the data's on a log axis. In **Plot options**, **Boxes**
 (**Violins**) holds **Whiskers** (**1.5 × IQR** or **Min to max**), **Points** (**Outliers**, **All values**, **None**), **Box width**, **Fill opacity**, **Box color**
@@ -468,8 +471,9 @@ after their label. **Color strips** in Plot options chooses what the strips show
 default); **Group**, one band with each group in its own colour, the colour of its swatch in the group grid (a colour set
 there shows here at once); or **None**, no colour strip (Cells per group and the other annotations stay). The strips'
 legend follows what is drawn.
-Gene and group labels thin out when they would overlap, and the hover always names the group, the gene (or the
-section and its entry), each value with its statistic and layer, and the group's cells.
+Where there is no room for every name, some gene or group names are left out, in the plot and in its image, while every row and
+column is still drawn; an image with a larger **Width** or **Height** has room for more names. The hover always names the group,
+the gene (or the section and its entry), each value with its statistic and layer, and the group's cells.
 
 **Download CSV** (Plot options ▸ Export) gives the plotted values in long form, one row per group and row, with
 one column per statistic and headers that name the statistic, its threshold where it has one, the layer and the
@@ -477,7 +481,7 @@ scaling ("Fraction of cells (> 1) · counts · not scaled"), so two thresholds s
 **Color: genes combined by** and **Size: genes combined by** say how its genes were combined; the column header is the
 statistic over the cells. The image buttons
 beside it, **Copy** (the image to the clipboard) and the camera button in the plot's modebar save the figure as an image, with its brackets, strips, legends
-and dendrograms.
+and dendrograms. Where the plot does not show every cell, the image says so above the figure, in the plot's own words: "50 of 200 cells shown" and why.
 
 ## Waiting, asking first, refusals
 

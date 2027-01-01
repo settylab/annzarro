@@ -47,7 +47,7 @@ export function lockReason(session) {
  * SessionManager returns, keeping the server's own sentence when it sent one
  * instead of the bare status text ("FORBIDDEN").
  * @param {Response} response
- * @returns {Promise<{status: string, message: string, reason: (string|null), owner: (string|null), httpStatus: number}>}
+ * @returns {Promise<{status: string, message: string, reason: (string|null), owner: (string|null), taken: (Object|null), httpStatus: number}>}
  */
 export async function errorFromResponse(response) {
     let body;
@@ -63,6 +63,7 @@ export async function errorFromResponse(response) {
         message,
         reason: (body && body.reason) || null,
         owner: (body && body.owner) || null,
+        taken: (body && body.taken) || null,      // {name, owner, version}: the set a save would have replaced
         httpStatus: response.status,
     };
 }

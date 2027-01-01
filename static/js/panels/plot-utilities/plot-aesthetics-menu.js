@@ -2,8 +2,8 @@ import { previewEdits } from './gesture-lod-host.js';
 import { CLOUD_CAMERA } from '../../utils/scene-3d.js';
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { registerCameraExport, setStatusTag, nudgeStatusTag, exportWithCoverage } from '../../utils/panel-surface.js';
-import { notFinal } from '../../utils/load-scope.js';
-import { axisTitle, refreshScaleBar, flipRelayout } from './plot-make-helper.js';
+import { filterNotApplied, notFinal, cardInPlace } from '../../utils/load-scope.js';
+import { axisTitle, refreshScaleBar, flipRelayout } from './plot-make-helper.js'; import { settingsDrawn } from '../../utils/drawn-sources.js';
 import { hasLegendEntries } from '../../utils/legend-entries.js';
 import { applyLegendOptions, legendOrientation, legendTitleText, legendTitleFontSize, legendTitleKeys } from '../../utils/legend-options.js';
 import { restyleMarkers, restyleFocus } from './plot-update.js';
@@ -17,7 +17,7 @@ import {
   normalizePlotOptions, tickKeys, axisPaths, colorbarPosition, colorbarExtras,
   applyPreset, pickStyle, adoptStyle, exportOptions, STYLE_KEYS, plotMargins
 } from './plot-options.js';
-import { exportImage, fullImage, snapshotImage, canSnapshot, snapshotSize } from '../../utils/plot-export.js';
+import { exportImage, fullImage, snapshotImage, canSnapshot, snapshotSize, asDrawn, CanvasGuard } from '../../utils/plot-export.js';
 import {
   hasSessionStyle, setSessionStyle, clearSessionStyle, effectiveStyle, onSessionStyleChange, STYLE_TYPES, LOOK_TYPES
 } from '../../utils/session-style.js';
@@ -107,7 +107,7 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     return restyleFocus(plotContainer, s).catch(err => console.warn('Focused marker style not updated:', err && err.message));
   };
   // the legend's own options redraw it in its position's orientation; the colour bar follows the legend's place and its own keys
-  const legend = (s) => applyLegendOptions(plotContainer, s, getPositioningByLocation(s.legendPosition || 'right').legendOrientation);
+  const legend = (s) => applyLegendOptions(plotContainer, settingsDrawn(plotContainer, s), getPositioningByLocation(s.legendPosition || 'right').legendOrientation);
   const legendPlace = (s) => updateLegendPosition(plotContainer, s);
   Object.assign(hooks, {
     margins: (s) => updateMargins(plotContainer, s),
@@ -215,7 +215,7 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
   // the settings have the defaults the plot stores, and the modebar camera exports at the size and scale set in Export
   initializeAestheticsSettings(settings);
   if (plotContainer) Object.assign(plotContainer, { __exportOptions: () => exportOptions(settings),   // an export is the first draw of the saved view at its own size (export-layout.js), not the tile as it is
-    __azExportFigure: () => exportFigure(plotContainer, settings), __azExportRanges: (copy) => exportRanges(copy, settings) });
+    __azExportFigure: () => exportFigure(plotContainer, settings), __azExportRanges: (copy, still = { settings }) => exportRanges(copy, still.settings) });
 
   // Return cleanup function
   return function cleanup() {
@@ -571,7 +571,7 @@ function updateFontFamily(plotContainer, settings) {
  * from a link all come here. Set explicitly, so a change shows at once.
  */
 function applyTextFont(plotContainer, settings) {
-    if (!plotContainer) return;
+    if (!plotContainer) return; settings = settingsDrawn(plotContainer, settings);
     const family = settings.fontFamily || DEFAULT_FONT;
     const size = settings.fontSize || 12;
     const colour = plotColour(settings, 'textColor');
@@ -611,7 +611,7 @@ function restyleColourBars(plotContainer, markerUpdate, traceUpdate) {
  * @param {Object} settings - Plot settings object
  */
 function updateAxisVisibility(plotContainer, settings) {
-    if (!plotContainer) return;
+    if (!plotContainer) return; settings = settingsDrawn(plotContainer, settings);
     
     const is3D = settings.z !== null;
     const update = {};
@@ -1018,7 +1018,7 @@ function updateLegendVisibility(plotDiv, settings) {
     // Legend entries next to a colour bar: keep them off it
     if (show) {
         Plotly.relayout(plotDiv, legendPlacement(plotDiv.data,
-            getPositioningByLocation(settings.legendPosition || 'right'), settings));
+            getPositioningByLocation(settings.legendPosition || 'right'), settingsDrawn(plotDiv, settings)));
     }
   }
 
@@ -1083,7 +1083,7 @@ export function getPositioningByLocation(position) {
     const nticks = barExtras.nticks || 0;      // 0: Plotly's automatic
   
     // 1) Legend positioning (layout update), off the colour bar if both show
-    Plotly.relayout(plotContainer, legendPlacement(plotContainer.data, posConfig, settings));
+    Plotly.relayout(plotContainer, legendPlacement(plotContainer.data, posConfig, settingsDrawn(plotContainer, settings)));
   
 
     // 2) Shared coloraxis: hide → update → show
@@ -1160,15 +1160,19 @@ export function getPositioningByLocation(position) {
   }
 
 // module‑scope flag
-let _exportInProgress = false;
+let _exporting = null;      // the press whose image is being made: its plot (the element: not every plot has an id), and format, way and size
 
-/** A failed export or copy: a tag in the status strip that stays until the next export succeeds. */
-const failInStatus = (gd, text, why) => { setStatusTag(gd, 'export', { text, severity: 'error', title: why, pop: { text: why } }); nudgeStatusTag(gd, 'export'); };
+/** A failed export or copy: a tag in the status strip that stays until the next export succeeds; a notice where the plot is no longer on the page, or not drawn yet: its strip is not seen then. */
+const failInStatus = (gd, text, why) => { if (!document.contains(gd) || !gd._fullLayout) { notify(text, why, 'warning'); return; } setStatusTag(gd, 'export', { text, severity: 'error', title: why, pop: { text: why } }); nudgeStatusTag(gd, 'export'); };
 
-/** Nothing is saved while anything on the page is computed or drawn (load-scope.js `notFinal`); true when refused. */
+/** `failInStatus` with the browser's own reason where it could not draw the image whole, else `why`. */
+const failWith = (gd, text, err, why) => failInStatus(gd, text, err instanceof CanvasGuard ? `${err.message} ${err.way}` : why);
+const NOT_MADE = 'The image could not be made; try again, or at a smaller size.';
+
+/** Nothing is saved while anything on the page is computed or drawn (load-scope.js `notFinal`), nor a plot that is not drawn or whose table filter is not applied; true when refused. */
 export function refuseSave(gd, verb) {
-  const why = notFinal(gd);
-  if (why) failInStatus(gd, `Not ${verb}`, `${why} Save it again when it is drawn.`);
+  const work = notFinal(gd), why = filterNotApplied(gd) || (work ? `${work} Save it again when it is drawn.` : cardInPlace(gd) || (gd._fullLayout ? '' : 'No plot is drawn here.'));
+  if (why) failInStatus(gd, `Not ${verb}`, why);
   return !!why;
 }
 
@@ -1181,17 +1185,16 @@ export function refuseSave(gd, verb) {
  */
 export async function exportPlot(plotContainer, format, settings, how = 'full') {
   if (!plotContainer || refuseSave(plotContainer, 'exported')) return;
-  if (_exportInProgress) {
-    console.warn('Export already in progress – please wait.');
-    return;
+  const panelId = getPanelId(plotContainer), press = JSON.stringify([format, how, exportOptions(settings)]);
+  if (_exporting) {      // a double click is one press
+    return void ((_exporting.plot !== plotContainer || _exporting.press !== press) && notify('Not exported', 'An image is still being made. Press Export again when it is done.', 'warning'));
   }
-  const panelId = getPanelId(plotContainer);
   const downloadButton = document.getElementById(how === 'shown' ? `download-shown-${format}-${panelId}` : `download-${format}-${panelId}`);
   const filename = 'plot_' + new Date()
     .toISOString()
     .replace(/[:.]/g, '-');
 
-  _exportInProgress = true;
+  _exporting = { plot: plotContainer, press };
   const done = markBusy(downloadButton, 'Preparing image\u2026');
   try {
     // checked again at the click (the panels open may have changed since the menu was drawn); one rule with the headless export
@@ -1204,9 +1207,9 @@ export async function exportPlot(plotContainer, format, settings, how = 'full') 
     setStatusTag(plotContainer, 'export', null);
   } catch (err) {
     console.error('Error exporting plot:', err);
-    failInStatus(plotContainer, 'Export failed', 'The image could not be made; try again, or at a smaller size.');
+    failWith(plotContainer, 'Export failed', err, NOT_MADE);
   } finally {
-    _exportInProgress = false;
+    _exporting = null;
     done();
   }
 }
@@ -1235,12 +1238,12 @@ registerCameraExport(async (gd, opts) => {
   const o = typeof gd.__exportOptions === 'function' ? gd.__exportOptions()
     : { width: opts.width || 1200, height: opts.height || 800, scale: opts.scale || 1 };
   const check = exportCheckGl(gd, o);
-  if (check.verdict === 'block') {
-    refuseInStatus(gd, 'exported', check);
-    return;
-  }
-  await guarded(check, { panel: getPanelId(gd), action: 'export', format: 'png' }, () =>
-    exportImage(gd, 'full', { format: opts.format || 'png', ...o, filename: opts.filename || 'annzarro_plot' }));
+  if (check.verdict === 'block') { refuseInStatus(gd, 'exported', check); return; }
+  try {
+    await guarded(check, { panel: getPanelId(gd), action: 'export', format: 'png' }, () =>
+      exportImage(gd, 'full', { format: opts.format || 'png', ...o, filename: opts.filename || 'annzarro_plot' }));
+    setStatusTag(gd, 'export', null);
+  } catch (err) { console.error('Error exporting plot:', err); failWith(gd, 'Export failed', err, NOT_MADE); }
 });
 
 /**
@@ -1249,12 +1252,12 @@ registerCameraExport(async (gd, opts) => {
  * image still to come, so it starts inside the user's gesture (Safari refuses a write that starts after the render).
  * @param {HTMLElement} plotContainer – Plotly graph div
  * @param {Object} settings – May include exportWidth, exportHeight; `how.onScreen`: a copy at the size on screen, WebGL layers at Scale x the screen's pixel ratio (else Scale), a refusal falls back to the image as shown
- * @returns {Promise<boolean>} whether the image was copied
+ * @returns {Promise<boolean>|false} whether the image was copied; false at once where nothing is drawn or on its way: the key is the browser's
  */
-export async function copyPlotToClipboard(plotContainer, settings, how = {}) {
-    if (!plotContainer || !plotContainer._fullLayout || refuseSave(plotContainer, 'copied')) return false;       // nothing drawn, or not the present state
-    // Copy honours Export's Scale and Transparent background like the downloads (operator, 2026-12-03 and 12-07); the size in `settings` is the size on screen for Copy (Ctrl/Cmd+C;
-    // operator, 2026-12-10) and Export's Width and Height for Copy at export size (export-size.js). A PNG, which has alpha
+export const copyPlotToClipboard = (gd, settings, how = {}, drawn = !!(gd && gd._fullLayout)) => !!gd && (drawn || !!notFinal(gd) || !!cardInPlace(gd)) && writeCopy(gd, settings, how);
+async function writeCopy(plotContainer, settings, how) {
+    if (refuseSave(plotContainer, 'copied')) return false;       // not the present state
+    // Copy honours Export's Scale and Transparent background like the downloads (operator, 2026-12-03 and 12-07); the size in `settings` is the size on screen for Copy (Ctrl/Cmd+C; operator, 2026-12-10) and Export's Width and Height for Copy at export size (export-size.js). A PNG, which has alpha
     const opts = exportOptions(settings);
     const panelId = getPanelId(plotContainer);
     const copyBtn = document.getElementById(`copy-to-clipboard-${panelId}`);
@@ -1262,12 +1265,13 @@ export async function copyPlotToClipboard(plotContainer, settings, how = {}) {
     if (check && check.verdict === 'block') { refuseInStatus(plotContainer, 'copied', check); return false; }
     const canWrite = !!(navigator.clipboard && window.ClipboardItem);
     if (canWrite) setStatusTag(plotContainer, 'export', { text: 'Copying\u2026', severity: 'info', quiet: true });
+    let undrawn = null;      // why there is no image: the browser's clipboard may say it in other words
     try {
       if (!canWrite) throw new Error('Clipboard API not supported');
       const png = (shown ? exportWithCoverage(plotContainer, () => snapshotImage(plotContainer, { format: 'png', transparent: opts.transparent })) : guarded(check, { panel: panelId, action: 'export', format: 'png' },
-        () => exportWithCoverage(plotContainer, () => fullImage(plotContainer, { format: 'png', ...gl }))))
+        () => exportWithCoverage(plotContainer, () => fullImage(plotContainer, { format: 'png', ...gl, taken: () => asDrawn(plotContainer) }))))
         .then(dataUrl => fetch(dataUrl)).then(res => res.blob());
-      png.catch(() => {});                                    // the write below reports it
+      png.catch((err) => { undrawn = err; });                 // the write below reports it
       let item;
       try { item = new ClipboardItem({ 'image/png': png }); }
       catch (err) { if (!(err instanceof TypeError)) throw err; item = new ClipboardItem({ 'image/png': await png }); }
@@ -1278,10 +1282,7 @@ export async function copyPlotToClipboard(plotContainer, settings, how = {}) {
       return true;
     } catch (err) {
       console.error('Copy to clipboard failed:', err);
-      failInStatus(plotContainer, 'Not copied',
-        canWrite
-          ? 'The image could not be copied; use Download instead.'
-          : 'The browser copies images only on https or localhost; use Download instead.');
+      failWith(plotContainer, 'Not copied', undrawn, canWrite ? 'The image could not be copied; use Download instead.' : 'The browser copies images only on https or localhost; use Download instead.');
       return false;
     }
   }
@@ -1296,7 +1297,7 @@ export function applyAllAestheticSettings(plotContainer, settings) {
     
     // Ensure settings are initialized
     initializeAestheticsSettings(settings);
-    
+    settings = settingsDrawn(plotContainer, settings);        // the names of what is on screen
     // Apply all settings at once with a single relayout call
     const is3D = settings.z !== null;
     

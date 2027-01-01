@@ -258,6 +258,9 @@ filtered by a closed table says "Filter not applied yet" until the table is reop
 | `column` | for obsm/varm the column; for obsp, varp and layer the row or column name, which follows the focused cell or gene |
 | `locked` | `true` pins `column`: the axis keeps that cell or gene instead of following the focus |
 
+A link that names no `focusedGene` (or `focusedCell`) takes it from the first unlocked column that names one; other unlocked columns
+follow that focus, so lock them to draw two different genes.
+
 Cell and Gene Plots also store `viewport2D` and `viewport3D` (the zoom and pan of a 2D plot,
 the camera of a 3D one: Back and Forward steps restore them), `equalAspect` (a new Cell Plot opens with it on) and
 `heightLimits` (the 3D bars' range, Cell-Gene Plot). A table's search box stores its toggles as `searchText`,

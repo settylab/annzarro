@@ -142,6 +142,8 @@ test('a session did not finish when it says so, or a marker or crash marker of i
     assert.equal(unfinishedReason(s), null);
     assert.deepEqual(unfinishedReason(s, { page: 'p1' }), { reason: 'ended' });
     assert.deepEqual(unfinishedReason(s, { page: 'p1', failed: ['cell-plot-3'] }), { reason: 'memory' });
+    assert.deepEqual(unfinishedReason(s, { page: 'p1', left: true }), { reason: 'left' });
+    assert.deepEqual(unfinishedReason(s, { page: 'p1', left: true, failed: ['cell-plot-3'] }), { reason: 'memory' });
     assert.deepEqual(unfinishedReason(s, null, { page: 'p1', panel: 'cell-plot-1' }), { reason: 'ended' });
     assert.equal(unfinishedReason(s, { page: 'p2' }, { page: 'p3' }), null);
     assert.deepEqual(unfinishedReason({ ...s, unfinished: { reason: 'memory' } }), { reason: 'memory' });
@@ -222,6 +224,7 @@ test('the words: label by time (and date on another day), dataset and panels, wh
     assert.equal(sessionSummary({ dataset: '', panels: 1 }), '1 panel');
     assert.match(unfinishedText({ reason: 'ended' }), /^Did not finish loading: the tab ended .*default subset/);
     assert.match(unfinishedText({ reason: 'memory' }), /ran out of browser memory/);
+    assert.match(unfinishedText({ reason: 'left' }), /the page was left or reloaded while a large plot was being drawn\./);
     assert.equal(unfinishedText(null), '');
 });
 

@@ -336,7 +336,7 @@ def test_remove_grant_by_stored_path_or_by_any_spelling_of_the_real_path(world):
     assert [g["path"] for g in access.remove_grant(world.config, "bob", f"{data}/a_link")] == [f"{data}/a"]
     assert [g["path"] for g in access.remove_grant(world.config, "bob", f"{data}/solo.zarr/")] == [f"{data}/solo.zarr"]
     assert access.remove_grant(world.config, "bob", f"{data}/solo.zarr") == []
-    assert json.load(open(settings.access_path(world.config)))["principals"] == {}
+    assert json.load(open(settings.access_path(world.config)))["principals"] == {"user:bob": {"former": [f"{data}/a", f"{data}/solo.zarr"]}}
 
 
 def test_forget_drops_the_whole_entry_and_a_removed_user_starts_unrestricted(world):

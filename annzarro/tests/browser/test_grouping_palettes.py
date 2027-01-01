@@ -255,7 +255,7 @@ def test_color_groups_by_a_factor_a_group_override_and_its_reset(page, served):
     page.click(SETTINGS_BUTTON)
     page.wait_for_selector(SETTINGS, state="visible")
     options = page.evaluate(f"() => [...document.querySelectorAll(\"{SETTINGS} select.cgrp-color-by option\")].map((o) => [o.value, o.textContent])")
-    assert options == [["own", "Own palette"], ["0", "cell_type"], ["1", "condition"]]
+    assert options == [["own", "Own palette"], ["0", "cell_type"], ["1", "condition"], ["shades", "Shades of cell_type"]]
     page.select_option(f"{SETTINGS} select.cgrp-color-by", "0")
     until(page, "([s]) => { const gd = document.querySelector(s + ' .js-plotly-plot'); return !!gd && gd.data.some(d => d.name === 'B cell | ctrl' && d.marker.color === '"
                 + UNS[0] + "'); }", [C])

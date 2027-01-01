@@ -41,8 +41,8 @@ A spec, sent as compact JSON:
 Ops: `in`, `not_in` (matched on the value's text: `3` and `3.0` are `"3"`,
 booleans are `"true"`/`"false"`), and `>`, `>=`, `<`, `<=`, `==`, `!=`,
 `between` (inclusive) on numbers. A number op with `"as": "number"` reads texts as numbers too (the copy of a table filter writes it for a
-column not stored as numbers); without it a text passes none, so specs saved before keep their cells. A missing value passes no condition, including
-`!=` and `not_in`.
+column not stored as numbers); without it a text passes none, but `!=` reads a text as a number either way, so that the number named is never
+among its cells. A negation leaves out what it names and nothing else: a missing value passes `not_in` and `!=`, and no other of these.
 
 Text conditions are the cell table's SearchBuilder string conditions: `contains`,
 `not_contains`, `starts_with`, `not_starts_with`, `ends_with`, `not_ends_with` (one `value`,
@@ -186,8 +186,8 @@ the subset's `where`, which the server evaluates on every cell. Only what means
 the same on both sides is copied: a top-level AND of `=`/`≠` on text and
 `=`, `≠`, `<`, `≤`, `>`, `≥`, `between` on numbers, over obs columns. OR,
 nested groups, contains/starts/ends, `!between`, empty/not-empty and non-obs
-columns are listed as not copied, never dropped silently. One difference
-remains: SearchBuilder lets a cell with no value pass `≠`; the subset does not.
+columns are listed as not copied, never dropped silently. `≠` keeps a cell
+with no value on both sides, so it is copied as "is not one of" alone.
 
 ## What the UI shows
 

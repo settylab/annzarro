@@ -3,6 +3,7 @@
  * of the history) is shown on other cells than it meant only when the server says its subset cannot be made from this dataset, and the
  * notice of that stays until it is closed. Any other failure (the server, the network, access) leaves the view unopened, with Retry.
  */
+import { saidChanged } from './cells-mark.js';
 import { subsetParam, describeCondition } from './subset.js';
 import { notify } from './notify.js';
 import { count } from './count.js';
@@ -46,7 +47,7 @@ export async function askForSubset(ask, request) {
     try {
         return await ask(spec === 'auto' ? 'auto' : subsetParam(spec));
     } catch (error) {
-        if (!error || isAbort(error)) throw error;
+        if (!error || isAbort(error) || saidChanged(error)) throw error;      // the cells drawn stay: no word of a default
         if (spec === 'auto') {
             // A server that cannot say (an older one without the route)
             // serves every cell, as before subsets existed.

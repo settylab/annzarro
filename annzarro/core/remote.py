@@ -29,7 +29,7 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 
 import zarr
 
-from . import zarr_open
+from . import unconsolidated, zarr_open
 from annzarro.utils.host_words import hw
 from .user_error import own
 
@@ -184,6 +184,8 @@ def validate_remote_url(url: str) -> urllib.parse.SplitResult:
     - ``.`` and ``..`` segments are refused so a URL cannot climb out of an
       allow-listed prefix after an HTTP server normalises it.
     """
+    if any(c in url for c in "\t\r\n"):        # urlsplit leaves them out: it would be another address
+        raise own(ValueError(f"Remote dataset URL must not contain a tab or a line break: {url!r}"))
     parts = urllib.parse.urlsplit(url)
     if not parts.netloc:
         raise own(ValueError(f"Remote dataset URL has no host or bucket: {url!r}"))
@@ -232,7 +234,8 @@ def _split_list(value: Any) -> Tuple[str, ...]:
         return ()
     if isinstance(value, str):
         value = value.split(",")
-    return tuple(str(v).strip() for v in value if str(v).strip())
+    # an address begins with its scheme and never holds a line break (the end of a file, say); a blank at its end belongs to it
+    return tuple(str(v).lstrip().rstrip("\t\r\n") for v in value if str(v).strip())
 
 
 _MODE_ALIASES = {"true": "allow", "yes": "allow", "on": "allow",
@@ -494,6 +497,12 @@ def deadline(seconds: Optional[float]):
         _deadline.reset(token)
 
 
+def at_most(seconds: float):
+    """A deadline within the one there is: the earlier of the two holds."""
+    now = _deadline.get()
+    return deadline(seconds if now is None else max(0.001, min(seconds, now[0] - time.monotonic())))
+
+
 #: the filesystem coroutines zarr 2/3 and the fingerprint reach the network through
 _BOUNDED = ("_cat_file", "_cat_ranges", "_cat", "_info", "_ls", "_exists", "_isfile",
             "_isdir", "_find", "_size", "_get_file")
@@ -510,6 +519,28 @@ def _host_of(args: tuple) -> str:
     if "://" in target:
         return urllib.parse.urlsplit(target).netloc
     return target.split("/", 1)[0]
+
+
+_looks_only = ContextVar("annzarro_looks_only", default=False)     # file_marks asks: what comes is no part of any reply
+_reads = [0, float("-inf")]     # what this process reads from any store on the network: how much is out, when the last one ended
+
+
+@contextmanager
+def counted():
+    """A read of a store on the network; also of what another process has read of one and left on the disk."""
+    with _bound_lock:
+        _reads[0] += 1
+    try:
+        yield
+    finally:            # one that failed or was cut off counts as well
+        with _bound_lock:
+            _reads[:] = _reads[0] - 1, time.monotonic()
+
+
+def read_since(when: float) -> bool:
+    """Whether anything was read from a store on the network since ``when``, by whomever in this process, or is being read."""
+    with _bound_lock:
+        return _reads[0] > 0 or _reads[1] >= when
 
 
 def bound_by_deadline(fs):
@@ -558,6 +589,12 @@ def _own_timeout(call):
 
 def _bounded(original, name):
     async def bounded(*args, **kwargs):
+        if _looks_only.get():
+            return await within(*args, **kwargs)
+        with counted():
+            return await within(*args, **kwargs)
+
+    async def within(*args, **kwargs):
         current = _deadline.get()
         if current is None:
             return await original(*args, **kwargs)
@@ -655,11 +692,30 @@ def _is_missing_group(exc: BaseException) -> bool:
     return isinstance(exc, (FileNotFoundError, KeyError)) or type(exc).__name__ == "GroupNotFoundError"
 
 
+def _zarr2_store():
+    """zarr 2's ``FSStore``. Before 2.18 it leaves out every piece whose request failed, and zarr reads those as zeros: there this one does as
+    2.18 does, which leaves out what is not there and raises every other error."""
+    if tuple(int(part) for part in zarr.__version__.split(".")[:2]) >= (2, 18):
+        return zarr.storage.FSStore
+
+    class TellingFSStore(zarr.storage.FSStore):
+        def getitems(self, keys, **kwargs):
+            asked, found = {self._normalize_key(key): key for key in keys}, {}
+            for name, value in self.map.getitems(list(asked), on_error="return").items():
+                if isinstance(value, BaseException) and not isinstance(value, self.exceptions):
+                    raise value
+                if not isinstance(value, BaseException):
+                    found[asked[name]] = value
+            return found
+    return TellingFSStore
+
+
 def open_remote_group(url: str, policy: Optional[RemotePolicy] = None):
     """Open the zarr group at ``url`` read-only, enforcing the remote policy.
 
     Raises:
         ValueError: malformed URL, or the URL holds an array rather than a group
+        ZarrFormatError: a group is there, and zarr 3 cannot read its metadata
         RemoteAccessDenied: the policy refuses the URL, or the store refused
             the (anonymous) request
         RemoteDependencyError: the scheme's optional backend is not installed
@@ -690,12 +746,19 @@ def open_remote_group(url: str, policy: Optional[RemotePolicy] = None):
         if _ZARR_V3:
             # zarr 3 reads consolidated metadata on its own when present.
             store = _fsspec_store(target, options, missing_key, policy)
-            group = zarr.open_group(store, mode="r")
+            try:
+                group = zarr.open_group(store, mode="r")
+            except Exception as exc:
+                if _is_missing_group(exc) and _has_metadata(store):
+                    from .zarr_reader import ZarrFormatError
+                    raise own(ZarrFormatError(f"The dataset at {url} is there, but AnnZarro cannot read its metadata: "
+                                              "it is damaged or not complete.")) from exc
+                raise
             consolidated = getattr(group.metadata, "consolidated_metadata", None) is not None
         else:
             # zarr 2's FSStore defaults to treating every IOError as absent.
-            store = zarr.storage.FSStore(target, mode="r", exceptions=(KeyError,) + missing_key,
-                                         **options)
+            FSStore = _zarr2_store()
+            store = FSStore(target, mode="r", exceptions=(KeyError,) + missing_key, **options)
             bound_by_deadline(store.fs)
             # zarr 2 must be asked for consolidated metadata. One .zmetadata
             # request replaces a request per member: ms versus seconds remotely.
@@ -720,6 +783,48 @@ def open_remote_group(url: str, policy: Optional[RemotePolicy] = None):
         if error is exc:
             raise
         raise error from exc
+
+
+#: So long an address has to say what its files are known by: a request waits for it before its read, which has a longer time
+MARKS_WAIT_S = 3.0
+
+
+def file_marks(url: str, keys) -> list:
+    """What each of the files ``keys`` of the store at ``url`` is known by, asked all at once and without its content: the tag the
+    store gives it, else its time and size. None for one that is not there, or cannot be asked for: over http the two are one answer."""
+    import fsspec
+    from fsspec.asyn import sync
+    policy = get_remote_policy()
+    policy.check(url)
+    require_backend(url)
+    target = url.rstrip("/")
+    fs, base = fsspec.core.url_to_fs(target, **policy.storage_options(target))
+    bound_by_deadline(fs)
+    fs.invalidate_cache()               # a listing kept from before says nothing of now
+
+    async def one(key):
+        try:
+            said = await fs._info(f"{base}/{key}")
+        except (FileNotFoundError, PermissionError):
+            return None
+        first = lambda *names: next((str(said[name]) for name in names if said.get(name)), "")      # noqa: E731
+        return first("ETag", "etag", "md5Hash", "Content-MD5") or f"{first('Last-Modified', 'LastModified', 'updated')} {first('size')}"
+
+    async def every():
+        _looks_only.set(True)
+        return await asyncio.gather(*(one(key) for key in keys))
+    with at_most(MARKS_WAIT_S):
+        return sync(fs.loop, every)
+
+
+def _has_metadata(store) -> bool:
+    """Whether the root of a store that zarr 3 found no group in has a group's metadata file: zarr says "not found" for a damaged one too."""
+    from zarr.core.buffer import default_buffer_prototype
+    from zarr.core.sync import sync
+    try:
+        return any(sync(store.get(name, default_buffer_prototype())) is not None for name in ("zarr.json", ".zgroup"))
+    except Exception:
+        return False
 
 
 def _fsspec_store(target: str, options: Dict[str, Any], missing_key: tuple,
@@ -751,6 +856,7 @@ def _fsspec_store(target: str, options: Dict[str, Any], missing_key: tuple,
     # zarr 3.0 to 3.3 mis-reads some consolidated listings: the store hands zarr a repaired .zmetadata (zarr_open.py)
     if zarr_open.listing_bug_possible():
         cls = zarr_open.repairing(cls)
+    cls = unconsolidated.own_members(cls, empty_alone=True)
     store = cls.from_url(target, storage_options=options, read_only=True,
                          allowed_exceptions=missing_key)
     bound_by_deadline(store.fs)
@@ -857,7 +963,8 @@ def _read_remote_config(config: Mapping[str, Any]) -> Tuple[bool, Any, bool]:
     Values the package ships (``base.yaml``) do not count as set; ``auto`` with no
     allowlist is not a decision either, so an administrator may widen it."""
     from annzarro.server.policy import config_lookup
-    env_mode, env_list = os.environ.get(ENV_MODE, "").strip(), os.environ.get(ENV_ALLOWLIST, "").strip()
+    env_mode, env_list = os.environ.get(ENV_MODE, "").strip(), os.environ.get(ENV_ALLOWLIST, "")
+    env_list = env_list if env_list.strip() else ""     # a blank at the end of its last address belongs to that
     found_mode, yaml_mode = config_lookup(config, "server.remote_stores")
     found_list, yaml_list = config_lookup(config, "server.remote_allowlist")
     mode = _normalise_mode(env_mode or (yaml_mode if found_mode else "auto"))

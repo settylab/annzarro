@@ -42,6 +42,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import h5py
 
 from . import dataset_schema, h5ad_gate
+from .quoting import shell_word
 from annzarro.utils import private_files
 
 __all__ = ["try_clone", "CLONE_ENABLED", "lock_state", "lock_info", "H5Backend", "marker_path", "interrupted_write", "repair", "sweep_clones", "NOT_LOCKED_STATES"]
@@ -193,7 +194,7 @@ def interrupted_write(path: str, state_dir: Optional[str] = None) -> Optional[Di
         _drop_marker(path, state_dir)
         return None
     return {"group": group, "message": "A save into this file was interrupted and its panel sets cannot be read. The data is "
-                                       f"intact. Run `annzarro store repair {os.path.basename(path)}` to make the file readable by other tools again."}
+                                       f"intact. Run `annzarro store repair {shell_word(os.path.basename(path))}` to make the file readable by other tools again."}
 
 
 # ---- clones ----------------------------------------------------------------------------------------

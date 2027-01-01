@@ -161,7 +161,9 @@ def test_invalid_values_are_a_400_naming_the_problem_and_nothing_is_stored(app, 
 
 
 def test_duplicates_are_removed_and_entries_normalised(app, admin):
-    put(admin, {KEY: allow("s3://Lab/a", "s3://lab/a/", " s3://lab/a// ")})
+    put(admin, {KEY: allow("s3://Lab/a", "s3://lab/a/", "s3://lab/a//")})
+    assert entry(admin)["value"]["allowlist"] == ["s3://lab/a/"]
+    assert put(admin, {KEY: allow(" s3://lab/b")}).status_code == 400, "a blank belongs to it: that is no address"
     assert entry(admin)["value"]["allowlist"] == ["s3://lab/a/"]
 
 

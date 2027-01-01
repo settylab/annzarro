@@ -296,8 +296,11 @@ def test_the_subset_dialog_prices_a_large_3d_plot_by_the_large_model_and_offers_
     # the regular model they were refused (6.6 GB of JS heap at 10M, against a 4 GB page)
     verdicts = page.evaluate("""async () => { const { Config } = await import('/static/js/config.js'); const g = await import('/static/js/utils/memory-guard-ui.js');
         Config.DEFAULTS.MEMORY = { total_gb: 16, margin: 0.2 };
-        return [1e7, 1e8].map(n => { const r = g.subsetCheck(n, 100); return [r.verdict, r.changed]; }); }""")
-    assert verdicts == [["ok", 1], ["ok", 1]], verdicts
+        return [1e7, 1e8].map(n => { const r = g.subsetCheck(n, 100); return [r.verdict, r.changed, r.binding, r.binding && r.limitBytes]; }); }""")
+    # Safari ends a page at a limit of its own, 7 GB where the page cannot see the computer's memory (utils/memory-guard.js BUFFER_CEILING_GB):
+    # 100M cells are over it there, and for that reason alone
+    webkit = page.context.browser.browser_type.name == "webkit"
+    assert verdicts == [["ok", 1, None, None], ["block", 1, "buffers", 7e9] if webkit else ["ok", 1, None, None]], verdicts
     page.click("#subset-button")
     page.wait_for_selector("#subset-preset-all", state="visible")
     assert not page.is_disabled("#subset-n-all")

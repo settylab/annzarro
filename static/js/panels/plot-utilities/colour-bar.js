@@ -42,9 +42,9 @@ export function colourBar(settings, title) {
  * bar in the plot's font.
  * @param {{textColor: string, fontSize?: number, fontFamily?: string}} th - the plot theme
  * @param {string} title - the bar's title (escaped)
- * @param {string} [tickformat] - the ticks' format, when the values are fractions
+ * @param {string} [exponentformat] - how small ticks are written, when the values are fractions
  */
-export function sceneColourBar(th, title, tickformat) {
+export function sceneColourBar(th, title, exponentformat) {
   return { ...colourBar({ textColor: th.textColor, fontSize: th.fontSize, fontFamily: th.fontFamily, colorbarLength: 0.7 }, title),
-    thickness: 12, outlinewidth: 0, ...(tickformat !== undefined ? { tickformat } : {}) };
+    thickness: 12, outlinewidth: 0, ...(exponentformat !== undefined ? { exponentformat } : {}) };
 }

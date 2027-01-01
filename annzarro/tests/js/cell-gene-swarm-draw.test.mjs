@@ -137,6 +137,25 @@ test('a swarm that draws a sample says so with the counts of one feature, and th
     assert.ok(boxCsv(items(1, 3)).split('\n')[0].endsWith(',outliers'), 'no new columns without them');
 });
 
+test('the cells shown are those of the groups drawn, and each cause that leaves cells out has its own count', async () => {
+    const { coverageOf } = await import('../../../static/js/panels/cell-gene/box-tags.js');
+    const { plotOrd } = await import('../../../static/js/utils/plot-levels.js');
+    const groups = [['a', 50], ['b', 30], ['c', 20], ['d', 15]].map(([name, n]) => ({ key: [`c:${name}`], n }));      // of 120 cells, 5 are in no group
+    const ord = (off) => ({ all: groups.map((g, index) => ({ ...g, index, off: index === off, small: false })), groups: Int32Array.from([0, 1, 2, 3]), off: new Set(), levels: [],
+        status: { offGroups: off < 0 ? 0 : 1, offCells: off < 0 ? 0 : groups[off].n } });
+    const says = (figure, off, unticked) => {
+        const cov = coverageOf(figure, 120, plotOrd(ord(off), groups, { type: 'obs', key: 'k', unticked }), { groups, title: 'Types' });
+        return [cov.shown, cov.total, ...cov.gaps.map((gap) => `${gap.count} ${gap.kind || gap.reason}`)];
+    };
+    assert.deepEqual(says({}, -1, []), [115, 120, '5 no-group']);
+    assert.deepEqual(says({}, -1, ['c:b']), [85, 120, '30 filtered', '5 no-group'], 'unticked in the plot');
+    assert.deepEqual(says({}, 0, ['c:b']), [35, 120, '30 filtered', '50 groups-off', '5 no-group'], 'and one turned off in the grouping');
+    assert.deepEqual(says({}, 0, ['c:a', 'c:b']), [35, 120, '30 filtered', '50 groups-off', '5 no-group'], 'a group left out twice counts once');
+    assert.deepEqual(says({ sampled: { drawn: 12, held: 85, most: 10 } }, -1, ['c:b']), [12, 120, '30 filtered', '5 no-group', '73 sampled'], 'a sample is of the groups drawn');
+    assert.deepEqual(coverageOf({}, 120, null, { groups: [], title: 'Types' }).gaps.map((gap) => [gap.count, gap.kind]), [[120, 'no-group']], 'no group has a cell');
+    assert.deepEqual(coverageOf({}, 120).gaps, [], 'single cells, with no groups: all of them');
+});
+
 test('on a log axis the points are laid out in log space, and the figure says the axis is log (a Box or a Swarm, never a Violin)', () => {
     // 1 and 2 are a third of a decade apart on a log axis 1 to 1000 (clear of each other) but touch on a linear one
     const values = Float64Array.from([1, 2, 1000, 1000, 1000]);
@@ -156,4 +175,25 @@ test('on a log axis the points are laid out in log space, and the figure says th
     const jittered = boxFigure({ ...base, valueScale: 'log', box: { swarm: 'jitter' } });
     assert.ok(jittered.data.find((t) => t.name === 'swarm points').x.every(Number.isFinite));
     assert.notEqual(boxFigure({ ...base, mode: 'violin', valueScale: 'log' }).layout.yaxis.type, 'log');
+});
+
+test('the outliers a box plot leaves out are a line of the notice, in no sum of the cells and never behind "and more"', async () => {
+    const { coverageOf } = await import('../../../static/js/panels/cell-gene/box-tags.js');
+    const { coverageAnnotation } = await import('../../../static/js/utils/panel-surface.js');
+    const { Coverage } = await import('../../../static/js/utils/coverage.js');
+    const says = (cov) => (coverageAnnotation(cov) || { text: '' }).text.replace(/<\/?b>/g, '').split('<br>');
+    // 60 values far above 200 that are alike: the record keeps the 20 highest
+    const values = Float64Array.from({ length: 260 }, (_, i) => (i < 200 ? i % 5 : 100 + i));
+    const one = { label: 'G', section: { index: 0, title: '' }, record: summarize(values), count: 260, unit: 'cells' };
+    const box = (items, more = {}) => boxFigure({ mode: 'box', items, pixels: { width: 900, height: 600 }, ...more });
+    const left = 60 - box([one]).data.filter((t) => t.mode === 'markers').reduce((n, t) => n + t.x.length, 0);
+    assert.ok(left > 0, 'the case');
+    assert.deepEqual(says(coverageOf(box([one]), 260)), ['260 cells', `${left} outliers not drawn; the box counts all`]);
+    assert.deepEqual(says(coverageOf(box([one, one]), 260)), ['260 cells', `${2 * left} outliers not drawn; the boxes count all`]);
+    assert.equal(coverageOf(box([one]), 260).shown, 260, 'every cell is shown');
+    assert.deepEqual(says(coverageOf(box([one], { box: { points: 'none' } }), 260)), [''], 'no points at all: the choice of the user');
+    assert.deepEqual(says(coverageOf(box([{ ...one, record: summarize(values, { whisker: 'range' }) }], { box: { whiskers: 'range' } }), 260)), [''], 'whiskers that reach every value leave none out');
+    const four = new Coverage({ shown: 1, total: 11, unit: 'cells', gaps: [...['a', 'b', 'c', 'd'].map((detail, i) => ({ reason: 'filtered', kind: 'no-group', count: i + 1, detail })),
+        { reason: 'sampled', kind: 'points', detail: '5 outliers not drawn; the box counts all', hides: false }] });
+    assert.deepEqual(says(four), ['1 of 11 cells shown', '1 a', '2 b', '3 c', '...and 1 more', '5 outliers not drawn; the box counts all']);
 });

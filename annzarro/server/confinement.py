@@ -33,15 +33,23 @@ here; they get their own allowlist elsewhere. Any other ``scheme://`` string
 (``file://``, ``ftp://``) is checked like a local path, so it is refused.
 """
 
+import itertools
 import logging
 import os
+import threading
+import time
+from functools import partial
+from pathlib import Path
 
 from flask import current_app, g, has_request_context, jsonify, request
 
+from ..core import store_confine
 from ..core.remote import is_remote_path
 
+from . import disk_looks
 from .permissions import is_shared
 from annzarro.utils.paths import default_data_dir
+from annzarro.utils.real_place import lasting, real_place
 from annzarro.utils.host_words import hw, webonly
 
 logger = logging.getLogger(__name__)
@@ -110,32 +118,166 @@ def is_hosted(config):
     return bool(config.get("auth_enabled", False)) or is_shared(config)
 
 
-def configured_roots(config):
-    """Real paths of ``data_dir`` and ``server.allowed_dirs``: the operator's roots."""
+def _configured(config):
+    """``data_dir`` and ``server.allowed_dirs`` as they are written."""
     roots = [config.get("data_dir") or default_data_dir()]
     extra = config.get("allowed_dirs") or []
     if isinstance(extra, str):
         extra = [extra]
     roots.extend(extra)
-    return [os.path.realpath(os.path.expanduser(r)) for r in roots]
+    return [os.path.expanduser(r) for r in roots]
 
 
-def allowed_roots(config):
+def configured_roots(config, unfollowed=None):
+    """Real paths of ``data_dir`` and ``server.allowed_dirs``: the operator's roots.
+
+    The error of each look that could not tell where one lies goes into the list ``unfollowed``; that root is then as ``realpath`` gives it."""
+    return [followed(r, unfollowed) for r in _configured(config)]
+
+
+def told(path):
+    """``real_place(path)``, or ``disk_looks.Silent`` where the disk does not answer in time."""
+    return disk_looks.ask("place", path, partial(real_place, path))
+
+
+def told_or_silent(path):
+    """``told(path)``; an error that may pass is ``Silent`` too, and one that stays gives the path as far as it leads."""
+    try:
+        return told(path)
+    except OSError as error:
+        if lasting(error):
+            return os.path.realpath(path)
+        raise disk_looks.Silent(path) from error
+
+
+def place_of_data_dir(data_dir):
+    """Where the data directory really lies, or None where its disk does not tell."""
+    try:
+        return told_or_silent(data_dir)
+    except disk_looks.Silent:
+        return None
+
+
+def is_data_dir(folder, data_dir, place):
+    """Is ``folder``, which answers, the data directory: by its path as written, or by its real one where the ``place`` of that is known."""
+    return os.path.abspath(folder) == os.path.abspath(data_dir) or place is not None and os.path.realpath(folder) == place
+
+
+#: chosen: seconds one list waits for all silent disks together
+WAITS_S = 6.0
+
+
+def answering():
+    """``stands(path)`` for the entries of one list: does the disk of ``path`` answer. A silent one is waited for once, whatever lies on it: its
+    highest folder is kept for this list. After :data:`WAITS_S` of waiting nothing more is asked: what is not known to answer does not stand."""
+    silent, waited = [], 0.0
+
+    def stands(path):
+        nonlocal waited
+        if waited > WAITS_S or within(path, silent):
+            return False
+        asked = time.monotonic()
+        if disk_looks.stands(path):
+            return True
+        above = itertools.takewhile(lambda one: not disk_looks.stands(one), map(str, Path(path).parents))
+        silent.append([path, *above][-1])
+        waited += time.monotonic() - asked
+        return False
+    return stands
+
+
+def as_written(config):
+    """Every data folder as it is written, made absolute; no disk is asked."""
+    from .admin import overlay
+    return [os.path.abspath(one) for one in _configured(config) + [entry["path"] for entry in overlay.data_roots(config)]]
+
+
+def followed(path, unfollowed=None):
+    """The real path of ``path``; an error on the way goes into the list ``unfollowed``, unless it is a lasting one, which is an answer.
+    Where the disk does not answer in time, that is one, and the path is as it is written."""
+    try:
+        return told(path)
+    except disk_looks.Silent as exc:
+        if unfollowed is not None:
+            unfollowed.append(exc)
+        return os.path.abspath(path)
+    except OSError as exc:
+        if unfollowed is not None and not lasting(exc):
+            unfollowed.append(exc)
+        return os.path.realpath(path)
+
+
+def allowed_roots(config, unfollowed=None):
     """Real paths of the directories a hosted server may read from: the
     configured roots plus the data directories an admin added in the browser
-    (the overlay, checked against ``server.admin_data_roots`` on every call)."""
-    roots = configured_roots(config)
+    (the overlay, checked against ``server.admin_data_roots`` on every call).
+    ``unfollowed`` as in :func:`configured_roots`."""
+    roots = configured_roots(config, unfollowed)
     try:
         from .admin import overlay
-        return roots + [r for r in overlay.active_data_roots(config) if r not in roots]
+        return roots + [r for r in overlay.active_data_roots(config, unfollowed) if r not in roots]
     except Exception:
-        # fail closed: without the overlay the operator's roots still apply.
-        # allowed_roots runs once per directory entry, so say it once per request
-        if not has_request_context() or not g.get("_overlay_failure_logged"):
-            logger.exception("Could not read the admin-added data directories; serving the configured ones only")
-            if has_request_context():
-                g._overlay_failure_logged = True
+        _overlay_failed()
         return roots
+
+
+def _overlay_failed():
+    """Fail closed: without the overlay the operator's roots still apply. A folder listing asks for each entry: it is said once per request."""
+    if not has_request_context() or not g.get("_overlay_failure_logged"):
+        logger.exception("Could not read the admin-added data directories; serving the configured ones only")
+        if has_request_context():
+            g._overlay_failure_logged = True
+
+
+def in_a_root(config, path):
+    """``is_inside(path, allowed_roots(config))``, asked one root at a time: the first that holds ``path`` is enough, so a root whose disk
+    does not answer holds up only what lies in no other. That it does not lie in any is known when all were asked. Nothing of it is kept."""
+    path = os.path.expanduser(path)
+    names = (os.path.abspath(path), followed_or_silent(path))
+    roots = [(root, partial(followed_or_silent, root)) for root in _configured(config)]
+    try:
+        from .admin import overlay
+        return first_holds(names, roots + overlay.each_root(config))
+    except disk_looks.Silent:
+        raise
+    except Exception:
+        _overlay_failed()
+        return first_holds(names, roots)
+
+
+def followed_or_silent(path):
+    """:func:`followed`, but ``disk_looks.Silent`` where that is what there is to say."""
+    unfollowed = []
+    place = followed(path, unfollowed)
+    for one in unfollowed:
+        if isinstance(one, disk_looks.Silent):
+            raise one
+    return place
+
+
+def first_holds(names, folders):
+    """Whether a path, ``names``: as it is written and its real path, really lies in one of ``folders``: pairs of a folder as it is written and
+    what gives its real path (None: it does not count). What is written only sets the order: a folder that one of the names seems to lie in is
+    asked first. ``disk_looks.Silent`` where none holds it and one did not answer: it may be that one."""
+    silent = None
+    for _, place in sorted(folders, key=lambda one: not any(within(name, [os.path.abspath(one[0])]) for name in names)):
+        try:
+            root = place()
+        except disk_looks.Silent as exc:
+            silent = exc
+            continue
+        if root is not None and within(names[1], [root]):
+            return True
+    if silent is not None:
+        raise silent
+    return False
+
+
+def roots_for_readers(config):
+    """:func:`allowed_roots` for ``core.store_confine``, which keeps them for a moment unless one could not be told."""
+    failed = []
+    roots = allowed_roots(config, failed)
+    return store_confine.SomeRoots(roots) if failed else roots
 
 
 def is_inside(path, roots):
@@ -149,6 +291,11 @@ def is_inside(path, roots):
         if real == root or real.startswith(root.rstrip(os.sep) + os.sep):
             return True
     return False
+
+
+def within(real, roots):
+    """:func:`is_inside` for a path that is real already: the disk is not asked."""
+    return any(real == root or real.startswith(root.rstrip(os.sep) + os.sep) for root in roots)
 
 
 def request_paths(remote=False):
@@ -314,8 +461,7 @@ def enforce():
         from .core import is_logged_in, login_required_response
         if not is_logged_in():
             return login_required_response()
-    roots = allowed_roots(config)
-    outside = [path for path in paths if not is_inside(path, roots)]
+    outside = [path for path in paths if not in_a_root(config, path)]
     if outside:
         # A restricted user is told nothing about where the roots are: the
         # same 404 as a store they may not read (access.py)
@@ -327,6 +473,8 @@ def enforce():
             if access.gate_of(current_app, request.endpoint) not in access.PATH_KINDS:
                 return None     # the route reads no path: a refusal here would tell a folder of the server's from another
             logger.warning(f"Refused path outside the data directory: {outside[0]!r} ({request.path})")
+            if outside[0] in g.get("names_not_known", ()):
+                return access.not_now()     # a name of theirs, while a data folder is not told
             return access.refusal(outside[0])
     if outside and may_open_any_path(config):
         if is_hosted(config):
@@ -339,7 +487,7 @@ def enforce():
         # The roots, and the path as it was read, go to the log for the administrator,
         # never to the client: absolute server paths are nobody else's business.
         logger.warning(f"Refused path outside the data directory: {outside[0]!r} "
-                       f"({request.path}); allowed roots: {', '.join(roots)}")
+                       f"({request.path}); allowed roots: {', '.join(allowed_roots(config))}")
         path = access.spelled(outside[0])
         return jsonify({
             "error": (f"'{path}' is outside {hw('dataFolder')}, "
@@ -365,24 +513,107 @@ def listable(config, path):
     return has_request_context() and may_open_any_path(config)
 
 
+def warn_about_blanks(config):
+    """Name at the start each configured folder or address that ends in a blank: it is read under just that name. No disk is asked."""
+    from ..core.remote import _split_list
+    for key in ("data_dir", "allowed_dirs", "admin_data_roots", "remote_allowlist"):
+        named = config.get(key) or []
+        if key == "remote_allowlist":
+            named = _split_list(named)          # a text with commas too, as the policy reads it
+        for one in [named] if isinstance(named, str) else named:
+            if isinstance(one, str) and one.strip() and one != one.strip():
+                logger.warning(f"server.{key} names {one!r}, which begins or ends with a blank. It is read as it is written; "
+                               "take the blank out if the name on the disk or at the address has none.")
+
+
+#: seconds after which the log says that the look at the data directory still runs
+LOOK_SAID_S = 60
+
+
+#: seconds the start waits for a look that usually answers at once
+START_WAIT_S = 2
+
+
+#: seconds after which the log says that the start waits for the state directory
+STATE_SAID_S = 10
+
+
+def say_if_still_waiting(folder):
+    """A clock that names ``folder`` in the log unless it is cancelled within ``STATE_SAID_S``."""
+    still = threading.Timer(STATE_SAID_S, lambda: logger.warning(
+        f"The start still waits for one of the server's own files: the state directory {folder}, or a user file or log file kept elsewhere. "
+        "The server does not start without them."))
+    still.daemon = True
+    still.start()
+    return still
+
+
+def beside_the_start(job, what):
+    """Run ``job`` in a thread of its own and wait for it only ``START_WAIT_S``: a folder that does not answer must not hold the start.
+
+    What it raises within that time is raised here; what it raises later only goes to the log.
+    """
+    raised, gone_on = [], threading.Event()
+
+    def run():
+        try:
+            job()
+        except Exception as exc:
+            if gone_on.is_set():
+                logger.exception(f"Failed after the start went on: {what}")
+            else:
+                raised.append(exc)
+
+    thread = threading.Thread(target=run, daemon=True, name="beside-the-start")
+    thread.start()
+    thread.join(START_WAIT_S)
+    if thread.is_alive():
+        gone_on.set()
+        logger.warning(f"The server starts without waiting any longer for {what}.")
+    elif raised:
+        raise raised[0]
+
+
 def warn_about_escaping_links(config):
     """Name datasets in data_dir that a hosted server will refuse.
 
     ``ln -s /elsewhere/x.zarr data/`` is the documented way to add a dataset.
     In hosted mode a link whose target is outside every allowed root is
     refused, so say so at startup rather than at the first 403.
+
+    The look has a thread of its own: an entry on a disk that does not answer
+    holds it for as long as that lasts, and the server must start all the
+    same. It only writes to the log; ``enforce`` asks anew at each request.
     """
     if not (is_confined(config) or not follows_symlinks_outside(config)):
         return
     data_dir = config.get("data_dir") or default_data_dir()
-    roots = allowed_roots(config)
+    at = [f"a folder {hw('actor')} is configured with"]          # what is being looked at
+
+    def look():
+        still = threading.Timer(LOOK_SAID_S, lambda: logger.warning(
+            f"The look for links that point outside the data directory still waits for {at[0]}: its disk does not answer. "
+            "The server runs without it; which links will be refused is said once it answers."))
+        still.daemon = True
+        still.start()
+        try:
+            roots = allowed_roots(config)
+            at[0] = data_dir
+            _name_escaping_links(data_dir, roots, at)
+        finally:
+            still.cancel()
+
+    threading.Thread(target=look, daemon=True, name="escaping-links").start()
+
+
+def _name_escaping_links(data_dir, roots, at):
     try:
         entries = os.listdir(data_dir)
     except OSError:
         return
     escaping = []
     for entry in sorted(entries):
-        full = os.path.join(data_dir, entry)
+        at[0] = full = os.path.join(data_dir, entry)
         if os.path.islink(full) and not is_inside(full, roots):
             escaping.append(f"{entry} -> {os.path.realpath(full)}")
     if escaping:

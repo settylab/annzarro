@@ -224,10 +224,13 @@ export function unfinishedReason(session, marker = null, crashed = null) {
     if (!session) return null;
     if (session.unfinished && typeof session.unfinished === 'object') return session.unfinished;
     const key = sessionKey(session);
-    if (marker && marker.page && marker.page === key) return { reason: marker.failed && marker.failed.length ? 'memory' : 'ended' };
+    if (marker && marker.page && marker.page === key) return { reason: whyUnfinished(marker) };
     if (crashed && crashed.page && crashed.page === key) return { reason: 'ended' };
     return null;
 }
+
+/** What a dead marker says of its page: a draw ran out of memory, the page was left (it said so, session-marker.js), or its tab ended. */
+export const whyUnfinished = (marker) => (marker?.failed?.length ? 'memory' : marker?.left ? 'left' : 'ended');
 
 /**
  * A marker another page left, if that page is gone. The Web Lock of the
@@ -262,7 +265,7 @@ export function linkDidNotFinish(marker, { previousPage = null, linkHash = '' } 
 /**
  * The session a reloaded tab draws again: the one its earlier page saved (`own`, the tab's autosave), until this page saves its own.
  * The restore marker names it (`again`). Undefined where the page was not reloaded. (A link pasted over the open view reloads the page as well:
- * the caller asks only where the reloaded entry has the state an earlier page wrote, which a pasted link's has not.)
+ * the callers ask only where a page of this tab came before, session-marker.js pageBefore.)
  */
 export function sessionDrawnAgain(own, page, navigation = navigationType(globalThis.performance)) {
     return navigation === 'reload' && own && sessionKey(own) !== page ? sessionKey(own) : undefined;
@@ -321,6 +324,7 @@ export function unfinishedText(unfinished) {
     if (!unfinished) return '';
     const why = unfinished.reason === 'memory'
         ? 'a plot ran out of browser memory while it was drawn'
+        : unfinished.reason === 'left' ? 'the page was left or reloaded while a large plot was being drawn'
         : 'the tab ended while it was drawn (most likely out of memory)';
     return `Did not finish loading: ${why}. Restore it with the default subset to draw fewer cells.`;
 }

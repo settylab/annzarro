@@ -1,14 +1,12 @@
 # Essential computational libraries
-scipy>=1.8.0          # For sparse matrices and scientific computing
-fsspec>=2022.1.0      # Filesystem interfaces
+fsspec>=2025.9.0      # Filesystem interfaces
 dask>=2022.1.0        # Parallel processing
-h5py>=3.6.0           # HDF5 file support
 plotly>=5.6.0         # Interactive visualization
 
 # Remote datasets (same set as the `annzarro[remote]` extra in pyproject.toml)
-s3fs>=2022.1.0        # s3:// bucket access
-gcsfs>=2022.1.0       # gs:// bucket access
-aiohttp>=3.8.0        # http(s):// stores (fsspec's HTTP filesystem)
+s3fs>=2025.9.0        # s3:// bucket access
+gcsfs>=2025.9.0       # gs:// bucket access
+aiohttp>=3.9.0        # http(s):// stores (fsspec's HTTP filesystem)
 
 # The following are optional and can be commented out if not needed
 # scikit-learn>=1.0.0  # Machine learning algorithms 

@@ -96,7 +96,8 @@ def _link(root, store):
     cfgs = {pid: {"id": pid, "x": x, "y": y, "z": None, "tableFilter": TABLE, "removeNonTableEntries": False,
                   "color": {"type": "obs", "key": "total_counts", "column": ""}, "colorScale": "Viridis",
                   "colorMin": 0, "colorMax": 100000, "lockColorRange": True} for pid in PLOTS}
-    cfgs[TABLE] = {"id": TABLE, "title": "Both ages sampled", "columns": [{"type": "obs", "key": "cell_type", "column": ""}],
+    cfgs[TABLE] = {"id": TABLE, "title": "Both ages sampled", "columns": [{"type": "obs", "key": "cell_type", "column": ""},
+                                                                      {"type": "obs", "key": "total_counts", "column": ""}],      # the one its filter asks
                    "searchBuilderEnabled": True,
                    "searchBuilderConfig": {"logic": "AND", "criteria": [
                        {"condition": ">", "data": "total_counts", "origData": "obs_total_counts_main", "type": "num",

@@ -18,7 +18,8 @@
  *   1. the `color` of the `recipe.groupOverrides` entry named as the group's generated name (cell-grouping.js
  *      `generatedGroupNames`, operator decision 38); an entry whose name no group has now applies to none and stays;
  *   2. a grouping of one factor: that factor's colour of the group's level;
- *   3. `recipe.colors.by` = factor k: the colour of the group's level of factor k;
+ *   3. `recipe.colors.by` = factor k: the colour of the group's level of factor k; `'shades'`: a shade of the colour of its level
+ *      of the first categorical factor (utils/shades.js), by its place among that level's groups;
  *   4. `recipe.colors.palette` (a named palette) or the app's group colours, by the group's place in group order,
  *      repeating by the 64 colour groups (categories.js `groupOf`).
  * The collected small group has no colour unless it is overridden.
@@ -29,6 +30,8 @@ import { parseLevelId, RESERVED } from './level-id.js';
 import { groupOverridesOf } from './group-overrides.js';
 import { isColourString } from './uns-palette.js';
 import { GROUP_COLOURS, groupOf, categoryCount } from './categories.js';
+import { DEFAULT_PALETTE } from './palettes.js';
+import { FAMILY, SHADES, TABLE_PARENTS, shadePlan, shadesFactor } from './shades.js';
 import { generateDiscreteColors, groupColours } from '../panels/plot-utilities/colors.js';
 
 /** The grey a consumer draws for a group that has no colour of its own (the collected small group). */
@@ -90,6 +93,17 @@ function levelIndexes(info, plain) {
 }
 
 /**
+ * The dataset's own colours of a factor (`info.colors`) when they are used, else null: some of the plain levels have one and
+ * every one given is a colour. A level without one takes the default palette's. The one condition: the drawing
+ * (`factorColours`) and what a menu says of it (`factorColourSource`) both ask here.
+ */
+function storedColours(info, plain) {
+    const dataset = info && isObject(info.colors) ? info.colors : null;
+    const given = dataset ? plain.filter((id) => dataset[id] !== undefined) : [];
+    return given.length > 0 && given.every((id) => valid(dataset[id])) ? dataset : null;
+}
+
+/**
  * The colour of each level of a factor.
  * @param {{binning?: Object, colors?: {palette?: string, overrides?: Object}}} partitioning - the factor, from the recipe
  * @param {{levels?: string[], colors?: Object}} info - the reply's partitioning of it: the colours a column carries
@@ -116,15 +130,52 @@ export function factorColours(partitioning, info, levels) {
         // one list, the index moved along; a palette of its own or the dataset's colours ignore it
         const start = Number.isInteger(spec.start) && spec.start > 0 && !own ? spec.start % GROUP_COLOURS : 0;
         colours = own || groupColours(start ? GROUP_COLOURS : steps);
-        const dataset = spec.palette ? null : (info && isObject(info.colors) ? info.colors : null);
-        const given = dataset ? plain.filter((id) => dataset[id] !== undefined) : [];
-        const usable = !!dataset && given.length > 0 && given.every((id) => valid(dataset[id]));
-        plain.forEach((id) => out.set(id, usable && valid(dataset[id]) ? dataset[id] : at(colours, index.get(id) + start)));
+        const dataset = spec.palette ? null : storedColours(info, plain);
+        plain.forEach((id) => out.set(id, dataset && valid(dataset[id]) ? dataset[id] : at(colours, index.get(id) + start)));
     }
     if (isObject(spec.overrides)) {
         for (const id of plain) if (valid(spec.overrides[id])) out.set(id, spec.overrides[id]);
     }
     return out;
+}
+
+/**
+ * Where the colours `factorColours` gives a factor come from, by its own condition (`storedColours`): 'stored' (the dataset's,
+ * the default palette for a level without one), 'palette' (a binned factor's map, or a named palette) or 'default'.
+ * `available`: with 'stored', the colour of each plain level, in order, before any set by hand; else null.
+ * @param {Object} partitioning - as `factorColours` takes it, like `info` and `levels`
+ * @returns {{source: ('stored'|'palette'|'default'), available: (string[]|null)}}
+ */
+// export-unused-ok: the Node tests (grouping-colours.test.mjs) hold it; countColourSource below builds on it
+export function factorColourSource(partitioning, info, levels) {
+    const part = partitioning || {};
+    const spec = isObject(part.colors) ? part.colors : {};
+    const ids = Array.isArray(levels) ? levels : (info && Array.isArray(info.levels) ? info.levels : []);
+    if (part.binning || named(GROUP_COLOURS, spec.palette)) return { source: 'palette', available: null };
+    if (spec.palette || !storedColours(info, ids.filter((id) => !isReserved(id)))) return { source: 'default', available: null };
+    const own = factorColours({ ...part, colors: { ...spec, overrides: undefined } }, info, ids);
+    return { source: 'stored', available: [...own.values()].map(asHex) };
+}
+
+/**
+ * What the Level palette menu of a count plot says of the factor that is coloured (a heatmap's most frequent factor, else the
+ * split, else x): `available`, the colours of its own (the dataset's, or a grouping's) that choosing no palette draws,
+ * whichever palette is chosen now, so that the menu goes on offering them (as `categoricalColours` does); `first`, whose they
+ * are, for the menu's first entry.
+ * @param {Object} config - the count plot's config
+ * @param {{axes: Object[], top: ?Object}} table - the drawn table: its axes, each with `input`, `info` and `levels`, and `top`, the
+ *   levels and info of a most frequent factor, which is summed away and so is no axis
+ * @param {boolean} usePalette - whether levels are coloured at all (`colorUse().palette`)
+ * @param {string} groupingType - the source type of a grouping (`cellGroupType()`; importing it here would close a cycle)
+ * @returns {{first: ('dataset'|'grouping'|'default'), available: (string[]|null)}}
+ */
+export function countColourSource(config, table, usePalette, groupingType) {
+    const of = (input) => table.axes.find((a) => a.input === input);
+    const axis = !usePalette ? null : config.mode === 'heatmap' ? table.top && { ...table.top, input: 'factor' } : of('split') || of('x');
+    if (!axis) return { first: 'default', available: null };
+    const part = axis.input === 'factor' ? config.value && config.value.factor : config[axis.input];
+    const { available } = factorColourSource(part, axis.info, axis.levels);
+    return { first: !available ? 'default' : part && part.source && part.source.type === groupingType ? 'grouping' : 'dataset', available };
 }
 
 /**
@@ -138,9 +189,7 @@ function factorChosen(partitioning, info, levels) {
     const ids = Array.isArray(levels) ? levels : (info && Array.isArray(info.levels) ? info.levels : []);
     const plain = ids.filter((id) => !isReserved(id));
     const chosen = new Set();
-    const dataset = spec.palette || part.binning ? null : (info && isObject(info.colors) ? info.colors : null);
-    const given = dataset ? plain.filter((id) => dataset[id] !== undefined) : [];
-    const stored = !!dataset && given.length > 0 && given.every((id) => valid(dataset[id]));
+    const stored = !spec.palette && !part.binning && !!storedColours(info, plain);
     const all = !!part.binning || !!named(GROUP_COLOURS, spec.palette) || stored;
     for (const id of plain) if (all || (isObject(spec.overrides) && valid(spec.overrides[id]))) chosen.add(id);
     return chosen;
@@ -218,6 +267,45 @@ export function groupOverrideState(recipe, generated, keys) {
     return { active: list.filter(on), inactive: list.filter((o) => !on(o)) };
 }
 
+/** A colour as #rrggbb, or null for one that cannot be read as that. */
+const hexOf = (css) => { const hex = valid(css) ? asHex(css) : null; return /^#[0-9a-f]{6}$/.test(hex || '') ? hex : null; };
+
+/**
+ * The shades of a grouping's groups (design "Shades of <first factor>"): of the colour factor `k` draws for the group's level, by the
+ * group's place among that level's groups in the reply's order, which is the stored order of the levels: sorting, moving or hiding
+ * groups changes nothing. `whole`: the groups over all cells when the reply is of a subset (utils/whole-groups.js); they are numbered
+ * first, so a group that has no cell now keeps its place.
+ * @returns {{factor: number, of: (key: string[]) => (string|null), gray: string[], repeat: string[], alike: string[][]}} `gray`, `repeat`
+ *   and `alike`: level ids, for the notes
+ */
+function groupShades(part, info, k, groups, whole) {
+    const children = new Map();
+    const place = new Map();
+    for (const { key } of [...(whole || []), ...groups]) {
+        const text = JSON.stringify(key);
+        if (isCollected(key) || isReserved(key[k]) || place.has(text)) continue;
+        const n = children.get(key[k]) || 0;
+        place.set(text, n);
+        children.set(key[k], n + 1);
+    }
+    // the parents are all levels of the factor, with cells or without; past the table only those with groups are worked out
+    const all = [...new Set([...(info.categories || []), ...(info.levels || []), ...children.keys()])].filter((id) => !isReserved(id));
+    const ids = all.length > TABLE_PARENTS ? all.filter((id) => children.has(id)) : all;
+    const spec = isObject(part.colors) ? part.colors : {};
+    const drawn = factorColours({ ...part, colors: { ...spec, overrides: undefined } }, info, ids);
+    const colors = ids.map((id) => hexOf(drawn.get(id)) || DEFAULT_PALETTE[all.indexOf(id) % DEFAULT_PALETTE.length]);
+    const overrides = {};
+    ids.forEach((id, p) => { const own = isObject(spec.overrides) ? hexOf(spec.overrides[id]) : null; if (own) overrides[p] = own; });
+    const ours = all.length <= TABLE_PARENTS && colors.every((c, p) => c === DEFAULT_PALETTE[p]);
+    const plan = shadePlan(colors, ids.map((id) => children.get(id) || 0), { ours, overrides });
+    const at = new Map(ids.map((id, p) => [id, p]));
+    const named = (list) => list.map((p) => ids[p]);
+    return {
+        factor: k, gray: named(plan.gray.filter((p) => children.get(ids[p]) > 1)), repeat: named(plan.repeat), alike: plan.alike.map(named),
+        of: (key) => { const j = place.get(JSON.stringify(key)); return j === undefined ? null : plan.families[at.get(key[k])][j % FAMILY]; }
+    };
+}
+
 const isCollected = (key) => Array.isArray(key) && key.length === 1 && key[0] === RESERVED.small;
 
 /**
@@ -226,11 +314,12 @@ const isCollected = (key) => Array.isArray(key) && key.length === 1 && key[0] ==
  * @param {Object} reply - the server's reply: `partitionings[i].{levels, colors}` and `groups[].key`
  * @param {string[]} [generated] - the generated name of each group (cell-grouping.js `generatedGroupNames`); without it no
  *   group's own colour applies
- * @returns {{groups: (string|null)[], factors: Map<string, string>[], chosen: boolean[]}} `groups` has one entry per group of the reply,
+ * @param {{key: string[]}[]|null} [whole] - the groups over all cells, when the reply is of a subset (for shades only)
+ * @returns {{groups: (string|null)[], factors: Map<string, string>[], chosen: boolean[], shades?: Object}} `groups` has one entry per group of the reply,
  *   null for a group with no colour (the collected small group); `chosen` says per group whether its colour was chosen (the dataset's,
  *   an override, a palette of the grouping's or its factor's) and not just the default palette by position
  */
-export function groupingColours(recipe, reply, generated) {
+export function groupingColours(recipe, reply, generated, whole = null) {
     const parts = recipe && Array.isArray(recipe.partitionings) ? recipe.partitionings : [];
     const infos = reply && Array.isArray(reply.partitionings) ? reply.partitionings : [];
     const groups = reply && Array.isArray(reply.groups) ? reply.groups : [];
@@ -238,18 +327,21 @@ export function groupingColours(recipe, reply, generated) {
     const spec = recipe && isObject(recipe.colors) ? recipe.colors : {};
     const entries = Array.isArray(generated) ? groupOverridesOf(recipe, groups, generated) : [];
     const by = Number.isInteger(spec.by) && spec.by >= 0 && spec.by < parts.length ? spec.by : null;
+    const k = spec.by === SHADES ? shadesFactor(parts) : -1;
+    const shades = k < 0 ? null : groupShades(parts[k], infos[k] || {}, k, groups, whole);
     const own = named(GROUP_COLOURS, spec.palette) || groupColours(GROUP_COLOURS);
     const of = (factor, key) => (factors[factor] && factors[factor].get(key[factor])) || null;
     const picked = parts.map((p, i) => factorChosen(p, infos[i] || {}, infos[i] && infos[i].levels));
     const chose = (factor, key) => !!picked[factor] && picked[factor].has(key[factor]);
     return {
-        factors,
+        factors, ...(shades ? { shades } : {}),
         chosen: groups.map((g, i) => valid(entries[i] ? entries[i].color : undefined)
-            || (!isCollected(g.key) && (parts.length === 1 ? chose(0, g.key) : by !== null ? chose(by, g.key) : !!named(GROUP_COLOURS, spec.palette)))),
+            || (!isCollected(g.key) && (shades ? !!shades.of(g.key) : parts.length === 1 ? chose(0, g.key) : by !== null ? chose(by, g.key) : !!named(GROUP_COLOURS, spec.palette)))),
         groups: groups.map((g, i) => {
             const mine = entries[i] ? entries[i].color : undefined;
             if (valid(mine)) return mine;
             if (isCollected(g.key)) return null;
+            if (shades) return shades.of(g.key);
             if (parts.length === 1) return of(0, g.key);
             if (by !== null) return of(by, g.key);
             return own[groupOf(i)];

@@ -38,8 +38,9 @@ import shutil
 import threading
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-from . import dataset_info, dataset_schema
+from . import dataset_info, dataset_schema, store_confine
 from .user_error import UserFacingError
+from ..utils import json_bounds
 from ..utils.host_words import hw
 from annzarro.utils import private_files
 
@@ -266,7 +267,14 @@ def _child(group, name: str):
     "no such member" and "cannot look" must not be the same answer."""
     if group is None:
         return None
-    return group[name] if name in [str(k) for k in group.keys()] else None
+    if type(group).__module__.startswith("h5py"):
+        return group[name] if name in [str(k) for k in group.keys()] else None
+    try:
+        # zarr's keys() read every member, and one beside it that does not read would hide this one. Only names that stand in this
+        # module are asked for here: a user's would be taken as a path
+        return group[name]
+    except KeyError:
+        return None
 
 
 def _sets_group(root) -> Tuple[Optional[Any], Optional[Any]]:
@@ -280,6 +288,18 @@ def _sets_group(root) -> Tuple[Optional[Any], Optional[Any]]:
         return None, None
     sets = _child(panel_sets, SETS)
     return panel_sets, (sets if sets is not None and dataset_info._is_group(sets) else None)
+
+
+def _whole(root, path: str) -> None:
+    """Where no sets are found: raises when a folder on the way to them holds something and is no group. Sets may lie in it, and one
+    that is saved there would be found by nobody."""
+    node, folder = root, path
+    for name in ("uns", GROUP, SUBTREE, SETS):
+        node, folder = _child(node, name), os.path.join(folder, name)
+        if node is None or not dataset_info._is_group(node):
+            if os.path.isdir(folder) and os.listdir(folder):
+                raise ValueError(f"{name}: a folder that is no group")
+            return
 
 
 def _text_of(node, limit: int) -> Tuple[str, Optional[str], int]:
@@ -327,7 +347,7 @@ def _read_listing(path: str) -> Dict[str, Any]:
     """The panel sets stored in the dataset at ``path`` (a local zarr store, an .h5ad file or a remote zarr store).
 
     ``{"present", "version", "newer", "default", "sets", "note", "truncated", "limits"}``. ``sets`` is sorted by
-    key, each ``{"key", "name", "timestamp", "annzarro", "open", "total", "styleOnly", "bytes"}`` and, for a set
+    key, each ``{"key", "name", "timestamp", "annzarro", "open", "total", "styleOnly", "bytes", "version"}`` and, for a set
     that cannot be used, ``"problem"`` (a code) and ``"message"`` (a sentence) instead of the details. ``default`` is
     a key that is listed and usable, else None. A newer major version of the sub-tree lists nothing and says so in
     ``note``. A dataset whose ``uns/annzarro`` cannot be read lists no sets and says so; opening it never fails
@@ -338,6 +358,8 @@ def _read_listing(path: str) -> Dict[str, Any]:
     try:
         try:
             panel_sets, sets = _sets_group(root)
+            if sets is None:
+                _whole(root, path)
             if panel_sets is None:
                 return _empty()
             version = _stored_version(panel_sets) or CURRENT_VERSION
@@ -389,6 +411,38 @@ def read_listing(path: str) -> Dict[str, Any]:
     return out
 
 
+#: The ``version`` of a set whose text cannot be read.
+UNREADABLE = "unreadable"
+
+
+def _version(text: str) -> str:
+    """Which set stands under a key: of the text as it is stored, so another one is told from it whatever it is called."""
+    return hashlib.sha256(text.encode("utf-8", errors="surrogatepass")).hexdigest()[:32]
+
+
+def is_version(value) -> bool:
+    """Whether ``value`` has the form of a set's ``version``."""
+    return isinstance(value, str) and (value == UNREADABLE or re.fullmatch("[0-9a-f]{32}", value) is not None)
+
+
+def _still(listing: Dict[str, Any], key: str, version: Optional[str]) -> None:
+    """Refuse (``exists``, with the version that stands there) unless the set under ``key`` is the one the user was asked about.
+    None: nobody was asked about a version."""
+    if version is not None and version != _version_at(listing, key):
+        raise _taken(listing, key, "another")
+
+
+def _version_at(listing: Dict[str, Any], key: str) -> str:
+    return next(s["version"] for s in listing["sets"] if s["key"] == key)
+
+
+def _taken(listing: Dict[str, Any], key: str, words: str = "exists") -> PanelSetError:
+    """The refusal ``exists`` with the version of the set that stands under ``key``: the one to be asked about."""
+    error = PanelSetError("exists", _REQUEST_ERRORS[words])
+    error.version = _version_at(listing, key)
+    return error
+
+
 def _listed(sets, name: str, spent: int) -> Tuple[Dict[str, Any], int]:
     """The listing entry of one set and the running total of stored bytes."""
     item: Dict[str, Any] = {"key": name}
@@ -407,18 +461,18 @@ def _listed(sets, name: str, spent: int) -> Tuple[Dict[str, Any], int]:
     try:
         doc = _parse(text, name)
     except PanelSetError as exc:
-        return _problem(item, exc, len(text.encode("utf-8", errors="replace"))), spent
+        return {**_problem(item, exc, len(text.encode("utf-8", errors="replace"))), "version": _version(text)}, spent
     opened, total = _counts(doc)
     view = doc.get("view") if isinstance(doc.get("view"), dict) else {}
     item.update(name=doc["name"], timestamp=doc.get("timestamp", ""),
                 annzarro=view.get("annzarro") if isinstance(view.get("annzarro"), str) else None,
                 open=opened, total=total, styleOnly=doc.get("styleOnly") is True,
-                bytes=len(text.encode("utf-8", errors="replace")))
+                bytes=len(text.encode("utf-8", errors="replace")), version=_version(text))
     return item, spent
 
 
 def _problem(item: Dict[str, Any], error: PanelSetError, size: int) -> Dict[str, Any]:
-    item.update(name=item["key"], bytes=size, problem=error.reason, message=error.message)
+    item.update(name=item["key"], bytes=size, problem=error.reason, message=error.message, version=UNREADABLE)
     return item
 
 
@@ -491,7 +545,7 @@ REFUSALS = _Refusals({
     "policy_off": "", "admins_only": "", "outside_roots": "", "needs_zarr3": "",
     "remote": "This dataset is opened from a remote address, which AnnZarro only reads.",
     "read_only": "This dataset is read-only for AnnZarro (no write permission on {where}).",
-    "in_use": "This file is open in another program; close it to save here.",
+    "in_use": "This file is open in another program or another AnnZarro; close it there to save here.",
     "stale_write_flag": "This file is marked as open for writing, but no program has it open.",
     "cannot_lock": "On this storage AnnZarro cannot detect whether another program is using this file. Saving while it is open "
                    "elsewhere can damage the file. Close it everywhere else first.",
@@ -508,6 +562,7 @@ REFUSALS = _Refusals({
 _REQUEST_ERRORS = {
     "bad_name": "A panel set needs a name with letters or digits.",
     "exists": "A panel set with that name is already in this dataset.",
+    "another": "This panel set was changed in the dataset meanwhile.",
     "not_found": "This dataset has no panel set with that name.",
     "too_many": f"A dataset holds at most {MAX_SETS} panel sets.",
     "set_too_large": "This panel set is too large to store in a dataset ({size}; the limit is " f"{_size_text(MAX_SET_BYTES)}).",
@@ -558,7 +613,7 @@ def _listing_file(path: str, fmt: int) -> Optional[str]:
         name = os.path.join(path, ".zmetadata")
         return name if os.path.isfile(name) else None
     try:
-        with open(os.path.join(path, "zarr.json"), encoding="utf-8") as fh:
+        with store_confine.open_checked(os.path.join(path, "zarr.json")) as fh:
             doc = json.load(fh)
     except (OSError, ValueError):
         return None
@@ -572,14 +627,14 @@ def _read_listing_doc(path: str, fmt: int) -> Tuple[Optional[Dict[str, Any]], Op
     if name is None:
         if fmt == 3:
             try:
-                with open(os.path.join(path, "zarr.json"), encoding="utf-8") as fh:
+                with store_confine.open_checked(os.path.join(path, "zarr.json")) as fh:
                     if not isinstance(json.load(fh), dict):
                         raise ValueError("root document")
             except (OSError, ValueError):
                 raise _refuse("listing_unreadable") from None
         return None, None
     try:
-        with open(name, encoding="utf-8") as fh:
+        with store_confine.open_checked(name) as fh:
             doc = json.load(fh)
         entries = doc["metadata"] if fmt == 2 else doc["consolidated_metadata"]["metadata"]
         if not isinstance(doc, dict) or not isinstance(entries, dict):
@@ -692,7 +747,8 @@ _thread_locks_guard = threading.Lock()
 @contextlib.contextmanager
 def dataset_lock(path: str, state_dir: Optional[str] = None) -> Iterator[None]:
     """The one lock of a dataset: ``atomic_store.locked(<state_dir>/dataset-locks/<sha1 of the real path>)`` (a
-    thread lock plus ``flock``, so it holds across workers), or, without a ``state_dir``, a lock of this process."""
+    thread lock plus ``flock``, so it holds across workers), or, without a ``state_dir``, a lock of this process. A server with another
+    state directory does not know it: see :func:`_between_servers`."""
     real = os.path.realpath(path)
     if os.path.isfile(path):                   # an .h5ad file: the lock is also the gate our own readers wait at
         from . import h5ad_gate
@@ -761,7 +817,12 @@ def _stage(parent: str, token: str, name: str, value, fmt: int) -> str:
     import zarr
     from .store_check import _ZARR3
     stage = os.path.join(parent, _NEW + token)
-    group = zarr.open_group(stage, mode="w", **({"zarr_format": fmt} if _ZARR3 else {}))
+    os.mkdir(stage)                                             # a folder of this write's own: one that is there is an error
+    try:
+        group = zarr.open_group(store_confine.local_store(stage, read_only=False), mode="w-", **({"zarr_format": fmt} if _ZARR3 else {}))
+    except Exception:
+        _rmtree(stage)
+        raise
     if isinstance(value, dict):
         from . import dataset_annotate
         _build(dataset_annotate._dict_group(group, name), value)
@@ -899,6 +960,9 @@ def sweep(path: str) -> int:
             if _TMP in name and name.startswith((".zmetadata", "zarr.json")):
                 with contextlib.suppress(OSError):
                     os.remove(os.path.join(here, name))
+    for parts in (("uns", GROUP, SUBTREE, SETS), ("uns", GROUP, SUBTREE), ("uns", GROUP)):
+        with contextlib.suppress(OSError):          # one with nothing in it, not even its own metadata, is no group: made anew by the write
+            os.rmdir(os.path.join(path, *parts))
     return dealt
 
 
@@ -909,35 +973,47 @@ _DOCS_2 = (".zgroup", ".zarray", ".zattrs")
 
 
 def _load(name: str):
-    with open(name, encoding="utf-8") as fh:
-        return json.load(fh)
+    """The document in the file ``name``; None where there is none to be read, a link that no read may follow included."""
+    try:
+        with store_confine.open_checked(name) as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
 
 
 def _disk_entries(path: str, fmt: int, top: Tuple[str, ...], deep: bool) -> Dict[str, Any]:
     """The metadata documents under the directory ``top`` of the store, keyed as the listing keys them. ``deep`` False
-    reads the documents of ``top`` itself only. Directories that start with a dot (staging) are skipped."""
+    reads the documents of ``top`` itself only. Skipped are directories that start with a dot (staging), what no read of the
+    store may follow (``store_confine``; a look that fails counts as such), a document that does not parse, what a directory that
+    cannot be listed holds, and a directory that is a link to one above it: the save itself has been written by then."""
     out: Dict[str, Any] = {}
-    stack = [top]
+    stack = [(top, ())]
     while stack:
-        level = stack.pop()
+        level, above = stack.pop()
         here = os.path.join(path, *level)
         rel = "/".join(level)
+        real = os.path.realpath(here)
+        if real in above or not store_confine.permitted(here):
+            continue
         if fmt == 2:
-            for doc in _DOCS_2:
-                if os.path.isfile(os.path.join(here, doc)):
-                    out[f"{rel}/{doc}"] = _load(os.path.join(here, doc))
-        elif os.path.isfile(os.path.join(here, "zarr.json")):
-            out[rel] = _load(os.path.join(here, "zarr.json"))
+            found = {f"{rel}/{doc}": _load(os.path.join(here, doc)) for doc in _DOCS_2}
+        else:
+            found = {rel: _load(os.path.join(here, "zarr.json"))}
+        out.update({key: doc for key, doc in found.items() if doc is not None})
         if not deep:
             continue
-        for name in sorted(os.listdir(here)):
+        try:
+            names = sorted(os.listdir(here))
+        except OSError:
+            continue
+        for name in names:
             if name.startswith(".") or not os.path.isdir(os.path.join(here, name)):
                 continue
             # a chunk directory ("0", "c") sits inside an array: arrays have no members
             if (fmt == 2 and os.path.isfile(os.path.join(here, ".zarray"))) or (
                     fmt == 3 and out.get(rel, {}).get("node_type") == "array"):
                 continue
-            stack.append(level + (name,))
+            stack.append((level + (name,), (*above, real)))
     return out
 
 
@@ -963,9 +1039,8 @@ def _group_shape(path: str, entries: Dict[str, Any], fmt: int) -> Optional[Dict[
             continue
         if not node or node == _PREFIX or node.startswith(_PREFIX + "/") or not isinstance(doc, dict):
             continue                  # (zarr 3 leaves the root's own entry without it)
-        try:
-            on_disk = _load(name)
-        except (OSError, ValueError):
+        on_disk = _load(name)
+        if on_disk is None:
             continue
         seen += 1
         if "consolidated_metadata" in doc and "consolidated_metadata" not in on_disk:
@@ -1047,6 +1122,32 @@ class _ZarrBackend:
         _patch_listing(self.path, self.fmt)
 
 
+#: A reader waits so long for a save of another server, longer than one takes, and then reads all the same
+READER_WAITS_S = 4.0
+
+
+@contextlib.contextmanager
+def _between_servers(path: str, shared: bool = False):
+    """Hold the zarr store at ``path`` against another server, by a file of ``obs`` that no save of ours touches. Not an .h5ad file: a save
+    into one that somebody else has open is refused (``in_use``).
+
+    Who saves takes his turn first, by the same file of ``var``, and holds it while he waits; who reads asks whether somebody has it before going
+    in. So no reader goes in ahead of a save that waits, and it waits for the one of each server that is in."""
+    def held(group, wait=READER_WAITS_S):
+        from ..server import atomic_store
+        names = [os.path.join(path, group, name) for name in ("zarr.json", ".zgroup")]
+        name = next((one for one in names if os.path.isfile(one)), None)
+        return atomic_store.locked_between_servers(name, shared, wait if shared else None) if name else contextlib.nullcontext(True)
+    if shared:
+        with held("var") as free:
+            pass
+        with held("obs", READER_WAITS_S if free else 0):
+            yield
+    else:
+        with held("var"), held("obs"):
+            yield
+
+
 @contextlib.contextmanager
 def _under_lock(path: str, state_dir: Optional[str], roots: Optional[List[str]], confirm_unlocked: bool = False):
     """The dataset lock, then the preconditions, then the sweep; yields the backend to write through.
@@ -1054,7 +1155,7 @@ def _under_lock(path: str, state_dir: Optional[str], roots: Optional[List[str]],
     An .h5ad file is also probed for a lock held by another program (``in_use``, or ``confirm_needed`` where locking
     cannot be detected and the caller did not confirm).
     """
-    with dataset_lock(path, state_dir):
+    with dataset_lock(path, state_dir), _between_servers(path):
         fmt = _check_writable(path, roots)
         if fmt == "h5ad":
             from . import h5ad_panel_sets
@@ -1088,7 +1189,9 @@ def read_lock(path: str, state_dir: Optional[str] = None) -> Iterator[None]:
     observes the swap window of a save. A local .h5ad file needs none (every read takes the shared gate in
     ``h5ad_reader._open``, which the writer waits for) and a remote store is never written."""
     if os.path.isdir(str(path)):
-        with dataset_lock(str(path), state_dir):
+        with _between_servers(str(path), shared=True):      # waited for before the lock of this server is held: readers wait side by side
+            pass
+        with dataset_lock(str(path), state_dir), _between_servers(str(path), shared=True):
             yield
     else:
         yield
@@ -1098,6 +1201,7 @@ def _known_fingerprint(path: str):
     """The full fingerprint of the dataset when it is already known (never computed here: hashing the names can take minutes)."""
     try:
         from . import fingerprint
+        fingerprint.look_anew(path)
         return fingerprint.cached(path)
     except Exception:
         return None
@@ -1151,6 +1255,8 @@ def _state(path: str) -> Dict[str, Any]:
     listing = read_listing(path)
     if listing.get("newer") == "major":
         raise _refuse("newer_format", version=listing["version"])
+    if listing.get("unreadable"):                  # not the same as none: one of that name would be replaced unasked
+        raise PanelSetError("unreadable", listing["note"])
     return listing
 
 
@@ -1186,6 +1292,8 @@ def _text_set(document, name: str, key: str) -> Tuple[str, int]:
             document = json.loads(document)
         except ValueError:
             raise PanelSetError("not_a_set", _PROBLEMS["not_a_set"]) from None
+        if json_bounds.too_deep(document):
+            raise RecursionError          # the route answers it as a body nested too deeply
     if isinstance(document, dict):
         document = {**document, "name": name}
     text = json.dumps(clean_set(document, key), ensure_ascii=False, separators=(",", ":"))
@@ -1195,12 +1303,12 @@ def _text_set(document, name: str, key: str) -> Tuple[str, int]:
     return text, size
 
 
-def save_set(path: str, name: str, document, overwrite: bool = False, default: Optional[bool] = None,
+def save_set(path: str, name: str, document, overwrite=False, default: Optional[bool] = None,
              state_dir: Optional[str] = None, roots: Optional[List[str]] = None,
              confirm_unlocked: bool = False) -> Dict[str, Any]:
     """Store ``document`` (a panel set, cleaned as ``clean_set`` does) in the dataset under the key of ``name``.
 
-    ``overwrite`` False refuses a name that is taken (``exists``). ``default`` True makes it the dataset's default,
+    ``overwrite`` False refuses a name that is taken (``exists``); a set's ``version`` replaces that one and no other. ``default`` True makes it the dataset's default,
     False clears the default when it is this set, None leaves the default alone. Steps (each leaves a consistent
     store): the set, then the default, then the schema marker when it is older. ``confirm_unlocked``: the caller accepts
     a write into an .h5ad file on storage where another program's lock cannot be detected. Returns
@@ -1214,7 +1322,11 @@ def save_set(path: str, name: str, document, overwrite: bool = False, default: O
         text, size = _text_set(document, name if isinstance(name, str) else key, key)
         created = key not in existing
         if not created and not overwrite:
-            raise _refuse("exists")
+            raise _taken(listing, key)
+        if not created and overwrite is not True:
+            _still(listing, key, overwrite)
+        if created and os.path.lexists(os.path.join(path, "uns", GROUP, SUBTREE, SETS, key)):
+            raise PanelSetError("unreadable", "What this dataset holds under that name cannot be read.")
         if created and (len(existing) >= MAX_SETS or listing["truncated"]):
             raise _refuse("too_many")
         others = sum(s["bytes"] for s in listing["sets"] if s["key"] != key)
@@ -1231,14 +1343,15 @@ def save_set(path: str, name: str, document, overwrite: bool = False, default: O
 
 
 def delete_set(path: str, key: str, state_dir: Optional[str] = None, roots: Optional[List[str]] = None,
-               confirm_unlocked: bool = False) -> Dict[str, Any]:
-    """Remove the set stored under ``key`` (a key the dataset lists). The default pointer goes first when it names this
+               confirm_unlocked: bool = False, version: Optional[str] = None) -> Dict[str, Any]:
+    """Remove the set stored under ``key`` (a key the dataset lists); with ``version``, only while that one stands there. The default pointer goes first when it names this
     set, so a crash between the two leaves a set without a default, never a dangling default."""
     path = str(path)
     with _under_lock(path, state_dir, roots, confirm_unlocked) as be:
         listing = _state(path)
         if not isinstance(key, str) or key not in [s["key"] for s in listing["sets"]]:
             raise _refuse("not_found")
+        _still(listing, key, version)
         if listing["default"] == key:
             be.remove(("uns", GROUP, SUBTREE, DEFAULT))
         be.remove(("uns", GROUP, SUBTREE, SETS, key))

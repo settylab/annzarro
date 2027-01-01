@@ -62,7 +62,7 @@ logger = logging.getLogger(__name__)
 import numpy as np
 
 from .name_index import _signature as _store_signature
-from . import categories as category_rules
+from . import axis_marks, categories as category_rules, freshness
 from annzarro.utils.host_words import hw, webonly
 
 #: Limits: a spec rides in the query string of every cell-axis request, and
@@ -535,6 +535,18 @@ def value_text(v) -> str:
     return str(v)
 
 
+#: The words that name a stored true or false, in any case: the cell table shows them as Yes and No.
+_TRUTHS = {"true": True, "yes": True, "false": False, "no": False}
+
+
+def _named_by(names) -> Callable[[Any], bool]:
+    """Whether one of ``names`` names a value (not a missing one). The value is asked: a stored true or false goes by :data:`_TRUTHS`,
+    anything else by its own text as it is written, a text "Yes" too."""
+    names = set(names)
+    truths = {_TRUTHS[n.lower()] for n in names if n.lower() in _TRUTHS}
+    return lambda v: bool(v) in truths if isinstance(v, (bool, np.bool_)) else value_text(v) in names
+
+
 def _is_missing(v) -> bool:
     return v is None or (isinstance(v, (float, np.floating)) and math.isnan(v))
 
@@ -632,37 +644,29 @@ def _string_mask(cond: Condition, values: Sequence) -> np.ndarray:
 
 
 def _condition_mask(cond: Condition, values: Sequence) -> np.ndarray:
-    """True where a cell passes; a missing value passes no condition, except
-    the text conditions, which see it as empty text like the table does."""
+    """True where a cell passes. A negation leaves out what it names and nothing else, so a missing value passes ``not_in`` and
+    ``!=``; it passes no other condition but the text conditions, which see it as empty text like the table does."""
     n = len(values)
     if cond.op in STRING_OPS or cond.op in EMPTY_OPS:
         return _string_mask(cond, values)
     if cond.op in TEXT_OPS:
-        wanted = set(cond.values)
-        hit = np.fromiter((not _is_missing(v) and value_text(v) in wanted for v in values),
+        named = _named_by(cond.values)
+        hit = np.fromiter((not _is_missing(v) and named(v) for v in values),
                           dtype=bool, count=n)
-        if cond.op == "in":
-            return hit
-        present = np.fromiter((not _is_missing(v) for v in values), dtype=bool, count=n)
-        return present & ~hit
-    x = _numeric(values, cond.as_number)
+        return hit if cond.op == "in" else ~hit
+    return _compare(cond, values)
+
+
+def _compare(cond: Condition, values: Sequence) -> np.ndarray:
+    """A number condition. ``!=`` reads a text that is a number as it, marked so or not: the number named is never among its cells."""
+    x = _numeric(values, cond.as_number or cond.op == "!=")
     with np.errstate(invalid="ignore"):
         if cond.op == "between":
             lo, hi = cond.values
             return (x >= lo) & (x <= hi)
         v = cond.values[0]
         return {">": x > v, ">=": x >= v, "<": x < v, "<=": x <= v,
-                "==": x == v, "!=": (x != v) & ~np.isnan(x)}[cond.op]
-
-
-def _compare(cond: Condition, x: np.ndarray) -> np.ndarray:
-    with np.errstate(invalid="ignore"):
-        if cond.op == "between":
-            lo, hi = cond.values
-            return (x >= lo) & (x <= hi)
-        v = cond.values[0]
-        return {">": x > v, ">=": x >= v, "<": x < v, "<=": x <= v,
-                "==": x == v, "!=": (x != v) & ~np.isnan(x)}[cond.op]
+                "==": x == v, "!=": x != v}[cond.op]
 
 
 class _Values:
@@ -733,12 +737,12 @@ class _Codes:
             lut = np.array([test(_text_of(None if m else c))
                             for c, m in zip(self.categories, self.missing)] + [test("")], dtype=bool)
         elif cond.op in TEXT_OPS:
-            wanted = set(cond.values)
-            hit = np.array([not m and value_text(c) in wanted
+            named = _named_by(cond.values)
+            hit = np.array([not m and named(c)
                             for c, m in zip(self.categories, self.missing)] + [False], dtype=bool)
-            lut = hit if cond.op == "in" else (~self.missing & ~hit)
+            lut = hit if cond.op == "in" else ~hit
         else:
-            lut = _compare(cond, np.append(_numeric(self.categories, cond.as_number), np.nan))
+            lut = _compare(cond, [*self.categories, None])
         out = np.empty(len(self.codes), dtype=bool)
         for start in range(0, len(self.codes), _KEY_BLOCK):
             sl = slice(start, start + _KEY_BLOCK)
@@ -929,6 +933,8 @@ class Subset:
     indices: np.ndarray            # sorted int64 rows of the full dataset
     info: Dict[str, Any]
     _names: Optional[List[str]] = None
+    mark: Optional[str] = None     # of its rows (core/axis_marks.py)
+    files: Optional[str] = None    # what the files of its own columns were like as it was resolved
 
     def __len__(self) -> int:
         return len(self.indices)
@@ -1177,6 +1183,21 @@ def locate_parts(reader, dataset_path: str, spec: SubsetSpec, rows) -> List[Opti
     return parts_of_rows(_n_obs(reader, dataset_path), spec, rows, read_column, read_codes)
 
 
+def kept_as(dataset_path: str, choice) -> str:
+    """The name of a choice of cells for whatever is kept of those cells: the choice as it is written and what the files of its columns are like,
+    as get_subset has it. Written over in place, the same choice is of other cells. ``choice``: the resolved Subset, by the files it was
+    resolved from; or as a request sends it, asked BEFORE its rows are resolved, so that nothing old is kept under a newer name."""
+    if isinstance(choice, Subset):
+        return f"{choice.spec.key()}@{choice.files or ''}"
+    try:
+        spec = parse_spec(choice)
+    except SubsetError:
+        return str(choice)          # refused, or resolved to another, where its rows are
+    if spec is None:
+        return ""
+    return f"{spec.key()}@{axis_marks.columns(dataset_path, spec.columns()) if spec.columns() else ''}"
+
+
 #: (client, dataset) -> (serial, spec key) of the newest subset that client
 #: asked for; see claim().
 _claims: "OrderedDict[Tuple[str, str], Tuple[int, str]]" = OrderedDict()
@@ -1230,13 +1251,17 @@ def claim(client: Optional[str], dataset_path: str, spec_key: str, low: bool = F
 
 def get_subset(reader, dataset_path: str, spec: SubsetSpec, client: Optional[str] = None,
                low: bool = False) -> Subset:
-    """The resolved subset for a spec, computed once per store version.
+    """The resolved subset for a spec, computed once for the names and the columns it is made from: another column
+    written beside them does not resolve it again.
 
     ``client`` (an id of the page asking, see claim) lets a newer request of
     that page for another subset stop this computation.
     """
     from .read_guard import current_requester
-    key = (dataset_path, _store_signature(dataset_path), spec.key())
+    named, files = axis_marks.names(dataset_path), axis_marks.columns(dataset_path, spec.columns()) if spec.columns() else None
+    made_from = ((named, files, freshness.generation(dataset_path), freshness.generation()) if named and (files or not spec.columns())
+                 else _store_signature(dataset_path))
+    key = (dataset_path, made_from, spec.key())
     check = claim(client, dataset_path, spec.key(), low)
     owner = current_requester()
     while True:
@@ -1253,7 +1278,7 @@ def get_subset(reader, dataset_path: str, spec: SubsetSpec, client: Optional[str
         # wait for it instead of making it twice, then look again
         running.wait()
     try:
-        return _compute_subset(reader, dataset_path, spec, key, check)
+        return _compute_subset(reader, dataset_path, spec, key, check, files)
     finally:
         with _lock:
             _computing.pop(key, None)
@@ -1389,7 +1414,7 @@ def configure(budget_mb: Optional[float] = None, wait_s: Optional[float] = None,
                            DEFAULT_SHARE_PCT if share_pct is None else share_pct)
 
 
-def _compute_subset(reader, dataset_path: str, spec: SubsetSpec, key, check) -> Subset:
+def _compute_subset(reader, dataset_path: str, spec: SubsetSpec, key, check, files=None) -> Subset:
     """compute_subset within the process's memory budget: a pass over a column of
     every cell holds seconds of CPU and (53 B per cell measured) gigabytes at
     95M cells, and a page asking for many seeds or filters would hold them all.
@@ -1398,10 +1423,10 @@ def _compute_subset(reader, dataset_path: str, spec: SubsetSpec, key, check) -> 
     from .read_guard import current_requester
     weight = _n_obs(reader, dataset_path) * SUBSET_BYTES_PER_CELL if reader is not None else 1
     with _places.take(current_requester(), weight):
-        return _compute_subset_unbounded(reader, dataset_path, spec, key, check)
+        return _compute_subset_unbounded(reader, dataset_path, spec, key, check, files)
 
 
-def _compute_subset_unbounded(reader, dataset_path: str, spec: SubsetSpec, key, check) -> Subset:
+def _compute_subset_unbounded(reader, dataset_path: str, spec: SubsetSpec, key, check, files) -> Subset:
 
     n_obs = _n_obs(reader, dataset_path)
     known = _obs_columns(reader, dataset_path)
@@ -1416,7 +1441,7 @@ def _compute_subset_unbounded(reader, dataset_path: str, spec: SubsetSpec, key, 
         indices, info = select_indices(n_obs, spec, read_column, read_codes)
     finally:
         _cancel_check.reset(token)
-    subset = Subset(dataset_path, spec, indices, info)
+    subset = Subset(dataset_path, spec, indices, info, files=files)
     from .read_guard import current_requester
     with _lock:
         _cache.put(key, subset, current_requester())
@@ -1425,6 +1450,14 @@ def _compute_subset_unbounded(reader, dataset_path: str, spec: SubsetSpec, key, 
 
 def resolve(reader, dataset_path: str, raw, config=None, client: Optional[str] = None,
             low: bool = False) -> Optional[Subset]:
+    """The subset a ``subset`` parameter names, held against the mark of the request (core/axis_marks.py)."""
+    try:
+        return axis_marks.hold(_resolved(reader, dataset_path, raw, config, client, low))
+    except axis_marks.CellsChanged as exc:
+        raise SubsetError(str(exc), axis_marks.REASON, 409) from exc
+
+
+def _resolved(reader, dataset_path: str, raw, config, client: Optional[str], low: bool) -> Optional[Subset]:
     """The subset a ``subset`` parameter names; None for all cells.
 
     ``auto`` applies the server's default for this dataset's size. A spec
@@ -1559,9 +1592,11 @@ def _carry_spec_unbounded(reader, dataset_path: str, spec: SubsetSpec) -> Tuple[
             continue
         cond, lost = item, []
         if item.op in TEXT_OPS and isinstance(col, _Codes):
-            present = {value_text(c) for c, m in zip(col.categories, col.missing) if not m}
-            have = [v for v in item.values if v in present]
-            lost = [v for v in item.values if v not in present]
+            here_too = [c for c, m in zip(col.categories, col.missing) if not m]
+            present = {value_text(c) for c in here_too if not isinstance(c, (bool, np.bool_))}
+            truths = {bool(c) for c in here_too if isinstance(c, (bool, np.bool_))}
+            have = [v for v in item.values if v in present or _TRUTHS.get(v.lower()) in truths]
+            lost = [v for v in item.values if v not in have]
             if not have:
                 report["dropped"].append({"col": item.col, "op": item.op, "reason": "no_values"})
                 continue

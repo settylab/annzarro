@@ -9,8 +9,8 @@ import { applyAutoPointStyle } from '../../utils/point-style.js';
 import { autoPointCount, followManualSize, plotArea } from '../../utils/view-point-style.js';
 import { updateTableEntities, applyLogColor, loadHoverColumns, applyHoverInfo, pointStyleBase, hoverPickFits, showHoverChoice } from './plot-make.js';
 import { hoverInfoFromSelection, hoverOffFromSelection, pickerValue, NO_HOVER } from './hover-columns.js';
-import { updatePlotElements, plotUpdateHooks, highlightFocusedEntity, removeHighlight, restyleMarkers } from './plot-update.js';
-import { registerPlot, requestUpdate } from './request-update.js';
+import { updateByUser, isPlotDataCurrent, plotUpdateHooks, highlightFocusedEntity, removeHighlight, restyleMarkers } from './plot-update.js';
+import { beforeDrawing, registerPlot, requestUpdate } from './request-update.js';
 import { afterMotion } from '../../utils/layout-motion.js';
 import { DataManager } from '../../data-manager.js';
 import { 
@@ -68,7 +68,6 @@ export function setupPlotEventListeners({
         data,
         id,
         loadDataAndCreatePlot,
-        updatePlotElements,
         consumer
     );
     
@@ -194,7 +193,6 @@ export function setupResizeObserver(plotContainer) {
  * @param {Object} data - Data cache object (e.g., { x, y, z, color, cells, colorType, … }).
  * @param {string|number} id - Unique identifier to build element selectors.
  * @param {Function} loadDataAndCreatePlot - Function to recreate the entire plot.
- * @param {Function} updatePlotElements - Function to update plot properties.
  * @param {string} consumer - the panel type ('cell-plot', 'gene-plot'): what the z axis's type menu lists
  */
 export function setupPlotControlListeners(
@@ -205,7 +203,6 @@ export function setupPlotControlListeners(
     data,
     id,
     loadDataAndCreatePlot,
-    updatePlotElements,
     consumer
   ) {
     // Use jQuery for element selection and event binding
@@ -420,8 +417,8 @@ export function setupPlotControlListeners(
           const entitiesChanged = await updateTableEntities(data, settings, plotContainer);
           
           // Then update the plot elements - only if table entities changed or filter was cleared
-          if (entitiesChanged || !selectedTableId || selectedTableId === 'none') {
-            updatePlotElements(plotContainer, data, settings, loadDataAndCreatePlot, { 
+          if (entitiesChanged || !selectedTableId || selectedTableId === 'none' || !isPlotDataCurrent(data)) {
+            updateByUser(plotContainer, data, settings, loadDataAndCreatePlot, { 
               filter: true, 
               colors: true 
             }).catch(error => {
@@ -467,7 +464,7 @@ export function setupPlotControlListeners(
         }
         // We don't need to rebuild the tableEntities set, just apply the new filter setting
         // Now all filtering is separated - just update filter and colors
-        updatePlotElements(plotContainer, data, settings, loadDataAndCreatePlot, { 
+        updateByUser(plotContainer, data, settings, loadDataAndCreatePlot, { 
           filter: true, 
           colors: true 
         }).catch(error => {
@@ -490,7 +487,7 @@ export function setupPlotControlListeners(
       showCenterButton($controlsContainer, id, settings);
       
       // Optionally trigger a plot update if needed:
-      updatePlotElements(plotContainer, data, settings, loadDataAndCreatePlot, { colorRange: true })
+      updateByUser(plotContainer, data, settings, loadDataAndCreatePlot, { colorRange: true })
         .catch(error => {
           console.error("Error updating color range:", error);
           loadDataAndCreatePlot();
@@ -523,7 +520,7 @@ export function setupColorControls(
 
     // helper closure to avoid passing all parameters
     function _updatePlotElements(options = {}) {
-        updatePlotElements(plotContainer, data, settings, loadDataAndCreatePlot, options)
+        updateByUser(plotContainer, data, settings, loadDataAndCreatePlot, options)
             .catch(error => {
                 console.error("Error in _updatePlotElements:", error);
                 loadDataAndCreatePlot();
@@ -805,7 +802,7 @@ function setupAxisSelectorListeners(
     showDropdownLoading($keySelect[0]);
     showDropdownLoading($columnSelect[0]);
 
-    const datasetStructure = await DataManager.getDatasetStructure();
+    const datasetStructure = await structureNow();
     if (!datasetStructure) {
       console.error('No dataset structure');
       return;
@@ -922,7 +919,7 @@ function setupAxisSelectorListeners(
     // Show loading indicator for column select
     showDropdownLoading($columnSelect[0]);
     
-    const datasetStructure = await DataManager.getDatasetStructure();
+    const datasetStructure = await structureNow();
     if (!datasetStructure) {
       console.error('No dataset structure');
       return;
@@ -1043,9 +1040,11 @@ function setupAxisSelectorListeners(
   /** Another colour: the limits set for the old one go, unless the range is locked; those set from now on are the new one's. */
   function colourPicked(axis) { if (axis === 'color' && !settings.lockColorRange) settings.colorMin = settings.colorMax = null; }
 
+  /** The dataset's structure, for a setting just changed; asked as a dataset opens that then fails, once more when that is over: it is that of the dataset that stays. */
+  const structureNow = () => beforeDrawing(plotContainer, () => DataManager.getDatasetStructure().catch(() => DataManager.whenNamesLoaded().then(() => DataManager.getDatasetStructure())));
   /** The row of an axis built again from its setting (the item picker, the layer list, the aggregation button). */
   async function refillRow(axis) {
-    const structure = await DataManager.getDatasetStructure();
+    const structure = await structureNow();
     if (structure) setupAxisSelector(controlsContainer, axis, settings[axis], plotType, structure, { consumer, roles: [axis], aggregate: true, grouping: consumer === 'cell-plot', tables: consumer === 'cell-plot', search: false });
   }
 

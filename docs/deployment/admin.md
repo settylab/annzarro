@@ -124,7 +124,8 @@ every change without a restart.
 - **The last admin stays.** A change that would leave the server without an admin is refused with
   `409 last_admin`, on the web and on the command line alike (`annzarro user remove`, `set-admin
   --no-admin`; `--force` skips this rule only). It is checked on the stored file under its lock, so two
-  admins demoting each other at the same moment cannot both succeed.
+  admins demoting each other at the same moment cannot both succeed. On Windows this does not
+  hold between two programs: stop the server before you use `annzarro user`.
 - **Not yourself.** You cannot remove your own account or revoke your own admin right in the
   browser (`409 self`); ask another admin or use the command line.
 - **Panel sets of a removed user.** The removal dialog can pass the user's panel sets to another
@@ -195,10 +196,12 @@ What a restricted user sees, and how the check works:
   directory, and no reply names the data directory or the folders above a grant. The dataset
   browser (its root is the list of their grants), its search and panel-set lists show the
   grants and nothing else ({ref}`http-restricted`).
-- **Real paths.** A grant is matched on real paths: a symbolic link inside a granted folder that
-  leads out of it is not covered (grant the target store, or use `--grant-stores-in` for a folder of
-  links), `/data/a` does not cover `/data/ab`, and a grant is active only while its real path is inside a data
-  directory (a removed directory or a re-pointed link switches it off; `--show` says which are active).
+- **Real paths.** A grant is matched on the real path of the dataset: a dataset that is a symbolic link leading out
+  of a granted folder is not covered (grant the target store, or use `--grant-stores-in` for a folder of
+  links). A link among the files inside a granted dataset is followed as far as the server follows links
+  ({doc}`authentication`). `/data/a` does not cover `/data/ab`, and a grant is active only while its real path is inside a data
+  directory (a removed directory, or a link re-pointed outside the data directories, switches it off;
+  `--show` says which are active).
 - **Case and Unicode spellings.** On a case-insensitive or normalising volume (the default
   macOS file system, APFS), `/Data/A.zarr` and `/data/a.zarr` are the same directory to the
   operating system. A variant of a granted path in another case or Unicode form is allowed when
@@ -254,6 +257,33 @@ holds the server's own state (the users file's directory, the admin state, the s
 sets), or one inside a folder that only AnnZarro writes. At most 100 directories can be added. Removing one takes it away from the dataset browser
 and from reads at once, and the answer says how many saved panel sets name a dataset in it.
 Directories from the YAML cannot be removed here.
+
+When the storage of a data directory does not answer (a drive that is not connected, a file server that is down), the
+other datasets go on. For a dataset that lies on it the page says after 3 seconds "Waiting for the storage of this
+dataset.", asks again by itself for a minute, and then says that the storage does not answer. So a disk that has to
+wake first opens without a second press. What is saved into such a dataset is sent once: it is saved, or the page says
+that the storage does not answer. `annzarro export` waits for the storage as long as `--timeout` lets it. The list of datasets and the search show the others.
+The search in descriptions leaves out what lies on the silent storage and does not say so. A data directory that was
+added in Admin is missing from the list and from the searches while it does not answer, without a word. It is there
+again some seconds after it answers; in the search in descriptions with a later round of its index. A round starts about
+every half hour (`server.text_index_ttl_s`). Panel sets
+of the other datasets can be saved meanwhile. A user who is restricted to some datasets can save, rename or copy a panel
+set of the silent one when it answers again. When the storage answers again, everything opens without a restart. Where another
+storage was put in the place of one that was gone for long, it can take some minutes, after a day up to an hour, until it
+is found; a restart finds it at once.
+
+If the data directory itself (`server.data_dir`) does not answer, a folder of another data directory can still be opened
+and searched by name, and its datasets are read as before. The list of the data directory, a search by name without a
+folder and the search in descriptions say that they cannot be answered just now. Panel sets can be listed and saved where
+`server.panel_sets_dir` is set, or where the server already keeps some in its own folder for them; otherwise older ones
+may lie in the data directory, and the server says that nothing was listed or changed. AnnZarro's own folders (state,
+cache, panel sets) must lie on a storage that answers.
+
+An administrator can take a silent data directory that was added in Admin off again in Admin > Data sources, under
+**Local data directories**, and can take a grant into it away; it can take some seconds, and holds from then on.
+
+A storage that falls silent in the middle of a read holds that one request, and a thread of the server with it, until
+it answers.
 
 Keep the parents writable by trusted accounts only: whoever can write there can swap a directory
 for a link between the check and the read.
@@ -532,6 +562,13 @@ setting and makes the key moot. Each save and delete is written to the audit log
 and the set's name.
 ```
 
+Servers that write into the same datasets should share one state folder (`server.state_dir`).
+Where they have one each, sets that both save into a Zarr store at the same moment are still all kept once both run this
+version (in an `.h5ad` file the second save is refused and can be repeated). Where one of them, the desktop app included,
+runs on Windows, sets saved at the same moment are not safe, with one state folder or two: save from one at a time there.
+When a machine is lost in the middle of a save, the storage may keep its lock until the machine is back: until then saves
+into that one dataset are refused, and its sets open after a wait of a few seconds.
+
 (policy-dataset-panel-sets-write)=
 `dataset.panel_sets.write`: `off`, `admins` or `all`. On in the desktop app, off
 everywhere else. `annzarro start` and `annzarro serve` without login turn it on with `server.dataset_panel_sets.write: all`
@@ -573,7 +610,8 @@ exists, and a restart reads every dataset again. What nothing detects, whatever 
 2. A change below the first level that moves no top-level modification time (a new key in `uns/a/b`, an array's own
    metadata file rewritten).
 3. An element added or retyped without re-consolidating the metadata.
-4. Remote stores (`s3://`, `gs://`, `http(s)://`): there is no fingerprint at all.
+4. Remote stores (`s3://`, `gs://`, `http(s)://`): any change that does not show in the tags, or else the times and sizes, of
+   the store's listing and of a few files of its cell and gene names, and any change while the store does not answer. With `server.watch_names: false`, any change at all.
 5. File systems whose modification times are wrong or coarse.
 
 ### Outbound hosts

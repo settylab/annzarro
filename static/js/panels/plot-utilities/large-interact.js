@@ -15,9 +15,8 @@
  *     before the index is ready (seconds or more at 95.6M points) is kept, in data
  *     units: the cursor and the status strip say so ("Preparing click
  *     selection…"), and it is applied once the index is there;
- *   - highlight: one layout shape (a circle, sized in pixels) at the focused
- *     cell. A shape is redrawn without calculating the traces again, which a
- *     restyle or added trace of a 95M-point plot is not.
+ *   - highlight: one layout shape (a circle, sized in pixels) at the focused cell. A shape is redrawn without calculating the
+ *     traces again, which a restyle or added trace of a 95M-point plot is not.
  *
  * Everything reads `plotContainer.__largeState`, replaced on each draw, so the
  * listeners are added once per graph.
@@ -29,7 +28,7 @@
 import { isProviderType } from '../../utils/source-registry.js';
 import { DataManager } from '../../data-manager.js';
 import { nearestPoint, pointOfRow } from '../../utils/point-index.js';
-import { axisName, colourTitleText } from '../../utils/plot-titles.js';
+import { axisName, colourTitleText } from '../../utils/plot-titles.js'; import { settingsDrawn } from '../../utils/drawn-sources.js';
 import { CLICK_MAX_MS, CLICK_MAX_MOVE_PX, noteDoublePress, noteClickRelease, isDoubleClick, deferFocus, cancelDeferredFocus,
   trackGesture, LEGEND_POINTS, noteFree, quickPress } from './plot-make-helper.js';
 import { focusShapeStyle } from '../../utils/focus-style.js';
@@ -170,20 +169,22 @@ function asksColour(colour) {
   return !!colour && colour.type !== 'none' && !isProviderType(colour.type);
 }
 
-/** What a remembered row depends on: the dataset, the row and the colour asked for it. */
-function rowKey(row, colour) {
-  return `${DataManager.getDatasetGeneration()}:${row}:${asksColour(colour) ? JSON.stringify(colour) : ''}`;
-}
+/** The cells the page shows now. A drawing keeps them (`st.cells`): its rows are places in those, and are asked of no others. */
+export const cellsNow = () => `${DataManager.datasetHeld()}|${DataManager.getSubsetParam() || ''}`, ofCellsNow = (st) => st.cells === cellsNow();
 
-/** Name and colour value of one row, from the server (remembered). */
+/** What a remembered row depends on: the dataset, the cells it is a place in, the row and the colour asked for it. */
+const nameKey = (st, row) => `${DataManager.getDatasetGeneration()}:${st.cells}:${row}`;
+const rowKey = (st, row, colour) => `${nameKey(st, row)}:${asksColour(colour) ? JSON.stringify(colour) : ''}`;
+
+/** Name and colour value of one row, from the server (remembered); neither while the page shows other cells than the drawing. */
 async function describeRow(st, row) {
-  const colour = st.settings.color;
-  const key = rowKey(row, colour);
+  if (!ofCellsNow(st)) return {};
+  const colour = st.settings.color, key = rowKey(st, row, colour);
   if (_cache.has(key)) return _cache.get(key);
   const [name, value] = await Promise.all([
     // the name is remembered as soon as it is here: a click needs only that
     DataManager.cellNameAt(row).then((n) => {
-      _names.set(`${DataManager.getDatasetGeneration()}:${row}`, n);
+      _names.set(nameKey(st, row), n);
       if (_names.size > REMEMBERED) _names.delete(_names.keys().next().value);
       return n;
     }),
@@ -191,7 +192,7 @@ async function describeRow(st, row) {
   ]);
   const out = { name, colour: value };
   _cache.set(key, out);
-  _names.set(`${DataManager.getDatasetGeneration()}:${row}`, name);
+  _names.set(nameKey(st, row), name);
   if (_names.size > REMEMBERED) _names.delete(_names.keys().next().value);
   if (_cache.size > REMEMBERED) _cache.delete(_cache.keys().next().value);
   return out;
@@ -223,7 +224,7 @@ function showTip(gd, st, hit, clientX, clientY) {
       return d;
     }));
   };
-  const key = rowKey(hit.row, colour);
+  const key = rowKey(st, hit.row, colour);
   draw(_cache.get(key));
   tip.style.display = 'block';
   const w = tip.offsetWidth, h = tip.offsetHeight;
@@ -249,9 +250,8 @@ function hideTip(gd, st) {
 
 /** The regular path's click: focus the cell (other panels follow). */
 async function focusRow(gd, st, hit) {
-  const known = _names.get(`${DataManager.getDatasetGeneration()}:${hit.row}`);
-  const name = known ?? await DataManager.cellNameAt(hit.row);
-  if (!name) return;
+  const name = ofCellsNow(st) ? _names.get(nameKey(st, hit.row)) ?? await DataManager.cellNameAt(hit.row) : null;
+  if (!name || !ofCellsNow(st)) return;
   DataManager.rememberCell(name, { index: hit.row });
   st.lastFocus = { name, row: hit.row, p: hit.p };
   DataManager.setFocusedCell(name, false);
@@ -265,17 +265,17 @@ async function focusRow(gd, st, hit) {
  * waiting is kept for a draw of the same axes. Returns the state.
  * @param {HTMLElement} gd  the plot
  * @param {Object} settings  the panel's settings
- * @param {Object|null} index  from buildPointIndex
+ * @param {Object|null} index  from buildPointIndex; `cells`: those the drawing began with (cellsNow)
  * @param {null|((row: number) => (number|string|null))} [colourAt]  a cell's colour value where the plot holds it
  *   (large-plot.js heldColour): the tooltip reads it there, not from the server
  * @param {null|((row: number) => (string|null))} [colourNote]  how a cell's category is drawn when it shares a colour, said after its value
  */
-export function attachLargeInteraction(gd, settings, index, colourAt = null, colourNote = null) {
+export function attachLargeInteraction(gd, settings, index, cells, colourAt = null, colourNote = null) {
   // a plot that was 3D (its listeners are plotly's events, not the pointer's) is taken off first
   if (gd.__largeState && gd.__largeState.kind === '3d') detachLargeInteraction(gd);
-  const old = gd.__largeState;
+  const old = gd.__largeState; settings = settingsDrawn(gd, settings);      // the names of this picture, whatever is chosen after it
   const same = old && old.pending && JSON.stringify([old.settings.x, old.settings.y]) === JSON.stringify([settings.x, settings.y]);
-  const st = gd.__largeState = { index, settings, colourAt, colourNote, hovered: -1, dwell: 0, lastFocus: null, seq: old ? old.seq : 0,
+  const st = gd.__largeState = { index, settings, cells, colourAt, colourNote, hovered: -1, dwell: 0, lastFocus: null, seq: old ? old.seq : 0,
     pending: same ? old.pending : null };
   if (old) clearTimeout(old.dwell);
   if (old && old.pending && !same) showWaiting(gd, false);
@@ -413,7 +413,7 @@ export async function highlightLargeFocus(gd, settings) {
   if (st && st.kind === '3d') return highlightLarge3dFocus(gd, settings);
   if (!st || !st.index) return;
   const seq = ++st.seq;
-  const name = DataManager.getFocusedCell();
+  const name = ofCellsNow(st) && DataManager.getFocusedCell();
   if (!name || !settings.highlightFocusedCell) return setShape(gd, null);
   let p = -1;
   const last = st.lastFocus;
@@ -475,14 +475,14 @@ export function pointOfEvent(gd, st, pt) {
  * @param {HTMLElement} gd  the plot
  * @param {Object} settings  the panel's settings
  * @param {{X: Float32Array, Y: Float32Array, Z: Float32Array, R: Uint32Array}} pts  the drawn points
- * @param {number} kept  how many of them there are
+ * @param {number} kept  how many of them there are; `cells`: those the drawing began with (cellsNow)
  * @param {null|((row: number) => (number|string|null))} [colourAt]  as attachLargeInteraction
  * @returns {Object} the state (`gd.__largeState`)
  */
-export function attachLarge3dInteraction(gd, settings, pts, kept, colourAt = null, colourNote = null) {
-  const seq = gd.__largeState ? gd.__largeState.seq : 0;
+export function attachLarge3dInteraction(gd, settings, pts, kept, cells, colourAt = null, colourNote = null) {
+  const seq = gd.__largeState ? gd.__largeState.seq : 0; settings = settingsDrawn(gd, settings);
   detachLargeInteraction(gd);
-  const st = gd.__largeState = { kind: '3d', index: null, settings, colourAt, colourNote, points: pts.X, Y: pts.Y, Z: pts.Z, rows: pts.R, kept,
+  const st = gd.__largeState = { kind: '3d', index: null, settings, cells, colourAt, colourNote, points: pts.X, Y: pts.Y, Z: pts.Z, rows: pts.R, kept,
     hovered: -1, dwell: 0, lastFocus: null, seq };
   const off = gd.__largeOff = [];
   const mine = () => gd.__largeState === st;
@@ -576,7 +576,7 @@ function moveFocus3d(gd, at) {
  * @param {{points: Float32Array, Y: Float32Array, Z: Float32Array, rows: Uint32Array, kept: number, lastFocus: ?Object}} st
  */
 export async function focusedPoint3d(st, settings) {
-  const name = DataManager.getFocusedCell();
+  const name = ofCellsNow(st) && DataManager.getFocusedCell();
   if (!name || !settings.highlightFocusedCell) return null;
   let p = -1;
   const last = st.lastFocus;

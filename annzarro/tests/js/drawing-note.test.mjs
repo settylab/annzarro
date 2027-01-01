@@ -70,3 +70,21 @@ test('a page that goes takes away its own note, not one it has not read, and wri
     note.write(MARKER);
     assert.equal(own.note(), null, 'in the back/forward cache it may have lost its lock');
 });
+
+test('the page a reload follows: from the entry, else the one that saved, but not where the tab opens a link', async () => {
+    const { noteReloadForLink, pageBefore } = await import('../../../static/js/utils/session-marker.js');
+    const kept = new Map();
+    const tab = (azPage, type = 'reload') => ({
+        history: { state: azPage ? { azPage } : null },
+        performance: { getEntriesByType: () => [{ type }] },
+        sessionStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }
+    });
+    const own = { page: 'saved' };
+    assert.equal(pageBefore(own, 'now', tab('entry')), 'entry');
+    assert.equal(pageBefore(own, 'now', tab(null)), 'saved', 'the browser forgot the entry');
+    assert.equal(pageBefore(null, 'now', tab(null)), null);
+    assert.equal(pageBefore(own, 'now', tab(null, 'navigate')), null, 'no reload');
+    noteReloadForLink(tab(null));
+    assert.equal(pageBefore(own, 'now', tab(null)), null, 'a link was opened over the view');
+    assert.equal(pageBefore(own, 'now', tab(null)), 'saved', 'said for one reload');
+});

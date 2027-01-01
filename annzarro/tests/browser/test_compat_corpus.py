@@ -17,9 +17,12 @@ and the user is told it was opened from there.
 Needs Playwright with Chromium; skipped otherwise, unless
 ANNZARRO_REQUIRE_BROWSER=1 (set in CI), where a missing Playwright is an error.
 """
+import base64
 import glob
+import io
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -27,7 +30,9 @@ import sys
 import time
 import urllib.request
 
+import numpy as np
 import pytest
+from PIL import Image
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
@@ -36,6 +41,7 @@ else:
 
 from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.compat.make_corpus import STATE_JS, TREE_JS
+from annzarro.tests.integration.test_export_headless import cli
 from annzarro.tests.ui_helpers import wait_until_settled
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -141,6 +147,16 @@ def _settle(page):
     page.wait_for_function("() => window.annzarroPlotState && !JSON.parse(window.annzarroPlotState()).loading",
                            timeout=30000)
     loaded_at = time.monotonic()
+    # a plot of values that are computed for it draws them once it is on screen: each is scrolled to, as a user does
+    page.evaluate("""async () => { const reply = await window.annzarroHeadless.settled([], { timeoutMs: 60000 });
+        if (!reply.ok) throw new Error('the page did not settle: ' + JSON.stringify(reply)); }""")
+    plots = page.evaluate("() => window.annzarroPlots()")
+    for plot in plots:
+        page.evaluate("(id) => document.querySelector(`.tile[data-tile-id='${id}']`).scrollIntoView({ block: 'center' })", plot)
+        page.evaluate("""async (id) => { const reply = await window.annzarroHeadless.settled([id], { timeoutMs: 60000 });
+            if (!reply.ok) throw new Error('a plot in view did not settle: ' + JSON.stringify(reply)); }""", plot)
+    assert page.evaluate("() => window.annzarroPlots()") == plots, "every plot of the page was scrolled to"
+    page.evaluate("() => window.scrollTo(0, 0)")
     wait_until_settled(page)
     return loaded_at
 
@@ -243,3 +259,22 @@ def test_an_older_view_opens_with_its_layout_and_panels(request, server, browser
             old_pages.hold(request.node.callspec.id, ctx, page, errors, loaded_at)     # closed later; its errors fail the module
         else:
             ctx.close()
+
+
+@pytest.mark.parametrize("folder, manifest, name, entry, kind", [one for one in ENTRIES if one.values[2] == "signature-score-methods"])
+def test_the_command_writes_every_plot_of_an_older_view(tmp_path, folder, manifest, name, entry, kind):
+    """Plots by gene scores, most of them below the window: nobody is there to scroll to them."""
+    store = tmp_path / "fixture_small.zarr"
+    shutil.copytree(FIXTURE, store)
+    view = entry["link"].replace("{root}", "http://127.0.0.1:9") if kind == "link" else os.path.join(folder, entry["panel_set"])
+    out = tmp_path / "out"
+    done = cli([str(store), "--panel-set", view, "--format", "svg", "--out", str(out)], tmp_path)
+    due = [p["type"] for p in entry["restored"]["panels"] if "plot" in p["type"] or p["type"] in ("cell-count", "cell-gene")]
+    made = sorted(out.glob("*.svg"))
+    print("PANELS", [p["type"] for p in entry["restored"]["panels"]], "| FILES", [(f.name, f.stat().st_size) for f in made], "| SAID", done.stdout[-600:], done.stderr[-600:])
+    assert done.returncode == 0 and len(made) == len(due) > 1, done.stderr[-2000:]
+    for file in made:       # the points of a figure lie in an image in it, each in the color of its score; an empty frame has none
+        layers = [np.asarray(Image.open(io.BytesIO(base64.b64decode(one))).convert("RGBA")).astype(int) for one in re.findall(r'<image[^>]*?href="data:image/png;base64,([^"]+)"', file.read_text(encoding="utf-8"))]
+        colored = sum(int(((one[..., 3] > 200) & (one[..., :3].max(-1) - one[..., :3].min(-1) > 60)).sum()) for one in layers)
+        print("POINTS", file.name, "colored pixels", colored)
+        assert colored > 5000, f"{file.name}: a frame without its points"

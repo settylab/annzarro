@@ -25,12 +25,13 @@
  * fig.png`), exactly so with the same store and version.
  */
 import { embedFonts, fontsReady } from './fonts.js';
-import { exportWithCoverage, settleGesturePreview } from './panel-surface.js';
-import { releasePlot } from './release-plot.js';
-import { syncSceneCamera } from './scene-camera.js';
+import { exportWithCoverage, settleGesturePreview } from './panel-surface.js'; import { coverageMarginFor, fitNotice } from './notice-lines.js';
+import { releasePlot, askWebgl } from './release-plot.js';
+import { recordCamera } from './scene-camera.js'; import { withClearedDepth } from './scene-clear.js';
 import { unclipLegend, legendIsClipped } from './legend-export.js';
 import { shiftLegendTitles } from './legend-options.js';
 import { settleExportFigure } from './export-figure.js';
+import { notFinal } from './load-scope.js';
 import { withScratchSvg } from './scratch-svg.js';
 import { opaquePaper, transparentLayout, stripBackgroundRects, orderRootAttributes, hasScene, TRANSPARENT_3D } from './export-background.js';
 import { currentTheme } from './theme.js';
@@ -71,6 +72,30 @@ export function copyLayout(layout) {
     return out;
 }
 
+/** `layout`, a copy, with its coverage notice shown, in lines that end inside an image of its size, and room made for it. One that withNoticeAbove() placed has its room. */
+function withNoticeShown(layout) {
+    const notice = (layout.annotations || []).find((one) => one && one.name === 'coverage-notice'), margin = layout.margin || {};
+    if (!notice) return layout;
+    const fitted = { ...fitNotice(notice, layout.width, margin.r, layout.height), visible: true };
+    const { own = margin.t, ...rest } = margin, t = notice.visible && !('own' in margin) ? own : Math.max(own || 0, coverageMarginFor(fitted));
+    return { ...layout, annotations: layout.annotations.map((one) => (one === notice ? fitted : one)), margin: { ...rest, t } };
+}
+
+/**
+ * The figure `again(px)` builds anew for an image of `gd`, lower by the room of the plot's coverage notice, which stands above all of it. Where less
+ * than `least` (the lowest image one can ask for) would be left, it keeps its height and the notice lies on its upper edge: a low image is not refused.
+ * @param {(px: {width: number, height: number}) => {data: Object[], layout: Object}} again
+ */
+export function withNoticeAbove(gd, again, px, least) {
+    const found = ((gd.layout && gd.layout.annotations) || []).find((one) => one && one.name === 'coverage-notice');
+    if (!found) return again(px);
+    const about = coverageMarginFor(fitNotice(found, px.width, gd._fullLayout?.margin?.r, px.height)), room = px.height - about >= least ? about : 0;
+    const { data, layout } = again({ ...px, height: px.height - room }), margin = layout.margin || {}, top = margin.t || 0, notice = fitNotice(found, px.width, margin.r, px.height);
+    const title = layout.title && { title: { ...layout.title, y: 1 - (room + top / 2) / px.height, yanchor: 'bottom' } };      // where Plotly puts it in the figure's own margin
+    return { data, layout: { ...layout, ...title, margin: { ...margin, t: top + room },
+        annotations: [...(layout.annotations || []), { ...notice, visible: true, yshift: top + room - coverageMarginFor(notice) + 4 }] } };
+}
+
 /** The plot theme's background colour, the paper of an export whose own is transparent. */
 export function themeBackground() {
     return PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'].bgColor;
@@ -96,30 +121,31 @@ function _plotly() {
  *   caller (utils/gl-export.js), never read from the screen here; Scale when not given
  * @returns {Promise<string>}
  */
-export async function fullImage(gd, { format = 'png', width = 1200, height = 800, scale = 1, transparent = false, glRatio = scale } = {}) {
+export async function fullImage(gd, { format = 'png', width = 1200, height = 800, scale = 1, transparent = false, glRatio = scale, graphics = null, taken = null } = {}) {
     settleGesturePreview(gd);
     const clear = transparentApplies(gd, format, transparent);
     await fontsReady();      // the plot is drawn and measured with the font the image will hold
     _plotly();      // throws when Plotly is not loaded
+    recordCamera(gd);      // a 3D plot: the camera on screen, which neither Plotly nor the settings may hold yet (a turn of the wheel just now)
+    const still = gd.__azExportStill ? gd.__azExportStill() : undefined;      // from here to the figure nothing waits: the image, its later steps and its recipe are of one moment
+    if (taken) taken(still);
     const clone = document.createElement('div');
     clone.style.position = 'absolute';
     clone.style.left = '-5000px';
     document.body.appendChild(clone);
     let made;
     try {
-        // a 3D plot: the camera on screen, which Plotly may not have recorded
-        // in gd.layout yet (scene-camera.js)
-        syncSceneCamera(gd);
         // the first draw of the panel's saved view (gd.__azExportFigure), else the live graph's data and layout as they are
         const figure = (typeof gd.__azExportFigure === 'function' ? gd.__azExportFigure({ width, height }) : null) || { data: (gd.data || []).map(copyObjects), layout: copyLayout(gd.layout) };
         const data = figure.data;
         // an export is opaque: a layout whose paper is transparent (the Count Plot's) gets the theme's background, not a transparent or black margin
-        const layout = { ...(clear ? transparentLayout(figure.layout) : opaquePaper(figure.layout, themeBackground())), width, height };
+        const layout = withNoticeShown({ ...(clear ? transparentLayout(figure.layout) : opaquePaper(figure.layout, themeBackground())), width, height });
         const config = { ...(gd._context || {}), _exportedPlot: true, staticPlot: true, setBackground: false, plotGlPixelRatio: glRatio };
+        const canDraw = !wantsPoints(data) || (graphics ?? hasGraphics());
         // silent-gap-ok: export copy; the figure is the panel's export figure and already carries the coverage notice
-        await Plotly.newPlot(clone, data, layout, config);
-        await settleExportFigure(clone, gd);       // the fixed order of utils/export-figure.js: legends, bounds, scale bar, point style
-        made = await finishFigure(clone, { format, scale });
+        await withClearedDepth(clone, Plotly.newPlot(clone, data, layout, config));
+        await settleExportFigure(clone, gd, still);       // the fixed order of utils/export-figure.js: legends, bounds, scale bar, point style
+        made = await finishFigure(clone, { format, scale, graphics: canDraw });
     } finally {
         // before the image is encoded: the off-screen plot's points and GPU
         // buffers are not needed for it
@@ -129,21 +155,67 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
     return encodeImage(made, { format, scale, clear });
 }
 
+/** The browser drew a figure's points on a smaller canvas than the image needs, or not all of them, or draws none at all. */
+export class CanvasGuard extends Error {
+    /** What helps the page itself, tried in Chromium; a reload or a new tab does not always. */
+    way = 'If a plot on the page has lost its points, close the browser and open it again.';
+}
+
+/** Asked again as an image's data are copied: a wait lies between the press and that (the fonts, the coverage notice), and the settings change before the plot does. */
+export function asDrawn(gd) {
+    const there = document.contains(gd), why = there ? notFinal(gd) : 'The plot was closed or replaced, so nothing was saved.';
+    if (why) throw Object.assign(new CanvasGuard(why), { way: there ? 'Save it again when it is drawn.' : 'Press Export again if you still want it.' });
+}
+
+/** Whether these traces have points a WebGL canvas draws. */
+const wantsPoints = (traces) => (traces || []).some((t) => t.visible !== false && t.visible !== 'legendonly' && /gl$/.test(t.type));
+
+/**
+ * Whether this page can draw points at all: asked BEFORE an image with points is drawn, for a browser that ran out of memory over it refuses every
+ * canvas after.
+ */
+export const hasGraphics = () => askWebgl(() => true) === true;
+
+/**
+ * A browser asked for a larger WebGL canvas than it can draw gives a smaller one without an error: points stand beside their places and those
+ * past its edge are missing. Or it runs out of memory: some traces are not drawn, or it takes the canvas back and there is no point at all.
+ * Asked once the figure's layers were read, so what happens until then counts. Not a 3D scene, which is drawn whole on whatever it is given.
+ * @param {boolean} graphics - what hasGraphics() said before the drawing
+ */
+async function wholeCanvases(graph, graphics) {
+    if (!wantsPoints(graph._fullData)) return;
+    const canvases = graph._fullLayout._glcanvas, contexts = [];
+    if (canvases && typeof canvases.each === 'function') canvases.each((d) => { if (d && d.regl && d.regl._gl) contexts.push(d.regl._gl); });
+    const broken = contexts.some((gl) => {
+        for (let error = gl.getError(); error !== gl.NO_ERROR; error = gl.getError()) if (error === gl.OUT_OF_MEMORY || error === gl.CONTEXT_LOST_WEBGL) return true;
+        return gl.drawingBufferWidth < gl.canvas.width || gl.drawingBufferHeight < gl.canvas.height;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));      // a canvas that was taken back is told a turn later
+    if (!contexts.length && !graphics) {      // not at any size
+        throw Object.assign(new CanvasGuard('This browser draws no points now: graphics (WebGL) are off for this page.'),
+            { way: 'Close the browser and open it again. If the plots are empty then too, turn graphics on in the settings of the browser, or use another one.' });
+    }
+    if (broken || !contexts.length || contexts.some((gl) => gl.isContextLost())) {
+        throw new CanvasGuard('This browser cannot draw an image this large. Lower its size or its scale.');
+    }
+}
+
 /**
  * The tail of an export on a graph that is drawn and settled (settleExportFigure), the same code for the copy of a FULL export and for a
  * staged graph: redraw, Plotly's delay, the legend title, then its SVG (the whole legend, stable ids).
  * Plotly's toSVG changes the graph it is given (it moves the top layer and removes the drag layer), so it is the graph's last use.
  * @param {HTMLElement} graph
- * @param {{format: string, scale: number}} opts
+ * @param {{format: string, scale: number, graphics: boolean}} opts - graphics: what hasGraphics() said before the graph was drawn
  * @returns {Promise<{svg: string, width: number, height: number}>}
  */
-export async function finishFigure(graph, { format = 'png', scale = 1, keep = false } = {}) {
+export async function finishFigure(graph, { format = 'png', scale = 1, keep = false, graphics = true } = {}) {
     const S = _plotly().Snapshot;
     await S.getRedrawFunc(graph)();
     await new Promise(resolve => setTimeout(resolve, S.getDelay(graph._fullLayout)));
     shiftLegendTitles(graph);
     // `keep`: the graph is a live one that goes on (the headless export's staged graph): Plotly's toSVG runs on copies of its layers
     let svg = orderRootAttributes(keep ? withScratchSvg(graph, () => S.toSVG(graph, format, scale)) : S.toSVG(graph, format, scale));      // the same figure is the same file whatever order Plotly wrote the root's attributes in
+    await wholeCanvases(graph, graphics);
     let height = graph._fullLayout.height;
     // a legend taller than the plot is whole in the image, which grows to hold it
     const grown = wholeLegend(svg, graph._fullLayout);
@@ -261,11 +333,12 @@ export function snapshotSvg(gd, { transparent = false } = {}) {
  * The AS SHOWN export of `gd`: a data URL (png, jpeg, webp) at `ratio`
  * times its size on screen, or SVG text.
  */
-export async function snapshotImage(gd, { format = 'png', ratio = ratioOf(gd), transparent = false } = {}) {
+export async function snapshotImage(gd, { format = 'png', ratio = ratioOf(gd), transparent = false, taken = null } = {}) {
     const P = _plotly();
+    if (taken) taken({});
+    const fl = { ...gd._fullLayout };      // before any wait: the plot may be closed or get another size
     const svg = await embedFonts(snapshotSvg(gd, { transparent: transparentApplies(gd, format, transparent) }));
     if (format === 'svg') return svg;
-    const fl = gd._fullLayout;
     const grown = Number((/^<svg\b[^>]*?\sheight="([\d.]+)"/.exec(svg) || [])[1]);     // a long legend made it taller
     return P.Snapshot.svgToImg({ format, width: fl.width, height: grown > fl.height ? grown : fl.height, scale: ratio,
         canvas: document.createElement('canvas'), svg, promise: true });
@@ -299,8 +372,8 @@ let _recipeProvider = null;
 
 /**
  * main.js registers what a figure's recipe holds (the view, the panel,
- * the version); see exportImageData.
- * @param {(gd: HTMLElement, info: Object) => Object|null} fn
+ * the version); see exportImageData. Asked as the image's data are copied, it keeps the view of that moment and returns what makes the recipe.
+ * @param {(gd: HTMLElement, still: Object) => (info: Object) => Promise<Object>|null} fn
  */
 export function setRecipeProvider(fn) {
     _recipeProvider = typeof fn === 'function' ? fn : null;
@@ -493,16 +566,24 @@ export function uidTokens(gd) {
  * (opts.width/height/scale) or 'shown'. The coverage gap is in the image.
  * @returns {Promise<string>} SVG text or a data URL
  */
-export async function exportImageData(gd, how, { format = 'png', width = 1200, height = 800, scale = 1, transparent = false, draw = null, glRatio = 0 } = {}) {
+export async function exportImageData(gd, how, { format = 'png', width = 1200, height = 800, scale = 1, transparent = false, draw = null, glRatio = 0, graphics = null, mayTake = null } = {}) {
     // ignored where it cannot be made (JPEG has no alpha; a 3D plot while TRANSPARENT_3D is off): the image is opaque and says nothing of it
     const clear = transparentApplies(gd, format, transparent);
+    let finish = null;
+    const taken = (still = gd) => {      // the drawing leaves the size it chose in `still`
+        if (mayTake) mayTake();
+        try { finish = _recipeProvider ? _recipeProvider(gd, still) : null; } catch (error) { console.warn('No recipe for this figure:', error); }
+    };
+    if (draw) taken();      // the command's page: nobody changes anything while it draws
     let image = await exportWithCoverage(gd, () => how === 'shown'
-        ? snapshotImage(gd, { format, transparent: clear })
-        : draw ? draw({ format, width, height, scale, transparent: clear })       // `draw`: the headless export's staged graph, not a copy
-            : fullImage(gd, { format, width, height, scale, transparent: clear, ...(glRatio > 0 ? { glRatio } : {}) }));
+        ? snapshotImage(gd, { format, transparent: clear, taken })
+        : draw ? draw({ format, width, height, scale, transparent: clear, graphics })       // `draw`: the headless export's staged graph, not a copy
+            : fullImage(gd, { format, width, height, scale, transparent: clear, graphics, taken, ...(glRatio > 0 ? { glRatio } : {}) }));
     let recipe = null;
     try {
-        recipe = _recipeProvider ? _recipeProvider(gd, { how, format, width, height, scale, transparent: clear }) : null;
+        // an SVG's Scale is that of the rasters inside it (panel-image.js hands it on as glRatio): that is what was chosen
+        const chosen = format === 'svg' && glRatio > 0 ? glRatio : scale;
+        recipe = finish ? await finish({ how, format, width, height, scale: chosen, transparent: clear }) : null;
     } catch (error) {
         console.warn('No recipe for this figure:', error);
     }
@@ -514,6 +595,6 @@ export async function exportImageData(gd, how, { format = 'png', width = 1200, h
  * 'shown'. The coverage gap and the recipe are in the image either way.
  */
 export async function exportImage(gd, how, { format = 'png', width = 1200, height = 800, scale = 1, filename = 'plot', transparent = false, glRatio = 0 } = {}) {
-    const image = await exportImageData(gd, how, { format, width, height, scale, transparent, glRatio });
+    const image = await exportImageData(gd, how, { format, width, height, scale, transparent, glRatio, mayTake: () => asDrawn(gd) });
     saveBlob(await toBlob(image, format), `${filename}.${format === 'jpeg' ? 'jpg' : format}`);
 }

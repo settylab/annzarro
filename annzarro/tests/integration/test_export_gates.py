@@ -15,6 +15,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -217,3 +218,17 @@ def test_a_plot_too_large_for_the_limit_alone_fails_with_the_apps_sentence(store
     result = export.export_panels(store, document, out=tmp_path / "o", config=heap_config(tmp, 0.1), timeout=120)
     assert sorted(f["panel"] for f in result.failed) == ["cell-plot-1", "cell-plot-2"] and not result.written
     assert all("not enough JS memory" in f["reason"] for f in result.failed), result.failed
+
+
+def test_the_command_itself_ends_with_a_plot_that_is_too_large(store, between, tmp_path):
+    """As typed: it does not wait for a plot that will not be drawn, says why, and its code is not 0."""
+    gb, tmp, document = between
+    path = tmp_path / "set.json"
+    path.write_text(json.dumps(document))
+    began = time.monotonic()
+    proc = cli([str(store), "--panel-set", str(path), "--out", str(tmp_path / "o"), "--config", heap_config(tmp, 0.1), "--allow-other-store", "--timeout", "300"], tmp_path)
+    took = time.monotonic() - began
+    print(f"THE COMMAND: code {proc.returncode} after {took:.0f} s\n{proc.stderr}")
+    last = [line for line in proc.stderr.splitlines() if line.startswith("annzarro export: ")]
+    assert proc.returncode == 1 and len(last) == 2 and all("not enough JS memory" in line for line in last), proc.stderr
+    assert not list((tmp_path / "o").glob("*.png")) and took < 150

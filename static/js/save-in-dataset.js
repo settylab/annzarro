@@ -17,6 +17,7 @@ import { createDatasetSetsClient, describeSave, savedNotice, lockLine } from './
 import { datasetRowReason } from './utils/set-places.js';
 import { announceDatasetSetsChanged } from './dataset-sets-section.js';
 import { isDesktop } from './utils/host-words.js';
+import { answerButton } from './ui/card-dialog.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -133,14 +134,14 @@ export function createSaveInDataset({ sessionManager, notify, hideDialog, destin
         renderAsk(name, { confirm, tick: null });
     }
 
-    function renderAsk(name, { confirm, tick }) {
+    function renderAsk(name, { confirm, tick, read = false, changed = '' }) {
         const plan = describeSave({ name, label: state.label, sets: state.list.sets || [], defaultKey: state.list.default || null,
             offerTicked: tick, confirm });
         const box = el('dataset-save-ask');
         box.replaceChildren();
         box.hidden = false;
         box.className = 'dataset-save-ask small mt-2';
-        for (const line of plan.lines) {
+        for (const line of changed ? [changed, ...plan.lines] : plan.lines) {
             const p = document.createElement('div');
             p.textContent = line;
             box.appendChild(p);
@@ -179,30 +180,42 @@ export function createSaveInDataset({ sessionManager, notify, hideDialog, destin
         cancel.textContent = 'Cancel';
         bar.append(go, cancel);
         box.appendChild(bar);
-        check.addEventListener('change', () => renderAsk(name, { confirm, tick: check.checked }));
+        check.addEventListener('change', () => renderAsk(name, { confirm, tick: check.checked, read: answer.counts(), changed }));
         cancel.addEventListener('click', () => say(''));
-        go.addEventListener('click', () => save(name, plan, !!plan.confirm));
+        const answer = answerButton(go);
+        answer.ask(!read);      // what belongs to the press that asked does not answer; `read`: it has stood, and the tick draws it again
+        go.addEventListener('click', () => { if (answer.counts()) save(name, plan, !!plan.confirm); });
         (plan.confirm ? cancel : go).focus();
     }
 
     async function save(name, plan, confirmed) {
         const box = el('dataset-save-ask');
         box.querySelectorAll('button').forEach(b => { b.disabled = true; });
+        const mine = state;             // the dialog can be closed meanwhile, and opened again on another dataset
+        const left = () => state !== mine || mine.closing;
+        // what did not happen is said where it is read: in the dialog, or in a notice that stays once the dialog is left
+        const unsaved = (words) => (left() ? notify('Panel set not saved', `"${name}" was not saved in ${mine.label}: ${words}`, 'warning', 0) : say(words));
+        // a set is the view of the press (session-manager.js settledView): one of another dataset, opened under the dialog, is none for this one
+        if (DataManager.getCurrentDataset() !== mine.path) { unsaved('Another dataset is open now. Close this window and save again.'); return; }
         const built = await sessionManager.buildPanelSet(name);
-        if (built.status === 'error') { say(built.message); return; }
-        const reply = await client.save(state.path, {
-            name, set: built.sessionData, overwrite: plan.exists, makeDefault: plan.defaultFlag, confirmUnlocked: confirmed
+        if (built.status === 'error') { unsaved(built.message); return; }
+        const reply = await client.save(mine.path, {
+            name, set: built.sessionData, overwrite: plan.replaces, makeDefault: plan.defaultFlag, confirmUnlocked: confirmed
         });
         if (reply.ok) {
-            hideDialog();
-            notify('Panel set saved', savedNotice(name, state.label, plan.offerTicked), 'success');
+            if (state === mine) hideDialog();
+            notify('Panel set saved', savedNotice(name, mine.label, plan.offerTicked), 'success');
             announceDatasetSetsChanged();
             return;
         }
+        if (left()) { unsaved(reply.message); return; }
         if (reply.reason === 'confirm_needed' && reply.confirm) { renderAsk(name, { confirm: reply.confirm.message, tick: plan.offerTicked }); return; }
         if (reply.reason === 'in_use' || reply.reason === 'stale_write_flag') await refreshCheck();
-        say(reply.message);
-        if (reply.reason === 'exists') { const list = await client.list(state.path); if (list.ok) state.list = list.body; }
+        const list = reply.reason === 'exists' ? await client.list(mine.path) : null;
+        if (!left() && list && list.ok) {      // another set stands there than the one the user was asked about: asked again, about that one
+            state.list = list.body;
+            renderAsk(name, { confirm: plan.confirm || null, tick: plan.offerTicked, changed: reply.message });
+        } else unsaved(reply.message);
     }
 
     function close() {
@@ -231,12 +244,14 @@ export function createSaveInDataset({ sessionManager, notify, hideDialog, destin
         const reason = noPanels ? 'style_only' : (refusal ? refusal.reason : null);
         const why = datasetRowReason(reason, refusal ? refusal.message : '');
         if (why) { destination.setDatasetRow({ visible: true, disabled: true, reason: why, plain: noPanels }); return; }
-        state = { path, label: storeName(path) || path, list: reply.body, check: null };
+        const here = { path, label: storeName(path) || path, list: reply.body, check: null, closing: false };
+        state = here;
         destination.setDatasetRow({ visible: true, disabled: false });
         drawChips();
         setButton();
         onFocus = () => { if (state && chosen()) refreshCheck(); };
         window.addEventListener('focus', onFocus);
+        el('session-modal').addEventListener('hide.bs.modal', () => { here.closing = true; }, { once: true });      // it fades out: what is said in it is not read
         el('session-modal').addEventListener('hidden.bs.modal', close, { once: true });
         if (chosen()) await refreshCheck();
     }

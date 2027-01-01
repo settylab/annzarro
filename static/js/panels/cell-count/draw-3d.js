@@ -25,7 +25,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { axisOrder, baseOrder, heightChoiceValues, splitUsed } from '../../utils/count-plot-model.js';
 import { bars3d, checkBarCap, bars3dMax, BAR_FILL, VERTICES_PER_BAR } from '../../utils/bars-3d.js';
 import { countFigure } from './draw.js';
-import { axisOf, valueSpec, hoverOf, labelMapsOf, labelFn, evenBins } from './draw-shared.js';
+import { FRACTION_TICKS, axisOf, valueSpec, hoverOf, labelMapsOf, labelFn, evenBins } from './draw-shared.js';
 import { scaleKeys, scaleFallback, finiteRange } from './colour.js';
 import { sceneFigure, labelOptions3d } from '../../utils/scene-3d.js';
 import { sceneColourBar } from '../plot-utilities/colour-bar.js';
@@ -124,7 +124,7 @@ function rectBars(config, table, opts) {
     const keys = { colorscale: trace.colorscale };
     for (const [from, to] of [['zmin', 'cmin'], ['zmax', 'cmax'], ['zmid', 'cmid']]) if (trace[from] !== undefined) keys[to] = trace[from];
     const bar = trace.colorbar && trace.showscale !== false
-        ? { title: typeof trace.colorbar.title === 'string' ? trace.colorbar.title : trace.colorbar.title && trace.colorbar.title.text, tickformat: trace.colorbar.tickformat } : null;
+        ? { title: typeof trace.colorbar.title === 'string' ? trace.colorbar.title : trace.colorbar.title && trace.colorbar.title.text, exponentformat: trace.colorbar.exponentformat } : null;
     const legend = flat.data.slice(1).map((t) => ({
         type: 'scatter3d', mode: 'markers', x: [null], y: [null], z: [null], name: t.name, hoverinfo: 'skip',
         marker: { symbol: 'square', size: 6, color: t.marker.color }
@@ -170,7 +170,7 @@ function barBars(config, table, opts) {
     const keys = { ...scaleKeys(opts.options, 'marker', scaleFallback(config), finiteRange(values)) };
     const reversescale = keys.reversescale === true;
     delete keys.reversescale;
-    const bar = { title: esc(spec.title), tickformat: spec.fraction ? '.2~f' : undefined };
+    const bar = { title: esc(spec.title), exponentformat: spec.fraction ? FRACTION_TICKS : undefined };
     const levels = (a, order2) => axisSpec(order2.map((l) => labelAt(table.axes[a].levels[l], a)), order2.map((_, k) => k), order2.length);
     return {
         xs, ys, heights, values, hover, keys, bar, reversescale, legend: [], legendTitle: null,
@@ -195,7 +195,7 @@ export function figure3d(config, table, opts) {
         xs: parts.xs, ys: parts.ys, heights: parts.heights, hover: parts.hover,
         fill: Number.isFinite(v3.footprint) ? v3.footprint : BAR_FILL,
         // the Cell Plot's colour bar, as the Cell-Gene Plot's 3D has it
-        colour: { kind: 'continuous', values: parts.values, ...parts.keys, ...(parts.bar ? { colorbar: sceneColourBar(th, parts.bar.title, parts.bar.tickformat) } : {}) }
+        colour: { kind: 'continuous', values: parts.values, ...parts.keys, ...(parts.bar ? { colorbar: sceneColourBar(th, parts.bar.title, parts.bar.exponentformat) } : {}) }
     });
     const mesh = built.trace;
     if (parts.reversescale) mesh.reversescale = true;

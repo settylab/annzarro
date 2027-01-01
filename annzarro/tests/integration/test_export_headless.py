@@ -30,6 +30,7 @@ require_browser()
 from annzarro import __version__, export  # noqa: E402
 from annzarro.core import dataset_panel_sets as ps  # noqa: E402
 from annzarro.export import read_recipe  # noqa: E402
+from annzarro.headless.driver import image_size  # noqa: E402
 from annzarro.headless.errors import ExportTimeout  # noqa: E402
 from annzarro.tests import zarr_compat  # noqa: E402
 
@@ -297,3 +298,42 @@ def test_no_browser_is_exit_3_with_the_hint_and_nothing_is_started(work, tmp_pat
     assert proc.returncode == 3, proc.stderr
     assert "no Chrome, Chromium or Edge was found" in proc.stderr and "--browser PATH" in proc.stderr
     assert not (tmp_path / "o").exists()
+
+
+@pytest.mark.parametrize("background", ["opaque", "transparent"])
+def test_a_figure_made_again_has_the_size_scale_and_background_it_was_first_given(work, tmp_path, background):
+    base, store = work
+    doc = make_set(configs=None if background == "opaque" else {"cell-plot-1": {
+        "id": "cell-plot-1", **UMAP, "color": {"type": "obs", "key": "cell_type", "column": ""},
+        "exportWidth": 900, "exportHeight": 600, "scaleExport": False, "exportTransparent": False}})
+    (tmp_path / "set.json").write_text(json.dumps(doc))
+    first = cli([str(store), "--panel-set", str(tmp_path / "set.json"), "--panels", "cell-plot-1", "--format", "png,svg", "--out",
+                 str(tmp_path / "first"), "--width", "640", "--height", "480", "--scale", "1.5", "--background", background, "--json"], tmp_path)
+    assert first.returncode == 0, first.stderr + first.stdout
+    for old in sorted((tmp_path / "first").iterdir()):
+        fmt = old.suffix[1:]
+        new = tmp_path / f"again-{fmt}.{fmt}"
+        proc = cli([str(store), "--from", str(old), "--out", str(new), "--json"], tmp_path)
+        assert proc.returncode == 0, proc.stderr + proc.stdout
+        was, is_now = split_recipe(old.read_bytes(), fmt), split_recipe(new.read_bytes(), fmt)
+        assert is_now[1]["export"] == was[1]["export"], "a copy of a copy is made the same way"
+        assert image_size(new.read_bytes(), fmt) == image_size(old.read_bytes(), fmt)
+        assert was[1]["export"].get("transparent", False) is (background == "transparent")
+        assert was[1]["export"]["scale"] == 1.5, "the Scale chosen, for an SVG too"
+
+
+def test_a_dataset_without_names_is_drawn_by_numbers_and_the_command_says_so(work, tmp_path):
+    import zarr
+    store = tmp_path / "numbers.zarr"
+    shutil.copytree(work[1], store)
+    root = zarr.open_group(str(store), mode="r+")
+    for table in ("obs", "var"):
+        del root[table][root[table].attrs.get("_index", "_index")]
+    zarr.consolidate_metadata(str(store))
+    (tmp_path / "set.json").write_text(json.dumps(make_set(configs={"cell-plot-2": {"id": "cell-plot-2", **UMAP, "color": {
+        "type": "layer", "key": "X", "column": "4", "locked": True}, "exportWidth": 700, "exportHeight": 700, "scaleExport": False}})))
+    done = cli([str(store), "--panel-set", str(tmp_path / "set.json"), "--format", "png", "--out", str(tmp_path / "figs"), "--yes"], tmp_path)
+    assert done.returncode == 0, done.stderr + done.stdout
+    assert len(list((tmp_path / "figs").iterdir())) == 2
+    assert "does not hold the names of its cells and genes: numbers stand in their place" in done.stderr + done.stdout
+    assert "A cell or gene chosen earlier, in a link, a panel set or another dataset, is found by its number alone" in done.stderr + done.stdout

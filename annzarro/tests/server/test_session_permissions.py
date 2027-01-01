@@ -102,7 +102,7 @@ def test_owner_can_overwrite_rename_and_delete(app):
     _save(alice, "mine")
     created = _stored(app, "mine")["created_at"]
 
-    assert _save(alice, "mine").status_code == 200
+    assert _save(alice, "mine", overwrite=True).status_code == 200
     assert _stored(app, "mine")["created_at"] == created, "overwrite must keep creation time"
 
     resp = alice.post(f"{API}/rename", json={"old_name": "mine", "new_name": "renamed"})
@@ -180,7 +180,7 @@ def test_admin_can_modify_anything_and_ownership_is_kept(app):
     _save(_client(app, "alice"), "alices")
     root = _client(app, "root")
 
-    assert _save(root, "alices").status_code == 200
+    assert _save(root, "alices", overwrite=True).status_code == 200
     stored = _stored(app, "alices")
     assert stored["owner"] == "alice", "an admin's overwrite must not take ownership"
     assert stored["modified_by"] == "root"
@@ -261,7 +261,7 @@ def test_auth_disabled_allows_everything(open_app):
     _write_legacy(open_app, "old")
     assert _save(client, "mine").status_code == 200
     assert _stored(open_app, "mine")["owner"] is None
-    assert _save(client, "old").status_code == 200
+    assert _save(client, "old", overwrite=True).status_code == 200
     assert client.post(f"{API}/rename", json={"old_name": "old", "new_name": "older"}).status_code == 200
     assert client.delete(f"{API}/delete?name=older").status_code == 200
     assert all(s["can_modify"] for s in client.get(f"{API}/list").get_json())

@@ -20,7 +20,7 @@ test('Equals N/A keeps the cells without a value and Not N/A the others, zeros n
     assert.deepEqual(keeps('=', ['']), ['', null]);
     assert.deepEqual(keeps('!=', ['']), ['0', '3']);
     assert.deepEqual(keeps('=', ['0']), ['0'], 'a number of the same list');
-    assert.deepEqual(keeps('!=', ['3']), ['0']);
+    assert.deepEqual(keeps('!=', ['3']), ['', '0', null], 'a number named leaves out that number alone');
 });
 
 test('a saved N/A condition opens as Empty or Not Empty, in groups too; a box that is not filled in does not', () => {

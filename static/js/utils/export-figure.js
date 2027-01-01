@@ -26,23 +26,24 @@ const lengths = (graph) => {
     return fl && fl.xaxis && fl.yaxis ? [fl.xaxis._length, fl.yaxis._length] : [0, 0];
 };
 
-async function step(source, hook, graph, what) {
+async function step(source, hook, graph, what, still) {
     if (!source || typeof source[hook] !== 'function') return;
-    try { await source[hook](graph); } catch (err) { console.warn(`Export ${what} not updated:`, err && err.message); }
+    try { await source[hook](graph, still); } catch (err) { console.warn(`Export ${what} not updated:`, err && err.message); }
 }
 
 /**
  * Settle the figure `graph` (drawn at the export's size) in the fixed order.
  * @param {HTMLElement} graph - the copy, or the staged graph
  * @param {HTMLElement} source - the live graph: it holds the panel's hooks and the extents of its points
+ * @param {{settings: Object, points: Object}} [still] - what the hooks read of the live graph, kept as the figure's data were copied (`__azExportStill`): the user goes on while the copy is drawn
  */
-export async function settleExportFigure(graph, source) {
+export async function settleExportFigure(graph, source, still) {
     // the saved view's ranges again when a step moved the axes by a pixel or more: the saved rectangle is the input each time
     let seen = lengths(graph);
     const ranges = async () => {
         const now = lengths(graph);
         if (Math.abs(now[0] - seen[0]) < 1 && Math.abs(now[1] - seen[1]) < 1) return;
-        await step(source, '__azExportRanges', graph, 'ranges');
+        await step(source, '__azExportRanges', graph, 'ranges', still);
         seen = lengths(graph);
     };
     for (let round = 0; round < LEGEND_ROUNDS; round++) {
@@ -50,8 +51,8 @@ export async function settleExportFigure(graph, source) {
         if (!await settleBelowLegend(graph)) break;      // the columns again only when the legend below moved
     }
     await ranges();
-    await step(source, '__azExportBounds', graph, 'bounds');
+    await step(source, '__azExportBounds', graph, 'bounds', still);
     await ranges();
-    await step(source, '__azExportScaleBar', graph, 'scale bar');
-    await step(source, '__azExportMarkers', graph, 'point size and opacity');
+    await step(source, '__azExportScaleBar', graph, 'scale bar', still);
+    await step(source, '__azExportMarkers', graph, 'point size and opacity', still);
 }

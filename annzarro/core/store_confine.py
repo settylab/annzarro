@@ -21,7 +21,10 @@ import threading
 import time
 from typing import Any, Callable, Optional, Sequence
 
+from annzarro.utils.real_place import real_place
+
 REFUSAL = "refusing to read outside the data folders"
+NOT_TOLD = "not read: where this file lies could not be told"
 
 _lock = threading.Lock()
 _active = False
@@ -39,8 +42,12 @@ class StoreEscapeError(PermissionError):
 
     own_words = True            # user_error.client_text
 
-    def __init__(self):
-        super().__init__(REFUSAL)
+    def __init__(self, words=REFUSAL):
+        super().__init__(words)
+
+
+class SomeRoots(tuple):
+    """What ``roots_fn`` gives while the place of one data folder cannot be told: it counts for this once and is not kept."""
 
 
 def configure(follow_symlinks_outside: bool, roots_fn: Optional[Callable[[], Sequence[str]]]) -> None:
@@ -67,7 +74,9 @@ def _roots() -> Sequence[str]:
         return roots
     fn = _roots_fn
     try:
-        roots = tuple(os.path.realpath(r) for r in (fn() if fn else ()))
+        found = fn() if fn else ()
+        now = 0.0 if isinstance(found, SomeRoots) else now
+        roots = tuple(os.fspath(r) for r in found)      # real paths: not looked at here again, one of them may lie on a disk that is silent
     except Exception:
         roots = ()                                      # fail closed: nothing is inside
     _roots_cache = (now, roots)
@@ -82,9 +91,15 @@ def inside_data_folders(real: str) -> bool:
 
 
 def check_real(path) -> str:
-    """The realpath of ``path`` when the confinement is off or it lies inside the data folders; else StoreEscapeError."""
-    real = os.path.realpath(os.fspath(path))
-    if _active and not inside_data_folders(real):
+    """The realpath of ``path`` when the confinement is off or it lies inside the data folders; else StoreEscapeError.
+    With the confinement on, a path whose place cannot be told counts as outside."""
+    if not _active:
+        return os.path.realpath(os.fspath(path))
+    try:
+        real = real_place(path)
+    except OSError as exc:
+        raise StoreEscapeError(NOT_TOLD) from exc
+    if not inside_data_folders(real):
         raise StoreEscapeError()
     return real
 
@@ -411,36 +426,31 @@ def _zarr3() -> bool:
 
 def store_class():
     """The local store class to build on: zarr's own (``LocalStore``, ``DirectoryStore``) while the confinement is off, so the
-    default path has none of this module in it; the confined subclass while it is on."""
+    default path has none of this module in it; the confined subclass while it is on. Either says when an array is lost (``lost_arrays``)."""
+    from .lost_arrays import telling
     if _zarr3():
-        if not _active:
-            from zarr.storage import LocalStore
-            return LocalStore
-        return _zarr3_class()
+        from zarr.storage import LocalStore
+
+        from .unconsolidated import own_members
+        return telling(own_members(_zarr3_class() if _active else LocalStore))
     if not _active:
         from zarr.storage import DirectoryStore
-        return DirectoryStore
-    return _zarr2_class()
+        return telling(DirectoryStore)
+    return telling(_zarr2_class())
 
 
 def local_store(path, read_only: bool = True) -> Any:
     """A store over the local directory ``path``: zarr's own while the confinement is off, else one that refuses a key resolving
-    outside the data folders."""
+    outside the data folders. Every local path goes to zarr through here."""
     cls = store_class()
     return cls(str(path), read_only=read_only) if _zarr3() else cls(str(path))
-
-
-def store_arg(path, read_only: bool = True) -> Any:
-    """What to hand ``zarr.open_group`` for the local store at ``path``: the plain path while the confinement is off (zarr builds
-    its own store, exactly as it always did), the confined store while it is on."""
-    return local_store(path, read_only) if _active else str(path)
 
 
 def open_array(root, array_dir: Optional[str] = None):
     """The zarr array at ``array_dir`` (default: ``root`` itself) of the store at ``root``, read-only, confined to ``root``."""
     import zarr
     if not _active:
-        return zarr.open_array(os.fspath(array_dir if array_dir is not None else root), mode="r")
+        return zarr.open_array(store=local_store(root if array_dir is None else array_dir), mode="r")
     store = local_store(root)
     rel = "" if array_dir is None else os.path.relpath(os.fspath(array_dir), os.fspath(root)).replace(os.sep, "/")
     if rel in ("", "."):

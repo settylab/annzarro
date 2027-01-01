@@ -24,6 +24,7 @@
  *
  * Pure, so Node tests cover it.
  */
+import { SHADES, shadesFactor } from './shades.js';
 import { VOCABULARY } from './vocabulary.js';
 import { normalizeBinning, effectiveBinning, levelLabels } from './binning.js';
 import { RESERVED, parseLevelId } from './level-id.js';
@@ -121,7 +122,7 @@ function normalizeGroupOverrides(raw, bad, offKeys = []) {
 }
 
 /**
- * A `colors` field in its stored form: `{palette?, overrides?, start?}` of a factor (`start`: the colour of the default palette its first level takes, 1 to 63, chosen when the factor was added), `{by?, palette?}` of a grouping. Invalid parts are
+ * A `colors` field in its stored form: `{palette?, overrides?, start?}` of a factor (`start`: the colour of the default palette its first level takes, 1 to 63, chosen when the factor was added), `{by?, palette?}` of a grouping (`grouping`: its factors, else false; `by`: a factor's place, or 'shades', which needs two categorical factors). Invalid parts are
  * dropped and reported, a default (`by: 'own'`, an empty palette or map) is not stored, unknown fields are kept; null
  * when nothing is left.
  */
@@ -132,8 +133,7 @@ function normalizeColors(raw, bad, field, grouping) {
     }
     const out = {};
     if (grouping && raw.by !== undefined && raw.by !== 'own') {
-        if (Number.isInteger(raw.by) && raw.by >= 0) out.by = raw.by;
-        else bad(`${field}.by`, 'bad_colors');
+        if (raw.by === SHADES ? shadesFactor(grouping) >= 0 : Number.isInteger(raw.by) && raw.by >= 0) out.by = raw.by; else bad(`${field}.by`, 'bad_colors');
     }
     if (raw.palette !== undefined && raw.palette !== '') {
         if (typeof raw.palette === 'string') out.palette = raw.palette;
@@ -296,7 +296,7 @@ export function normalizeGrouping(raw) {
         else if (raw.clip !== 10) out.clip = raw.clip;
     }
     if (raw.colors !== undefined) {
-        const colors = normalizeColors(raw.colors, bad, 'colors', true);
+        const colors = normalizeColors(raw.colors, bad, 'colors', out.partitionings);
         if (colors) out.colors = colors;
     }
     const offKeys = [];

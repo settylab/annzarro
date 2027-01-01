@@ -205,13 +205,13 @@ def test_dataset_colors_stays_offered_after_default_colors_in_a_cell_plot(server
     _run(server, CELL, cfg, lambda page, _mode: _round_trip(page, CELL, STORED_OBS))
 
 
-def test_the_default_strip_explains_its_smaller_blocks(server):
-    """The last blocks of the default's strip, smaller and after a gap, are generated colors; the flyout says so (its text is the button's description, read out by a screen reader)."""
+def test_the_default_strip_says_how_many_colors_there_are_and_how_many_are_checked(server):
+    """The strip shows the first 20 of the 64; the button's name and the flyout (its description, read out by a screen reader) say the rest."""
     cfg = {"x": {"type": "varm", "key": "X_pca", "column": "0"}, "y": {"type": "varm", "key": "X_pca", "column": "1"},
            "color": {"type": "var", "key": "plain", "column": ""}}
 
     def check(page, _mode):
         _state(page, GENE, large=False)
         said = page.evaluate("(pid) => { const b = document.getElementById(`category-palette-button-${pid}`); return b.getAttribute('aria-label') + ' | ' + document.getElementById(b.getAttribute('aria-describedby')).textContent; }", GENE)
-        assert "Default colors" in said and "smaller blocks" in said and "generated" in said, said
+        assert "Default colors, 64 colors, the first 24 colorblind-checked" in said and "generated" not in said, said
     _run(server, GENE, cfg, check)

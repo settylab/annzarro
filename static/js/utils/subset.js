@@ -33,7 +33,7 @@
  */
 
 import { carryNote } from './subset-carry.js';
-import { emptyEntryCondition } from './search-builder.js';
+import { emptyEntryCondition, oneLine } from './search-builder.js';
 
 /** Ops the server accepts, with the label the dialog shows. */
 export const SUBSET_OPS = [
@@ -60,20 +60,22 @@ export const SUBSET_OPS = [
 export const isNumberType = (type) => /^(u?int|float)\d*$|^nullable-(int|float)/i.test(String(type || ''));
 
 /**
- * The operators the dialog offers for a column of obs `type` (columns_info): the list and text operators for a categorical, string or
- * boolean column, the number operators and "between" for a numeric one, "is empty" and "is not empty" for both. A column of unknown type
+ * The operators the dialog offers for a column of obs `type` (columns_info): the list and text operators for a categorical or string
+ * column, the list operators for a boolean one, the number operators and "between" for a numeric one, "is empty" and "is not empty" for both. A column of unknown type
  * is offered every operator. The server sorts conditions by this kind too (the carry report's `kind` reason).
  * @param {string} [type]
  * @param {boolean} [numericLevels] - a category column whose levels are all numbers
+ * @param {boolean} [yesNo] - a column whose levels are true and false, whatever its type: no text operators, as for a boolean type
  * @returns {Array<{op: string, label: string, kind: string}>}
  */
-export function opsFor(type, numericLevels = false) {
+export function opsFor(type, numericLevels = false, yesNo = false) {
     const t = String(type || '');
-    if (!t) return SUBSET_OPS;
+    const truths = yesNo || /bool/i.test(t);
+    if (!t && !truths) return SUBSET_OPS;
     const numeric = isNumberType(t);
     // a category column whose levels all read as numbers (clusters 0 to 12) takes the number operators too, as the server does
     const fits = SUBSET_OPS.filter(o => numeric ? o.kind === 'number' || o.kind === 'range'
-        : o.kind === 'text' || o.kind === 'string' || (numericLevels && (o.kind === 'number' || o.kind === 'range')));
+        : o.kind === 'text' || (o.kind === 'string' && !truths) || (numericLevels && (o.kind === 'number' || o.kind === 'range')));
     return [...fits, ...SUBSET_OPS.filter(o => o.kind === 'none')];
 }
 
@@ -242,6 +244,9 @@ function intentHeldBack(intent, applied) {
     return names.length ? `Your filter also names ${andList(names)}; it applies again on a dataset that has it.` : '';
 }
 
+/** Said of "=" and "≠" that read names as numbers (a choice made by 0.9.12 from a table's filter): 1.1 is then 1.10 too. */
+export const asNumber = (c) => (c.as === 'number' && (c.op === '==' || c.op === '!=') ? ' (as a number)' : '');
+
 /** "cluster in {3, 5}" etc., for the header and the widget. */
 export function describeCondition(c) {
     if (c.any || c.all) {
@@ -259,7 +264,7 @@ export function describeCondition(c) {
     }
     if (c.op === 'between') return `${c.value[0]} ≤ ${c.col} ≤ ${c.value[1]}`;
     const label = (SUBSET_OPS.find(o => o.op === c.op) || {}).label || c.op;
-    return `${c.col} ${label} ${c.value}`;
+    return `${c.col} ${label} ${c.value}${asNumber(c)}`;
 }
 
 /**
@@ -394,11 +399,13 @@ const STRING_CONDITIONS = {
  * @param {Array<{type: string, key: string, column?: string}>} columns - the table's columns
  * @param {(column: Object) => string} columnKey - getColumnKey from table-data.js
  * @param {Set<string>} [booleanCols] - obs columns holding booleans (shown as Yes/No)
- * @param {Set<string>} [textCols] - obs columns not stored as numbers: the table reads one whose values are all numbers as numbers
+ * @param {(col: string) => ?string[]|undefined} [namesOf] - the names of an obs column as the dataset has them, null for one of numbers: what "Equals"
+ *   and "Not" compare, whatever type the condition has. Undefined: not told, the condition's type says it
  * @param {Set<string>} [oddDays] - obs columns with a value that is not a day as YYYY-MM-DD: the table compares days, the server their text
+ * @param {(crit: Object) => string} [refused] - why the table refuses a condition, '' for one it takes
  * @returns {{where: Array, unsupported: string[]}}
  */
-export function searchBuilderToWhere(details, columns, columnKey, booleanCols = new Set(), textCols = new Set(), oddDays = new Set()) {
+export function searchBuilderToWhere(details, columns, columnKey, booleanCols = new Set(), namesOf = () => undefined, oddDays = new Set(), refused = () => '') {
     const unsupported = [];
     const byKey = new Map((columns || []).map(c => [columnKey(c), c]));
 
@@ -409,10 +416,13 @@ export function searchBuilderToWhere(details, columns, columnKey, booleanCols = 
             unsupported.push(`${label} (only obs columns can filter the subset)`);
             return null;
         }
+        const why = refused(crit);
+        if (why) { unsupported.push(why); return null; }
         const col = column.key;
         const cond = emptyEntryCondition(crit) || crit.condition;      // N/A picked in a list is "empty", not the number 0
         const values = Array.isArray(crit.value) ? crit.value : [];
-        const isNum = crit.type === 'num' || crit.type === 'num-fmt' || crit.type === 'html-num';
+        const names = namesOf(col);
+        const isNum = names === null || (/^(html-)?num|^az-num$/.test(crit.type) && !(names && (cond === '=' || cond === '!=')));
         const isBool = booleanCols.has(col);
         if (cond === 'null' || cond === '!null') {
             if (isBool) {
@@ -427,12 +437,10 @@ export function searchBuilderToWhere(details, columns, columnKey, booleanCols = 
                     unsupported.push(`${label} ${cond} (not all its dates are written as YYYY-MM-DD)`);
                     return null;
                 }
-                let v = values[0];
-                if (isBool) v = { yes: 'true', no: 'false' }[String(v).toLowerCase()] ?? v;
-                if (cond === '=') return { col, op: 'in', values: [String(v)] };
-                // "Not" in the table keeps a cell without a value in a text column, where it is empty text, and not in a date column
-                const not = { col, op: 'not_in', values: [String(v)] };
-                return crit.type === 'date' ? { all: [not, { col, op: 'not_empty' }] } : { any: [not, { col, op: 'empty' }] };
+                const v = String(values[0]);
+                const stored = isBool ? [{ yes: 'true', no: 'false' }[v.toLowerCase()] ?? v] : (names || []).filter((name) => oneLine(name) === oneLine(v));
+                const asked = stored.length ? stored : [v];
+                return { col, op: cond === '=' ? 'in' : 'not_in', values: asked };
             }
             if (STRING_CONDITIONS[cond]) {
                 const text = values.length ? String(values[0]) : '';
@@ -450,8 +458,8 @@ export function searchBuilderToWhere(details, columns, columnKey, booleanCols = 
             return null;
         }
         const nums = values.map(Number);
-        const read = textCols.has(col) ? { as: 'number' } : {};
-        if (read.as && crit.type !== 'num') {
+        const read = names ? { as: 'number' } : {};
+        if (names && crit.type !== 'num') {
             unsupported.push(`${label} ${cond || ''} (numbers stored as text with other signs, such as % or a comma)`);
             return null;
         }
@@ -487,10 +495,11 @@ export function searchBuilderToWhere(details, columns, columnKey, booleanCols = 
                 if (inner.length) items.push(crit.logic === 'OR' && inner.length > 1 ? { any: inner } : (inner.length > 1 ? { all: inner } : inner[0]));
                 continue;
             }
+            if (!crit) unsupported.push('a condition that cannot be read');
             const one = crit ? leaf(crit) : null;
             if (one && one[logic]) {
                 items.push(...one[logic]);
-            } else if (one && (one.any || one.all) && level > MAX_GROUP_DEPTH) {
+            } else if (one?.any && level > MAX_GROUP_DEPTH) {
                 unsupported.push(`${crit.data || crit.origData} ${crit.condition} (in a group of conditions nested this deep)`);
                 lost = true;
             } else if (one) items.push(one); else lost = true;

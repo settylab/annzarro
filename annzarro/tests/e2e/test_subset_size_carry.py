@@ -214,7 +214,9 @@ def test_a_reload_keeps_the_size_a_fresh_visit_and_close_all_forget_it(stores):
         # changes the size
         for view, count in (({"v": 1}, "30,000"), ({"v": 1, "subset": {"n": 5000, "seed": 2}}, "5,000 of 30,000")):
             enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+            page.evaluate("() => { window.__before = true; }")
             page.goto(f"{base}/?dataset_path={large_b}#view={enc}")
+            page.wait_for_function("() => !window.__before", timeout=30_000)      # only the part behind the # differs the second time: the page loads itself anew
             wait_for_open(page, large_b)
             _wait_count(page, count)
             assert _kept(page) == SIZE

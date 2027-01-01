@@ -9,6 +9,9 @@ import { getColumnKey } from '../../utils/column-key.js';
 import { middleEllipsis } from '../../utils/plot-titles.js';
 import { noDatasetScreenHtml } from '../../utils/no-dataset-screen.js';
 
+/** Why there is no CSV: the button is on only while a table stands that can answer it (table-score-ui.js). */
+export const NO_TABLE = 'Available when the table is shown';
+
 /**
  * A column's name in a card: at most 34 characters, shortened in the middle so the distinguishing end stays visible.
  * @param {string} name
@@ -46,9 +49,11 @@ export function createTablePanelStructure(container, id, settings = {}, rows = '
             <div class="table-container" id="table-container-${id}"></div>
         </div>
     `;
-    container.querySelector(`#export-csv-${CSS.escape(id)}`)?.addEventListener('click', () => {
-        document.dispatchEvent(new CustomEvent('exportTableToCsv', { detail: { id } }));
-    });
+    const csv = container.querySelector(`#export-csv-${CSS.escape(id)}`);
+    if (csv) {
+        Object.assign(csv, { disabled: true, title: NO_TABLE });
+        csv.addEventListener('click', () => { document.dispatchEvent(new CustomEvent('exportTableToCsv', { detail: { id } })); });
+    }
 
     createFilterBar(id, rows, { after: container.querySelector(`#columns-btn-${CSS.escape(id)}`), line: container.querySelector('.az-filter-line') });
 

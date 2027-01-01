@@ -27,7 +27,7 @@ from annzarro.tests.browser.test_gene_score_plots import (  # noqa: E402,F401
 from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.table_columns import NEXT_TASK, SURFACE, add_column, apply_columns, listed, open_columns, open_line, pick_method  # noqa: E402
-from annzarro.tests.browser.table_filter import search  # noqa: E402
+from annzarro.tests.browser.table_filter import open_filter, search  # noqa: E402
 
 T = '.tile[data-tile-id="cell-table-T"]'
 TID = "cell-table-T"
@@ -445,6 +445,29 @@ def test_export_writes_the_score_column_when_it_is_ready(page, served, tmp_path)
     assert len(row["c10"][2].split(".")[1]) > 4, "full precision, as the data has it: " + row["c10"][2]
 
 
+def test_no_export_while_a_score_that_came_waits_for_the_filter_to_be_typed(page, served, tmp_path):
+    files = []
+    page.on("download", lambda d: files.append(d))
+    _slow(page, "auto", 3)
+    _open(page, served, table=_table(searchBuilderConfig={"logic": "AND", "criteria": [_criterion(">", 49.5)]}))
+    until(page, "() => window.__ctls.length === 1")
+    page.click(f"{open_filter(page, TID)} .az-filter-search input")
+    page.keyboard.type("c")
+    _finish(page, 0)
+    until(page, "([s, t]) => document.querySelector(s)?.textContent.includes(t)", [f"{BOX} .az-score-held-note", "Rows appear when you stop editing the filter."])
+    button = page.locator(f"#export-csv-{TID}")
+    assert button.is_disabled() and "Filter on 'T cell score' not applied yet." in button.get_attribute("title")
+    page.evaluate("(id) => document.dispatchEvent(new CustomEvent('exportTableToCsv', { detail: { id } }))", TID)      # as a script asks
+    until(page, "() => /Not downloaded/.test(document.body.innerText)")
+    page.keyboard.press("Escape")
+    until(page, "(box) => !document.querySelector(box).classList.contains('az-score-held')", BOX)
+    assert files == [], "no file without the rows of the filter"
+    with page.expect_download() as info:
+        button.click()
+    info.value.save_as(str(tmp_path / "t.csv"))
+    assert len((tmp_path / "t.csv").read_text().strip().splitlines()) == 11, "c50 to c59 under the header"
+
+
 def test_export_writes_two_score_columns_of_one_source_with_their_full_headers(page, served, tmp_path):
     counts = {**MEAN_COL, "layer": "counts"}
     _open(page, served, table=_table(columns=(SCORE_COL, counts)), sig=_sig(layers=["X", "counts"]))
@@ -691,8 +714,7 @@ def test_new_cells_keep_the_table_and_the_column_asks_for_its_own_score(page, se
     page.evaluate("""(box) => { const dt = $(box + ' .dataTables_scrollBody table').DataTable(); dt.page.len(10).draw(); dt.order([1, 'desc']).draw(); }""", BOX)
     _set_subset(page, True, 30)
     until(page, "() => window.__ctls.length === 2")
-    until(page, "(box) => document.querySelectorAll(box + ' .dataTables_scrollBody tbody tr').length > 0", BOX)
-    assert _api(page, "dt.rows().count()") == 30
+    until(page, "(box) => $(box + ' .dataTables_scrollBody table').DataTable().rows().count() === 30", BOX)
     assert _headers(page)[2] == "T cell score (computing)", "the old score is for the other cells"
     assert set(_column(page, 2)) == {"computing\u2026"}
     assert _api(page, "dt.page.len()") == 10 and _api(page, "dt.order()[0][0]") == 1, "the table was kept, not rebuilt"

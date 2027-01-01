@@ -10,6 +10,10 @@
  * next pointer move with no button down: the capture is dropped and a mouseup is sent to the canvas, so the scene is never left
  * dragging. Only a primary press (left or right button) on a canvas of a graph with a 3D scene captures: the modebar, 2D plots and their lasso and box
  * select are not touched.
+ *
+ * A press only sets the place a drag starts at. The camera turns, pans or zooms by the way from the last place it heard of at EVERY event with
+ * a button down, the press too, and that place is old where the pointer came unseen: from another program (Plotly then takes the plot's corner),
+ * from under a dialog, or from outside with the button held. So it goes that way only between two events with the same buttons, and never at a press.
  */
 
 let installed = false;
@@ -62,6 +66,20 @@ export function captureSceneDrags() {
         window.addEventListener('pointercancel', onEnd, true);
         canvas.addEventListener('lostpointercapture', onLost);
     }, true);
+
+    let buttons = new WeakMap();           // a scene's camera -> the buttons of the last mouse event there, since the window has the focus
+    const onMouse = (ev) => {
+        const gd = ev.target && ev.target.closest && ev.target.closest('.js-plotly-plot'), fl = (gd && gd._fullLayout) || {};
+        for (const k of Object.keys(fl)) {
+            const scene = /^scene\d*$/.test(k) && fl[k] && fl[k]._scene, camera = scene && scene.camera;
+            if (!camera || !scene.container || !scene.container.contains(ev.target)) continue;
+            if (ev.type === 'mousedown' || buttons.get(camera) !== ev.buttons) camera._lastX = camera._lastY = -1;       // "none": it takes this place, and moves nothing
+            buttons.set(camera, ev.buttons);
+        }
+    };
+    // all that Plotly's camera listens to, and heard before it
+    for (const type of ['mousedown', 'mousemove', 'mouseup', 'mouseover', 'mouseout']) root.addEventListener(type, onMouse, true);
+    if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('blur', () => { buttons = new WeakMap(); });
 }
 
 // Installed on import: every module that draws a plot reaches this file through plot-make-helper.js, so no draw path has to ask.

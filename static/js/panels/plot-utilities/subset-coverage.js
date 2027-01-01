@@ -3,7 +3,7 @@
  */
 import { DataManager } from '../../data-manager.js';
 import { outsideDetail } from '../../utils/subset.js';
-import { Coverage } from '../../utils/coverage.js';
+import { Coverage, GAP, exactCount } from '../../utils/coverage.js';
 
 /**
  * A cell panel's coverage with the cells the subset (or its part) does not
@@ -26,4 +26,19 @@ export function withSubsetCoverage(coverage, unit = 'cells') {
 export function emptySubsetCoverage(unit = 'cells') {
   const subset = DataManager.getSubset();
   return unit === 'cells' && subset && subset.n === 0 ? withSubsetCoverage(Coverage.complete(0, unit)) : null;
+}
+
+/**
+ * A Gene Plot's series, one value per gene, of a source made over the cells shown (utils/source-registry.js `readsCellSubset`): where these are a part
+ * of the dataset's, a line in the strip and in the image says so.
+ * @param {{coverage: Coverage}} series
+ * @param {{readsCellSubset?: boolean}} provider
+ * @param {string} unit  what the plot draws: 'cells' or 'genes'
+ */
+export function saysItsCells(series, provider, unit) {
+  const subset = DataManager.getSubset(), { coverage } = series;
+  if (unit !== 'genes' || provider.readsCellSubset !== true || !DataManager.getCellsNotInSubset()) return series;
+  const detail = `Statistics over cells use only cells that are shown (${exactCount(subset.n)} of ${exactCount(subset.n_total)} cells are shown)`;
+  return { ...series, coverage: new Coverage({ shown: coverage.shown, total: coverage.total, unit: coverage.unit, role: coverage.role,
+    gaps: [...coverage.gaps, { reason: GAP.SAMPLED, kind: 'points', detail, hides: false }] }) };
 }

@@ -18,7 +18,7 @@ IN = {"dataset_path": "in.zarr"}
 
 
 def document(**fields):
-    return {"name": "mine", "dataset": "in.zarr", "view": {}, **fields}
+    return {"name": "mine", "dataset": "in.zarr", "view": {}, "overwrite": True, **fields}
 
 
 #: Every way a request names a dataset or a folder.

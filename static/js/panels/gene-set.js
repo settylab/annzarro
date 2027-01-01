@@ -49,9 +49,9 @@ import { xrefsOf } from './gene-set-utilities/services/mygene.js';
 import {
     detectIdType, geneRecord, geneLinks, geneLink, setLinks, defaultColumns, columnChoices, linksCsv, resourceById, stripVersion
 } from './gene-set-utilities/links.js';
-import {
-    speciesOf, speciesLabel, searchSpecies, remoteSpeciesSearch, learnSpecies, speciesFromIds, speciesFromText, UNS_SPECIES_KEYS
-} from './gene-set-utilities/species.js';
+import { speciesOf, speciesLabel, searchSpecies, remoteSpeciesSearch, learnSpecies, speciesFromIds, speciesFromText,
+    UNS_SPECIES_KEYS } from './gene-set-utilities/species.js';
+import { goesByNumbers } from '../utils/numbered-axes.js';
 import { NO_GENES, GAP_OF, STATUS_WORD, hasSent } from './gene-set-words.js';
 registerAll();
 
@@ -273,7 +273,7 @@ const GeneSetPanel = (function() {
         /** A gene's value in the ID column, as stored. */
         function rawIdOf(name) {
             if (!name) return null;
-            if (idCol() === '_index') return name;
+            if (idCol() === '_index') return goesByNumbers('genes') ? '' : name;        // a number is no gene's id
             const id = _ids && _ids.byName.get(name);
             return id ? id.trim() : null;
         }
@@ -509,9 +509,9 @@ const GeneSetPanel = (function() {
             const sel = readTableSelection(table, { open, geneNames: _genes });
             // A restored closed table has only its configuration: ask the resolver, as a plot does
             // (utils/table-resolver.js); it builds the selection in the background when it may
-            let said = null;
-            if (sel.status === 'closed-unknown') {
-                const status = TableResolver.need(tf, _id);
+            let said = null, held = sel.status === 'waiting' ? TableResolver.gate(tf) : null;      // an open one says why when it is refused
+            if (sel.status === 'closed-unknown' || held?.state === 'refused' || held?.state === 'failed') {
+                const status = held || TableResolver.need(tf, _id);
                 if (status.state !== 'ready' && status.state !== 'idle' && status.state !== 'missing') {
                     said = { state: status.state, ...describeUnresolved(status, sel.title, titleOf) };
                 }
@@ -650,8 +650,8 @@ const GeneSetPanel = (function() {
             if (!DataManager.isDatasetLoaded()) return 'no-dataset';
             if (!_settings.tableFilter || _settings.tableFilter === 'none') return 'no-source';
             if (_source.status === 'missing') return 'no-source';
-            if (_source.status === 'waiting') return 'waiting';
             if (_source.said) return _source.said.state === 'building' || _source.said.state === 'waiting' ? 'waiting' : 'resolver';
+            if (_source.status === 'waiting') return 'waiting';
             if (_source.status === 'closed-unknown') return 'closed-unknown';
             if (idCol() !== '_index' && _ids && _ids.error) return 'ids';
             if (_source.count === 0) return 'empty';
@@ -1199,14 +1199,14 @@ const GeneSetPanel = (function() {
                 if (none) barActions.appendChild(barButton('Add Gene Table', () => PanelManager.createPanelNextTo('gene-table', _id), 'btn-outline-primary az-empty-action'));
             }
             else if (g === 'waiting' && _source.said) {
-                text = `${_source.said.text.replace(/ No cells are drawn[^.]*\./, '')}`;
+                text = `${_source.said.text.replace(/ No (cells|genes) are drawn[^.]*\./, '')}`;
                 for (const [action, label] of _source.said.actions) {
                     if (action === 'cancel-filter') barActions.appendChild(barButton(label, () => TableResolver.cancel(_settings.tableFilter), 'btn-outline-secondary'));
                 }
             }
             else if (g === 'resolver') {
                 tone = 'stale';
-                text = _source.said.text.replace(/ No cells are drawn[^.]*\./, '');
+                text = _source.said.text.replace(/ No (cells|genes) are drawn[^.]*\./, '');
                 for (const [action, label] of _source.said.actions) {
                     if (action === 'build-filter') barActions.appendChild(barButton(label, () => TableResolver.accept(_settings.tableFilter)));
                     else if (action === 'retry-filter') barActions.appendChild(barButton(label, () => TableResolver.retry(_settings.tableFilter)));

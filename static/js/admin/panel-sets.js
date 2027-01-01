@@ -4,9 +4,10 @@
  *
  * Selecting rows offers "reassign to" a user and "delete". With the table
  * filtered to one owner, "reassign all of their sets" moves every set they
- * own, including the ones not on this page. Delete asks for a second click.
+ * own, including the ones not on this page. Delete asks; Cancel stands where it was pressed, so a second click there gives nothing.
  */
 
+import { answerButton } from '../ui/card-dialog.js';
 import { h, setChildren } from './dom.js';
 import { formatBytes, formatCount, formatTimestamp, quotaLevel, quotaPercent } from './admin-format.js';
 
@@ -46,23 +47,23 @@ export function deleteMessage(reply) {
 let el = null;
 let apiRef = null;
 let toast = () => {};
-const state = { owner: '', offset: 0, text: '', selected: new Set(), target: '', confirming: false, users: [] };
+const state = { owner: '', offset: 0, text: '', selected: new Set(), target: '', confirming: 0, users: [] };      // confirming: how wide the button was that asked; 0: nothing is asked
 
 async function run(action, done) {
     try {
         const reply = await action();
         done(reply);
         state.selected = new Set();
-        state.confirming = false;
+        state.confirming = 0;
         await load();
     } catch (e) {
         toast(e.message || String(e), 'danger', 0);
-        state.confirming = false;
+        state.confirming = 0;
         await load().catch(() => {});
     }
 }
 
-const controls = { reassign: null, reassignAll: null, owned: null };
+const controls = { reassign: null, reassignAll: null, owned: null, cancel: null, ask: null };
 
 /** Enable the reassign buttons for the current selection and target without redrawing (typing keeps focus). */
 function syncActions() {
@@ -79,7 +80,7 @@ function actionBar(data) {
     const users = h('input', {
         type: 'text', class: 'form-control form-control-sm w-auto', 'aria-label': 'Reassign to', id: 'ps-target', 'data-not-setting': true,
         placeholder: 'Reassign to user', list: 'ps-users', autocomplete: 'off', value: state.target,
-        oninput: (e) => { state.target = e.target.value.trim(); syncActions(); },
+        oninput: (e) => { state.target = e.target.value.trim() ? e.target.value : ''; syncActions(); },
     });
     parts.push(h('datalist', { id: 'ps-users' }, known.map((u) => h('option', { value: u }))));
     parts.push(users);
@@ -103,20 +104,25 @@ function actionBar(data) {
         parts.push(controls.reassignAll);
     }
     if (state.confirming) {
-        parts.push(h('button', {
+        const yes = h('button', {
             type: 'button', class: 'btn btn-sm btn-danger', id: 'ps-delete-confirm',
             text: `Delete ${formatCount(count)} for good`,
-            onclick: () => run(() => apiRef.panelSets.remove([...state.selected]), (r) => toast(deleteMessage(r), 'success')),
-        }), h('button', {
-            type: 'button', class: 'btn btn-sm btn-outline-secondary', text: 'Cancel',
-            onclick: () => { state.confirming = false; render(data); },
-        }));
+            onclick: () => { if (answer.counts()) run(() => apiRef.panelSets.remove([...state.selected]), (r) => toast(deleteMessage(r), 'success')); },
+        });
+        const answer = answerButton(yes);
+        answer.ask(true);
+        controls.cancel = h('button', {
+            type: 'button', class: 'btn btn-sm btn-outline-secondary', id: 'ps-delete-cancel', text: 'Cancel', style: `min-width: ${state.confirming}px`,
+            onclick: () => { state.confirming = 0; render(data); controls.ask.focus(); },
+        });
+        parts.push(controls.cancel, yes);
     } else {
-        parts.push(h('button', {
+        controls.ask = h('button', {
             type: 'button', class: 'btn btn-sm btn-outline-danger', id: 'ps-delete', disabled: !count,
             text: count ? `Delete ${formatCount(count)} selected` : 'Delete selected',
-            onclick: () => { state.confirming = true; render(data); },
-        }));
+            onclick: () => { state.confirming = Math.ceil(controls.ask.offsetWidth) || 1; render(data); controls.cancel.focus(); },
+        });
+        parts.push(controls.ask);
     }
     return h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-2', id: 'ps-actions' }, parts);
 }
@@ -125,7 +131,7 @@ function toolbar(data) {
     const owners = (data.usage || []).map((u) => u.owner).filter(Boolean);
     const filter = h('select', {
         class: 'form-select form-select-sm w-auto', 'aria-label': 'Show owner', id: 'ps-owner', 'data-not-setting': true,
-        onchange: (e) => { state.owner = e.target.value; state.offset = 0; state.selected = new Set(); state.confirming = false; load(); },
+        onchange: (e) => { state.owner = e.target.value; state.offset = 0; state.selected = new Set(); state.confirming = 0; load(); },
     }, h('option', { value: '', text: 'All owners' }), owners.map((o) => h('option', { value: o, text: o })));
     filter.value = state.owner;
     const search = h('input', {
@@ -160,7 +166,7 @@ function setTable(data) {
         checked: shown.length > 0 && shown.every((s) => state.selected.has(s.name)),
         onchange: (e) => {
             for (const s of shown) { if (e.target.checked) state.selected.add(s.name); else state.selected.delete(s.name); }
-            state.confirming = false;
+            state.confirming = 0;
             render(data);
         },
     });
@@ -171,7 +177,7 @@ function setTable(data) {
                 checked: state.selected.has(s.name),
                 onchange: (e) => {
                     if (e.target.checked) state.selected.add(s.name); else state.selected.delete(s.name);
-                    state.confirming = false;
+                    state.confirming = 0;
                     render(data);
                 },
             })),
@@ -218,7 +224,7 @@ export default {
         el = target;
         apiRef = api;
         toast = ctx.toast || (() => {});
-        Object.assign(state, { owner: '', offset: 0, text: '', selected: new Set(), target: '', confirming: false });
+        Object.assign(state, { owner: '', offset: 0, text: '', selected: new Set(), target: '', confirming: 0 });
         await load();
     },
     refresh: () => load(),

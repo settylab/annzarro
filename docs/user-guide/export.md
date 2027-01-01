@@ -41,7 +41,8 @@ default, whatever the size of the tile.
    pixels for 1000 and 1000), or exactly that size with **2x resolution** off; an SVG keeps the
    size you set. Automatic point size and opacity are worked out for the export's own plot
    area, so a larger export is as dense as the plot on screen ({doc}`cell-and-gene-plots`); a
-   size or opacity you set is exported as set.
+   size or opacity you set is exported as set. A legend longer than the plot makes the image taller,
+   so that it is whole; `annzarro export` then says how high the image is and how high it was set.
 5. **Transparent background** (under **2x resolution**) is on by default: a PNG, WEBP or SVG leaves the background out, so
    the image has no colour behind the plot and sits on a slide or a web page of any colour. Untick it for an image with the
    plot's own background colour. Only the background goes. Text, axes and grid lines keep the colours you see, so light text

@@ -23,6 +23,7 @@ import { PanelManager } from '../panel-manager.js';
 import { VOCABULARY } from './vocabulary.js';
 import { generateDiscreteColors } from '../panels/plot-utilities/colors.js';
 import { plotColour } from './plot-theme.js';
+import { reportWaiting } from './settle-bus.js';
 import { DataManager } from '../data-manager.js';
 import { Config } from '../config.js';
 import { largeThreshold } from '../panels/plot-utilities/large-plot-controls.js';
@@ -162,6 +163,13 @@ function shownTable(host) {
     for (const { snap } of map.values()) if (snap && snap.table) return snap.table;
     return null;
 }
+
+// a table on its way leaves every cell without a group: nothing is saved of the plot until then. What it read counts only while it still reads
+// that table: a color chosen meanwhile waits for nothing.
+reportWaiting((host) => {
+    const settings = HOSTS.has(host) && hostPanel(host)?.getConfig?.();
+    return settings && [...HOSTS.get(host)].find(([role, { snap }]) => snap.state === 'building' && isTableSetting(settings[role]) && settings[role].key === snap.table)?.[1].snap.title;
+});
 
 actions.register({
     id: PROVIDER,

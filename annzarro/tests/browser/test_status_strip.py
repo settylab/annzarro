@@ -39,6 +39,7 @@ SUBSET = {"n": 50, "seed": 0}
 NAN_ROWS = set(range(0, 200, 10))
 TILE = '.tile[data-tile-id="cell-plot-L"]'
 from annzarro.tests.browser.table_filter import search  # noqa: E402
+from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 
 
 def _free_port():
@@ -175,6 +176,10 @@ STRIP = """() => {
 }"""
 
 
+#: the points the plot draws, the mark of the focused cell apart
+DRAWN = """() => { const gd = document.querySelector('.tile[data-tile-id="cell-plot-L"] .js-plotly-plot');
+    return ((gd && gd.data) || []).filter((t) => t.name !== 'Focused cell').reduce((sum, t) => sum + (t.x || []).length, 0); }"""
+
 def _wait(page, pred, timeout=60):
     t0 = time.time()
     s = None
@@ -259,9 +264,13 @@ def test_each_reason_counted_once_and_undone(server):
 
             # Next part swaps the cells for the next part's: the part advances
             _act(page, "next-part")
-            s = _wait(page, lambda s: s["part"] == "2" and "part 2 of 4" in " ".join(s["chips"]))
-            # (the table filter is still chosen: Hide NaN acts on the table's cells)
-            assert _rows(s) == {"outside": 150, "nan": len([r for r in part1 if 100 <= r < 200 and r in NAN_ROWS])}, s
+            # (the table filter is still chosen: Hide NaN acts on the table's cells). While the table reads the new part, the strip can count
+            # every cell as the table's for under a second (seen in WebKit): asked is the strip that stands, and the points drawn beside it
+            nan1 = len([r for r in part1 if 100 <= r < 200 and r in NAN_ROWS])
+            due = {"outside": 150, "nan": nan1}
+            _wait(page, lambda s: s["part"] == "2" and "part 2 of 4" in " ".join(s["chips"]) and _rows(s) == due and page.evaluate(DRAWN) == 50 - nan1)
+            expect_stays(lambda: _rows(page.evaluate(STRIP)) == due and page.evaluate(DRAWN) == 50 - nan1, "the right number stays, beside the points it counts", page=page, seconds=1.0)
+            assert _sums(page.evaluate(STRIP)) == 50 - nan1
             assert page.evaluate("() => window.__toasts").get("made") == 0, "no toast for any of it"
         finally:
             browser.close()

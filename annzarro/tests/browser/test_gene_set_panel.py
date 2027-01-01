@@ -676,7 +676,7 @@ def test_no_gene_table_says_so_and_binds_to_the_first_one_made(env):
     until(page, "() => !!window.PanelManager.getPanel('gene-set-G')")
     until(page, "() => /No gene table yet/.test(document.querySelector('%s .gs-bar__text').textContent)" % GS)
     assert page.inner_text(f"{GS} .gs-bar button") == "Add Gene Table", "the step still to do, with the button that does it"
-    assert page.inner_text(f"{GS} #gs-source-gene-set-G") == "No gene table yet"
+    assert page.locator(f"{GS} #gs-source-gene-set-G option:checked").text_content() == "No gene table yet"
     assert page.is_disabled(f"{GS} #gs-source-gene-set-G")
     page.evaluate("""() => window.PanelManager.createPanelInLayout('gene-table', {id: 'gene-table-N', title: 'New genes',
         searchText: 'GENE00', columns: [{type: 'var', key: 'gene_name', column: ''}]})""")

@@ -53,7 +53,7 @@ import { coverageOf, groupingInputOf, createGroupingReasons } from './cell-count
 import { colourValues, legendColours, drawnLimits } from './cell-count/colour.js';
 import {
     countReferences, shownConfig, drawOptions, inputNames, shownLabels, followFocus, measureSourceName, levelTotals,
-    isNumericSource, levelCountOf, valueDefaults, rowsOf, viewForX, histogramFallback, pieSlicesAreBins
+    isNumericSource, levelCountOf, valueDefaults, rowsOf, viewForX, histogramFallback, pieSlicesAreBins, colorUse
 } from './cell-count/controls-model.js';
 import {
     AXIS_PREFIX, groupSources, panelOf, isOpen, cycleIds, loadStructure, structureRead, resetStructure, sourceTitleOf
@@ -74,6 +74,7 @@ import { mountPlotOptions } from './plot-utilities/options-popover.js';
 import { exportPlot, copyPlotToClipboard, refuseSave } from './plot-utilities/plot-aesthetics-menu.js';
 import { currentTheme, THEME_EVENT } from '../utils/theme.js';
 import { groupColours } from './plot-utilities/colors.js';
+import { countColourSource } from '../utils/grouping-colours.js';
 import { drawPlot, setStatusTag, clearCoverageNotice } from '../utils/panel-surface.js';
 import { createPlaneZoom } from '../utils/plane-zoom.js';
 import { mountSceneHost } from './plot-utilities/scene-host.js';
@@ -108,14 +109,14 @@ const drawable = (mode) => DRAWN_MODES.includes(mode) || DENSITY_MODES.includes(
 /**
  * The figure's colour bars made by the Cell Plot's builder (plot-utilities/colour-bar.js) from the Cell Plot's default
  * settings: the title along the bar on its right, the same font, thickness, length and position. What the figure sets for
- * itself (the title text, a percent tick format) is kept. Changes the traces in place.
+ * itself (the title text, how small ticks are written) is kept. Changes the traces in place.
  */
 function withSharedColourBars(fig, look) {
     const share = (holder, key) => {
         const bar = holder && holder[key];
         if (!bar) return;
         const own = {};
-        for (const k of ['tickformat', 'tickvals', 'ticktext']) if (bar[k] !== undefined) own[k] = bar[k];
+        for (const k of ['exponentformat', 'tickvals', 'ticktext']) if (bar[k] !== undefined) own[k] = bar[k];
         holder[key] = { ...colourBar({ textColor: look && look.textColor }, bar.title && bar.title.text), ...own };
     };
     for (const trace of fig.data) {
@@ -280,6 +281,8 @@ actions.register({
         let _colourData = null;
         let _drawnLimits = null;         // the color limits the last drawing resolved (Plotly's, an automatic one filled in)
         let _levelColours = [];          // the colors the last drawing gave its levels (its legend's entries)
+        let _paletteSource = 'default';  // whose colours choosing no palette draws: 'dataset', 'grouping' or 'default'
+        let _paletteColours = null;      // unless 'default', the dataset's or the grouping's own colours in the shown levels' order (for the menu's first entry and strip)
         let _drawSerial = 0;
         let _drawDone = null;                   // the promise of the draw last started (a transaction's preview times it)
         /** The kind of figure last drawn (mode and how each axis ticks): a change of it is drawn on a clean plot */
@@ -758,7 +761,7 @@ actions.register({
                 anchor: _controls.optionsButton, kind: TYPE, panelId: _id, config: () => _config,
                 commit, transaction, replace: (next) => { _tx.cancel(); _config = normalizeCountPlot(next).config; changed(); },
                 exportImage: (format, settings) => { if (_dom && _drawing) exportPlot(_dom.plot, format, settings, 'full'); },
-                copyImage: (settings, how) => (_dom && _drawing ? copyPlotToClipboard(_dom.plot, settings, how) : false),
+                copyImage: (settings, how) => (_dom ? copyPlotToClipboard(_dom.plot, settings, how, !!_drawing) : false),
                 plotSize: () => (_dom ? { width: _dom.plot.clientWidth, height: _dom.plot.clientHeight } : {}),
                 csv: downloadCsv, canExport: () => !!_drawing, plot: () => plot,
                 sections: COUNT_SECTIONS, facts: () => (_drawing ? { drawn3d: !!_drawing.is3d, slicesAreBins: pieSlicesAreBins(_config, _infos) } : {}), exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
@@ -792,7 +795,7 @@ actions.register({
                 config: _config, structure: structureRead(), structureVersion: _structureVersion, titleOf: sourceTitleOf,
                 focusedGene: DataManager.getFocusedGene() || null, focusedCell: focusedCellName(),
                 infos: _infos, pushOf: orderPushOf, labelsOf: (field) => _labelMaps[field] || (_levelInfo && _levelInfo.labels && _levelSource && _levelSource.field === field ? _levelInfo.labels : new Map()),
-                isNumeric: page.isNumeric, overOf: (field, load) => overOf(shown(), field, _over, load), groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, drawnLimits: _drawnLimits, drawn: _drawing ? _drawing.config : null, drawnLevels: _drawing && _drawing.levelColours ? { colours: _drawing.levelColours, names: _drawing.levelNames || {} } : null, histogramOf: (field) => (_config[field] ? _bins.of(_config[field]) : null), densityNote: densityNote(), levelsOf, levelsSaid,
+                isNumeric: page.isNumeric, overOf: (field, load) => overOf(shown(), field, _over, load), groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, paletteSource: _paletteSource, paletteColours: _paletteColours, drawnLimits: _drawnLimits, drawn: _drawing ? _drawing.config : null, drawnLevels: _drawing && _drawing.levelColours ? { colours: _drawing.levelColours, names: _drawing.levelNames || {} } : null, histogramOf: (field) => (_config[field] ? _bins.of(_config[field]) : null), densityNote: densityNote(), levelsOf, levelsSaid,
                 valueDefaults: () => valueDefaults(_config, structureRead(), DataManager.getFocusedGene() || null),
                 view3d: view3dState()
             };
@@ -848,6 +851,7 @@ actions.register({
                 _notes = null;
                 _colourData = null;
                 _levelColours = [];
+                _paletteSource = 'default'; _paletteColours = null;
                 _drawnLimits = null;
                 _infos = {};
                 _labelMaps = {};
@@ -935,6 +939,9 @@ actions.register({
                 if (serial === _drawSerial && config === live) root.dataset.drawn = config.mode;
             }, (error) => console.error(`Cell count plot ${_id}:`, error));
             _drawing = { config, table, labels, names, grid, inputs, is3d: in3d, levelColours: fig.levelColours || null, levelNames: fig.levelNames || null, shownOrder: in3d ? null : fig.shownOrder || null };
+            // the coloured factor's colour source, for the Values pop-over's Level palette first entry, by the rules it drew with
+            const colourSrc = countColourSource(config, table, colorUse(config, page.isNumeric).palette, cellGroupType());
+            _paletteSource = colourSrc.first; _paletteColours = colourSrc.available;
             sayCountNames({ id: _id, title: _title, config, grid, table, titleOf: sourceTitleOf, structure: structureRead(), dataset: DataManager.getCurrentDataset(),
                 use: (_, from) => { if (_dom) commit(useNames(_config, from), VOCABULARY.keptNames.undo); } });
             // what Choose levels and the binning control read: each input's axis of the reply, with its cells per level
@@ -1192,7 +1199,7 @@ actions.register({
                 _dom.noData.style.display = 'none';
                 syncControlsWithDataset(_dom.controls, true);
                 resetStructure();
-                _over.clear();
+                _over.clear(); if (_pointsAbort) _pointsAbort.abort(); _points = { key: null, state: 'none' };      // the Cell points are read anew
                 groupSources().sources.contextChanged();
                 return datasetReady();
             }

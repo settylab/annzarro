@@ -164,7 +164,7 @@ def test_all_switches_the_balance_off_and_a_number_brings_it_back(page):
     page.check("#subset-n-all")
     assert page.is_disabled("#subset-balance")
     assert page.input_value("#subset-balance") == ""
-    assert "every cell is shown" in page.inner_text("#subset-balance")
+    assert "every cell is shown" in page.locator("#subset-balance option:checked").text_content()      # Firefox gives no inner text of a closed list
     wait_preview(page, "will be shown")
     assert "text-danger" not in _state(page)
     assert not page.is_disabled("#subset-apply")

@@ -50,6 +50,11 @@ test('every closed panel type comes back, with its configuration', () => {
     assert.equal(table.title, 'Table 1');
 });
 
+test('a view whose every panel is closed gives all of them', () => {
+    const read = normalizeView(view([], { 'cell-plot-5': { id: 'cell-plot-5', title: 'Closed plot' } }));
+    assert.deepEqual(closedPanelsOfView(read, can).closed.map(p => [p.id, p.config.title]), [['cell-plot-5', 'Closed plot']]);
+});
+
 test('open panels are not in the plan', () => {
     const { closed } = closedPanelsOfView(view(['cell-plot-1', 'cell-table-2'], {
         'cell-plot-1': { id: 'cell-plot-1' }, 'cell-table-2': { id: 'cell-table-2' }

@@ -21,6 +21,8 @@ import os
 
 from flask import current_app, jsonify, request
 
+from annzarro.utils.real_place import lasting
+
 from .. import access, confinement, request_body
 from ...core.remote import is_remote_path
 from . import audit, settings
@@ -33,6 +35,8 @@ MAX_PATH_CHARS = 4096
 MAX_EFFECTIVE_STORES = 5000
 DEFAULT_PAGE = 100
 MAX_PAGE = 500
+#: why nothing is said of a grant: a data folder does not answer
+FOLDER_SILENT = "folder_silent"
 
 #: ``kind`` of a grant request. ``stores_in`` expands to one ``store`` grant per store in a folder.
 REQUEST_KINDS = ("dir", "store", "remote", "stores_in")
@@ -43,6 +47,7 @@ GRANT_STATUS = {
     "outside_data_roots": 403, "remote_not_allowed": 403,
     "not_found": 404,
     "already_granted": 409,
+    "not_known": 503,
 }
 
 
@@ -159,6 +164,24 @@ def _policy_overrides(entry):
 
 
 def _access_view(config, username, record, offset, limit):
+    if access.in_time(lambda: (access.grants_of(username, config),)) is None:       # whether the folders answer; the walk below them may take its time
+        return _stored_view(config, username, record)
+    return _full_view(config, username, record, offset, limit)
+
+
+def _stored_view(config, username, record):
+    """The same document from the file alone: which grants count and which stores they hold is not known."""
+    entry = access.entry_of(username, config)
+    stored = bool(access.is_restricted(username, config))
+    restricted = stored and not record.is_admin
+    grants = [{"kind": g.get("kind"), "path": g.get("path"), "real": None, "active": False, "inactive_reason": FOLDER_SILENT,
+               "added_by": g.get("added_by"), "added_at": g.get("added_at")} for g in entry.get("grants") or [] if isinstance(g, dict)]
+    return {"restricted": restricted, "stored_restricted": stored, "is_admin": bool(record.is_admin), "all": not restricted, "grants": grants,
+            "policy_overrides": _policy_overrides(entry), "stores": {"items": [], "total": 0, "offset": 0, "capped": False}, "remote_prefixes": 0,
+            FOLDER_SILENT: True}
+
+
+def _full_view(config, username, record, offset, limit):
     view = access.describe(username, config)
     entry = access.entry_of(username, config)
     stored = bool(view["restricted"])
@@ -189,23 +212,28 @@ def overview():
     ``{store: {ok, error}, users: {name: {restricted, grants, active, policy_overrides}},
     roots: {<real path of a data directory>: [users with a grant in it]}}``.
     """
-    from . import data_roots
     config = current_app.config
     state = settings.access_store_state(config)
+    return jsonify(access.in_time(lambda: _overview(config, state, True), "table") or _overview(config, state, False))
+
+
+def _overview(config, state, ask):
+    """The document of :func:`overview`; without ``ask`` from the file alone: which grants count is not known."""
+    from . import data_roots
     users, roots = {}, {}
-    live_roots = [r["real"] for r in data_roots.effective_roots(config) if r["active"] and r["real"]]
+    live_roots = [] if not ask else [r["real"] for r in data_roots.effective_roots(config) if r["active"] and r["real"]]
     manager = current_app.auth_manager
     for name, record in sorted(manager.get_users().items()):
         entry = access.entry_of(name, config)
-        grants = access.grants_of(name, config).all if state["ok"] else []
+        grants = [] if not state["ok"] else access.grants_of(name, config).all if ask else entry.get("grants") or []
         # an unreadable file says nothing about who is restricted: None, not a guess
         restricted = None if not state["ok"] else (bool(access.is_restricted(name, config)) and not record.is_admin)
         known = state["ok"]
         users[name] = {"restricted": restricted, "is_admin": bool(record.is_admin),
                        "grants": len(grants) if known else None,
-                       "active": sum(1 for g in grants if g["active"]) if known else None,
+                       "active": sum(1 for g in grants if g["active"]) if known and ask else None,
                        "policy_overrides": _policy_overrides(entry) if known else None}
-        if not restricted:
+        if not restricted or not ask:
             continue
         for grant in grants:
             if not grant["active"] or grant["kind"] == "remote":
@@ -215,7 +243,7 @@ def overview():
                     held = roots.setdefault(root, [])
                     if name not in held:
                         held.append(name)
-    return jsonify(store=state, users=users, roots=roots)
+    return {"store": state, "users": users, "roots": roots}
 
 
 @require_admin
@@ -309,13 +337,18 @@ def remove_grant(username):
         return _error(400, "bad_request", "A path is required.")
     try:
         removed = access.remove_grant(current_app.config, username, path)
+    except access.GrantError as exc:
+        _refused("access.revoke", username, exc.reason, {"path": path})
+        return _error(503, exc.reason, str(exc))
     except ValueError as exc:
         return _unreadable(exc)
     if not removed:
         _refused("access.revoke", username, "not_found", {"path": path})
-        return _error(404, "not_found", "That user has no such grant.")
+        return _error(404, "not_found", "That user has no such grant." + access.blank_note(path))
     audit.record("access.revoke", username, {"path": path, "removed": len(removed)})
-    return jsonify(removed=[{"kind": g.get("kind"), "path": g.get("path")} for g in removed])
+    if removed.not_known:
+        logger.warning("A data folder does not answer: another spelling of %s may still be granted to '%s': %s", path, username, removed.not_known)
+    return jsonify(removed=[{"kind": g.get("kind"), "path": g.get("path")} for g in removed], **({"not_known": removed.not_known} if removed.not_known else {}))
 
 
 def _covering(grants, real):
@@ -331,6 +364,14 @@ def _covering(grants, real):
         current = parent
 
 
+#: said where a disk gave no answer to that question
+NOT_KNOWN = "Not known now: the disk did not answer. Until it does, this user does not read it."
+#: the same of a user who is not restricted
+NOT_KNOWN_UNRESTRICTED = "Not known now: the disk did not answer. This user is not restricted: if it lies in a data directory, they read it."
+#: said where it will not either
+NOT_FOLLOWED = "The server cannot follow that path, so this user does not read it."
+
+
 def _explain(config, username, path, restricted):
     """``(allowed, via, reason)`` for a path, a sentence for the admin."""
     remote = is_remote_path(path)
@@ -343,7 +384,10 @@ def _explain(config, username, path, restricted):
             except access.GrantError:
                 return False, None, "Remote stores are off, or this URL is outside the server's remote allowlist."
             return True, None, "This user is not restricted; every remote store the server allows is readable."
-        real = os.path.realpath(path)
+        try:
+            real = confinement.told(path)
+        except OSError as exc:
+            return False, None, NOT_FOLLOWED if lasting(exc) else NOT_KNOWN_UNRESTRICTED
         if not confinement.is_inside(real, confinement.allowed_roots(config)):
             return False, None, "It is outside every data directory of this server, which is refused for everyone."
         return True, None, "This user is not restricted: everything in the data directories is readable."
@@ -355,9 +399,14 @@ def _explain(config, username, path, restricted):
         match = next((g for g in grants.all if g["active"] and g["kind"] == "remote" and g["prefix"].matches(parts)), None)
         via = {"kind": "remote", "path": match["path"]} if match else None
         return True, via, f"Covered by the remote prefix {match['path']}." if match else "Covered by a remote grant."
-    real = access.canonical_spelling(path)
-    grant = _covering(grants, real)
-    if access.may_read(username, path):
+    try:
+        grant = _covering(grants, real := access.told_spelling(path))
+    except OSError as exc:
+        return False, None, NOT_FOLLOWED if lasting(exc) else NOT_KNOWN
+    may = access.may_read_or_not_known(username, path)
+    if may is None:
+        return False, None, NOT_KNOWN
+    if may:
         via = {"kind": grant["kind"], "path": grant["path"]} if grant else None
         return True, via, (f"Covered by the {'folder' if grant['kind'] == 'dir' else 'store'} {grant['path']}."
                            if grant else "Covered by a grant.")
@@ -383,7 +432,6 @@ def check():
         return _unknown()
     if not path.strip() or "\0" in path or len(path) > MAX_PATH_CHARS:
         return _error(400, "bad_request", "A path or URL is required.")
-    path = path.strip()
     config = current_app.config
     state = settings.access_store_state(config)
     if record.is_admin:
@@ -397,7 +445,7 @@ def check():
     except ValueError:
         verdict = (False, None, "That is not a valid remote URL.")
     if verdict is None:
-        return _error(400, "bad_request", "Give an absolute path or a remote URL.")
+        return _error(400, "bad_request", "Give an absolute path or a remote URL." + access.blank_note(path))
     allowed, via, reason = verdict
     return jsonify(allowed=allowed, via=via, reason=reason)
 

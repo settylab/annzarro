@@ -16,13 +16,14 @@ The view is {download}`userguide-focus.json <../_tools/views/userguide-focus.jso
 
 ```{figure} ../_static/screens/user-guide/focus-start.png
 :class: screenshot
-:alt: Two UMAPs. Left, diffusion distance from an HSC on a colour bar from 0 to 10, dark blue around the cell and light grey over the far cells. Right, H2-Q7 fold change in red and blue over all cells. A red-ringed dot marks the focused cell in both.
+:alt: Two UMAPs. Left, diffusion distance from an HSC on a colour bar from 0 to 10, dark blue around the cell and light grey over the far cells. Right, H2-Q7 fold change in red and blue over all cells. An open black circle marks the focused cell in both.
 
 Start: focused cell = the HSC `HSPC_Old_1#GAAGCCCGTGGCTCTG-1`, focused gene = H2-Q7.
 ```
 
-The focused cell is drawn as a larger red dot with a black ring in every cell plot where
-**Highlight focused cell** is on (the default); gene plots mark the focused gene the same way.
+The focused cell is marked by an open circle around its point, black (white in the dark theme), in every
+cell plot where **Highlight focused cell** is on (the default); gene plots mark the focused gene the
+same way. {doc}`plot-options` changes its size, edge and fill.
 
 ## Hover, then click to focus
 
@@ -45,7 +46,7 @@ The focused cell is drawn as a larger red dot with a black ring in every cell pl
 
    ```{figure} ../_static/screens/user-guide/focus-after-click.png
    :class: screenshot
-   :alt: After the click, the left UMAP is darkest around a GMP higher up in the embedding; the right UMAP is unchanged except that the red focus dot moved to the clicked cell.
+   :alt: After the click, the left UMAP is darkest around a GMP higher up in the embedding; the right UMAP is unchanged except that the open circle moved to the clicked cell.
 
    After clicking a GMP (`HSPC_Old_3#GGGTATTAGGCCGCTT-1`).
    ```
@@ -157,7 +158,7 @@ button is greyed out, with the reason "A named gene does not follow the focus", 
 still follows the focus, and choosing it is the way back. The same holds for a gene you locked once the focus has moved on: it is now just that gene,
 so choose **Focused gene** to follow again. A Count Plot input and a Venn or UpSet condition work the same way.
 
-The red focus marker always marks the focused cell, in locked and unlocked panels alike; the
+The open circle always marks the focused cell, in locked and unlocked panels alike; the
 locked cell is named in the drop-down and in the colour bar title.
 
 ```{admonition} What happens on the server
@@ -190,12 +191,12 @@ The distance from the HSC over the cells of part 3, which does not contain the H
 - **Its slices are read as before.** The left panel is the HSC's row of
   `obsp/diffusion_distance`, restricted to part 3's cells: how far each of them is from the
   HSC. A layer row in a gene plot, and table columns that follow the cell, work the same way.
-- **A hollow red ring** marks where the cell lies, instead of the filled dot of a shown cell. It
+- **A hollow red ring** marks where the cell lies, instead of the open circle of a shown cell. It
   is drawn when **Highlight focused cell** is on and every axis is the cell's own value (an obs
   column, an embedding or a gene); it is not drawn when an axis is an obsp row, nor in
   large-plot mode. It is not one of the plotted cells: it has no colour value and is not counted.
-- **In large-plot mode**, which draws no ring (a cell the plot shows is marked by a red dot, as
-  in a regular plot), the plot's status line carries a tag "… not shown"; its **Go to its part**
+- **In large-plot mode**, which draws no ring (a cell the plot shows is marked by an open
+  circle, as in a regular plot), the plot's status line carries a tag "… not shown"; its **Go to its part**
   shows the part that holds the cell.
 - **The header marks it** next to the focused cell picker (1): "not in part 3 of 3", or "not
   shown" without parts. Axis menus and table column titles that name the cell add "(not shown)".

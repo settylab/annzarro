@@ -3,10 +3,10 @@
 // Run: `node --test annzarro/tests/js/admin-access.test.mjs`.
 import assert from "node:assert/strict";
 import test, { beforeEach, afterEach } from "node:test";
-import { find, findAll, installFakeDocument, uninstallFakeDocument } from "./fake-dom.mjs";
-import { AdminError } from "../../../static/js/admin/admin-api.js";
+import { find, findAll, installFakeDocument, reply, uninstallFakeDocument } from "./fake-dom.mjs";
+import { AdminError, createAdminApi } from "../../../static/js/admin/admin-api.js";
 import {
-  summaryText, accessCell, grantedToText, grantRequest, storesText, checkText, confirmText, grantedText, reasonText, kindText, mountAccessPanel,
+  summaryText, accessCell, grantedToText, grantRequest, storesText, checkText, confirmText, grantedText, MAY_BE_ANOTHER, reasonText, kindText, mountAccessPanel,
 } from "../../../static/js/admin/access.js";
 import users, { userRows } from "../../../static/js/admin/users.js";
 import { rootRow } from "../../../static/js/admin/data-roots.js";
@@ -25,6 +25,79 @@ function view(extra = {}) {
     ...extra,
   };
 }
+
+test("beside a data folder that does not answer the panel shows what is stored, and each change can be pressed", async () => {
+  const silent = view({ restricted: false, all: true, folder_silent: true, stores: { items: [], total: 0, offset: 0, capped: false },
+    grants: [GRANT("/srv/pbmc", { real: null, active: false, inactive_reason: "folder_silent" })] });
+  const state = fakeApi(silent);
+  const target = doc.createElement("div");
+  await mountAccessPanel(target, state.api, "bob", {});
+  assert.match(find(target, (e) => e.id === "access-folder-silent").textContent, /^As stored: a data folder does not answer\. Which grants count now is not known/);
+  assert.equal(find(target, (e) => e.id === "access-effective"), null, "nothing is reckoned up");
+  assert.ok(!/reads nothing|lose access/.test(target.textContent), "and nothing is said that is not known");
+  const box = find(target, (e) => e.id === "access-restricted");
+  box.checked = true;
+  await box.dispatch("change");
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(state.calls.filter(([name]) => name === "setRestricted"), [["setRestricted", "bob", true]]);
+});
+
+test("beside such a folder too, restricting who has no grant at all asks first", async () => {
+  const { el, state } = await mount(view({ restricted: false, all: true, folder_silent: true, grants: [] }));
+  const box = byId(el, "access-restricted");
+  box.checked = true;
+  await box.dispatch("change");
+  assert.equal(state.calls.filter((c) => c[0] === "setRestricted").length, 0);
+  assert.match(byId(el, "access-confirm-box").textContent, /bob will lose access to everything now/);
+});
+
+test("a press beside such a folder sends the change that was pressed and nothing of the list that is shown", async () => {
+  const sent = [];
+  const shown = view({ restricted: false, all: true, folder_silent: true, grants: [GRANT("/srv/pbmc", { active: false, inactive_reason: "folder_silent" })] });
+  const api = createAdminApi({ csrf: "t", root: "", location: { href: "http://x/admin", origin: "http://x" }, fetchImpl: async (url, init = {}) => {
+    if ((init.method || "GET") !== "GET") sent.push([init.method, String(url).replace(/^.*\/admin/, ""), JSON.parse(init.body)]);
+    return reply(200, /\/users\/bob\/access/.test(url) ? shown : {});
+  } });
+  const target = doc.createElement("div");
+  await mountAccessPanel(target, api, "bob", {});
+  const settled = () => new Promise((r) => setTimeout(r, 5));
+  const box = find(target, (e) => e.id === "access-restricted");
+  box.checked = true;
+  await box.dispatch("change");
+  await settled();
+  await action(byId(target, "access-grants"), "revoke")[0].dispatch("click");
+  await settled();
+  assert.deepEqual(sent, [["PUT", "/users/bob/access", { restricted: true }], ["DELETE", "/users/bob/grants", { path: "/srv/pbmc" }]]);
+});
+
+test("a removed grant that could not be compared with another says so for as long as that one is listed", async () => {
+  const other = GRANT("/far/same");
+  const { el, state } = await mount(view({ grants: [GRANT("/srv/pbmc"), GRANT("/srv/two"), other] }));
+  const said = () => byId(el, "access-may-be-another");
+  const press = async (path, answer, left) => {
+    state.api.access.revoke = async () => { state.view = view({ grants: left }); return answer; };
+    const row = findAll(byId(el, "access-grants"), (e) => e.tagName === "TR").find((e) => e.textContent.includes(path));
+    await action(row, "revoke")[0].dispatch("click");
+    await new Promise((r) => setTimeout(r, 0));
+  };
+  assert.ok(!said());
+  await press("/srv/pbmc", { removed: [{ path: "/srv/pbmc" }], not_known: ["/far/same"] }, [GRANT("/srv/two"), other]);
+  assert.equal(said().textContent, MAY_BE_ANOTHER);
+  await press("/srv/two", { removed: [{ path: "/srv/two" }] }, [other]);
+  assert.ok(said(), "another change does not answer it");
+  await press("/far/same", { removed: [{ path: "/far/same" }] }, []);
+  assert.ok(!said());
+});
+
+test("the users' table says nothing of what counts where that is not known", () => {
+  const cell = accessCell({ restricted: true, grants: 2, active: null, policy_overrides: 0 });
+  assert.equal(cell.textContent, "restricted: 2 grants");
+});
+
+test("a grant whose place cannot be followed says so in words", () => {
+  assert.equal(reasonText("not_followed"), "the server cannot follow this path");
+  assert.equal(reasonText("folder_silent"), "not known now, a data folder does not answer");
+});
 
 function fakeApi(initial = view()) {
   const state = { view: initial, calls: [] };
@@ -87,7 +160,7 @@ test("the helpers read the server's words", () => {
   assert.equal(grantedToText({ "/srv/a": ["bob", "carol"] }, { real: "/srv/a" }), "bob, carol");
   assert.equal(grantedToText({ "/srv/a": ["bob"] }, { real: "/srv/b" }), "-");
   assert.equal(grantedToText(undefined, { real: "/srv/b" }), "-");
-  assert.deepEqual(grantRequest("stores_in", " /srv/x "), { kind: "stores_in", path: "/srv/x" });
+  assert.deepEqual(grantRequest("stores_in", " /srv/x "), { kind: "stores_in", path: " /srv/x " }, "as it was typed");
   assert.equal(grantRequest("dir", "  "), null);
   assert.equal(grantRequest("nonsense", "/x"), null);
   assert.equal(storesText({ total: 1 }), "1 store");
@@ -305,10 +378,19 @@ test("the check tool shows the verdict and the reason, and a failure", async () 
   assert.match(byId(el, "access-check-result").textContent, /absolute path/);
 });
 
+test("beside a data folder that does not answer the list of folders says why it is empty", async () => {
+  const { el, state } = await mount();
+  const unknown = { real: null, active: null, inactive_reason: "folder_silent" };
+  state.api.dataRoots.list = async () => ({ roots: [{ path: "/srv", ...unknown }, { path: "/far", ...unknown }] });
+  await action(el, "browse")[0].dispatch("click");
+  assert.equal(byId(el, "access-browse").textContent, "A data folder does not answer, so the folders cannot be listed now. Type the path, or try again later.");
+});
+
 test("browsing the data directories fills the path and picks the mode", async () => {
   const { el, state } = await mount();
   await action(el, "browse")[0].dispatch("click");
   assert.equal(findAll(byId(el, "access-browse"), (n) => n.getAttribute("data-dir")).length, 1, "only active roots are offered");
+  assert.ok(!/does not answer/.test(byId(el, "access-browse").textContent));
   await action(el, "open-dir")[0].dispatch("click");
   assert.deepEqual(state.calls.find((c) => c[0] === "datasets"), ["datasets", { root: "/srv", folder: "" }]);
   const entries = findAll(byId(el, "access-browse"), (n) => n.getAttribute("data-entry") !== null);

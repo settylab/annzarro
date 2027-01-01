@@ -20,6 +20,7 @@ from annzarro.tests.browser.test_clear_closed_in_use import (  # noqa: E402,F401
     CLOSED, NONE, _clear, _open, page, server)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_restore_closed_panels import B, _panels  # noqa: E402
+from annzarro.tests.ui_helpers import wait_until_settled  # noqa: E402
 
 NOTICE = ".notification"
 UNDO = ".notification .notification-action"
@@ -53,6 +54,28 @@ def test_a_closed_panel_deleted_in_the_opener_comes_back_with_undo_under_its_own
     assert back["open"] is False and back["title"] == title
     page.wait_for_selector(_delete_button("gene-plot-D"))
     assert _restored(page) == [f"Restored '{title}'."], "the notice that offered Undo has gone, and Undo said what it did"
+
+
+@pytest.mark.parametrize("way", ["the notice", "the bar"])
+def test_three_deleted_one_after_the_other_in_the_same_words(page, server, way):  # noqa: F811
+    """Three panels of one title: one notice stands, its Undo is for the one deleted last; Undo in the bar brings one after the other, the last one first."""
+    twins = ("gene-plot-D", "gene-plot-F", "gene-plot-G")
+    _open(page, server, {one: {**CLOSED["gene-plot-D"], "id": one, "title": "Twin"} for one in twins})
+    there = "(id) => !!window.PanelManager.getPanel(id)"
+    for step, one in enumerate(twins, 1):
+        page.click(_delete_button(one))
+        page.wait_for_function(f"(id) => !({there})(id)", arg=one, timeout=30000)
+        page.wait_for_selector(UNDO)
+        page.wait_for_function("(n) => (history.state || {}).azIdx === n", arg=step, timeout=30000)      # each deletion is a step of its own once it is written
+    assert _notice_text(page) == ["'Twin' was deleted."], "the case: all in the same words"
+    if way == "the notice":
+        page.click(UNDO)
+        assert _restored(page) == ["Restored 'Twin'."]
+        assert [page.evaluate(there, one) for one in twins] == [False, False, True], "AT THE QUESTION: Undo brought back another than the one deleted last"
+    else:
+        for one in reversed(twins):
+            page.click("#view-undo")
+            page.wait_for_function(there, arg=one, timeout=30000)
 
 
 FILTER = "() => { const s = document.querySelector('%s select.table-filter-select'); return [s ? s.value : null, window.PanelManager.getPanel('cell-plot-B').getConfig().tableFilter]; }" % B
@@ -110,6 +133,25 @@ def test_clear_closed_panels_is_one_notice_and_one_undo_for_the_whole_clear(page
     until(page, "() => !!window.PanelManager.getPanel('gene-plot-D')")
     assert set(_panels(page)) == before
     assert _restored(page) == ["Restored 3 panels."]
+
+
+@pytest.mark.parametrize("first", ["the plot", "its table"])
+def test_undo_of_clear_closed_panels_brings_every_closed_panel_back_with_its_settings(page, server, first):  # noqa: F811
+    """A closed plot filtered by a closed table too, whichever of the two is deleted, and comes back, first."""
+    plot = {"cell-plot-C": {**CLOSED["cell-plot-C"], "x": CLOSED["cell-plot-C"]["y"], "y": CLOSED["cell-plot-C"]["x"]}}
+    table = {"cell-table-E": {**CLOSED["cell-table-E"], "searchText": "cell_02"}}
+    closed = {**plot, **table} if first == "the plot" else {**table, **plot}
+    _open(page, server, {**closed, "gene-plot-D": CLOSED["gene-plot-D"]})
+    stored = "() => window.sessionManager.captureView().layout.panelConfigs"
+    before, saved = _panels(page), page.evaluate(stored)
+    assert before["cell-plot-C"]["config"]["tableFilter"] == "cell-table-E" and before["cell-table-E"]["config"]["searchText"] == "cell_02"
+    _clear(page)
+    page.wait_for_selector(UNDO)
+    assert set(_panels(page)) == {"cell-plot-B"}
+    page.click(UNDO)
+    assert _restored(page) == ["Restored 3 panels."]
+    assert _panels(page) == before, "every panel, closed or open, as it was"
+    assert page.evaluate(stored) == saved, "and so in what is saved"
 
 
 def test_when_the_notice_has_gone_the_panel_stays_gone_and_what_is_saved_does_not_hold_it(page, server):  # noqa: F811

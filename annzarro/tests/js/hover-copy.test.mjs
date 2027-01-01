@@ -17,6 +17,7 @@ globalThis.document = {
     querySelectorAll: () => active ? [active] : []
 };
 
+const { plotlyText } = await import('../../../static/js/utils/escape-html.js');
 const { hoverLines, hoverCopyText, copyHover, installHoverCopy } =
     await import('../../../static/js/utils/hover-copy.js');
 
@@ -42,6 +43,9 @@ test('a categorical trace names its category and the z value is kept', () => {
 test('without a template the name, x and y are copied; the <extra> box is never', () => {
     assert.deepEqual(hoverLines({ text: ['c9'] }, { pointNumber: 0, x: 4, y: 5 }), ['c9', 'x: 4', 'y: 5']);
     assert.deepEqual(hoverLines({ hovertemplate: '%{text}<extra>trace 1</extra>', text: ['c9'] }, { pointNumber: 0 }), ['c9']);
+    // names are copied as they are, not as Plotly has to be given them
+    for (const name of ['A&B', 'CD4<CD8', 'x &amp; y', '%{x}', '100% & more'])
+        assert.deepEqual(hoverLines({ hovertemplate: `%{text}<br>${plotlyText(name)}: 1<extra></extra>`, text: [plotlyText(name)] }, { pointNumber: 0, x: 7 }), [name, `${name}: 1`]);
 });
 
 test('a graph with a label is read; one without, or the pointer elsewhere, is not', () => {

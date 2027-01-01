@@ -139,6 +139,9 @@ test('an UpSet coloured by a number draws the config\'s colour scale on its bars
     assert.deepEqual([m.cmin, m.cmax, m.cmid], [1, 9, 5]);
     const plain = DS.buildFigure(plot, PLOT_PALETTES.light, {}).data.find((t) => t.name === 'intersections').marker;
     assert.equal(plain.colorscale, 'Viridis');
+    // a share's ticks are written out ("0.0002"); a count's are not touched
+    const small = (kind) => DS.buildFigure({ ...plot, color: { label: kind, kind } }, PLOT_PALETTES.light, {}).data.find((t) => t.name === 'intersections').marker.colorbar.exponentformat;
+    assert.deepEqual([small('share'), small('count')], ['none', undefined]);
 });
 
 test('colorUse says when a colour map and when a level palette apply', () => {

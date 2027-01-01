@@ -43,8 +43,10 @@ const EDITS = new Set();
 export const onSourceEdit = (fn) => { EDITS.add(fn); };
 /** Whether an edit of the source is in its pause. */
 export const inPause = (id) => [...MAKERS].some((m) => m.inPause(id));
-/** Whether a value the panel shows is on its way: not one that was refused, failed, was stopped or asks first. */
-export const waitsForValue = (panelId) => [...MAKERS].some((m) => m.waitsForValue(panelId));
+/** Whether a value the panel shows is on its way: not one that was refused, failed, was stopped or asks first; `unseen`: nor only of a panel in view. */
+export const waitsForValue = (panelId, unseen = false) => [...MAKERS].some((m) => m.waitsForValue(panelId, unseen));
+/** The files are read anew (the header Refresh): what any consumer showed is no "previous" value for it any more; beside new ones it would be wrong. */
+export const forgetShown = () => MAKERS.forEach((m) => m.forgetShown());
 
 /**
  * @typedef {Object} Sources
@@ -67,7 +69,7 @@ export const waitsForValue = (panelId) => [...MAKERS].some((m) => m.waitsForValu
  * @param {Object} options
  * @param {ReturnType<import('./derived-store.js').createDerivedStore>} options.store
  * @param {Sources} options.sources
- * @param {() => {dataset: string, subset: (string|null), cells?: (number|null)}} options.context
+ * @param {() => {dataset: string, subset: (string|null), cells?: (number|null), list?: ?Object}} options.context - `list`: the page's list of cells itself
  * @param {(recipe: Object, option: Object) => Variant} options.variantOf - a recipe read in a consumer's option
  * @param {(recipe: Object) => (variant: Object) => string} [options.hashOf] - walks a recipe's long parts once, then hashes each variant
  * @param {(recipe: Object, hash: Function) => string} options.editHashOf - covers every variant: equal means no setting changed
@@ -94,14 +96,14 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
     /** @type {Map<string, Set<Object>>} store key -> the handles on it */
     const byKey = new Map();
     /** @type {Map<string, Object>} id -> the recipe the consumers show */
-    const applied = new Map();
+    const applied = new Map(), madeFor = new Map(), numbers = new WeakMap();      // `madeFor`: the number of the page's list of cells then
     /** @type {Map<string, {timer: any, token: number, lastHash: (string|null)}>} edits in their pause */
     const pending = new Map();
     /** @type {Map<string, Set<Function>>} */
     const sourceListeners = new Map();
     /** @type {Set<string>} sources told of an edit while a gate stood: compared again once it lifts */
     const missed = new Set();
-    let token = 0;
+    let token = 0, lists = 0;
 
     /** @type {WeakMap<Object, Map<string, *>>} applied recipe -> what follows from it */
     const derived = new WeakMap();
@@ -141,14 +143,16 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         return typeof src.gate === 'function' ? src.gate(panelId || null) : null;
     }
 
-    function appliedOf(id, src) {
-        let recipe = applied.get(id);
-        if (!recipe) {
-            recipe = copyOf(src.recipe());
-            applied.set(id, recipe);
-        }
+    /** The applied recipe while the page shows the cells it was made for: it may name cells by place, and is asked of no others. */
+    const numberOf = (list) => numbers.get(list) || (numbers.set(list, ++lists), lists);      // the list itself is not held
+    const cellsOf = (ctx) => (ctx.list ? numberOf(ctx.list) : ctxKeyOf(ctx));
+    const appliedNow = (id) => (madeFor.get(id) === cellsOf(context()) ? applied.get(id) : null);
+    function setApplied(id, recipe) {
+        applied.set(id, recipe);
+        madeFor.set(id, cellsOf(context()));
         return recipe;
     }
+    const appliedOf = (id, src) => appliedNow(id) || setApplied(id, copyOf(src.recipe()));
 
     /** A button of a gate notice (Compute, Cancel, Retry): the source's own way. */
     function gateAction(handle, action) {
@@ -162,8 +166,8 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
     /** One option of a source as its consumers would show it; null when the source is gone, gated or asks nothing. */
     function optionOf(id, option) {
         const src = sources.get(id);
-        if (!src || gateOf(src, null)) return null;
-        const v = variantFor(applied.get(id) || copyOf(src.recipe()), option);
+        if (!src || context().opening || gateOf(src, null)) return null;
+        const v = variantFor(appliedNow(id) || copyOf(src.recipe()), option);
         return v.none ? null : v;
     }
 
@@ -228,7 +232,8 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
     }
 
     MAKERS.add({ inPause: (id) => pending.has(id),
-        waitsForValue: (panelId) => [...handles].some((h) => h.panelId === panelId && h.onItsWay && !h.role.startsWith('hover') && h.visible()) });
+        forgetShown: () => handles.forEach((h) => { setShown(h, null); dropKey(h); }),
+        waitsForValue: (panelId, unseen) => [...handles].some((h) => h.panelId === panelId && h.onItsWay && !h.role.startsWith('hover') && (h.visible() || (unseen && isConsumer(h.kind)))) });
     // the work under way for consumers on screen: an edit in its pause, or a value on its way (as last read: every change is told)
     reportWork(() => [...handles].filter((h) => (h.onItsWay || pending.has(h.id)) && h.visible())
         .map((h) => `new values of ${(sources.get(h.id) || {}).title || h.lastTitle || h.id}`));
@@ -250,7 +255,8 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         }
         handle.lastTitle = src.title;
         base.kind = handle.lastKind = src.kind || defaultKind;
-        const gate = gateOf(src, handle.panelId);
+        // while a dataset is opened nothing is asked: the cells are those of before, or none yet
+        const gate = ctx.opening ? { state: 'estimating' } : gateOf(src, handle.panelId);
         if (gate) {
             dropKey(handle);
             const { state, ...rest } = gate;
@@ -348,7 +354,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         if (p && p.timer) clearTimer(p.timer);
         pending.delete(id);
         missed.delete(id);
-        if (src) applied.set(id, copyOf(src.recipe()));
+        if (src) setApplied(id, copyOf(src.recipe()));
         notifySource(id);
     }
 
@@ -365,7 +371,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         if (gateOf(src, handlesOf(id)[0].panelId)) { missed.add(id); notifySource(id); return; }
         missed.delete(id);
         const live = src.recipe();
-        const was = applied.get(id);
+        const was = appliedNow(id);
         if (!was) { appliedOf(id, src); notifySource(id); return; }
         const p = pending.get(id);
         const hash = hashOf(live);                 // the live recipe's long parts, walked once for every hash below
@@ -373,7 +379,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             // edited back to what is shown, or changed only what no consumer reads: the settings are kept, nothing is asked for
             if (p && p.timer) clearTimer(p.timer);
             pending.delete(id);
-            if (editHashOf(live, hash) !== appliedEditHash(was)) applied.set(id, copyOf(live));
+            if (editHashOf(live, hash) !== appliedEditHash(was)) setApplied(id, copyOf(live));
             notifySource(id);
             return;
         }
@@ -433,7 +439,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
                     setShown(handle, null);
                     if (!mine.size) {
                         bySource.delete(id);
-                        applied.delete(id);
+                        applied.delete(id); madeFor.delete(id);
                         missed.delete(id);
                         const p = pending.get(id);
                         if (p && p.timer) clearTimer(p.timer);
@@ -523,6 +529,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             }
             for (const handle of [...handles]) notifyHandle(handle);
             for (const id of [...bySource.keys()]) notifyListeners(id);
+            store.poke();      // what waited while a dataset was opened
         },
 
         /** A consumer came on screen, or left it. */
@@ -554,6 +561,6 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         usage: (id, by) => usageOf(bySource.get(id) || [], by),
 
         /** For tests. */
-        appliedOf(id) { return applied.get(id) || null; }
+        appliedOf(id) { return appliedNow(id) || null; }
     };
 }

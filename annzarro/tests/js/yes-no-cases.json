@@ -1,0 +1,16 @@
+{
+  "about": "Which stored value a word names under 'is one of' and 'is not one of'. The server (core/subset.py) and the page hold the same table: true and false by their words in any case, every other value only as it is written.",
+  "words": ["Yes", "yes", "YES", "true", "True", "TRUE", "No", "no", "false", "FALSE", "Yess", "y", "1", "0", ""],
+  "values": [
+    {"value": true, "named_by": ["Yes", "yes", "YES", "true", "True", "TRUE"]},
+    {"value": false, "named_by": ["No", "no", "false", "FALSE"]},
+    {"value": "Yes", "named_by": ["Yes"]},
+    {"value": "yes", "named_by": ["yes"]},
+    {"value": "true", "named_by": ["true"]},
+    {"value": "TRUE", "named_by": ["TRUE"]},
+    {"value": "No", "named_by": ["No"]},
+    {"value": 1, "named_by": ["1"]},
+    {"value": 0, "named_by": ["0"]},
+    {"value": null, "named_by": []}
+  ]
+}

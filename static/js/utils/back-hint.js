@@ -47,6 +47,17 @@ export async function backState(win = window) {
     return { canBack, platform: null };
 }
 
+/**
+ * `message` of a layout shown without data, which gets no entry in the history: Back would go past the view the user had. The address still
+ * holds that view, so a reload opens it; where the address names no dataset there was none, and no way is promised.
+ * @param {string} message
+ * @param {Window} win
+ */
+export function withoutEntry(message, win = window) {
+    const held = new URLSearchParams(win.location.search).has('dataset_path');
+    return String(message || '').replace(BACK_SENTENCE, held ? 'Reload the page to return to the view you had.' : '').replace(/\s{2,}/g, ' ').trim();
+}
+
 /** `message` with its Back sentence made true for this page, now. */
 export async function withBackHint(message, win = window) {
     if (!String(message || '').includes(BACK_SENTENCE)) return message;

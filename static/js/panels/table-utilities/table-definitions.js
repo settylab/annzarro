@@ -5,7 +5,7 @@
  * it was saved; the table is built again when the values are there.
  */
 import { VALUE_LIST_MAX } from '../../utils/categories.js';
-import { TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, moreDistinctThan, impossibleDayType } from '../../utils/search-builder.js';
+import { TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, emptyEntryCondition, moreDistinctThan, impossibleDayType } from '../../utils/search-builder.js';
 import { getSource } from '../../utils/source-registry.js';
 import { tableHalfOf } from '../../utils/table-source.js';
 import { conditionsOf, namesByTitle } from '../../utils/score-column.js';
@@ -16,6 +16,12 @@ import { TableColumns } from './table-columns.js';
 export function escapeAttr(text) {
     return String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
+
+/**
+ * A cell's name as it is written ('' for a cell without one), which "Equals" and "Not" compare; null in a column of numbers, undefined
+ * while the column is not read, or not for this row. Asked of the reader at each comparison: what the column is comes from its values' type, never from their look.
+ */
+const nameIn = (reader) => (row) => (!(row < (reader.codes || reader.vec)?.length) ? undefined : reader.codes ? reader.categories[reader.codes[row]] ?? reader.missing ?? '' : null);
 
 /**
  * The DataTables column of a source (a gene-signature score, or a provider's series). Its `data` is a key no row
@@ -39,6 +45,10 @@ function sourceDefinition(column, columnKey, reader) {
         className: 'az-score-col',
         type: categorical ? 'string' : 'num',
         searchBuilderType: listed ? 'string' : categorical ? TEXT_ONLY_TYPE : TEXT_ONLY_NUM_TYPE,
+        names: () => reader.names(),
+        known: () => reader.known,
+        kind: () => reader.kind(),
+        nameAt: nameIn(reader),
         render: (data, type, row, meta) => reader.render(type, meta.row)
     };
 }
@@ -50,7 +60,7 @@ function savedTypeOf(config, key, title, keys) {
 }
 
 /** What a condition of a saved type is held as while its column has no values: typed text, typed numbers, or a date. */
-const heldType = (saved) => (/^num/.test(saved) || saved === TEXT_ONLY_NUM_TYPE ? TEXT_ONLY_NUM_TYPE : saved === 'date' ? 'date' : TEXT_ONLY_TYPE);
+const heldType = (saved) => (/^(html-)?num/.test(saved) || saved === TEXT_ONLY_NUM_TYPE ? TEXT_ONLY_NUM_TYPE : saved === 'date' ? 'date' : TEXT_ONLY_TYPE);
 
 /**
  * The SearchBuilder type a column's values call for: a column with more values than its "Equals" lists (a barcode, the Cell ID, a float
@@ -77,20 +87,26 @@ function searchTypeOf(reader, filter, key) {
 function datasetDefinition(column, key, entry, filter, out) {
     const { reader } = entry;
     const name = getColumnDisplayName(column);
-    const def = { title: escapeAttr(name), searchBuilderTitle: name, data: key, defaultContent: '',
+    const def = { title: escapeAttr(name), searchBuilderTitle: name, data: key, defaultContent: '', nameAt: nameIn(reader),
         render: (data, type, row, meta) => reader.render(type, meta.row) };
     if (reader.vec || reader.codes) {
         if (entry.snap && entry.snap.boolean) {
             // Yes/No for display, filtering and type detection, so a SearchBuilder "Equals Yes" matches
             out.booleans.push(key);
             def.type = 'string';
+            def.kind = () => 'words';
         } else {
+            Object.assign(def, { names: () => reader.names(), known: () => reader.known, kind: () => reader.kind() });
             const type = searchTypeOf(reader, filter, key);
             if (type) def.searchBuilderType = type;
         }
     } else {
         const saved = savedTypeOf(filter, key, name, out.keys);
-        if (saved) { def.searchBuilderType = heldType(saved); out.held.set(key, saved); }
+        if (saved) {
+            def.searchBuilderType = heldType(saved);
+            def.heldKind = { [TEXT_ONLY_NUM_TYPE]: 'numbers', date: 'days' }[def.searchBuilderType] || 'words';
+            out.held.set(key, saved);
+        }
     }
     return def;
 }
@@ -101,6 +117,18 @@ function datasetDefinition(column, key, entry, filter, out) {
  */
 export function columnDefinition(column, key, entry, filter, out) {
     return tableHalfOf(column) ? sourceDefinition(column, key, entry.reader) : datasetDefinition(column, key, entry, filter, out);
+}
+
+/**
+ * The columns, with a name that has & or < in it handed to the search so that it is found as written: DataTables reads that text as
+ * HTML text. Every other kind of answer is the column's own.
+ * @param {Object[]} columns - DataTables columns, each with its `render`
+ */
+export function searchedAsWritten(columns) {
+    return columns.map((column) => ({ ...column, render(data, type, row, meta) {
+        const cell = column.render(data, type, row, meta);
+        return type === 'filter' && typeof cell === 'string' && /[&<]/.test(cell) ? escapeAttr(cell) : cell;
+    } }));
 }
 
 /**
@@ -126,12 +154,18 @@ export function retype(dataTable, idx, entry, filter) {
  * @param {Object} details - the SearchBuilder's getDetails()
  * @param {Map<string, string>|undefined} held - data key -> the saved type
  */
-export function heldAsSaved(details, held) {
+export function heldAsSaved(details, held, saved) {
     if (!held || !held.size || !details) return details;
+    const given = new Set();      // two on one column: each its own
     const walk = (node) => {
         if (!node || typeof node !== 'object') return node;
         if (Array.isArray(node.criteria)) return { ...node, criteria: node.criteria.map(walk) };
-        return held.has(node.origData) ? { ...node, type: held.get(node.origData) } : node;
+        if (!held.has(node.origData)) return node;
+        // "no value" is asked as "Empty": what was saved stays, for a release up to 0.9.12 kept "<low>" so (savedAsWritten)
+        const was = node.condition === 'null' || node.condition === '!null'
+            ? conditionsOf(saved).find((c) => !given.has(c) && c.origData === node.origData && emptyEntryCondition(c) === node.condition) : null;
+        given.add(was);
+        return { ...node, ...(was && { condition: was.condition, value: was.value }), type: held.get(node.origData) };
     };
     return walk(details);
 }

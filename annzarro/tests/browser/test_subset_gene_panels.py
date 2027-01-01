@@ -83,7 +83,8 @@ def _link(root):
     row_of = lambda *ids: {"type": "split", "direction": "horizontal",  # noqa: E731
                            "panes": [{"percentage": 50, "controlsVisible": True}] * 2,
                            "children": [tile(i) for i in ids]}
-    view = {"v": 1, "subset": SPEC, "layout": {
+    # the cell in focus these rows are written with, the part's first: an unlocked axis or color follows it
+    view = {"v": 1, "subset": SPEC, "constants": {"focusedCell": "cell_0006"}, "layout": {
         "v": 1, "controlState": {i: True for i in cfg}, "panelConfigs": cfg,
         "hierarchy": [{"type": "split", "direction": "vertical",
                        "panes": [{"percentage": 50, "controlsVisible": True}] * 2,

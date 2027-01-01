@@ -68,7 +68,11 @@ trust the dataset and the panel set, add `--no-sandbox`. The command never adds 
 
 `file:PATH` and `dataset:NAME` force a reading when a file and a stored set have the same name; otherwise the
 file wins and a note says so. `--from FIGURE` takes the set, and the one panel, from the recipe inside a figure
-made by this command. List what there is without starting a browser:
+made by this command, with the size, the scale and the background given on the command line when it was made; an option given
+again wins. An SVG that records a scale of 1 may come from an earlier version,
+which recorded 1 for every scale: give the scale again with `--scale`.
+
+List what there is without starting a browser:
 
 ```console
 $ annzarro export data.zarr --list                          # the dataset's panel sets
@@ -99,7 +103,8 @@ would print. The app has no "selected panel" for plots, so **selected** means `-
 formats of a panel come from one drawing. The size and scale are the panel's own **Export** settings, so the file
 is the one its button makes; `--width`, `--height`, `--scale` and `--background transparent|opaque` replace them
 for every selected panel. A size beyond what the drawing context can hold (8192 pixels a side) is refused with
-the numbers.
+the numbers. An image that the browser turns out not to draw whole (its points beside their places, or missing) is not
+written either: the plot is named, and the exit status is 1. Lower the size or the scale.
 
 `--out` is a directory (default: here) or a file name that ends in an image extension. In a directory, a file is
 `<panel id>.<ext>`, or `<panel id>_<title>.<ext>` when the panel has a title of its own, the title reduced to

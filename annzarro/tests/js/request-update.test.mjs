@@ -6,8 +6,8 @@
 // Run: `node --test annzarro/tests/js/request-update.test.mjs` (node >= 18).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { registerPlot, requestUpdate, unregisterPlot } from '../../../static/js/panels/plot-utilities/request-update.js';
-import { beginLoad, cancelLoads, hasLoads, endLoad } from '../../../static/js/utils/load-scope.js';
+import { registerPlot, requestUpdate, takeLanded, unregisterPlot } from '../../../static/js/panels/plot-utilities/request-update.js';
+import { beginLoad, cancelLoads, hasLoads, endLoad, notFinal } from '../../../static/js/utils/load-scope.js';
 
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 const turn = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -32,7 +32,7 @@ function fake(options = {}) {
             if (options.nullFor === role) return null;
             return role === 'color' ? { colors: true, layout: true } : { [`${role}Axis`]: true, layout: true };
         },
-        draw: async (flags) => { log.draws.push(flags); },
+        draw: options.draw || (async (flags) => { log.draws.push(flags); }),
         busy: (role) => log.busy.push(role),
         idle: (role) => log.idle.push(role),
         failed: (error, role) => { log.failed.push([role, error.message]); },
@@ -52,6 +52,47 @@ test('one role: load, write, one draw with its flags', async () => {
     assert.deepEqual(log.busy, ['x']);
     assert.deepEqual(log.idle, ['x']);
     assert.equal(hasLoads(host), false);
+});
+
+test('from the change until the plot is drawn there is no moment in which it may be saved', async () => {
+    const { host, log, pending } = fake();
+    const seen = [], ask = () => { if (!notFinal(host)) seen.push(log.draws.length); };
+    const done = requestUpdate(host, ['color']);
+    let ended = false;
+    done.then(() => { ended = true; });
+    pending.color.resolve('new');
+    for (let i = 0; i < 2000 && !ended; i++) { ask(); await (i % 2 ? new Promise((go) => setImmediate(go)) : null); }
+    assert.ok(ended && log.draws.length === 1, 'the case: it was drawn');
+    assert.deepEqual(seen.filter((draws) => !draws), [], 'its settings are the new ones, and it still shows the old');
+    assert.equal(notFinal(host), '', 'and then it may');
+});
+
+test('what comes between a load and its draw leaves nothing under way: a newer request, a draw that fails, a plot that is closed', async () => {
+    const newer = fake();
+    const first = requestUpdate(newer.host, ['x']);
+    newer.pending.x.resolve('xs');
+    while (hasLoads(newer.host)) await null;                // the load is over, its draw waits its turn
+    const second = requestUpdate(newer.host, ['y']);
+    newer.pending.y.resolve('ys');
+    await Promise.all([first, second]);
+    assert.equal(newer.log.draws.length, 1, 'the case: one draw for both');
+    assert.equal(notFinal(newer.host), '', 'a newer request took the draw over');
+
+    const failing = fake({ draw: async () => { throw new Error('not drawn'); } });
+    const drawn = requestUpdate(failing.host, ['x']);
+    failing.pending.x.resolve('xs');
+    await assert.rejects(drawn, /not drawn/);
+    assert.equal(notFinal(failing.host), '', 'the draw failed');
+
+    const closed = fake();
+    const gone = requestUpdate(closed.host, ['x']);
+    closed.pending.x.resolve('xs');
+    while (hasLoads(closed.host)) await null;
+    assert.notEqual(notFinal(closed.host), '', 'the case: the draw still waits');
+    cancelLoads(closed.host);
+    unregisterPlot(closed.host);
+    await gone;
+    assert.equal(notFinal(closed.host), '', 'the plot was closed');
 });
 
 test('x then y requested, x lands first: no draw until y lands, then one draw with both flags', async () => {
@@ -204,4 +245,18 @@ test('a colour that lands under a running full load is drawn when that load ends
     assert.deepEqual(log.draws, [{ colors: true, layout: true }], 'the landed colour is drawn once the full load has ended');
     await turn();
     assert.equal(log.draws.length, 1, 'nothing is drawn twice');
+});
+
+test('a draw in place beside a sibling that is still read takes along what has landed, and it is drawn once', async () => {
+    const { host, log, pending } = fake();
+    const done = requestUpdate(host, ['x', 'color']);
+    assert.deepEqual(takeLanded(host), {}, 'nothing is there yet');
+    pending.color.resolve('new colors');
+    await turn();
+    assert.equal(log.draws.length, 0, 'the axis is still read');
+    assert.deepEqual(takeLanded(host), { colors: true, layout: true }, 'another color map now: the color comes with its name');
+    pending.x.resolve('xs');
+    await done;
+    assert.deepEqual(log.draws, [{ xAxis: true, layout: true }], 'only the axis is left');
+    assert.deepEqual(takeLanded({}), {}, 'a plot that is not registered');
 });

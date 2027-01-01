@@ -18,7 +18,7 @@ const key = (over = {}) => ({ name: KEY, value: OFF, source: "default", locked: 
 
 test("a location is normalised the way the server does", () => {
   assert.deepEqual(normalisePrefix("S3://My-Bucket/atlases"), { value: "s3://my-bucket/atlases/", error: "" });
-  assert.equal(normalisePrefix("  https://Data.Example.org/zarr//v1/  ").value, "https://data.example.org/zarr/v1/");
+  assert.equal(normalisePrefix("https://Data.Example.org/zarr//v1/").value, "https://data.example.org/zarr/v1/");
   assert.equal(normalisePrefix("gs://bucket").value, "gs://bucket/");
   assert.equal(normalisePrefix("http://localhost:9000/z").value, "http://localhost:9000/z/");
 });
@@ -27,7 +27,7 @@ test("a location is refused when the scheme, host or shape is wrong", () => {
   const bad = {
     "": /Enter a location/, "ftp://host/x": /Start with/, "host/path": /Start with/, "s3://": /host or bucket/,
     "https://user:pw@host/z/": /credentials/, "https://host/z/?sig=1": /query/, "https://host/z#f": /query/,
-    "https://host/a/../b/": /'\.\.'/, "https://host/./b/": /'\.'/, "https://ho st/z/": /spaces/,
+    "https://host/a/../b/": /'\.\.'/, "https://host/./b/": /'\.'/, "https://ho st/z/": /spaces/, "https://host/z ": /spaces/, " https://host/z": /spaces/,
   };
   for (const [text, pattern] of Object.entries(bad)) {
     const out = normalisePrefix(text);

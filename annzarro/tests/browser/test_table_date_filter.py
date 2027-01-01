@@ -154,7 +154,7 @@ def test_saved_between_filter_is_applied_on_open(server):
             browser.close()
 
 
-# a saved filter whose value is missing or not a list: building it throws
+# a saved filter whose value is not a list: it is kept, and holds the rows
 BAD = [
     {"condition": "<", "data": "sampled", "origData": "sampled", "type": "date", "value": None},
     {"condition": "between", "data": "sampled", "origData": "sampled", "type": "date", "value": "x"},
@@ -162,17 +162,15 @@ BAD = [
 
 
 @pytest.mark.parametrize("i", range(len(BAD)))
-def test_a_filter_that_cannot_be_built_says_so(server, i):
+def test_a_filter_that_cannot_be_read_holds_the_rows_and_says_so(server, i):
     root, store = server
     with playwright.sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page(viewport={"width": 1500, "height": 900})
         try:
             page.goto(_link(root, store, [BAD[i]]))
-            _wait_rows(page)
-            note = page.query_selector(f"{TAB} .az-filter-failed")
-            assert note, "no notice"
-            assert "could not be applied" in note.inner_text()
+            page.locator(f"{TAB} .az-score-held-note").get_by_text('The condition on "sampled" cannot be read').wait_for()      # it says that it reads the column before
+            assert page.query_selector(f"{TAB} .az-filter-failed") is None, "nothing was cleared"
         finally:
             browser.close()
 
@@ -245,85 +243,15 @@ def test_a_typed_value_that_is_not_a_date_hints_and_filters_nothing(server, text
             page.wait_for_selector(f"{popover(TILE)} .az-date-hint", state="visible")
             assert "YYYY-MM-DD" in page.inner_text(f"{popover(TILE)} .az-date-hint")
             assert page.evaluate(f"() => {DT}.rows({{search: 'applied'}}).count()") == N_CELLS
+            # saved so and opened again it is still unfinished, not a condition that cannot be read
+            page.goto("about:blank")
+            page.goto(_link(root, store, [{"condition": "<", "data": "sampled", "origData": "sampled", "type": "date", "value": [text]}]))
+            _wait_rows(page)
+            open_filter(page, TILE)
+            assert page.input_value(f"{popover(TILE)} input.dtsb-value") == text
+            assert page.evaluate(f"() => {DT}.rows({{search: 'applied'}}).count()") == N_CELLS
             page.fill(f"{popover(TILE)} input.dtsb-value", CUT)       # a valid day: the hint goes, the filter applies
             page.wait_for_selector(f"{popover(TILE)} .az-date-hint", state="detached")
             assert _count(page, sum(d < CUT for d in DATES)) == sum(d < CUT for d in DATES)
-        finally:
-            browser.close()
-
-
-REBUILD = """async ([builds]) => {
-    const m = await import('/static/js/panels/table-utilities/table-data.js');
-    const box = document.createElement('div');
-    document.body.appendChild(box);
-    const columns = [{type: 'obs', key: 'sampled', column: ''}];
-    const data = await m.loadTableData({id: 'rebuild-x', title: 'x', columns}, 'cells');
-    const notes = [];
-    for (const bad of builds) {
-        // fresh settings each time: a built table defines its own searchBuilderConfig
-        const settings = {id: 'rebuild-x', title: 'x', columns: [...columns],
-                          searchBuilderConfig: bad ? {criteria: [{condition: '<', data: 'sampled', origData: 'sampled',
-                                                                  type: 'date', value: null}], logic: 'AND'} : undefined};
-        m.initializeDataTable(box, data, settings, 'cells');
-        notes.push(box.querySelectorAll('.az-filter-failed').length);
-    }
-    return notes;
-}"""
-
-
-def test_the_failed_filter_notice_does_not_stack_and_clears_when_the_filter_builds(server):
-    root, store = server
-    with playwright.sync_playwright() as pw:
-        browser = pw.chromium.launch()
-        try:
-            page = browser.new_page(viewport={"width": 1500, "height": 900})
-            page.goto(_link(root, store))
-            _wait_rows(page)
-            # a bad filter three times over, then a good one, then a bad one again, in one box
-            notes = page.evaluate(REBUILD, [[True, True, True, False, True]])
-            assert notes == [1, 1, 1, 0, 1], notes
-            # and the notice's own call is idempotent
-            again = page.evaluate("""async () => {
-                const m = await import('/static/js/utils/search-builder.js');
-                const box = document.createElement('div');
-                for (let i = 0; i < 4; i++) m.failedFilterNotice(box, new Error('x'));
-                return box.querySelectorAll('.az-filter-failed').length; }""")
-            assert again == 1
-        finally:
-            browser.close()
-
-
-BROKEN = [{"condition": "<", "data": "sampled", "origData": "sampled", "type": "date", "value": None}]
-UNDO = f"{TAB} .table-undo"
-
-
-def test_a_broken_saved_filter_leaves_a_working_editor_and_undo_steps_back_to_the_empty_one(server):
-    root, store = server
-    want = sum(d < CUT for d in DATES)
-    with playwright.sync_playwright() as pw:
-        browser = pw.chromium.launch()
-        try:
-            page = browser.new_page(viewport={"width": 1500, "height": 900})
-            page.goto(_link(root, store, BROKEN, controls=True))
-            _wait_rows(page)
-            # the notice names what was dropped, and the filter editor is there, empty
-            text = page.inner_text(f"{TAB} .az-filter-failed")
-            assert "could not be applied" in text and "sampled <" in text and "cleared" in text, text
-            open_filter(page, TILE)
-            page.wait_for_selector(f"{popover(TILE)} .dtsb-add", state="visible")
-            assert page.evaluate(f"() => {DT}.searchBuilder.getDetails().criteria || []").__len__() == 0
-            assert _count(page, N_CELLS) == N_CELLS
-            # the table filters normally again
-            _typed(page, "sampled", "<", CUT)
-            assert _count(page, want) == want
-            assert page.query_selector(f"{TAB} .az-filter-failed") is None, "the rebuilt table is not the broken one"
-            # Undo is one step back to the empty editor, which still works
-            page.wait_for_function("(s) => { const b = document.querySelector(s); return b && !b.disabled; }", arg=UNDO)
-            assert "change the filter" in page.get_attribute(UNDO, "title")
-            page.click(UNDO)
-            assert _count(page, N_CELLS) == N_CELLS
-            page.wait_for_selector(f"{popover(TILE)} .dtsb-add", state="visible")
-            _typed(page, "sampled", ">", CUT)
-            assert _count(page, sum(d > CUT for d in DATES)) == sum(d > CUT for d in DATES)
         finally:
             browser.close()

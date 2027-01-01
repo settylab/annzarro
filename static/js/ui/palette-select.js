@@ -78,11 +78,25 @@ export function setPaletteFirst(select, first, of = {}) {
 export function notePaletteSource(plotContainer, source, colours = null, entriesTag) {
     // how a column with more than 64 categories is drawn: set by the paths that know it (undefined leaves the strip alone)
     if (entriesTag !== undefined) setStatusTag(plotContainer, COLOUR_ENTRIES_TAG, entriesTag);
-    const drawn = entriesTag && entriesTag.drawn;
     const id = plotContainer && typeof plotContainer.id === 'string' ? plotContainer.id.replace(/^plot-container-/, '') : '';
     const doc = (plotContainer && plotContainer.ownerDocument) || (typeof document !== 'undefined' ? document : null);
     const select = id && doc && typeof doc.getElementById === 'function' ? doc.getElementById(`category-palette-${id}`) : null;
+    applyPaletteSource(select, source, colours, entriesTag);
+}
+
+/**
+ * The heart of `notePaletteSource`, on a palette `<select>` directly: a menu whose select is not `category-palette-<id>`
+ * (the Cell Count Plot's) names its first entry the same way, from the same drawing facts and the one routine. The count
+ * plot calls this after each drawing. `entriesTag` left `undefined` leaves the >64-category strip tag and the palette note
+ * alone (the count plot keeps its own note).
+ * @param {HTMLSelectElement|null} select - the palette menu's value holder
+ * @param {'stored'|'palette'|'default'|'dataset'|'grouping'} source - `categoricalColours`'s `source`, or `countColourSource`'s `first`
+ * @param {string[]|null} [colours] - the stored colours that fit the column; the first entry is Dataset colors while there are some
+ * @param {Object|null} [entriesTag] - the strip's tag of the colour entries, or `undefined` to leave the note and tag alone
+ */
+export function applyPaletteSource(select, source, colours = null, entriesTag) {
     if (!select || !select.dataset) return;
+    const drawn = entriesTag && entriesTag.drawn;
     // the line under the palette menu: how many categories are combined, and where to change it (undefined: the path did not say)
     if (entriesTag !== undefined) select._colourEntries = drawn || null;
     if (entriesTag !== undefined) select._paletteNote = drawn ? COLOUR_ENTRY_WORDS.paletteLine(drawn.choice, drawn.categories, drawn.entries) : '';
@@ -91,7 +105,7 @@ export function notePaletteSource(plotContainer, source, colours = null, entries
         select._paletteColours = colours.slice();
         if (select._palettePicker) select._palettePicker.sync(select._paletteEntries || [], select.value, select._paletteColours);
     }
-    select.dataset.paletteSource = stored || source === 'stored' ? 'dataset' : 'default';
+    select.dataset.paletteSource = !stored && source !== 'stored' ? 'default' : source === 'grouping' ? 'grouping' : 'dataset';
     if (select.dataset.paletteGrouping !== '1') setPaletteFirst(select, select.dataset.paletteSource);
 }
 

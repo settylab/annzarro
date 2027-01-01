@@ -7,9 +7,9 @@ import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
 import { createTablePanelStructure, settleSavedColumns, checkDatasetLoadingStatus } from './table-utilities/table-ui-make.js';
 import { mountColumns } from './table-utilities/columns-surface.js';
-import { loadTableData, initializeDataTable, releaseTable, closeTable, keptSelection, applyLineToSettings, replaceRowsInPlace, pinPanelFocusPlaceholders } from './table-utilities/table-data.js';
+import { loadTableData, swapColumns, initializeDataTable, releaseTable, closeTable, keptSelection, applyLineToSettings, replaceRowsInPlace, pinPanelFocusPlaceholders } from './table-utilities/table-data.js';
 import { Coverage, GAP, compactCount } from '../utils/coverage.js';
-import { renderCoverageNotice, drawPlaceholder, showCancelled } from '../utils/panel-surface.js';
+import { renderCoverageNotice, drawPlaceholder, setStatusTag, showCancelled } from '../utils/panel-surface.js';
 import { beginLoad, endLoad, cancelLoads, wasCancelled, hasLoads } from '../utils/load-scope.js';
 import { wait } from '../utils/wait.js';
 import { WAIT } from '../utils/wait-words.js';
@@ -17,7 +17,7 @@ import { setupTableEventListeners } from './table-utilities/listeners.js';
 import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { assignKnownSettings, configOf } from '../utils/panel-settings.js';
 import { commit as commitMemory } from '../utils/memory-guard-ui.js';
-import { tableMayLoad } from './table-utilities/table-memory.js';
+import { tableRefused } from './table-utilities/table-memory.js';
 import { TableResolver } from '../utils/table-resolver.js';
 import { TableColumns } from './table-utilities/table-columns.js';
 import { bindColumns } from './table-utilities/table-score-ui.js';
@@ -46,6 +46,7 @@ const GeneTablePanel = (function() {
         let _tableContainer = null;
         let _controlsContainer = null;
         let _dataTable = null;
+        let _opened = false;      // its first load has ended: a later build from nothing reads every column anew
         let _tableListenersCleanup = null;
         let _isFirstLoad = true;
         let _view = null;                   // the columns: edits, header menus, the Columns list (table-utilities/columns-surface.js)
@@ -122,6 +123,9 @@ const GeneTablePanel = (function() {
             }
         }
         
+        /** The table again, for values that arrived: a saved name read anew with them is no step of the user's. */
+        const rebuildForValues = () => { _view?.carry(); return _undo ? _undo.over(() => refreshTable()) : refreshTable(); };
+
         /**
          * Handle dataset loaded event
          * @param {string} datasetPath - The path to the loaded dataset
@@ -169,7 +173,7 @@ const GeneTablePanel = (function() {
             _tableListenersCleanup = setupTableEventListeners({
                 id: _id,
                 settings: _settings,
-                dataTable: _dataTable,
+                dataTable: () => _dataTable,
                 entityType: 'genes',
                 refreshTable: refreshTable
             });
@@ -185,41 +189,39 @@ const GeneTablePanel = (function() {
             // table, closing it and the Cancel button abort it. `signal` is
             // the one of the update that asks for it.
             signal = beginLoad(_tableContainer, 'table', signal);
+            setStatusTag(_tableContainer, 'cancelled', null);      // a load that was canceled before has its tag until a new one starts
             // A table that is built from nothing (opened, or its first load) takes over the filter of
             // any background build of it (utils/table-resolver.js): the build ends before it loads a
             // second copy of the rows, and the plots wait for this table
-            let claimed = !inPlace && !_dataTable;
-            if (claimed) TableResolver.claim(_id);
+            inPlace = !!_dataTable && (inPlace || TableColumns.rereads(_id));
+            let claimed = !_dataTable;
+            if (claimed) { TableResolver.claim(_id); if (_opened) TableColumns.anew(_id); }
             const settle = (how, why) => {
-                if (!claimed) return;
-                claimed = false;
+                if (!claimed && how === 'cancelled') return;         // the rows stay; refused or failed they are gone: always told
+                claimed = false; _opened = true;
                 TableResolver.panelSettled(_id, how, why);
             };
             try {
                 // will its rows fit next to the other panels? (utils/memory-guard-ui.js)
-                if (!tableMayLoad(_tableContainer, _id, 'gene-table', () => {
-                    if (!_dataTable) return;
-                    releaseTable(_dataTable, _settings);
+                const refused = tableRefused(_tableContainer, _id, 'gene-table', () => {
+                    if (_dataTable) releaseTable(_dataTable, _settings);
                     _dataTable = null;
-                })) {
-                    settle('refused', 'not enough browser memory');
-                    return;
-                }
+                });
+                if (refused) return settle('refused', refused);
                 // Other cells of the same table: the rows are swapped into
                 // the table shown, so it does not blank and keeps its state
                 // the rows (or the old table) stay as they are, with the badge in the info line, until the new ones are there
                 wait(_tableContainer, { text: WAIT.rows(compactCount(DataManager.getGenes().length)), cancel: () => cancelLoads(_tableContainer, true) }, 'table-data');
                 let preloaded = null;
-                if (inPlace && _dataTable) {
-                    await TableColumns.swap(_id, _settings.columns, _plotType, signal);
-                    const tableData = preloaded = await loadTableData(_settings, _plotType, signal);
+                if (inPlace) {
+                    const tableData = preloaded = await loadTableData(_settings, _plotType, signal, await swapColumns(_settings, _plotType, signal));
                     if (signal.aborted) {
                         throw new DOMException('Table refresh aborted after loading data', 'AbortError');
                     }
                     TableColumns.prune(_id, _settings.columns);
-                    if (replaceRowsInPlace(_dataTable, tableData)) {
+                    if (replaceRowsInPlace(_dataTable, tableData, _settings, _view)) {
                         renderCoverageNotice(_tableContainer, tableData.coverage, 'genes');
-                        bindColumns(_dataTable, _settings, _tableContainer, { rebuild: () => { refreshTable(); }, entityType: _plotType });
+                        bindColumns(_dataTable, _settings, _tableContainer, { rebuild: rebuildForValues, entityType: _plotType });
                         return;
                     }
                 }
@@ -229,7 +231,6 @@ const GeneTablePanel = (function() {
                     throw new DOMException('Table refresh aborted before loading data', 'AbortError');
                 }
                 
-                // Load table data with abort signal
                 const tableData = preloaded || await loadTableData(_settings, _plotType, signal);
                 
                 // Check if operation is aborted after loading data
@@ -250,8 +251,8 @@ const GeneTablePanel = (function() {
                 
                 // Initialize DataTable
                 if (tableData.data.length > 0) {
-                    _dataTable = initializeDataTable(_tableContainer, tableData, _settings, _plotType, { rebuild: () => { refreshTable(); } });
-                    claimed = false;       // initializeDataTable told the resolver and the plots
+                    _dataTable = initializeDataTable(_tableContainer, tableData, _settings, _plotType, { rebuild: rebuildForValues });
+                    claimed = false; _opened = true;       // initializeDataTable told the resolver and the plots
                     // its rows, in the browser memory guard's ledger (a subset change redraws them)
                     commitMemory(_id, { kind: 'gene-table', n: tableData.data.length });
                     // State what the table is NOT showing, and why. A table that
@@ -289,11 +290,8 @@ const GeneTablePanel = (function() {
                     // For actual errors, show error message
                     settle('failed', error && error.message ? error.message : 'unknown error');
                     console.error('Error refreshing gene table:', error);
-                    drawPlaceholder(_tableContainer,
-                        error.coverage || Coverage.missing(GAP.FAILED,
-                            error.message || 'unknown error',
-                            { source: 'table data', unit: 'genes' }),
-                        'genes');
+                    const why = error.coverage || Coverage.missing(GAP.FAILED, error.message || 'unknown error', { source: 'table data', unit: 'genes' });
+                    drawPlaceholder(_tableContainer, why, 'genes', error.coverage || why.gaps.some((g) => g.kind === 'memory') ? {} : { actions: [['redraw', 'Load']] });
                     // The placeholder replaced the table's DOM: the DataTable is gone from the page. Let it go, so
                     // the next update (a subset that makes the rows listable again) builds a table instead of
                     // swapping rows into this detached one and leaving the placeholder up.
@@ -320,6 +318,8 @@ const GeneTablePanel = (function() {
          */
         function cleanup() {
             cancelLoads(_tableContainer);
+            if (_tableListenersCleanup) _tableListenersCleanup();
+            _tableListenersCleanup = null;
             if (_scoreOptions) _scoreOptions.destroy();
             _scoreOptions = null;
             if (_undo) { _undo.dispose(); _undo = null; }
@@ -336,12 +336,6 @@ const GeneTablePanel = (function() {
          * Destroy the panel and clean up resources
          */
         function destroy() {
-            
-            // Clean up table listeners
-            if (_tableListenersCleanup) {
-                _tableListenersCleanup();
-                _tableListenersCleanup = null;
-            }
             
             // Call the standard cleanup
             cleanup();
@@ -557,6 +551,7 @@ const GeneTablePanel = (function() {
         /** Undo: the settings before become the settings (the score methods too, whose readers follow), and the table is built again from them. */
         async function restoreSettings(config) {
             if (_dataTable) {
+                _view?.carry();
                 releaseTable(_dataTable, _settings);
                 _dataTable = null;
             }
@@ -629,7 +624,7 @@ const GeneTablePanel = (function() {
             // whether its rows are read (its DataTable built, or its first
             // load over): "not loaded yet" is not "no gene passes", and a
             // gene set panel reading it tells them apart
-            isReady: () => (_dataTable ? !TableColumns.gateFor(_id, _settings) : !_isFirstLoad),
+            isReady: () => (_dataTable ? !TableColumns.gateFor(_id, _settings) : !_isFirstLoad && !TableResolver.gate(_id)),
             refreshTable,
             applyLine,
             cleanup,

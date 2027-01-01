@@ -51,7 +51,7 @@ import { plotColour, noneColour, GAP_COLOUR, MODEBAR_REMOVE } from '../../utils/
 import { Config } from '../../config.js';
 import { attachGestureLod } from './gesture-lod-host.js';
 import { lodLayout, lod3dLayout } from '../../utils/gesture-lod.js';
-import { buildPlotLayout, knownMissingSource, seriesSource, withSubsetCoverage, showsThisDataset } from './plot-make.js';
+import { buildPlotLayout, knownMissingSource, sayLargeFilter, seriesSource, withSubsetCoverage, showsThisDataset } from './plot-make.js';
 import { getPositioningByLocation } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
 import { focusMarker } from '../../utils/focus-style.js';
@@ -74,9 +74,9 @@ import { columnsParam } from '../../utils/column-param.js';
 import { formatPoints, largeThreshold, threeDMax, normalMax, drawPathFor } from './large-plot-controls.js';
 import { getSource, isProviderType, largeAccepts } from '../../utils/source-registry.js';
 import { buildPointIndexSliced } from '../../utils/point-index.js';
-import { attachLargeInteraction, attachLarge3dInteraction, detachLargeInteraction, highlightLargeFocus, applyPendingClick, focusedPoint3d } from './large-interact.js';
+import { attachLargeInteraction, attachLarge3dInteraction, detachLargeInteraction, highlightLargeFocus, applyPendingClick, cellsNow, focusedPoint3d } from './large-interact.js';
 import { updateColorControlsVisibility, updateColorSliderUI } from './panel-ui-update.js';
-import { colourTitle } from '../../utils/plot-titles.js';
+import { colourTitle } from '../../utils/plot-titles.js'; import { noteSources, sourcesAsked, sourcesRead } from '../../utils/drawn-sources.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { proxyMarkerSize, legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
 import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
@@ -470,14 +470,11 @@ function titleFont(settings) {
  */
 export function largePlotTag(n, settings = null, { held = null, why = '', defaults = Config.DEFAULTS } = {}) {
   const limit = largePlotPoints();
-  const filtered = !!(settings && settings.tableFilter && settings.tableFilter !== 'none');
   // a large 3D plot above LARGE_3D_HOVER_MAX_POINTS draws no pick pass: no hover, no click (large-3d-083.md 2.4)
   const hoverMax = Number(defaults && defaults.LARGE_3D_HOVER_MAX_POINTS) || 0;
   const noPick = !!(settings && settings.z) && hoverMax > 0 && n > hoverMax;
   const usual = `This plot shows ${compactCount(n)} cells, more than the ${compactCount(limit)} that table filters and `
     + `extra hover columns can handle. Make a subset of up to ${compactCount(limit)} cells to use them.`
-    + (filtered ? ' The table filter set for this plot is not applied in large-plot mode; it applies again '
-      + 'when the plot is no longer in this mode.' : '')
     + (noPick ? ` Hover and click are off in 3D above ${formatPoints(hoverMax)} cells.` : '');
   const subset = ['subset-regular', `Subset to \u2264${compactCount(limit)} for table filters`];
   const M = normalMax(defaults);
@@ -710,6 +707,8 @@ function watchGpu(plotContainer, n, threeD = false) {
 const _inflight = new WeakMap();
 // how long a draw whose callers all left waits for a new one to join it
 const JOIN_GRACE_MS = 300;
+/** A change of the plot's options that comes too late for the drawing that runs, its options read, ends it: whether there was one. */
+export const dropLargeDrawWithout = (host) => !!_inflight.get(host)?.read && host.__dropLargeDraw();
 
 /**
  * Stop an unfinished point-index build of the panel and drop its index (the
@@ -882,7 +881,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   sweepStaleRecords(plotContainer);
   const datasetPath = DataManager.getCurrentDataset();
   const structure = await DataManager.getDatasetStructure();
-  const generation = DataManager.getDatasetGeneration();
+  const generation = DataManager.getDatasetGeneration(), cells = cellsNow(), asked = sourcesAsked(settings, datasetPath);
   commitOrStop(signal, () => { Object.keys(data).forEach(k => delete data[k]); data.generation = null; data.entities = 'cells'; });
   // Before any request: the buffers this plot will need, allocated now. If the
   // browser cannot give them, nothing is requested (utils/alloc-probe.js).
@@ -930,7 +929,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // the previous draw's index goes before the new one is built: never both; a build
   // still running for it is stopped
   commitOrStop(signal, () => { if (plotContainer.__indexBuild) plotContainer.__indexBuild.cancelled = true; if (plotContainer.__largeState) plotContainer.__largeState.index = null; });
-  const t1 = performance.now();
+  _inflight.get(plotContainer).read = true; const t1 = performance.now();      // from here on the options are read
   const x = xs.values, y = ys.values, n = x.length;
   const z = threeD ? zs.values : null;
   const traces = [];
@@ -1106,8 +1105,8 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   }
   // the focused cell's trace: last in a 3D figure, always present (large-3d-083.md 3.5); on the focused cell when it is known now, so
   // the plot is drawn once
-  const found = threeD ? await focusedPoint3d({ points: pts.X, Y: pts.Y, Z: pts.Z, rows: pts.R, kept: pts.R.length,
-    lastFocus: plotContainer.__largeState && plotContainer.__largeState.lastFocus }, settings).catch(() => null) : null;
+  const found = threeD ? await focusedPoint3d({ points: pts.X, Y: pts.Y, Z: pts.Z, rows: pts.R, kept: pts.R.length, cells,
+    lastFocus: plotContainer.__largeState?.cells === cells ? plotContainer.__largeState.lastFocus : null }, settings).catch(() => null) : null;
   const t2 = performance.now();
   check(signal);
 
@@ -1173,8 +1172,9 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // they shrank the plot, and the resize drew every point again (seconds of GPU work at tens of millions of points)
   commitOrStop(signal, () => {
     if (plotContainer._fullLayout) releasePlot(plotContainer);
-    clearForDraw(plotContainer);
+    clearForDraw(plotContainer); data.sources = sourcesRead(asked, settings); noteSources(plotContainer, data);
     if (container && id !== null) updateColorControlsVisibility(container, cs && cs.codes ? 'categorical' : cs ? 'numerical' : 'constant', id);
+    sayLargeFilter(plotContainer, settings);      // with the figure: the load may end before what follows it
   });
   await drawPlot(plotContainer, traces, layout,
     { responsive: false, displayModeBar: true, displaylogo: false,
@@ -1206,7 +1206,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   if (threeD) {
     // no point index in 3D: hover and click are Plotly's pick, on demand (large-interact.js attachLarge3dInteraction)
     plotContainer.__indexBuild = null;
-    attachLarge3dInteraction(plotContainer, settings, pts, kept, heldColour(cs, settings.color), noteOf(colourTable, cs));
+    attachLarge3dInteraction(plotContainer, settings, pts, kept, cells, heldColour(cs, settings.color), noteOf(colourTable, cs));
     plotContainer.__azLarge3d = () => large3dStatus(plotContainer);
     plotContainer.__large3dLook = { ...(look3d || { kind: 'none', runs: [] }), rest: sigNow.rest, style: sigNow.style, looks: sigNow.looks };
     const status = large3dStatus(plotContainer, { peek: true });
@@ -1228,7 +1228,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // (a newer load, the Cancel button, the panel closing) an unfinished build stops
   if (signal.aborted) job.cancelled = true;
   else signal.addEventListener('abort', () => { job.cancelled = true; }, { once: true });
-  const st = attachLargeInteraction(plotContainer, settings, null, heldColour(cs, settings.color), noteOf(colourTable, cs));
+  const st = attachLargeInteraction(plotContainer, settings, null, cells, heldColour(cs, settings.color), noteOf(colourTable, cs));
   // the drawn points' buffer: each point trace is a view of it, which says what points it draws, so hover and click can leave
   // out a category hidden with the legend (large-interact.js hiddenRanges), wherever a reorder moved the trace
   st.points = pts.X;

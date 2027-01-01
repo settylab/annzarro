@@ -18,6 +18,8 @@
  *
  * Lifted from panels/cell-grouping.js (G9a), which now imports it.
  */
+import { onSettleChange, reportWork } from './settle-bus.js';
+import { paintShadeTags, shadesDue } from './shade-tags.js';
 import { DataManager } from '../data-manager.js';
 import { Config } from '../config.js';
 import { Policy } from '../policy.js';
@@ -28,7 +30,8 @@ import { createGroupStore } from './group-store.js';
 import { createGroupSources, GROUPING } from './group-sources.js';
 import { createGroupsApi, createGenesApi } from './cell-groups-client.js';
 import { createDerivedStore } from './derived-store.js';
-import { pageLimiter } from './score-source.js';
+import { contextChanged as readScoresAgain, forgetScores, pageLimiter } from './score-source.js';
+import { forgetShown } from './derived-sources.js';
 import { createSourceAdapter } from './score-source-panels.js';
 import { dependsOn } from './panel-references.js';
 import { findCycle, TableResolver } from './table-resolver.js';
@@ -169,13 +172,14 @@ function tableUpstream(id, dependant) {
     const selection = cfg.closedSelection || null;
     const names = cells instanceof RemoteNames ? null : cells;
     const key = cellsKeyOf(DataManager.getCurrentDataset(), DataManager.getSubsetParam(), n);
-    const found = selectionRows(selection, names, key, n);
+    const found = gated?.state === 'refused' || gated?.reason === 'cells' ? null : selectionRows(selection, names, key, n);
     if (found && !found.unknown) return { bitset: () => bitsetOf(id, found.entries, n) };
     const status = gated || TableResolver.need(id, dependant);
     if (!status || status.state === 'ready') return { gate: { state: 'building', table: id }, actions };
     if (status.state === 'missing') return gone('the table it uses is gone');
     const state = ['ask', 'refused', 'failed', 'cycle'].includes(status.state) ? status.state : 'building';
-    return { gate: { ...status, state, table: id, message: status.reason && state !== 'building' ? status.reason : undefined }, actions };
+    const { title: _column, ...why } = status;          // of a condition: its column, not what is grouped
+    return { gate: { ...(state === 'refused' || state === 'failed' ? why : status), state, table: id, message: state !== 'building' ? status.detail || status.reason : undefined }, actions };
 }
 
 /**
@@ -282,7 +286,7 @@ function pageHost() {
 
 function pageContext() {
     const cells = DataManager.getCells();
-    return { dataset: DataManager.getCurrentDataset() || '', subset: DataManager.getSubsetParam(),
+    return { dataset: DataManager.datasetHeld(), subset: DataManager.getSubsetParam(), list: DataManager.cellsHeld(), opening: DataManager.namesPending(),
         cells: cells && Number.isFinite(Number(cells.length)) ? Number(cells.length) : null };
 }
 
@@ -309,14 +313,23 @@ function createGroupBinding({ api, limiter = null, ledger: codes, host, context,
 let _binding = null;
 
 /**
- * Forget every grouping's result and every group's statistics the page holds (the header Refresh: the disk was read again).
+ * Forget every score, every grouping's result and every group's statistics the page holds (the header Refresh: the disk was read again).
  * Nothing is made if the page has used neither. The panels that show them are notified after this and ask again.
  */
 export function forgetGroupResults() {
     clearAllStoreRetries();                     // a pending 'asking again' of an old answer must not fire into the new ones
+    forgetShown();                              // first: no reader has a request left that was packed for the cells of before
+    if (_binding) _binding.sources.forgetWhole();
+    forgetScores();
     if (!_binding) return;
     _binding.store.clear();
     _binding.genesStore.clear();
+}
+
+/** An opening has ended: who waited for it reads and asks for the dataset that is open now (a group renamed meanwhile was named for the other). */
+export function readGroupsAgain() {
+    readScoresAgain();
+    if (_binding) _binding.sources.contextChanged();
 }
 
 /**
@@ -327,6 +340,9 @@ export function groupSources() {
     if (!_binding) {
         _binding = createGroupBinding({ api: createGroupsApi({ url: Config.API.CELL_GROUPS }), limiter: pageLimiter(), ledger,
             host: pageHost(), context: pageContext });
+        const { sources } = _binding;
+        if (typeof document !== 'undefined') onSettleChange(() => paintShadeTags(sources));
+        reportWork((host) => shadesDue(sources, host));
     }
     return _binding;
 }

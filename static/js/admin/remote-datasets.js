@@ -26,9 +26,10 @@ export const MODES = [
  * @returns {{value: string, error: string}} `value` is the canonical prefix ('' on error)
  */
 export function normalisePrefix(text) {
-    const raw = String(text || '').trim();
+    const raw = String(text || '');
     const fail = (error) => ({ value: '', error });
-    if (!raw) return fail('Enter a location.');
+    if (!raw.trim()) return fail('Enter a location.');
+    if (/\s/.test(raw)) return fail('A URL has no spaces.');
     const m = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/(.*)$/.exec(raw);
     const scheme = m ? m[1].toLowerCase() : '';
     if (!SCHEMES.includes(scheme)) return fail(`Start with ${SCHEMES.map((s) => `${s}://`).join(', ')}.`);
@@ -39,7 +40,6 @@ export function normalisePrefix(text) {
     const path = slash < 0 ? '' : rest.slice(slash);
     if (authority.includes('@')) return fail('No credentials in the URL. Credentials come from the server environment.');
     if (!authority) return fail('Add a host or bucket name.');
-    if (/\s/.test(raw)) return fail('A URL has no spaces.');
     const segments = path.split('/');
     if (segments.includes('.') || segments.includes('..')) return fail("No '.' or '..' segments.");
     const clean = segments.filter((s, i) => s !== '' || i === 0 || i === segments.length - 1);

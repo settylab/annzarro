@@ -45,7 +45,7 @@
  */
 import { hw } from './host-words.js';
 import { isOutOfMemory, OUT_OF_MEMORY_ADVICE } from './memory-guard.js';
-import { KIND_LABEL, KIND_CHIP, KIND_ORDER } from './coverage-kinds.js';
+import { KIND_LABEL, KIND_CHIP, KIND_ORDER, tableGap } from './coverage-kinds.js';
 import { countOrText as fmt } from './count.js';
 export const GAP = Object.freeze({
     /** The column/key exists and legitimately carries no values. */
@@ -138,7 +138,7 @@ const GAP_LABEL = Object.freeze({
     [GAP.UNAVAILABLE]: 'not in this dataset',
     [GAP.UNFOCUSED]: 'needs a focused selection',
     [GAP.CAPPED]: hw.limitReached,
-    [GAP.SAMPLED]: 'a sample is drawn',
+    [GAP.SAMPLED]: 'not drawn as points: a sample; the statistics use all',
     [GAP.UNREPORTED]: 'not reported'
 });
 
@@ -410,7 +410,7 @@ export class Coverage {
         // (annzarro/tests/static/test_no_unsafe_array_spread.py), and writing
         // it seven lines above the comment congratulating this module for
         // avoiding it would be the same generalisation failure it describes.
-        for (const c of list) for (const g of c.gaps) gaps.push(g);
+        for (const c of list) for (const g of c.gaps) if (g.kind !== 'points' || !gaps.some((one) => one.kind === g.kind && one.detail === g.detail)) gaps.push(g);      // a sentence is said once for all axes
 
         // reduce(), not a spread into Math.min/Math.max: spreading an
         // identifier there is the stack-overflow idiom this repo already guards
@@ -977,7 +977,7 @@ export function classifyFilterStats(filterStats, unit = 'values', { axisCoverage
         add(coords, axes.length === 1 ? `${axes[0]}-axis` : 'coordinates',
             `points with no ${axes.join('/') || 'x/y'} value`, 'coords');
         if (filterStats.tableFilterActive) {
-            add(only.table, 'table filter', 'points not in the linked table', 'table');
+            add(only.table, ...tableGap(filterStats), 'table');
         }
         if (filterStats.hideNaNActive) {
             add(only.nan, 'color', 'points with no color value (Hide NaN is on)', 'nan');
@@ -998,7 +998,7 @@ export function classifyFilterStats(filterStats, unit = 'values', { axisCoverage
             add(filterStats.colorOutliers, 'color', 'points outside the color range (Hide outliers is on)');
         }
         if (filterStats.tableFilterActive) {
-            add(filterStats.tableFiltered, 'table filter', 'points not in the linked table');
+            add(filterStats.tableFiltered, ...tableGap(filterStats));
         }
     }
 

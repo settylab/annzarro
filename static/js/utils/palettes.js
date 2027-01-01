@@ -3,15 +3,15 @@
  * palette-unify-083). Colours are written in lower case, as the drawing code hands them on (a plot's colours compare equal to
  * these). Pure (its only import is the vocabulary), so Node tests and the drawing modules can use it.
  *
- *  - 'default' (stored as nothing): the 7 Okabe and Ito colours (black left out, it vanishes on the dark theme), then the
- *    colours of the former default that are not near-duplicates of them. Its first 10 colours are colour-blind-checked.
- *  - 'classic': the former default, bit for bit (a tab10 variant, light tints, golden-angle hues).
+ *  - 'default' (stored as nothing): the 7 Okabe and Ito colours and an indigo (black left out, it vanishes on the dark
+ *    theme), then seven more shades of each of those eight hues: 64 colours. Its first 24 are colour-blind-checked.
+ *  - 'classic': the default from before 0.8.3, bit for bit (a tab10 variant, light tints, golden-angle hues).
  *  - 'tol-bright', 'tol-vibrant', 'tol-muted': Paul Tol's colour-blind-safe sets.
  *
  * A palette never repeats a colour before 64: after its own colours it continues with generated ones (golden-angle hues
  * at three lightness levels), skipping any candidate closer than CONTINUATION_DELTA_E to one of the palette's own colours.
  * The continuation is prefix-stable: the first n colours are the same whatever the total, so a new category never
- * repaints old ones. 'classic' continues exactly as the former default did, without the skip.
+ * repaints old ones. 'classic' continues exactly as the pre-0.8.3 default did, without the skip.
  */
 
 import { VOCABULARY } from './vocabulary.js';
@@ -29,9 +29,16 @@ export const CONTINUATION_DELTA_E = 8;
 // export-unused-ok: the Node test (palettes.test.mjs) holds it
 export const CHECKED_MIN_DISTANCE = 5;
 
+// color k: hue k mod 8, shade k div 8
 const DEFAULT_COLOURS = Object.freeze([
-    '#0072b2', '#e69f00', '#009e73', '#cc79a7', '#56b4e9', '#d55e00', '#f0e442',      // Okabe and Ito, in the order of the sets
-    '#393b79', '#9edae5', '#8c564b', '#ff9896', '#006d5b', '#9467bd',                 // the former default, farthest first
+    '#0072b2', '#e69f00', '#009e73', '#cc79a7', '#56b4e9', '#d55e00', '#f0e442', '#393b79',
+    '#5389ee', '#f8c495', '#84bb8e', '#781a4e', '#67e6ec', '#945353', '#4f5017', '#6d39a7',
+    '#a1c1f5', '#b07c55', '#8efabc', '#ab449b', '#1f5f75', '#a02533', '#c5c663', '#7765d8',
+    '#607db6', '#896424', '#4bbf60', '#93356e', '#45a2ba', '#bd5650', '#aa9937', '#918eda',
+    '#0e3896', '#cea462', '#63e59f', '#f176bd', '#4bcbdf', '#f59b98', '#8f842d', '#9f72dc',
+    '#3061c8', '#6c4b31', '#64a671', '#e5a9d8', '#6ab0c3', '#df7a7c', '#e8d47a', '#5d4889',
+    '#70a0f0', '#ddb982', '#2f5a46', '#c65f9f', '#86d4f0', '#752112', '#767742', '#b69edb',
+    '#45628c', '#f4b146', '#44825f', '#6a3861', '#339196', '#f2774b', '#d2d94e', '#6153b2',
 ]);
 
 // tab10 with teal and navy for its cyan, too near its blue, and its grey, too near the grey of points without a value,
@@ -46,7 +53,7 @@ const CLASSIC_COLOURS = Object.freeze(['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728
  */
 // export-unused-ok: the Node test (palettes.test.mjs) holds it
 export const PALETTES = Object.freeze({
-    default: { id: 'default', colours: DEFAULT_COLOURS, checkedCount: 10, safe: false, skip: true },
+    default: { id: 'default', colours: DEFAULT_COLOURS, checkedCount: 24, safe: false, skip: true },
     classic: { id: 'classic', colours: CLASSIC_COLOURS, checkedCount: 0, safe: false, skip: false },
     'tol-bright': { id: 'tol-bright', colours: Object.freeze(['#4477aa', '#ee6677', '#228833', '#ccbb44', '#66ccee', '#aa3377']), checkedCount: 6, safe: true, skip: true },
     'tol-vibrant': { id: 'tol-vibrant', colours: Object.freeze(['#ee7733', '#0077bb', '#33bbee', '#ee3377', '#cc3311', '#009988']), checkedCount: 6, safe: true, skip: true },
@@ -265,8 +272,6 @@ export function paletteNote(id, n, things) {
 /** A strip shows at most this many blocks; the rest is counted ("+N"). */
 // export-unused-ok: the Node test (palette-options.test.mjs) holds it
 export const STRIP_MAX_BLOCKS = 20;
-/** How many generated colors follow the default's own on its strip, at half height. */
-const STRIP_TAIL = 4;
 
 /**
  * What a palette's strip shows (design 10.1, 10.2). Pure; the picker paints it.
@@ -283,14 +288,16 @@ const STRIP_TAIL = 4;
  * @param {(name: string) => string[]|null} [ctx.sample] - the colors a sampled palette (a map, a Chroma.js palette, hue) is drawn from: what the plot
  *   draws it with, 17 of them. Given, a sampled entry has `stops`, or is `unknown` when it cannot be sampled (a name that throws); not given, it is
  *   `sampled` with no stops (this module cannot import the sampler: colors.js imports this one)
- * @returns {{blocks: string[], stops: string[], tail: string[], count: number, more: number, checked: number, plus: boolean, sampled: boolean, unknown: boolean}}
+ * `checked`: how many of the shown blocks are underlined; `checkedCount`: how many of the palette's colors are
+ * colorblind-checked in all (what the option's name cites), which can exceed the blocks shown.
+ * @returns {{blocks: string[], stops: string[], tail: string[], count: number, more: number, checked: number, checkedCount: number, plus: boolean, sampled: boolean, unknown: boolean}}
  */
 // export-unused-ok: the palette picker (P3) consumes it; the Node test (palette-options.test.mjs) holds it now
 export function paletteStrip(entry, { colours = [], stock = null, sample = null } = {}) {
-    const none = { blocks: [], stops: [], tail: [], count: 0, more: 0, checked: 0, plus: false, sampled: false, unknown: false };
+    const none = { blocks: [], stops: [], tail: [], count: 0, more: 0, checked: 0, checkedCount: 0, plus: false, sampled: false, unknown: false };
     const of = (list, checked = 0) => {
         const blocks = list.slice(0, STRIP_MAX_BLOCKS);
-        return { ...none, blocks, count: list.length, more: Math.max(0, list.length - blocks.length), checked: Math.min(checked, blocks.length) };
+        return { ...none, blocks, count: list.length, more: Math.max(0, list.length - blocks.length), checked: Math.min(checked, blocks.length), checkedCount: checked };
     };
     if (entry.kind === 'registry') {
         const id = isCategoricalPalette(entry.value) ? entry.value : DEFAULT_PALETTE_ID;       // the first option's value is '' or 'uns'
@@ -298,10 +305,6 @@ export function paletteStrip(entry, { colours = [], stock = null, sample = null 
         // a factor's stored start: the default entry previews the colours from there (the 64 of the list)
         const from = id === DEFAULT_PALETTE_ID && entry.start > 0 ? entry.start : 0;
         const strip = from ? of(paletteColours(id, 64).slice(from, from + STRIP_MAX_BLOCKS)) : of(palette.colours, palette.checkedCount);
-        if (id === DEFAULT_PALETTE_ID && !from) {
-            strip.tail = paletteColours(id, palette.colours.length + STRIP_TAIL).slice(palette.colours.length);
-            strip.plus = true;
-        }
         return strip;
     }
     if (entry.kind === 'dataset' || entry.kind === 'grouping') return of(colours);

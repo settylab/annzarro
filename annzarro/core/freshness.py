@@ -20,7 +20,8 @@ The token is computed WITHOUT reading any data, from two parts:
   panel set into a dataset, if enabled: it moves the same stat() values and the token with them),
   which moves their directory mtimes; zarr rewrites an array's metadata
   file; an .h5ad file has its mtime and size. An in-place write of chunk
-  files (``g['obs/x'][:] = v``) moves none of these.
+  files (``g['obs/x'][:] = v``) moves none of these, but for the names of
+  cells and genes, whose own files are looked at too (axis_marks.py).
 * the dataset's generation: a small file per dataset in the state
   directory (``~/.annzarro/freshness``), replaced on every bump. A cache
   reset bumps it, and so does every refresh (``revalidate``: POST
@@ -31,8 +32,8 @@ The token is computed WITHOUT reading any data, from two parts:
   gunicorn worker included, stats the same file, so one bump reaches all of
   them; a reset used to clear only the worker that answered it.
 
-Remote stores have no cheap fingerprint: their token is the generation
-alone, and their replies get no ETag.
+Of a remote store a few files are asked for their tags and times (axis_marks.py): are they others than before, a new
+generation begins. Its replies get no ETag.
 """
 
 import contextlib
@@ -46,7 +47,7 @@ import threading
 import time
 from typing import Optional
 
-from . import store_confine
+from . import axis_marks, store_confine
 from .remote import is_remote_path
 from annzarro.utils import private_files
 
@@ -176,11 +177,12 @@ def token(dataset_path) -> Optional[str]:
     """The dataset's current freshness token, or None for a missing local path."""
     if not dataset_path:
         return None
+    names = axis_marks.names(dataset_path) if is_remote_path(dataset_path) else None        # may begin a new generation: before it is read
     gen = f"{generation(dataset_path)}/{generation(None)}"
     if is_remote_path(dataset_path):
-        return f"remote|{gen}"
+        return f"remote|{names}|{gen}"
     fingerprint = store_fingerprint(dataset_path)
-    return None if fingerprint is None else f"{fingerprint}|{gen}"
+    return None if fingerprint is None else f"{fingerprint}|{axis_marks.names(dataset_path)}|{gen}"
 
 
 # --- refresh: is the store on disk still what was served? -----------------

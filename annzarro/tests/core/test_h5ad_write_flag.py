@@ -109,7 +109,8 @@ def test_the_open_message_names_the_mark_and_the_command(flagged):
     with pytest.raises(wf.StaleWriteFlagError) as err:
         _open(flagged)
     message = str(err.value)
-    assert "marked as open for writing" in message and "annzarro store repair --clear-write-flag" in message and flagged in message
+    assert "marked as open for writing" in message and "annzarro store repair --clear-write-flag flagged.h5ad" in message
+    assert os.path.dirname(flagged) not in message
     assert isinstance(err.value, OSError)
 
 

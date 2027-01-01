@@ -63,6 +63,8 @@ def _from_exception(exc):
     extra = {}
     if exc.reason == "confirm_needed":
         extra["confirm"] = {"reason": "cannot_lock", "message": ps.REFUSALS["cannot_lock"]}
+    if getattr(exc, "version", None):            # which one stands there now, to be asked about anew
+        extra["version"] = exc.version
     return _error(exc.reason, exc.message, **extra)
 
 
@@ -298,11 +300,12 @@ def register_dataset_panel_sets_routes(app_, api_version):
                 raise ps.PanelSetError("bad_name", "A panel set needs a name with letters or digits.")
             if default not in (True, False, None):
                 raise UserFacingError("default is true, false or null")
-            if not isinstance(body.get("overwrite", False), bool):
-                raise UserFacingError("overwrite is true or false")
+            overwrite = body.get("overwrite", False)
+            if not (isinstance(overwrite, bool) or ps.is_version(overwrite)):
+                raise UserFacingError("overwrite is true, false or the version of the set to replace")
             if not isinstance(document, (dict, str)):
                 raise ps.PanelSetError("not_a_set", "Not a panel set.")
-            out = ps.save_set(path, name, document, overwrite=body.get("overwrite", False) is True, default=default, **kw(body))
+            out = ps.save_set(path, name, document, overwrite=overwrite, default=default, **kw(body))
             return {"status": "saved", **out}
         return write("dataset_panel_set.save", run,
                      lambda body, result: {"key": result["key"], "created": result["created"], "default": result["default"] == result["key"]})
@@ -315,7 +318,9 @@ def register_dataset_panel_sets_routes(app_, api_version):
         def run(path, body):
             if not isinstance(body.get("key"), str):
                 raise ps.PanelSetError("not_found", ps._REQUEST_ERRORS["not_found"])
-            return {"status": "deleted", **ps.delete_set(path, body["key"], **kw(body))}
+            if not (body.get("version") is None or ps.is_version(body["version"])):
+                raise UserFacingError("version is the version of the set to delete")
+            return {"status": "deleted", **ps.delete_set(path, body["key"], version=body.get("version"), **kw(body))}
         return write("dataset_panel_set.delete", run, lambda body, result: {"key": result["key"]})
 
     @app_.route(f"{base}/default", methods=["POST"])

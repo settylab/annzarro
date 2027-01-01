@@ -11,7 +11,6 @@
 import * as LayoutMotion from './utils/layout-motion.js';
 import * as LayoutDom from './ui/layout-dom.js';
 import * as LayoutTree from './utils/layout-tree.js';
-import { morph, heavyOnPage } from './utils/view-motion.js';
 import { fitPlot } from './panels/plot-utilities/listeners.js';
 
 const LayoutManager = (function() {
@@ -48,13 +47,11 @@ const LayoutManager = (function() {
     /** A panel that is not on the page cannot be reconciled in by a split or a close: those only rearrange what is there. */
     const NO_NEW_TILES = (id) => { throw new Error(`layout: no panel ${id} on the page`); };
 
-    let _fits = [];   // the fits the last change started (a view transition waits for them)
-
     /**
      * Fit the plots to the boxes the change has just given them, at once and once, instead of at their resize observer's turn
      * (the plot showed its old picture, too tall or too wide for the new box, until then). A plot whose box is the size it was
-     * drawn at is left alone. This holds for a plot that grew as well as one that got smaller, with a view transition or the
-     * layout motion: the motion moves the panels by transforms, so the boxes are final at once.
+     * drawn at is left alone. This holds for a plot that grew as well as one that got smaller: the motion moves the
+     * panels by transforms, so the boxes are final at once.
      */
     function fitPlots() {
         const changed = (gd) => {
@@ -62,7 +59,7 @@ const LayoutManager = (function() {
             const style = window.getComputedStyle(gd);
             return !full || Math.abs(parseFloat(style.width) - full.width) > 1 || Math.abs(parseFloat(style.height) - full.height) > 1;
         };
-        _fits = [...document.querySelectorAll('.js-plotly-plot')].filter(changed).map(fitPlot);
+        [...document.querySelectorAll('.js-plotly-plot')].filter(changed).forEach((gd) => fitPlot(gd));
     }
 
     /** The hierarchy's chooser node that has no element yet: the one an operation just made. */
@@ -207,7 +204,7 @@ const LayoutManager = (function() {
         buildLayoutHierarchy,
         childPanes,
         reconcileLayout,
-        animate: (change) => morph(change, () => Promise.all(_fits), { instant: () => heavyOnPage() }),
+        animate: LayoutMotion.makeChange,
         createSplit,
         closePanel,
         createPanelWrapper,

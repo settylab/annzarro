@@ -420,6 +420,8 @@ body.desktop-about-page { display: block; height: auto; min-height: 0; margin: 0
     white-space: nowrap;
     vertical-align: middle;
 }
+/* the words are written anew as cells arrive: a press belongs to the button, or WebKit and Firefox make no click of one whose word went meanwhile */
+.subset-badge .sb-part { pointer-events: none; }
 @media (max-width: 900px) {
     .subset-badge .sb-first { display: none; }
     .subset-badge .sb-first + .sb-part { margin-left: -0.6em; }
@@ -4446,7 +4448,7 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 /* the badge of a table or a result with no bar: the strip's own tag, floated at the end of the table's info row or at the corner,
    so nothing is laid out again for it */
 .az-badge-anchor + .plot-status {
-    position: absolute; right: 0; bottom: 0; flex: none; height: auto; border: 0; background: transparent; line-height: 1.6;
+    container-type: normal; position: absolute; right: 0; bottom: 0; flex: none; height: auto; border: 0; background: transparent; line-height: 1.6;
 }
 /* a table is wider than its panel when the panel is narrow, so its own right edge is out of sight: the tag sticks to the right edge of what is
    seen, and the strip takes no room (its height is taken back by the margin) */
@@ -4809,3 +4811,6 @@ body.az-stage .tile [id^="plot-container-"] {
 }
 .subset-condition + .subset-levels__absent, #subset-conditions > .subset-levels__absent { margin: 0 0 var(--u) 1rem; padding: .25rem .5rem; border-left: 2px solid var(--bs-border-color, #dee2e6); color: var(--bs-secondary-color, #6c757d); font-size: .85em; }
 #subset-conditions .subset-levels__absent-list { list-style: none; margin: 0; padding: 0; }
+/* A page the browser keeps in its memory (static/js/page-return.js): nothing of it shows until it is known who is signed in. */
+html.page-away > body { opacity: 0 !important; pointer-events: none; }
+.page-return-note { position: fixed; inset: 30% 1rem auto; margin: 0 auto; max-width: 30rem; padding: 1rem; border: 1px solid var(--az-border); border-radius: 4px; background: var(--az-surface); color: var(--az-text); text-align: center; }

@@ -1,9 +1,9 @@
 name: Full suite (L3)
 
 # The whole suite, every cell of the matrix tests.yml had before the layered split:
-# 3.11 with zarr 2 on the whole tree, 3.13 on everything but the browser directory, and
-# eight browser shards (see annzarro/tests/shards.py for the sharding), plus the release-zarr job (Python 3.11,
-# the zarr that ships).
+# 3.11 with zarr 2 and 3.13 on everything but the browser directory (five shards each), and
+# sixteen browser shards (see annzarro/tests/shards.py for the sharding), plus the release-zarr job (Python 3.11,
+# the zarr that ships; five shards).
 #
 # Runs on:
 # - every push to main, once Tests (tests.yml, L1) has passed on it: a workflow_run of
@@ -140,40 +140,67 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: pytest + JS + ESLint (Python 3.11, zarr 2)
-            python: "3.11"
-            zarr2: true
-            extras: test,remote   # zarr 2: the remote store tests run here too
-            lint: true
-            pytest: -n auto annzarro/tests
-          - name: pytest + JS + ESLint (Python 3.13)
-            python: "3.13"
-            extras: test,remote
-            lint: true
-            # Playwright + Chromium: the browser tests outside annzarro/tests/browser
-            # (e2e, export, multi-worker) run here and fail instead of skipping
-            # (ANNZARRO_REQUIRE_BROWSER)
-            browser: true
-            pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser
+          # zarr 2: the remote store tests run here too. No browser in these jobs, so annzarro/tests/browser is left out: every
+          # test there would be skipped.
+          - {name: "pytest + JS + ESLint 1/5 (Python 3.11, zarr 2)", python: "3.11", zarr2: true, extras: "test,remote", lint: true,
+             pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser --shard 1/5}
+          - {name: "pytest + JS + ESLint 2/5 (Python 3.11, zarr 2)", python: "3.11", zarr2: true, extras: "test,remote", lint: true,
+             pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser --shard 2/5}
+          - {name: "pytest + JS + ESLint 3/5 (Python 3.11, zarr 2)", python: "3.11", zarr2: true, extras: "test,remote", lint: true,
+             pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser --shard 3/5}
+          - {name: "pytest + JS + ESLint 4/5 (Python 3.11, zarr 2)", python: "3.11", zarr2: true, extras: "test,remote", lint: true,
+             pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser --shard 4/5}
+          - {name: "pytest + JS + ESLint 5/5 (Python 3.11, zarr 2)", python: "3.11", zarr2: true, extras: "test,remote", lint: true,
+             pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser --shard 5/5}
+          # Everything but annzarro/tests/browser, in shards by recorded time (SERVER_SHARDS in test_browser_shards.py).
+          # Playwright + Chromium: the browser tests outside annzarro/tests/browser (e2e, export, multi-worker) run here and
+          # fail instead of skipping (ANNZARRO_REQUIRE_BROWSER). A file's shard moves with the times: every shard has Node,
+          # ESLint and the browsers.
+          - {name: pytest + JS + ESLint 1/5 (Python 3.13), python: "3.13", extras: "test,remote", lint: true, browser: true,
+             pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser --shard 1/5}
+          - {name: pytest + JS + ESLint 2/5 (Python 3.13), python: "3.13", extras: "test,remote", lint: true, browser: true,
+             pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser --shard 2/5}
+          - {name: pytest + JS + ESLint 3/5 (Python 3.13), python: "3.13", extras: "test,remote", lint: true, browser: true,
+             pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser --shard 3/5}
+          - {name: pytest + JS + ESLint 4/5 (Python 3.13), python: "3.13", extras: "test,remote", lint: true, browser: true,
+             pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser --shard 4/5}
+          - {name: pytest + JS + ESLint 5/5 (Python 3.13), python: "3.13", extras: "test,remote", lint: true, browser: true,
+             pytest: -n auto annzarro/tests --ignore=annzarro/tests/browser --shard 5/5}
           # annzarro/tests/browser, one shard per job; the shard count is SHARDS
           # in annzarro/tests/utils/test_browser_shards.py, which checks that
           # the shards together collect every browser test exactly once
-          - {name: browser tests 1/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 1/8}
-          - {name: browser tests 2/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 2/8}
-          - {name: browser tests 3/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 3/8}
-          - {name: browser tests 4/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 4/8}
-          - {name: browser tests 5/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 5/8}
-          - {name: browser tests 6/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 6/8}
-          - {name: browser tests 7/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 7/8}
-          - {name: browser tests 8/8 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
-             pytest: annzarro/tests/browser --shard 8/8}
+          - {name: browser tests 1/16 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 1/16}
+          - {name: browser tests 2/16 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 2/16}
+          - {name: browser tests 3/16 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 3/16}
+          - {name: browser tests 4/16 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 4/16}
+          - {name: browser tests 5/16 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 5/16}
+          - {name: browser tests 6/16 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 6/16}
+          - {name: browser tests 7/16 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 7/16}
+          - {name: browser tests 8/16 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 8/16}
+          - {name: browser tests 9/16 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 9/16}
+          - {name: browser tests 10/16 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 10/16}
+          - {name: browser tests 11/16 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 11/16}
+          - {name: browser tests 12/16 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 12/16}
+          - {name: browser tests 13/16 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 13/16}
+          - {name: browser tests 14/16 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 14/16}
+          - {name: browser tests 15/16 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 15/16}
+          - {name: browser tests 16/16 (Python 3.13), python: "3.13", extras: "test,remote", browser: true,
+             pytest: annzarro/tests/browser --shard 16/16}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -211,11 +238,15 @@ jobs:
   # The whole Python suite (no browsers) on Python 3.11 with zarr pinned to the version of the release venvs and the
   # desktop build: the one place the zarr that ships is exercised (3.13 resolves the newest zarr).
   release-zarr:
-    name: pytest (Python 3.11, release zarr)
+    name: pytest ${{ matrix.shard }} (Python 3.11, release zarr)
     needs: plan
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/5, 2/5, 3/5, 4/5, 5/5]
     env:
       # The zarr of the release venvs (built by release.sh with python@3.11, which is not in this repository, so
       # the version is not read from it) and of the desktop build (build.yml, Python 3.11). zarr 3.2 and later need
@@ -243,7 +274,34 @@ jobs:
       - name: Python tests (no browsers)
         run: >
           python -m pytest -q -rsx -rf -n auto -p no:cacheprovider --durations=15
-          annzarro/tests --ignore=annzarro/tests/browser --ignore=annzarro/tests/e2e
+          annzarro/tests --ignore=annzarro/tests/browser --ignore=annzarro/tests/e2e --shard ${{ matrix.shard }}
+
+  # Rows that only Windows can answer. Not in the verdict and no reason for the run to
+  # fail (continue-on-error): it is read before a tag. The test names in its log say whether they ran or were skipped.
+  windows-port:
+    name: The server's port on Windows (read before a tag)
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the commit Tests tested (workflow_run); empty = the event's own ref
+          ref: ${{ github.event.workflow_run.head_sha || '' }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install package
+        shell: bash
+        run: python -m pip install -c constraints/test-toolchain.txt -e ".[test]"
+
+      - name: The server's own port
+        shell: bash
+        run: python -m pytest -v -rsx -p no:cacheprovider annzarro/tests/server/test_windows_port.py
 
   verdict:
     # The single job the tag guard reads. It exists only when the whole matrix was

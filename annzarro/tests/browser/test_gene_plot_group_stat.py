@@ -393,10 +393,9 @@ def test_a_grouping_of_many_groups_lists_every_group_in_a_native_select_and_has_
     options = _members(page)
     assert [t for v, t, _ in options if v] == [f"m{i:04d}" for i in range(1200)], "all 1,200 groups, in the grouping's order, with no typing"
     assert page.locator(f"{C} input.group-filter, {C} .axis-selector input[type=search]").count() == 0, "no filter field in any axis row"
-    # choosing one is a native choice: one request for that group
-    with page.expect_request(_computes_genes) as asked:
+    # choosing one is a native choice: a request for that group leaves. The row's own request for its first group may still be on its way out.
+    with page.expect_request(lambda r: _computes_genes(r) and json.loads(r.post_data).get("group") == ["c:m0007"]):
         page.select_option(select, json.dumps(["c:m0007"], separators=(",", ":")))
-    assert json.loads(asked.value.post_data)["group"] == ["c:m0007"]
     assert _config(page)["column"] == json.dumps(["c:m0007"], separators=(",", ":"))
     assert page.evaluate("(s) => document.querySelector(s).selectedOptions[0].textContent", select) == "m0007"
     assert len(_members(page)) == 1201

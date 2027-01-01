@@ -83,7 +83,8 @@ export function boxHover(item, drawn, options = {}) {
     lines.push(`${W.mean} ${fmt(r.mean)}`);
     const beyond = r.nBelow + r.nAbove;
     if (beyond > 0) lines.push(W.outliers(beyond, Math.min(beyond, drawn)));
-    if (item.unit === 'cells' && r.nZero > 0) lines.push(W.zeros(String(Number(((100 * r.nZero) / r.n).toFixed(1)))));
+    const zeros = (100 * r.nZero) / r.n;
+    if (item.unit === 'cells' && r.nZero > 0) lines.push(W.zeros(String(Number(zeros.toFixed(1)) || Number(zeros.toPrecision(2)))));
     return lines.join('<br>');
 }
 
@@ -184,7 +185,7 @@ export function boxFigure(model, theme) {
     const options = model.box || {};
     const width = Number.isFinite(options.width) ? options.width : DEFAULT_WIDTH;
     const opacity = Number.isFinite(options.opacity) ? options.opacity : DEFAULT_OPACITY;
-    const whiskers = options.whiskers === 'range' ? 'range' : 'tukey';
+    const whiskers = options.whiskers === 'range' && model.mode === 'box' ? 'range' : 'tukey';
     const items = model.items || [];
     // All values needs the values; a box of single cells holds only its record, so the outliers it kept are drawn instead (design A.6)
     const points = options.points === 'none' || (options.points === 'all' && items.every((item) => item.values)) ? options.points : 'outliers';
@@ -357,7 +358,7 @@ export function boxFigure(model, theme) {
         layout.annotations.push(parts.title);
     }
     const config = { responsive: true, displaylogo: false, modeBarButtonsToRemove: [...MODEBAR_REMOVE] };
-    return { data, layout, config, outliersNotDrawn: capped ? capped.notDrawn : 0, hidden: [], ...(swarm ? { swarm: swarmInfo, swarmTotal: items.length, swarmNoValues: items.length > 0 && items.every((item) => !item.values), sampled: sampledOf(items) } : {}) };
+    return { data, layout, config, ...(model.plotTitle ? { titleAbove: true } : {}), outliersNotDrawn: capped ? capped.notDrawn : 0, hidden: [], ...(capped && capped.notDrawn > 0 ? { boxes: items.length } : {}), ...(swarm ? { swarm: swarmInfo, swarmTotal: items.length, swarmNoValues: items.length > 0 && items.every((item) => !item.values), sampled: sampledOf(items) } : {}) };
 }
 
 /**

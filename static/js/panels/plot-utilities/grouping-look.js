@@ -15,6 +15,8 @@ import { plotlyText } from '../../utils/escape-html.js';
 import { GROUP_COLOURS } from '../../utils/categories.js';
 import { setGlColors } from '../../utils/gl-scene.js';
 import { syncLegendColumns } from '../../utils/legend-options.js';
+import { usableUnsPalette } from '../../utils/uns-palette.js';
+import { notePaletteSource } from '../../ui/palette-select.js';
 
 /**
  * @param {{ids: string[], names: string[], colours: ?string[], rank: ?ArrayLike<number>, off?: ?ArrayLike<number>}} parts
@@ -150,6 +152,8 @@ export function applyGroupingLook(gd, before, after, Plotly, { large = false, sc
     if (diff.rank && !scene) moveToDrawOrder(gd, byId, before.ids, after.rank, Plotly, large);
     // the legend lists the first entries in its order, under their names: a reorder or a rename may change which (utils/legend-shorten.js)
     if (diff.rank || diff.names.length) syncLegendColumns(gd).catch((err) => console.warn('Legend not re-listed:', err && err.message));
+    // the palette menu's strip shows the grouping's colors, as after a full draw (plot-update.js)
+    if (diff.colours.length) notePaletteSource((gd.closest && gd.closest('[id^="plot-container-"]')) || gd, 'grouping', usableUnsPalette(after.colours, after.names.length));
     return true;
 }
 

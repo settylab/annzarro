@@ -13,6 +13,7 @@ from annzarro.tests.browser.killed_tab import (  # noqa: F401  (ctx, server: fix
 SAVED_BY = f"() => (JSON.parse({OWN_AUTOSAVE} || '{{}}')).page || null"
 DRAWN_WHOLE = f"() => ({QUIET})() && !!document.querySelector('.tile[data-tile-id=\"{A}\"] .js-plotly-plot .main-svg')"
 UNFINISHED = "window.sessionManager.lastSessions().map((e) => !!e.unfinished)"
+UNFINISHED_LINKS = "window.sessionManager.lastSessions().map((e) => [!!e.session.fromLink, !!e.unfinished])"
 
 
 def _saved(page):
@@ -54,7 +55,7 @@ def test_a_session_the_crashed_page_was_not_drawing_keeps_its_good_name(ctx, ser
     assert page.evaluate(SAVED_BY) == first
     tab = _killed_a_while_ago(ctx, server, page)
     held_back(tab.reload())
-    assert tab.value(UNFINISHED) == [False]
+    assert tab.value(UNFINISHED_LINKS) == [[True, True], [False, False]], "the link is offered as one that did not finish; the session keeps its good name"
 
 
 def test_a_link_pasted_over_the_view_that_crashes_the_tab_leaves_the_session_its_good_name(ctx, server):
@@ -68,7 +69,7 @@ def test_a_link_pasted_over_the_view_that_crashes_the_tab_leaves_the_session_its
     assert page.evaluate(SAVED_BY) == first
     tab = _killed_a_while_ago(ctx, server, page)
     held_back(tab.reload())
-    assert tab.value(UNFINISHED) == [False]
+    assert tab.value(UNFINISHED_LINKS) == [[True, True], [False, False]], "the link is offered as one that did not finish; the session keeps its good name"
 
 
 def test_a_session_drawn_whole_again_is_not_named_by_a_later_draw(ctx, server):

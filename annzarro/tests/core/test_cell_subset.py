@@ -112,13 +112,13 @@ def test_where_without_n_keeps_every_passing_cell():
     assert idx.tolist() == list(range(10, 20))
 
 
-def test_missing_values_pass_no_condition():
+def test_a_missing_value_passes_a_negation_and_no_other_condition():
     values = [1.0, float("nan"), None, 3.0]
-    for cond in ({"op": "!=", "value": 2}, {"op": ">", "value": 0},
-                 {"op": "not_in", "values": ["7"]}, {"op": "in", "values": ["1", "nan", "None"]}):
+    for cond, passing in (({"op": "!=", "value": 1}, [1, 2, 3]), ({"op": ">", "value": 0}, [0, 3]),
+                          ({"op": "not_in", "values": ["3"]}, [0, 1, 2]), ({"op": "in", "values": ["1", "nan", "None"]}, [0])):
         spec = parse_spec({"n": None, "where": [dict(cond, col="x")]})
         idx, _ = _select(4, spec, {"x": values})
-        assert 1 not in idx and 2 not in idx, cond
+        assert idx.tolist() == passing, cond
 
 
 def test_numeric_ops():

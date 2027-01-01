@@ -107,7 +107,9 @@ def test_entry_point_repeat_is_a_cache_hit(stores, fmt, make, label, call, opens
     assert added == stored_first, f"{label}: the repeat missed and cached {added[len(stored_first):]}"
     assert first.get_data() == second.get_data()
     if fmt == "h5ad":
-        assert opens[0] == opens_before, f"{label}: the repeat opened the file again"
+        # whether the names are there is asked of the file each time and never kept: one opening, of the structure alone
+        asked = 1 if label == "extract_metadata" else 0
+        assert opens[0] == opens_before + asked, f"{label}: the repeat opened the file {opens[0] - opens_before} times, not {asked}"
 
 
 def test_positional_and_keyword_calls_share_one_entry(stores, opens):

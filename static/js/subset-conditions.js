@@ -6,12 +6,13 @@
  * and hears of each change the user makes through `onChange`. Programmatic changes (`set`, `reset`) do not call it: the caller knows.
  */
 import { fillCategories, levelsOf } from './subset-levels.js';
+import { wordsOf } from './utils/truth-words.js';
 import { makeDom } from './panels/gene-set-utilities/dom.js';
 import { tickList, summaryText } from './ui/subset-level-ticks.js';
 import { createViewKeeper } from './ui/keep-view.js';
 import { VALUE_LIST_MAX } from './utils/categories.js';
 import { placeDormant, standingDormant, valuesBlock, wholeBlock } from './ui/subset-dormant.js';
-import { SUBSET_OPS, opsFor, MAX_NEEDLE, describeCondition } from './utils/subset.js';
+import { SUBSET_OPS, opsFor, MAX_NEEDLE, describeCondition, asNumber } from './utils/subset.js';
 import { escapeHtml } from './utils/session-permissions.js';
 
 const CELL_NAMES = '_index';      // the obs column of the cell names
@@ -60,16 +61,20 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
     const asText = new WeakSet();       // the conditions whose levels could not be read: a text box instead
     const searches = new WeakMap();     // the search text of each condition's tick list
     let levels = new Map();             // column -> its levels (null: not readable), for the columns of this dataset
+    let words = new Map();              // column -> the words that name its levels, once they are read (`wordsOf`)
     let levelsFor = null;               // the columns array `levels` was read for
     const numeric = new Set();          // the category columns whose levels are all numbers (read with the levels; the server compares only categories stored as numbers, not numeric-looking text)
     let whole = [];         // the kept conditions on a column this dataset lacks (ui/subset-dormant.js)
 
+    const wordsFor = (name) => (levelsFor === columns() ? words.get(name) : undefined);
+    const isYesNo = (name) => !!wordsFor(name)?.yesNo;
     const typeOf = (name) => { const c = columns().find(x => x.name === name); return c ? c.type : ''; };
 
     /** The operator select's choices: the ones that fit the column, and the condition's own when it is another (carried, copied, from a link). */
     function opsOf(cond) {
-        const fits = opsFor(typeOf(cond.col), numeric.has(cond.col) || cond.as === 'number');
-        return fits.some(o => o.op === cond.op) ? fits : [...fits, SUBSET_OPS.find(o => o.op === cond.op)].filter(Boolean);
+        const fits = opsFor(typeOf(cond.col), numeric.has(cond.col) || cond.as === 'number', isYesNo(cond.col));
+        const all = fits.some(o => o.op === cond.op) ? fits : [...fits, SUBSET_OPS.find(o => o.op === cond.op)].filter(Boolean);
+        return all.map(o => ({ ...o, label: o.label + asNumber({ ...cond, op: o.op }) }));
     }
 
     /** Whether the condition's values are ticked in a list: "is one of" on a categorical column of at most VALUE_LIST_MAX levels. */
@@ -81,10 +86,17 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
 
     /** The levels of a column, read once for the dataset. */
     function levelsOfColumn(col) {
-        if (levelsFor !== columns()) { levels = new Map(); levelsFor = columns(); }
+        if (levelsFor !== columns()) { levels = new Map(); words = new Map(); levelsFor = columns(); }
         if (!levels.has(col)) {
+            const read = words;
             levels.set(col, levelsOf(columns(), col));
             levels.get(col).then((all) => {
+                if (all) read.set(col, wordsOf(all));
+                if (isYesNo(col)) {
+                    const begun = list.filter((c) => c.col === col && kindOf(c.op) === 'string' && !c.value);     // kept from another column
+                    begun.forEach((c) => setOp(c, 'in', false));
+                    if (begun.length) changed(); else refreshOps(col);
+                }
                 if (!all || !all.length || !all.every(v => typeof v === 'number' && Number.isFinite(v)) || numeric.has(col)) return;
                 numeric.add(col);
                 refreshOps(col);
@@ -108,7 +120,7 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
         let known = null;
         const draw = (all) => {
             if (!box.contains(host)) return;
-            known = all.length;
+            known = all;
             body.hidden = !open.has(cond);
             view.redraw(() => body.replaceChildren(...tickList({
                 el: D.el, cond, levels: all, search: searches.get(cond) || '',
@@ -244,7 +256,7 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
                 `<option value="${o.op}"${o.op === cond.op ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}</select>
             <span class="subset-value-wrap d-flex gap-1 flex-grow-1">${valueHtml(cond, kind, i)}</span>
             <button type="button" class="btn btn-sm btn-outline-danger subset-remove" title="Remove condition" aria-label="Remove condition">&times;</button>`;
-        if (typeOf(cond.col) === 'categorical' && !numeric.has(cond.col)) levelsOfColumn(cond.col);
+        if (['categorical', ''].includes(typeOf(cond.col)) && !numeric.has(cond.col)) levelsOfColumn(cond.col);
         el.querySelector('.subset-col').addEventListener('change', (e) => {
             const col = e.target.value;
             if (col === cond.col) return;
@@ -252,7 +264,7 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
             delete cond.dormant;
             delete cond.as;             // how a table read the other column
             // the values of the other column mean nothing here; the operator stays when it fits
-            const ops = opsFor(typeOf(col));
+            const ops = opsFor(typeOf(col), false, isYesNo(col));
             setOp(cond, ops.some(o => o.op === cond.op) ? cond.op : (ops[0] || SUBSET_OPS[0]).op, false);
             changed();
         });
@@ -266,7 +278,7 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
                 cond.values = text.value.split(',').map(v => v.trim()).filter(Boolean);
                 onChange();
             });
-            fillCategories(columns(), cond.col, el.querySelector('datalist'));
+            fillCategories(levelsOfColumn(cond.col), el.querySelector('datalist'));
         }
         const num = el.querySelector('.subset-num');
         if (num) num.addEventListener('input', () => { cond.value = num.value; onChange(); });

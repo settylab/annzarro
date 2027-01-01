@@ -54,7 +54,7 @@ export async function duringWork(why, fn, host = null) {
 
 /**
  * A module that knows from its own state what is under way.
- * @param {() => string[]} fn - the work it has now, in words; it calls `notifySettle()` when that changes
+ * @param {(host: ?HTMLElement) => string[]} fn - the work it has now, in words, with what concerns `host` alone; it calls `notifySettle()` when that changes
  * @returns {() => void} stops it
  */
 export function reportWork(fn) {
@@ -62,10 +62,21 @@ export function reportWork(fn) {
     return () => { _reporters.delete(fn); };
 }
 
-/** The work under way now, each kind once, in words; empty when every figure shows the page's present state. @returns {string[]} */
-export function workUnderWay() {
+/**
+ * A plot that reads a panel by itself, without a handle utils/derived-sources.js knows, and shows an unfinished picture until that panel can be read.
+ * It holds back this plot alone, for a table may also wait for a click.
+ * @param {(host: HTMLElement) => ?string} titleOf - the title of the panel this plot waits for now, if any
+ * @returns {() => void} stops it
+ */
+export const reportWaiting = (titleOf) => reportWork((host) => {
+    const title = host && titleOf(host);
+    return title ? [`new values of ${title}`] : [];
+});
+
+/** The work under way now, each kind once, in words; empty when every figure shows the page's present state. @param {?HTMLElement} [host] - with what holds back this plot alone @returns {string[]} */
+export function workUnderWay(host = null) {
     const all = new Set([..._work].map((w) => w.why));
-    for (const fn of _reporters) for (const why of fn()) all.add(why);
+    for (const fn of _reporters) for (const why of fn(host)) all.add(why);
     return [...all];
 }
 

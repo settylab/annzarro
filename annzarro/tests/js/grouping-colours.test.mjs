@@ -481,3 +481,102 @@ test('fixedness: reordering, removing the first factor, adding a third and narro
     const p = recipe.partitionings[1];
     assert.deepEqual(['c:l0', 'c:l2'].map((id) => factorColours(p, narrowed, narrowed.levels).get(id)), [DEF64[6], DEF64[8]], 'unticking a level moves no colour');
 });
+
+// --- factorColourSource: where the drawn colours came from (the count plot's menu reads this) -------------------------
+
+test('factorColourSource: stored when every level shown has a valid dataset colour', async () => {
+    const { factorColourSource } = await resolver();
+    const info = { levels: ['c:a', 'c:b', 'c:c'], colors: { 'c:a': '#111111', 'c:b': '#222222', 'c:c': '#333333' } };
+    const got = factorColourSource(obs('x'), info, info.levels);
+    assert.equal(got.source, 'stored');
+    assert.deepEqual(got.available, ['#111111', '#222222', '#333333']);  // in the levels' order, the strip's own colours
+});
+
+test('factorColourSource says what factorColours draws: some levels coloured, a colour set by hand, one that is no colour', async () => {
+    const { factorColourSource, factorColours } = await resolver();
+    const levels = ['c:a', 'c:b', 'c:c'];
+    const of = (colors) => ({ levels, categories: levels, colors });
+    // one level without a colour: the drawing keeps the dataset's for the others, so the menu says so
+    const some = of({ 'c:a': '#111111', 'c:b': '#222222' });
+    const drawn = [...factorColours(obs('x'), some, levels).values()];
+    assert.deepEqual(drawn.slice(0, 2), ['#111111', '#222222']);
+    assert.deepEqual(factorColourSource(obs('x'), some, levels), { source: 'stored', available: drawn });
+    // set by hand: drawn, but the strip keeps the dataset's own
+    const all = of({ 'c:a': '#111111', 'c:b': '#222222', 'c:c': '#333333' });
+    const byHand = obs('x', { colors: { overrides: { 'c:b': '#abcdef' } } });
+    assert.equal(factorColours(byHand, all, levels).get('c:b'), '#abcdef');
+    assert.deepEqual(factorColourSource(byHand, all, levels), { source: 'stored', available: ['#111111', '#222222', '#333333'] });
+    // one that is no colour, or none at all: nothing of the dataset's is drawn
+    for (const info of [of({ 'c:a': '#111111', 'c:b': 'not a colour!', 'c:c': '#333' }), { levels }, of({})]) {
+        assert.deepEqual(factorColours(obs('x'), info, levels), factorColours(obs('x'), { levels, categories: info.categories }, levels));
+        assert.deepEqual(factorColourSource(obs('x'), info, levels), { source: 'default', available: null }, JSON.stringify(info));
+    }
+});
+
+test('factorColourSource: a palette of its own is palette, not stored', async () => {
+    const { factorColourSource } = await resolver();
+    const info = { levels: ['c:a', 'c:b'], colors: { 'c:a': '#111111', 'c:b': '#222222' } };
+    assert.equal(factorColourSource(obs('x', { colors: { palette: 'Set1' } }), info, info.levels).source, 'palette');
+});
+
+test('factorColourSource: the explicit default (palette "default") draws the default, so source is default not stored', async () => {
+    const { factorColourSource } = await resolver();
+    const info = { levels: ['c:a', 'c:b'], colors: { 'c:a': '#111111', 'c:b': '#222222' } };
+    const got = factorColourSource(obs('x', { colors: { palette: 'default' } }), info, info.levels);
+    assert.equal(got.source, 'default');
+    assert.equal(got.available, null);
+});
+
+test('factorColourSource: a binned factor takes a sequential map, so source is palette', async () => {
+    const { factorColourSource } = await resolver();
+    const levels = ['bin:0', 'bin:1'];
+    assert.equal(factorColourSource(obs('x', { binning: { method: 'equal_count' } }), { levels, colors: { 'bin:0': '#ff0000', 'bin:1': '#00ff00' } }, levels).source, 'palette');
+});
+
+test('factorColourSource: reserved levels are not counted (an @other among real levels does not force default)', async () => {
+    const { factorColourSource } = await resolver();
+    const info = { levels: ['c:a', 'c:b', '@other'], colors: { 'c:a': '#111111', 'c:b': '#222222' } };
+    const got = factorColourSource(obs('x'), info, info.levels);
+    assert.equal(got.source, 'stored');
+    assert.deepEqual(got.available, ['#111111', '#222222']);
+});
+
+// --- countColourSource: the factor a count plot colours by (pie's x, a split, a heatmap's factor) --------------------
+
+test('countColourSource: none when no level palette is drawn', async () => {
+    const { countColourSource } = await resolver();
+    const axes = [{ input: 'x', info: { levels: ['c:a'], colors: { 'c:a': '#111111' } }, levels: ['c:a'] }];
+    assert.deepEqual(countColourSource({ mode: 'bar' }, { axes }, false, 'cell-group'), { first: 'default', available: null });
+});
+
+test('countColourSource: a pie reads its x; a split is read before x', async () => {
+    const { countColourSource } = await resolver();
+    const stored = { levels: ['c:a', 'c:b'], colors: { 'c:a': '#111111', 'c:b': '#222222' } };
+    const plain = { levels: ['c:a', 'c:b'] };
+    const pie = countColourSource({ mode: 'pie', x: obs('x') }, { axes: [{ input: 'x', info: stored, levels: stored.levels }] }, true, 'cell-group');
+    assert.equal(pie.first, 'dataset');
+    assert.deepEqual(pie.available, ['#111111', '#222222']);
+    const bar = countColourSource({ mode: 'bar', x: obs('x'), split: obs('s') },
+        { axes: [{ input: 'x', info: plain, levels: plain.levels }, { input: 'split', info: stored, levels: stored.levels }] }, true, 'cell-group');
+    assert.equal(bar.first, 'dataset', 'the split is the coloured factor, not x');
+});
+
+test('countColourSource: the dataset colours stay available whichever palette the plot names', async () => {
+    const { countColourSource } = await resolver();
+    const info = { levels: ['c:a', 'c:b'], colors: { 'c:a': '#111111', 'c:b': '#222222' } };
+    // a heatmap's most frequent factor is summed away: the table has it as `top`, never among its axes (count-plot-model.js `project`)
+    const plain = { levels: ['c:p'] };
+    const axes = (input) => (input === 'factor' ? { axes: ['x', 'y'].map((i) => ({ input: i, info: plain, levels: plain.levels })), top: { info, levels: info.levels } }
+        : { axes: [{ input, info, levels: info.levels }], top: null });
+    for (const palette of ['', 'default', 'Set1', 'no such palette']) {
+        const color = palette ? { palette } : undefined;
+        for (const config of [{ mode: 'pie', x: obs('x'), color }, { mode: 'bar', split: obs('x'), color }, { mode: 'heatmap', value: { kind: 'top_level', factor: obs('x') }, color }]) {
+            const input = { pie: 'x', bar: 'split', heatmap: 'factor' }[config.mode];
+            assert.deepEqual(countColourSource(config, axes(input), true, 'cell-group'), { first: 'dataset', available: ['#111111', '#222222'] }, `${config.mode} ${palette}`);
+        }
+    }
+    // a palette of the factor itself is what choosing none draws: no dataset colours to offer
+    assert.deepEqual(countColourSource({ mode: 'pie', x: obs('x', { colors: { palette: 'Set1' } }) }, axes('x'), true, 'cell-group'), { first: 'default', available: null });
+    // a grouping's own colours are the grouping's, not the dataset's
+    assert.deepEqual(countColourSource({ mode: 'pie', x: { source: { type: 'cell-group', key: 'g' } } }, axes('x'), true, 'cell-group'), { first: 'grouping', available: ['#111111', '#222222'] });
+});

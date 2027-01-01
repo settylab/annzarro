@@ -8,6 +8,8 @@ graphs refit once at the end, and several quick Backs end on the right view.
 Needs Playwright with Chromium; skipped otherwise, unless
 ANNZARRO_REQUIRE_BROWSER=1 (set in CI), where a missing Playwright is an error.
 """
+import pytest
+
 from annzarro.tests.browser.test_plot_options import (  # noqa: F401
     A, B, _cfgs, page, server)
 from annzarro.tests.browser.test_url_history import LENGTH, SETTLE_MS
@@ -221,7 +223,10 @@ def test_changes_to_two_controls_300ms_apart_are_two_entries(page, server):
     page.wait_for_function("(id) => window.PanelManager.saveLayout().panelConfigs[id].fontSize !== 16", arg=A, timeout=30000)
 
 
-def test_three_quick_backs_end_on_the_right_view(page, server):
+@pytest.mark.parametrize("apart", [0, 150], ids=["in one breath", "150 ms apart"])
+def test_three_quick_backs_end_on_the_right_view(page, server, apart):
+    if not apart and page.context.browser.browser_type.name == "webkit":
+        pytest.skip("NOT ASKED in WebKit: it makes one step, with one popstate, of three history.back() in one breath; three presses 150 ms apart are asked there")
     base = _rows(page, server, (A, B, C, D))
     for pid in (D, C, B):
         _close(page, pid)
@@ -230,7 +235,11 @@ def test_three_quick_backs_end_on_the_right_view(page, server):
     assert page.evaluate(LENGTH) == base + 3
     assert page.evaluate(TILES) == [A]
     page.evaluate(WATCH)
-    page.evaluate("() => { history.back(); history.back(); history.back(); }")
+    if apart:
+        # counted from the press before: timers set together fire together where the page is busy, and that is one breath again
+        page.evaluate("(ms) => { let left = 3; const press = () => { history.back(); if ((left -= 1)) setTimeout(press, ms); }; press(); }", apart)
+    else:
+        page.evaluate("() => { history.back(); history.back(); history.back(); }")
     page.wait_for_function(_count(4), timeout=60000)
     page.wait_for_timeout(2500)
     assert page.evaluate(TILES) == sorted([A, B, C, D])

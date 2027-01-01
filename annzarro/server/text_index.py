@@ -38,7 +38,7 @@ import time
 import unicodedata
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
-from . import atomic_store
+from . import atomic_store, confinement, disk_looks
 from .limits import LIMITS
 from annzarro.utils import private_files
 
@@ -55,7 +55,7 @@ HEARTBEAT_STALE_S = 30
 CRAWL_SECONDS = 300
 HEARTBEAT_EVERY_S = 0.5
 CHECKPOINT_EVERY = 500
-#: a store whose read timed out is read again once its entry is this old, even if it did not change
+#: a store that could not be read, or not in time, is read again once its entry is this old, even if it did not change
 RETRY_TIMEOUT_AFTER_S = 3600
 #: reads of this process that passed their timeout and have not answered yet, across crawls: each holds a
 #: thread that cannot be stopped, so a crawl reads only with what is left of ``text_index_workers`` for them
@@ -86,10 +86,15 @@ def setting(config, key):
 
 # -- where the index lives ---------------------------------------------------------------------------
 
+def _data_dir(config):
+    return os.path.expanduser(config.get("data_dir") or ".")
+
+
 def crawl_roots(config):
-    """The real roots a crawl starts from: the data directory and the active admin roots, sorted."""
+    """The real roots a crawl starts from: the data directory and the active admin roots, sorted. ``Silent`` where the disk of the first does not
+    tell its place: a guessed one would name another index."""
     from .admin import overlay
-    roots = {os.path.realpath(os.path.expanduser(config.get("data_dir") or "."))}
+    roots = {confinement.told_or_silent(_data_dir(config))}
     roots.update(overlay.active_data_roots(config))
     return sorted(roots)
 
@@ -410,9 +415,18 @@ def _invalidated_at(config):
         return 0.0
 
 
+_owed = False            # a mark that could not be made: the keeper makes it
+
+
 def invalidate(config):
     """Mark the index stale (the admin's Clear cache): the next search revalidates it; nothing is deleted."""
-    directory = index_dir(config)
+    global _owed
+    try:
+        directory = index_dir(config)
+    except disk_looks.Silent:
+        _owed = True
+        return
+    _owed = False
     if directory.is_dir():
         with private_files.open_private(directory / "invalidated", "w"):
             pass
@@ -541,19 +555,39 @@ def keep_once(app):
     """One round of the keeper: start a crawl if one is due. Returns whether it started one."""
     if not search_on(app):
         return False
-    return start_crawl(app)
+    try:
+        if _owed:
+            invalidate(app.config)
+        return start_crawl(app)
+    except disk_looks.Silent:        # which index is this server's is not known now: it stays as it is, and the next round asks again
+        return False
 
 
 def start_keeper(app, first=None, every=None, force=False):
     """Start this process's keeper thread for ``app`` (once per index); returns it, or None when off.
 
-    A TESTING app starts none unless ``force`` (a test of the keeper itself).
+    Which index it is depends on where the data folders really lie. That is asked beside the start: while a folder does not answer, the return is
+    None, and the thread is started once all have answered. A TESTING app starts none unless ``force`` (a test of the keeper itself).
     """
     if app.config.get("text_index_enabled", True) is False or (app.testing and not force):
         return None
     first = KEEPER_FIRST_S if first is None else first
     every = KEEPER_EVERY_S if every is None else every
-    key = str(index_dir(app.config))
+    started = []
+
+    def begin():
+        while True:
+            os.path.realpath(_data_dir(app.config))         # waits here for as long as the disk takes
+            try:
+                return started.append(_keeper_of(app, str(index_dir(app.config)), first, every))
+            except disk_looks.Silent:                       # it gives an error, or has just gone silent
+                time.sleep(KEEPER_EVERY_S)
+    confinement.beside_the_start(begin, "the data folders of the description search")
+    return started[0] if started else None
+
+
+def _keeper_of(app, key, first, every):
+    """The keeper thread of the index ``key``, started unless it runs."""
     with _keepers_guard:
         alive = _keepers.get(key)
         if alive is not None and alive.is_alive():
@@ -594,7 +628,8 @@ def _run(app, release):
 
 
 def _enumerate(config, deadline, max_stores):
-    """``(entries, truncated)``: the local stores to index, one per real path, in walk order."""
+    """``(entries, truncated)``: the local stores to index, one per real path, in walk order; ``truncated`` is ``"silent"`` where some storage did
+    not answer."""
     from . import access, store_walk
     data_dir = os.path.expanduser(config.get("data_dir") or ".")
     max_depth = int(config.get("dataset_search_max_depth") or LIMITS["dataset_search_max_depth"].default)
@@ -605,6 +640,8 @@ def _enumerate(config, deadline, max_stores):
         nonlocal truncated
         stats = store_walk.WalkStats()
         for entry in walk(stats):
+            if "error" in entry:            # its storage does not answer: the list is not whole
+                continue
             real = os.path.realpath(entry["path"])
             if real in seen or entry.get("kind") != "store":
                 continue
@@ -619,7 +656,7 @@ def _enumerate(config, deadline, max_stores):
                 rel = os.path.abspath(entry["path"])
             found.append({"name": entry["name"], "path": entry["path"], "real": real, "h5ad": bool(entry.get("h5ad")),
                           "rel_path": rel})
-        truncated = truncated or stats.truncated
+        truncated = "silent" if stats.silent else truncated or stats.truncated
 
     take(lambda stats: store_walk.iter_stores(config, None, None, deadline, max_depth, max_visited, stats))
     principals, error = access._read(config)
@@ -670,7 +707,7 @@ def crawl(config):
     prior_built = previous.built_at if previous is not None and previous.complete else None
 
     stores, truncated = _enumerate(config, deadline, max_stores)
-    out_of_time = clock() > deadline          # the walk stopped on the clock: more may exist, and the old entries stay
+    out_of_time = clock() > deadline or truncated == "silent"         # the walk is not whole: more may exist, and the old entries stay
     stores_capped = truncated and not out_of_time
     status = {"state": "running", "started": _now(), "heartbeat": _now(), "done": 0, "total": len(stores), "read": 0,
               "reused": 0, "errors": 0, "built_at": prior_built}
@@ -680,7 +717,7 @@ def crawl(config):
     for store in stores:
         sig, has_text = _probe(store)
         before = old.get(store["real"])
-        retry = before is not None and before.get("error") == "timeout" and _now() - before.get("read_at", 0) > RETRY_TIMEOUT_AFTER_S
+        retry = before is not None and before.get("error") and _now() - before.get("read_at", 0) > RETRY_TIMEOUT_AFTER_S
         if before is not None and sig is not None and before.get("sig") == sig and not retry:
             results[store["real"]] = {**before, "name": store["name"], "path": store["path"], "rel_path": store["rel_path"],
                                       "h5ad": store["h5ad"]}
@@ -1028,11 +1065,12 @@ def hit_fields(entry, extra, terms, matched):
 CLOCK_EVERY = 64
 
 
-def search(loaded, terms, readable, folder=None, limit=50, seconds=SEARCH_SECONDS, offset=0, current=None):
+def search(loaded, terms, readable, folder=None, limit=50, seconds=SEARCH_SECONDS, offset=0, current=None, answers=None):
     """``(hits, more, partial)``: entries of ``loaded`` that contain every term, best first.
 
     ``readable(entry)`` is asked of each candidate in order, after the lookup, and a candidate it refuses is
-    not returned or counted. ``folder`` (a real path) keeps the stores below it. ``current`` (a path) puts the
+    not returned or counted. Nor is one whose storage does not answer: ``answers(entry)`` is asked first, and what it waits for that is
+    not the search's own time. ``folder`` (a real path) keeps the stores below it. ``current`` (a path) puts the
     store the user has open first when it matches. The page is ``limit`` hits from ``offset``; ``more`` counts
     the readable matches after it. A hit is ``{"entry", "score", "matched", "fields", "snippet"}``; ``fields`` is
     ``hit_fields``, the names that matched. ``partial`` says the
@@ -1061,6 +1099,11 @@ def search(loaded, terms, readable, folder=None, limit=50, seconds=SEARCH_SECOND
         if i % CLOCK_EVERY == 0 and time.monotonic() > deadline:
             partial = True
             break
+        if answers is not None:
+            asked = time.monotonic()
+            if not answers(entry):
+                deadline += time.monotonic() - asked
+                continue
         if not readable(entry):
             continue
         if skipped < offset:

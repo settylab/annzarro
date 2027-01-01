@@ -8,13 +8,13 @@
  * hands the spec to `onApply`, which reloads the open view on those cells.
  */
 import { Config } from './config.js';
-import { DataManager } from './data-manager.js';
+import { DataManager } from './data-manager.js'; import { DatasetState } from './utils/dataset-state.js';
 import { PanelManager } from './panel-manager.js';
 import { getColumnKey } from './panels/table-utilities/table-data.js';
 import { createConditionEditor } from './subset-conditions.js';
 import {
     MAX_SEED, canonicalSubset, subsetParam, describeSubset,
-    describeCondition, isNumberType, searchBuilderToWhere, describeParts, partSpec
+    describeCondition, searchBuilderToWhere, describeParts, partSpec
 } from './utils/subset.js';
 import {
     presetSizes, partsFor, initialSize, largestRegularSize, DEFAULT_LARGE_PLOT_POINTS, BROWSER_POINT_CEILING, shortCount, estimateLoad, formatSeconds, recordServer, serverSeconds, loadSamples
@@ -118,28 +118,29 @@ const SubsetControl = (function() {
     /**
      * Ask for a part. The box and the arrows show it at once; the request
      * runs on (onApply returns when the cells are shown, or a later request
-     * took over), and the box follows the last request until it is done.
+     * took over), and the box follows the last request until it is done, or
+     * until onApply calls `over`: its cells do not come.
      */
     function _goToSpec(spec, target) {
         if (!spec || !_onApply) return;
         const mine = _pending = { part: target };
         update();
-        Promise.resolve(_onApply(spec, { step: true })).catch(() => {}).finally(() => {
-            if (_pending === mine) {
-                _pending = null;
-                update();
-            }
-        });
+        const over = () => {
+            if (_pending !== mine) return;
+            _pending = null;
+            update();
+        };
+        Promise.resolve(_onApply(spec, { step: true, over })).catch(() => {}).finally(over);
     }
 
     /** Refresh the header's cell count and badge from the DataManager. */
     function update() {
-        const count = document.getElementById('cell-count');
-        const button = document.getElementById('subset-button');
+        const bare = DatasetState.get().status === 'nodata', none = bare || !DataManager.getCurrentDataset();      // bare: a view without data, nothing of the dataset left is named
+        const count = document.getElementById('cell-count'), button = document.getElementById('subset-button');
         const reply = DataManager.getSubsetReply();
         const text = describeSubset(_requested ? _requested.info : (DataManager.getSubset() || reply),
             reply ? reply.n_total : (DataManager.getCells() || []).length, _keptSize(), _keptIntent());
-        if (count) {
+        if (count && bare) { count.title = ''; count.classList.remove('subset-pending'); } else if (count) {
             count.textContent = text.count;
             count.title = text.title;
             // the cells asked for, not yet shown: marked, so that it can be told from the cells loaded
@@ -147,7 +148,7 @@ const SubsetControl = (function() {
             count.setAttribute('data-pending', _requested ? 'true' : 'false');
         }
         if (button) {
-            button.hidden = !DataManager.getCurrentDataset();
+            button.hidden = none;
             // one span per part: a narrow header shortens the badge from
             // its end (styles.css .subset-badge), the seed and the balance
             // name stay; the title has it all
@@ -167,7 +168,7 @@ const SubsetControl = (function() {
         const box = document.getElementById('subset-parts');
         const parts = describeParts(DataManager.getSubset());
         if (box) {
-            box.hidden = !parts || !DataManager.getCurrentDataset();
+            box.hidden = !parts || none;
             if (parts) {
                 // a part asked for shows as the part (the cells follow)
                 const shown = _pending ? Math.min(Math.max(_pending.part, 0), parts.parts - 1) : parts.part;
@@ -490,8 +491,8 @@ const SubsetControl = (function() {
         }
         const estAll = _estimate(_eligible);
         if (estAll.large && !marked) html += divider;
-        box.innerHTML = html;
-        box.appendChild(allChip);
+        // a chip put in anew under a press takes no click: only what changed is written, and "All" stays where it is
+        if (box._drawn !== html) { while (allChip.previousSibling) allChip.previousSibling.remove(); allChip.insertAdjacentHTML('beforebegin', html); box._drawn = html; }
         allChip.classList.toggle('sp-large', estAll.large);
         const memAll = _eligible > fitsUpTo ? _memoryWhy(_eligible, threshold) : null;
         allChip.classList.toggle('sp-over', estAll.overCeiling && !memAll);
@@ -502,8 +503,9 @@ const SubsetControl = (function() {
         if (memAll) allChip.insertAdjacentHTML('beforeend', memAll.chip);
         else if (estAll.overCeiling) allChip.insertAdjacentHTML('beforeend', OVER_CEILING);
         allChip.classList.toggle('active', on && all);
-        allChip.querySelector('.sp-parts').textContent = _eligible ? shortCount(_eligible) : 'every cell';
-        allChip.querySelector('.sp-time').outerHTML = _timeHtml(estAll);
+        const parts = _eligible ? shortCount(_eligible) : 'every cell', said = allChip.querySelector('.sp-parts'), old = allChip.querySelector('.sp-time');
+        if (said.textContent !== parts) said.textContent = parts;
+        if (old.outerHTML !== _timeHtml(estAll)) old.outerHTML = _timeHtml(estAll);
 
         const partsLabel = q('subset-n-parts');
         partsLabel.textContent = on && !all && n > 0 && _eligible
@@ -625,21 +627,21 @@ const SubsetControl = (function() {
         const box = q('subset-guard');
         box.hidden = !_guard;
         box.textContent = _guard ? _guard.text : '';
-        const all = q('subset-load-all');
-        const sample = q('subset-load-sample');
+        const all = q('subset-load-all'), sample = q('subset-load-sample');
+        const say = (button, text) => { if (button.textContent !== text) button.textContent = text; };      // the same words put in anew under a press: WebKit makes no click of it
         // while the preview is in flight the count is not the server's yet: a size that is not a number waits for it
         apply.hidden = !!_guard;
         // a memory block is a try, not a refusal (amendment 1, 3.3): Apply is enabled, labelled for what it risks, and not the primary button
         apply.disabled = _previewBlocked || (open && _previewPending);
-        apply.textContent = _memoryBlocked ? `Try ${fmt(_cellsOfSpec())} cells` : 'Apply';
+        say(apply, _memoryBlocked ? `Try ${fmt(_cellsOfSpec())} cells` : 'Apply');
         apply.className = `btn ${_memoryBlocked ? 'btn-outline-secondary' : 'btn-primary'}`;
         all.hidden = sample.hidden = !_guard;
         if (_guard) {
-            all.textContent = _guard.words.loadAll;
+            say(all, _guard.words.loadAll);
             all.disabled = _previewBlocked;
             all.className = `btn ${loadAllTries(_guard.memory) ? 'btn-outline-secondary' : _guard.lead === 'all' ? 'btn-primary' : 'btn-outline-primary'}`;
             sample.hidden = !_guard.subsample;
-            sample.textContent = _guard.words.dialogSubsample || '';
+            say(sample, _guard.words.dialogSubsample || '');
             sample.title = _guard.words.subsampleTitle;
             sample.disabled = _previewBlocked;
             sample.className = `btn ${_guard.lead === 'subsample' ? 'btn-primary' : 'btn-outline-primary'}`;
@@ -804,13 +806,13 @@ const SubsetControl = (function() {
         if (!panel) return;
         _useNote('');
         const config = panel.getConfig ? panel.getConfig() : {};
-        const { unread, booleans, oddDays } = await readFiltered(config, _columns, getColumnKey);
+        const { unread, booleans, namesOf, oddDays, filter, refused } = await readFiltered(config, _columns, getColumnKey, id);
         if (unread.length) {
             _useNote(`Not copied: the values of ${unread.join(', ')} could not be read.`);
             return;
         }
-        const { where, unsupported } = searchBuilderToWhere(config.searchBuilderConfig || {},
-            config.columns || [], getColumnKey, booleans, new Set(_columns.filter(c => !isNumberType(c.type)).map(c => c.name)), oddDays);
+        const { where, unsupported } = searchBuilderToWhere(filter,
+            config.columns || [], getColumnKey, booleans, namesOf, oddDays, refused);
         if (!where.length && !unsupported.length) {
             _useNote('That table has no filter.');
             return;
@@ -881,15 +883,13 @@ const SubsetControl = (function() {
                 : { subset: null, n_total: nTotal }
         };
         update();
-        try {
-            await _onApply(spec, { carry });
-        } finally {
-            // a later request leaves the header to itself; this one's end (shown, cancelled or failed) shows the cells in effect
-            if (_requested === mine) {
-                _requested = null;
-                update();
-            }
-        }
+        // a later request leaves the header to itself; this one's end (shown, cancelled or failed) shows the cells in effect
+        const over = () => {
+            if (_requested !== mine) return;
+            _requested = null;
+            update();
+        };
+        await Promise.resolve(_onApply(spec, { carry, over })).finally(over);
     }
 
     return { init, update, open, step, goTo };

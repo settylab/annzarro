@@ -187,6 +187,10 @@ the view you had (panels, settings and dataset). A notice says where the link ca
 - The store is found as it is for any link: at the path the link names. If it is not here, the layout opens without data,
   and stores of that name or with the same cells and genes, in the data directory or among your Recent datasets, are
   offered ({doc}`reproducing`).
+- A link does not name the cells if it was made while every cell was shown, in a dataset that opens with every cell anyway
+  (up to 200,000 cells, unless the server is set otherwise). Opened in a page that shows a subset of that same dataset, or a part of it, that
+  page keeps the cells it shows, and the notice says so. A panel set saved like that keeps them too, without a notice: look at **Cells** in
+  the dataset bar after you load one ({doc}`subsets`).
 - A link of a newer view format says "This link needs a newer AnnZarro"; a link saved by a newer version of the same format opens, and the
   notice says that settings this version does not know are ignored. A link that opens more than 24 panels lists them closed,
   as a panel set does.

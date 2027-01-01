@@ -95,26 +95,21 @@ echo -e "${GREEN}Creating admin user...${NC}"
 read -p "Enter admin username [admin]: " ADMIN_USER
 ADMIN_USER=${ADMIN_USER:-admin}
 
-read -s -p "Enter admin password: " ADMIN_PASS
-echo ""
-read -s -p "Confirm admin password: " ADMIN_PASS_CONFIRM
-echo ""
-
-if [ "$ADMIN_PASS" != "$ADMIN_PASS_CONFIRM" ]; then
-    echo -e "${RED}Error: Passwords do not match.${NC}"
-    exit 1
-fi
-
-# Create the user in the users file the site configuration names
+# Create the user in the users file the site configuration names; the command asks for the password itself
 cd "$INSTALL_DIR"
-ANNZARRO_CONFIG="$CONFIG_FILE" "$INSTALL_DIR/venv/bin/python" -m annzarro.cli --config "$CONFIG_FILE" \
-    user add --admin --username "$ADMIN_USER" --password "$ADMIN_PASS"
+ADDED=0
+ANNZARRO_CONFIG="$CONFIG_FILE" "$INSTALL_DIR/venv/bin/annzarro" --config "$CONFIG_FILE" \
+    user add --admin --username "$ADMIN_USER" || ADDED=$?
 
 # Set correct permissions for user file
 # (the command above ran as root, so hand everything it wrote to the service account)
 chown -R "$USERNAME:$USERNAME" "$STATE_DIR"
-chmod 600 "$USER_FILE"
+[ ! -f "$USER_FILE" ] || chmod 600 "$USER_FILE"
 
+if [ "$ADDED" -ne 0 ]; then
+    echo -e "${RED}Error: the admin user '$ADMIN_USER' was not created (see above).${NC}"
+    exit 1
+fi
 echo -e "${GREEN}Admin user '$ADMIN_USER' created successfully.${NC}"
 
 # Final instructions

@@ -10,6 +10,8 @@ see, find, or be told about:
 * a deep link to a dataset outside the grants opens the layout without data and
   says "not available to you, or no longer exists", on the notice, on the
   placeholder panels and on the no-dataset screen; a link by name adds "under this name";
+* the address of a page with a plot in it, sent by a user who may read the dataset, gives him the same
+  notice and nothing of the dataset, and draws the plot once the dataset is granted;
 * a grant revoked while a dataset is open turns the next read into the same
   notice and returns to the browser, which names it;
 * the panel sets listed to him are his own and those on datasets he can read;
@@ -22,8 +24,11 @@ import os
 import shutil
 import socket
 import threading
+import urllib.parse
 
 import pytest
+from annzarro.tests.browser.test_subset_filter_carry import _link
+from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.ui_helpers import (
     BROWSER, SHOWN_DATASET, browser_row, browser_rows, button_state, button_text, open_browser)
 
@@ -182,6 +187,39 @@ def test_a_deep_link_outside_the_grants_is_not_available(browser, served):
             page.goto(f"{base}/?dataset_path=out.zarr")
             page.wait_for_selector(".notification-title", timeout=30000)
             page.screenshot(path=os.path.join(SHOT, "restricted-not-available.png"))
+        assert not errors, errors
+    finally:
+        context.close()
+
+
+def test_the_address_of_a_page_with_a_plot_opens_it_only_for_who_may_read_the_dataset(browser, served):
+    """alice copies her address, with a plot in it, and sends it: bob gets the notice and nothing of the dataset; once it is granted to him the same address draws the plot."""
+    app, base, data = served
+    plot = ".tile[data-tile-id='cell-plot-P'] .js-plotly-plot"
+    drawn = f"() => {{ const gd = document.querySelector({plot!r}); return !!(gd && gd._fullLayout && (gd.data || []).some((t) => t.x && t.x.length)); }}"
+    alice_context, alice, _ = sign_in(browser, base, "alice")
+    try:
+        alice.goto(_link(base, f"{data}/out.zarr"))
+        alice.wait_for_function(drawn, timeout=60000)
+        alice.wait_for_function("() => location.hash.startsWith('#view=z1.')", timeout=30000)      # written by the page itself
+        address = alice.url
+    finally:
+        alice_context.close()
+    context, page, errors = sign_in(browser, base, "bob")
+    replies = []
+    page.on("response", lambda r: replies.append((r.status, urllib.parse.unquote(r.url))) if "/api/" in r.url and "out.zarr" in urllib.parse.unquote(r.url) else None)
+    try:
+        page.goto(address)
+        page.wait_for_selector(".notification-title", timeout=30000)
+        assert "not available to you, or no longer exists" in page.inner_text("#notification-container")
+        assert button_state(page) == "nodata"
+        expect_stays(lambda: not page.evaluate(drawn), "no plot of it is drawn", page=page, seconds=2.0)
+        assert replies and all(status == 404 for status, _ in replies), replies
+        access.add_grant(app.config, "bob", "store", f"{data}/out.zarr", actor="alice")
+        page.goto("about:blank")      # else only the part after the "#" could differ
+        page.goto(address)
+        page.wait_for_function(drawn, timeout=60000)
+        assert page.evaluate(SHOWN_DATASET).endswith("out.zarr")
         assert not errors, errors
     finally:
         context.close()

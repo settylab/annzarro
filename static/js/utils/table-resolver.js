@@ -111,8 +111,8 @@ export function depthOf(id, depends) {
 export function describeUnresolved(status, name, titleOf = (id) => id) {
     const open = ['reopen-table', 'Open table'];
     const off = ['table-filter-off', 'Stop filtering'];
-    const state = status && status.state;
-    const why = status && status.reason ? status.reason : '';
+    const state = status && status.state, why = status && status.reason ? status.reason : '';
+    if (status && status.said) return status.said;          // the gate has its own words: rows of other cells or genes than the page's
     if (status && status.reason === 'score' && ['waiting', 'failed', 'refused'].includes(state)) return describeScoreWait(status, name);
     switch (state) {
         case 'building':
@@ -198,7 +198,7 @@ function abortError(why) {
  * - depends(id) -> string[]: the panels this panel is computed from (tables or not)
  * - build({id, kind, config, signal, check}) -> Promise<selection>: the background build. It calls
  *   `check()` before its uninterrupted step, which throws if the job was replaced or is not wanted.
- * - publish(id, selection): puts the result where plots read it
+ * - publish(id, selection) -> false when the table did not take it: puts the result where plots read it
  * - notify(id, kind): tells the dependants that something changed (once per change)
  * - schedule(fn): runs fn later, in a new task
  * - scoreGate(id, {open, dependant}) -> status|null (optional): what stands between the table's
@@ -439,7 +439,7 @@ export function createResolver(host, options = {}) {
                     rec.key = null;
                     set(rec, 'idle');
                 } else {
-                    host.publish(rec.id, selection);
+                    if (host.publish(rec.id, selection) === false) throw new Error('the table is still in use. Open it');     // said, with Retry: not built over and over
                     rec.owner = 'none';
                     rec.readyKey = key;
                     set(rec, 'ready');
@@ -642,12 +642,6 @@ export function createResolver(host, options = {}) {
         host.notify(id, panel.kind);
     }
 
-    /** The dependants that wait on this table and are on the page. */
-    function wantedBy(id) {
-        const rec = records.get(id);
-        return rec ? liveWanted(rec) : [];
-    }
-
     /** A dependant no longer filters by this table. */
     function withdraw(dependantId) {
         for (const rec of records.values()) rec.wanted.delete(dependantId);
@@ -656,7 +650,7 @@ export function createResolver(host, options = {}) {
 
     return {
         need, gate, status, accept, cancel, retry, claim, panelPublished, panelSettled, panelClosed, drop,
-        cellsChanged, reset, reassess, withdraw, scoreChanged, wantedBy,
+        cellsChanged, reset, reassess, withdraw, scoreChanged,
         /** Tests: the limits in force, and a way to tune them. */
         get limits() { return { ...limits }; },
         setLimits(next) { limits = { ...TABLE_LIMITS, ...next }; },

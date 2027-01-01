@@ -493,7 +493,7 @@ export function createDatasetBrowser(services) {
                 const { ok, body } = await getJson(`${services.urls.search}?${params}`, signal);
                 if (key !== searchKey()) return done();
                 if (!ok) throw new Error(body.error || 'The search failed');
-                S.remote = { key, entries: body.results || [], truncated: !!body.truncated };
+                S.remote = { key, entries: body.results || [], truncated: body.silent ? 'silent' : !!body.truncated };
                 for (const e of S.remote.entries) S.confirmed.add(e.path);
             } catch (e) {
                 if (isAbort(e) || key !== searchKey()) return done();
@@ -838,8 +838,8 @@ export function createDatasetBrowser(services) {
     }
 
     async function submitPath(text = null) {
-        const typed = (text === null ? dom.path.value : text).trim();
-        if (!typed) return;
+        const typed = text === null ? dom.path.value : text, cut = typed.trim(); // what is there without a blank is asked about, not opened
+        if (!cut) return;
         dom.pathError.hidden = true;
         // a store opens, a folder is entered
         const probe = await services.probe(typed);
@@ -856,8 +856,8 @@ export function createDatasetBrowser(services) {
                 return;
             }
         }
-        dom.pathError.textContent = probe.error || `${typed} could not be opened`;
-        dom.pathError.hidden = false;
+        const blank = cut === typed ? '' : ` The path begins or ends with a blank.${(await services.probe(cut)).ok ? ` Did you mean ${cut}?` : ''}`, why = probe.error || `${typed} could not be opened`;
+        Object.assign(dom.pathError, { textContent: blank ? why.replace(/\.?$/, '.') + blank : why, hidden: false });
     }
 
     // ---- the table -----------------------------------------------------------------------
@@ -945,13 +945,13 @@ export function createDatasetBrowser(services) {
         if (pathRow) {
             const tr = el('tr', 'dsb-row dsb-row-path');
             tr.dataset.kind = 'path';
-            tr.dataset.path = S.query.trim();
+            tr.dataset.path = S.query;
             const th = el('th', 'dsb-namecell');
             th.scope = 'row';
             th.colSpan = COLUMNS.length;
             const b = el('button', 'dsb-name');
             b.type = 'button';
-            b.append(el('i', 'fas fa-arrow-right me-1'), document.createTextNode(`Open ${S.query.trim()}`));
+            b.append(el('i', 'fas fa-arrow-right me-1'), document.createTextNode(`Open ${S.query}`));
             b.addEventListener('click', () => submitPath(S.query));
             th.appendChild(b);
             tr.appendChild(th);
@@ -979,7 +979,7 @@ export function createDatasetBrowser(services) {
             const filtered = filtersActive(S.filters) || searching();
             none.textContent = filtered ? 'No dataset matches the search and filters.' : emptyText();
             const answered = S.text.hits;
-            if (wantsText() && answered && answered.key === textKey() && !answered.error && !filtersActive(S.filters)) none.textContent = noHitText(S.query.trim(), S.text.index);
+            if (wantsText() && answered && answered.key === textKey() && !answered.error && (answered.partial || !filtersActive(S.filters))) none.textContent = noHitText(S.query.trim(), S.text.index, answered.partial);
             if (searching() && ((S.remote === null && S.searching) || (S.textSearching && !S.text.hits))) none.textContent = 'Searching…';
             wrap.appendChild(none);
             if (!filtered) { wrap.appendChild(table); table.classList.add('visually-hidden'); }
@@ -1017,7 +1017,7 @@ export function createDatasetBrowser(services) {
                 wrap.appendChild(next);
             }
         }
-        if (S.remote && S.remote.truncated && searching()) wrap.appendChild(el('div', 'dsb-state', 'The search stopped at its limit; narrow it to see more.'));
+        if (S.remote && S.remote.truncated && searching()) wrap.appendChild(el('div', 'dsb-state', S.remote.truncated === 'silent' ? 'Some storage does not answer: what lies there was not searched.' : 'The search stopped at its limit; narrow it to see more.'));
         if (inFolderPlace() && !searching() && sort.key && !sort.server && L.more) {
             wrap.appendChild(el('div', 'dsb-state', `Sorted among ${L.offset} loaded.`));
         }
@@ -1674,8 +1674,7 @@ export function createDatasetBrowser(services) {
         }
     }, true);
     root.addEventListener('shown.bs.modal', () => {
-        dom.search.focus();
-        dom.search.select();
+        if (document.activeElement !== dom.search) { dom.search.focus(); dom.search.select(); }      // else the user is typing there: the next key would replace it
     });
     root.addEventListener('hidden.bs.modal', () => {
         root.classList.remove('dsb-sheet');

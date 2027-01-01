@@ -318,15 +318,14 @@ def test_nested_layout_round_trips_through_a_share_link(server, browser, case):
 
         # a restored split's handle resizes that split; the outer one used
         # to be left unwired (its "panes" were four), so dragging did nothing
+        # room in every row: a line between panels that are as low as their content does not move, and keeps its share
+        opened.evaluate("() => document.querySelectorAll('.tile-container > .panel-wrapper').forEach((row) => row.style.setProperty('--panel-height', `${2 * row.offsetHeight + 400}px`))")
         before = opened.evaluate(SIZES_JS)
         handles = opened.locator(".tile-container .split-container > .split-handle")
         for i in range(handles.count()):
             # rows grow with their content now, so a handle can be below the window
             handles.nth(i).scroll_into_view_if_needed()
-            box = handles.nth(i).bounding_box()
-            x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-            if box["height"] > 400:   # a tall handle: grab it inside the window
-                y = max(box["y"], 0) + 100
+            x, y = _grip(handles.nth(i))
             opened.mouse.move(x, y)
             opened.mouse.down()
             opened.mouse.move(x + 40, y + 40, steps=4)

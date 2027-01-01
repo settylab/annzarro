@@ -24,6 +24,7 @@ from annzarro.tests.browser import test_plot_options as po  # noqa: E402
 from annzarro.tests.browser.test_export_on_screen import POP, TOTAL  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import _serve, until  # noqa: E402
 from annzarro.tests.browser.test_plot_options import server  # noqa: E402,F401  (fixture)
+from annzarro.tests.browser.test_refresh_reads_the_file_again import _pixels  # noqa: E402
 from annzarro.tests.browser.test_render_drift import browser  # noqa: E402,F401  (fixture)
 
 # The 3D copy on a 1x and a 2x screen: the WebGL ratio, the scene and the image size are asserted exactly. The pixels are compared with this much room: the
@@ -236,7 +237,8 @@ def test_copy_at_export_size_is_the_same_image_on_a_1x_and_a_2x_screen(browser, 
     # a second copy on the same 1x screen: the renderer is deterministic, so a difference between screens comes from the screen
     _, again, _ = _take(browser, server, large_server, 1, three_d, large)
     measures = _artifacts(pngs, again)
-    assert pngs[1] == again, f"two copies on the same screen are the same image; measures: {measures}"
+    # by the pixels: Firefox writes a mark of its own into each image
+    assert _pixels(pngs[1]) == _pixels(again), f"two copies on the same screen are the same image; measures: {measures}"
     assert measures["1x_vs_2x"]["distance_blurred_3x3"] <= GL_TEXT_HINTING_TOL, (
         f"the same image whatever the screen, to the axis text's hinting ({GL_TEXT_HINTING_TOL}); scene facts per screen: {facts}; "
         f"the two images differ: {_png_difference(pngs[1], pngs[2])}; measures: {measures}")

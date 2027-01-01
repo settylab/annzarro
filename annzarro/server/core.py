@@ -65,6 +65,7 @@ DEFAULT_CONFIG = {
     "cache_enabled": True,             # Whether to enable backend caching
     "cache_dataset_limit": 10,         # Maximum number of datasets to keep in memory
     "refresh_min_interval_s": 10,      # POST /data/refresh walks a dataset at most this often
+    "watch_names": True,               # a page is told when its dataset's cells or genes are others (core/axis_marks.py)
     "name_index_max_mb": None,      # MB all cell/gene-name search indices may hold; None = 15% of RAM (512 MB..16 GB)
     "name_search_scan_names": 100000000,  # names a search without an index (store over the budget) reads
     "dataset_folder_max_entries": 500,  # entries one dataset-picker folder request returns (the rest is "show more")
@@ -413,7 +414,8 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     from annzarro.server import host_rule
     host_rule.install(app)       # the names a server without sign-in answers to: before every other check
     from annzarro.server import panel_sets
-    panel_sets.log_startup(app.config)
+    from annzarro.server import confinement
+    confinement.beside_the_start(lambda: panel_sets.log_startup(app.config), "the look for panel sets")
     
     # A limit that is not a number would fail at its first request, not here
     from annzarro.server.limits import (configured_cost_limits, deprecated_settings, validate_cost_limits,
@@ -444,6 +446,11 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.session_interface = _LoginCookieInterface()
 
+    # Everything up to the first generation asks the state directory, and the server does not start without it
+    from annzarro.server import confinement
+    from annzarro.utils import paths
+    waiting = confinement.say_if_still_waiting(app.config.get("state_dir") or paths.user_state_dir())
+
     # Configure the app
     configure_app(app, app.config)
     
@@ -452,12 +459,12 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     warn_about_exposure(app.config)
     
     # A shared server only opens paths inside its data directory (see confinement.py)
-    from annzarro.server import confinement
     confinement.arbitrary_paths_mode(app.config)   # refuse a misspelt value at startup
+    confinement.warn_about_blanks(app.config)
     confinement.warn_about_escaping_links(app.config)
     from annzarro.core import store_confine
     store_confine.configure(confinement.follows_symlinks_outside(app.config),
-                            lambda: confinement.allowed_roots(app.config))
+                            lambda: confinement.roots_for_readers(app.config))
     # /datasets/<path> segments resolve against data_dir (#45); a relative
     # ?dataset_path= does too when it is not a path from the working directory
     app.url_value_preprocessor(resolve_dataset_segment)
@@ -467,6 +474,9 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     # a data request whose client has gone is not started (client_gone.py)
     from annzarro.server import client_gone
     client_gone.install(app)
+    # a dataset whose disk does not answer is told as that, before anything follows its path (storage_look.py)
+    from annzarro.server import storage_look
+    storage_look.install(app)
     app.before_request(confinement.resolve_relative_dataset_paths)
     app.before_request(confinement.enforce)
     # who may read which dataset: right after confinement, so it sees the final path (access.py)
@@ -491,6 +501,7 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     # while the server was down kept its old ETags through a restart.
     from annzarro.core import freshness
     freshness.bump(None, reason="server_start")
+    waiting.cancel()
 
     # Initialize h5ad reader with cache settings from config
     configure_h5ad_reader(app.config)
@@ -727,9 +738,12 @@ def _close_old_files(config: Dict[str, Any], log_file: str) -> None:
     state = str(config.get("state_dir") or paths.user_state_dir())
     cache = str(config.get("cache_dir") or paths.cache_dir())
     private_files.makedirs(os.path.dirname(os.path.abspath(log_file)))
-    for folder in [os.path.join(state, name) for name in _STATE_FOLDERS] + \
-                  [os.path.join(cache, name) for name in _CACHE_FOLDERS]:
-        private_files.tighten(os.path.expanduser(folder))
+    for name in _STATE_FOLDERS:
+        private_files.tighten(os.path.expanduser(os.path.join(state, name)))
+    from annzarro.server.confinement import beside_the_start
+    # the cache may be set apart from the state, and the start needs no answer from it
+    beside_the_start(lambda: [private_files.tighten(os.path.expanduser(os.path.join(cache, name))) for name in _CACHE_FOLDERS],
+                     f"the cache directory {cache}")
     for path in [log_file, *glob.glob(glob.escape(log_file) + ".*")]:
         private_files.tighten(path)
 

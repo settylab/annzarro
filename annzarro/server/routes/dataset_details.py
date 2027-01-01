@@ -138,8 +138,9 @@ def _check_for(path, entry, wanted, budget):
     if done is not None:
         return done
     result = _run_check(path, budget)
-    with _LOCK:
-        entry["checks"][budget] = result
+    if result["ran"]:
+        with _LOCK:
+            entry["checks"][budget] = result
     return result
 
 
@@ -161,7 +162,8 @@ def describe(config, path, check=None):
     entry = _cached(path, signature)
     if entry is None:
         entry = {"meta": _remote_meta(path) if is_remote else _local_meta(path), "checks": {}}
-        _remember(path, signature, entry)
+        if entry["meta"]["readable"]:       # a failure is not kept: the disk may answer the next time
+            _remember(path, signature, entry)
     cancel.checkpoint("details")           # between the meta and the store check; the meta is kept for the next ask
     meta = entry["meta"]
     if not meta["readable"]:
@@ -182,6 +184,10 @@ def _for_requester(config, path, result):
         return {**result, "path": path, "rel_path": None, "is_link": False, "link_target": None}
     data_dir = os.path.expanduser(config.get("data_dir"))
     link = os.path.islink(path.rstrip(os.sep))
+    check = result.get("store_check")
+    if user and check and check.get("findings"):
+        # a snippet names the store in full, and theirs is not to repair; new dicts, the result is kept for everyone
+        result = {**result, "store_check": {**check, "findings": [{**f, "fix": None} for f in check["findings"]]}}
     return {**result,
             "path": None if user else path,
             "rel_path": dataset_folders.rel_path(path, data_dir),

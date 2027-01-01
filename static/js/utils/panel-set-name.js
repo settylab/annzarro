@@ -43,12 +43,12 @@ export function overwriteTargets(sessions) {
 }
 
 /**
- * The saved set a name would replace, or undefined. An autosave never counts: typing its name saves a new set.
- * @param {Object[]} sessions - SessionManager.listSessions()
- * @param {string} name - the cleaned name
- * @returns {Object|undefined}
+ * What a dialog asks when the server found a set of that name; saving with `taken.version` replaces that very set.
+ * @param {{name: string, owner?: string|null}} taken - from the server's refusal
+ * @param {string} [me] - the signed-in user, '' without login
+ * @returns {string}
  */
-export function savedSetNamed(sessions, name) {
-    const wanted = String(name ?? '').toLowerCase();
-    return (sessions || []).find(s => !isAutosaved(s) && String(s.name).toLowerCase() === wanted);
+export function overwriteQuestion(taken, me = '') {
+    const whose = taken.owner && taken.owner !== me ? ` and belongs to ${taken.owner}` : '';
+    return `A panel set named "${taken.name}" already exists${whose}. Overwrite replaces it`;
 }

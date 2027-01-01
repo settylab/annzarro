@@ -78,12 +78,12 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
    ```
 
    H2-Q7, a non-classical MHC class I gene, has the largest Mahalanobis distance of all genes
-   (15.2, mean log fold change 0.37). The red dot at the top right marks it. Every other gene now
+   (15.2, mean log fold change 0.37). The open circle at the top right marks it. Every other gene now
    shows its correlation with H2-Q7:
 
    ```{figure} ../_static/screens/paper/fig4a-volcano-h2q7.png
    :class: screenshot
-   :alt: Volcano coloured by H2-Q7's row of spearman_fold_change; H2-Q7 marked in red at the top right.
+   :alt: Volcano coloured by H2-Q7's row of spearman_fold_change; H2-Q7 marked by an open circle at the top right.
 
    Every gene coloured by its Spearman ρ with H2-Q7.
    ```
@@ -159,7 +159,7 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 ::::
 
 1. Click the point at mean log fold change 0.14, Mahalanobis 12.6. That is H2-Aa, an MHC class II
-   gene. The header's **Focused gene** changes to `H2-Aa`, the red marker moves to it, and the
+   gene. The header's **Focused gene** changes to `H2-Aa`, the open circle moves to it, and the
    plot recolours with H2-Aa's row.
 
    ```{figure} ../_static/screens/paper/fig4b-volcano-h2aa.png
@@ -221,7 +221,7 @@ genes only.
 :class: screenshot
 :alt: Two rank strips coloured by module and a gene table filtered to module 1 and rho below 0.2, showing 52 entries.
 
-The two rank strips and the table. The red marker in the lower strip is H2-Q7 (the focused gene),
+The two rank strips and the table. The open circle in the lower strip marks H2-Q7 (the focused gene),
 not S100a9.
 ```
 
@@ -267,7 +267,7 @@ are live `varp` rows: one click redraws the whole scatter.
    **Y** to `varp`, `spearman_fold_change`, "Focused gene …". Leave both locks open.
 2. Set **Color** to `var`, `h2q7_correlation_class` (precomputed for H2-Q7), or to `var`,
    `kompot_de_Young_to_Old_is_de` on `bm_aging_annzarro.zarr`.
-3. Focus `H2-Q7`. It sits at (1, 1), marked red.
+3. Focus `H2-Q7`. It sits at (1, 1), marked by an open circle.
 
 ```{figure} ../_static/screens/paper/fig4d-controls.png
 :class: screenshot

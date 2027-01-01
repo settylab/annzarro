@@ -351,6 +351,8 @@ export function fittingCells(checkAt, hi, cap = Infinity) {
     try { return roundDownNice(Math.min(cap, _advise(() => largestFitting(m => checkAt(m).fits, 1, hi)))); } catch { return 0; }
 }
 
+const _showCells = (fit) => (fit >= 1 ? [[`subset-n:${fit}`, `Show ${fit.toLocaleString('en-US')} cells`]] : []);
+const _halfFits = (checkAt, n, cap) => { const half = Math.ceil(n / 2); try { return half <= cap && _advise(() => checkAt(half).fits); } catch { return false; } };
 function _refusalPanel({ result, kind, n, checkAt, anyway, cap }) {
     const isTable = kind.endsWith('table');
     const cells = kind.startsWith('cell');
@@ -358,14 +360,12 @@ function _refusalPanel({ result, kind, n, checkAt, anyway, cap }) {
     const verb = anyway.replace(/ anyway$/, '');
     const risk = DRAW_ANYWAY_RISK.replace(/^Draw anyway/, `${verb} anyway`);
     if (!result.hopeless) {
-        const fewer = cells ? [['subset-half', 'Half the cells'], ['subset', 'Subset\u2026']] : [];
+        const fewer = cells ? [...(_halfFits(checkAt, n, cap) ? [['subset-half', 'Half the cells']] : _showCells(fittingCells(checkAt, n - 1, cap))), ['subset', 'Subset\u2026']] : [];
         return { headline: refusalHeadline(result.binding, isTable ? 'Not loaded' : 'Not drawn'),
             why: shortRefusalText(result), risk, hopeless: false,
             actions: [...fewer, ['close-others', 'Close other plots'], ['draw-anyway', anyway]] };
     }
-    const fit = cells ? fittingCells(checkAt, n - 1, cap) : 0;
-    const actions = [];
-    if (fit >= 1) actions.push([`subset-n:${fit}`, `Show ${fit.toLocaleString('en-US')} cells`]);
+    const actions = cells ? _showCells(fittingCells(checkAt, n - 1, cap)) : [];
     if (cells) actions.push(['subset', 'Subset\u2026']);
     if (!result.doomed) actions.push(['draw-anyway', anyway]);
     let why = emptyPageWhy(result, `${compactCount(n)} ${noun}`);

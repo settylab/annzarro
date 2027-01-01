@@ -1,6 +1,7 @@
 """Shared setup of the admin interface tests: an app with login on, an admin and a user."""
 import os
 
+from annzarro.server import access
 from annzarro.server.auth import AuthManager
 from annzarro.server.core import create_app
 
@@ -73,3 +74,8 @@ def probe(client, **headers):
 def fresh(client):
     """Whether the guard lets an otherwise valid change through right now."""
     return probe(client, **unsafe_headers(client)).status_code == 200
+
+
+def grants_at(*reals):
+    """A user's grants that lead to the folders ``reals``, without a file they are stored in."""
+    return access.Grants([{"kind": "dir", "path": real, "real": real, "active": True, "reason": None} for real in reals])

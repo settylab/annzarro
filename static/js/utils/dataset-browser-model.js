@@ -382,7 +382,7 @@ export function countSummary({ stores, folders, query, truncated = false, sorted
     const s = `${stores} dataset${stores === 1 ? '' : 's'}`;
     parts.push(folders ? `${s} and ${folders} folder${folders === 1 ? '' : 's'}` : s);
     let text = parts[0] + (query ? ` match '${query}'` : '');
-    if (truncated) text += `; the search stopped at its limit`;
+    if (truncated) text += truncated === 'silent' ? '; some storage does not answer' : '; the search stopped at its limit';
     if (sortedAmong) text += `; sorted among ${sortedAmong} loaded`;
     return text;
 }
@@ -567,10 +567,10 @@ export function searchPlaceholder({ textOn, narrow }) {
         : 'Search names, descriptions, READMEs and field names (columns, layers, embeddings)';
 }
 
-/** What a query with no hit says; while the field names are being read it does not claim there is none. */
-export function noHitText(query, index) {
+/** What a query with no hit says; while the field names are being read, or after a search that stopped at its limit (`partial`), it does not claim there is none. */
+export function noHitText(query, index, partial = false) {
     if (fieldNamesBuilding(index)) return 'No dataset matches yet: field names are still being indexed';
-    return `No dataset has a name, description or field matching '${query}'.`;
+    return partial ? 'None found so far.' : `No dataset has a name, description or field matching '${query}'.`;
 }
 
 /**

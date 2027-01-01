@@ -567,7 +567,8 @@ class AuthManager:
 
         After the removal, never before: a refused removal must not widen
         anyone's access. A failure leaves the stale entry, which restricts an
-        account of the same name created later (the safe side) and is logged.
+        account of the same name created later (the safe side) and is logged;
+        who removes, and who makes that account, says so (``access.rights_of_name``).
         """
         try:
             from . import access

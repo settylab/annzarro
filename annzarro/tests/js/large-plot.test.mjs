@@ -54,12 +54,10 @@ test("settings the mode cannot draw keep the regular path", () => {
   assert.match(largePlotReason(settings({ x: { type: "varp", key: "c", column: "a" } }), n), /x axis from varp/);
 });
 
-test("the strip tag says a table filter set for the plot is not applied there", () => {
+test("the strip tag of the mode leaves a table filter that is not applied to its own tag (large-plot-controls.js largeFilterTag)", () => {
   const plain = largePlotTag(95624334, { tableFilter: "none" });
   assert.doesNotMatch(plain.pop.text, /not applied/);
-  const tag = largePlotTag(95624334, { tableFilter: "cell-table-1" });
-  assert.match(tag.pop.text, /The table filter set for this plot is not applied in large-plot mode; it applies again when the plot is no longer in this mode\.$/);
-  assert.equal(tag.title, tag.pop.text);
+  assert.deepEqual(largePlotTag(95624334, { tableFilter: "cell-table-1" }), plain);
 });
 
 test("the strip tag names the mode; its popover the point count, the limit and the way out", () => {

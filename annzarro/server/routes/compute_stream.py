@@ -43,7 +43,7 @@ from typing import Callable, Dict, Iterable, Iterator, Optional
 import numpy as np
 from flask import Response, jsonify, request
 
-from ...core import cancel, cost_limits, read_guard
+from ...core import axis_marks, cancel, cost_limits, read_guard
 from ...core.gene_score import ScoreCancelled
 from annzarro.utils.host_words import hw
 from .. import request_body
@@ -797,7 +797,7 @@ def respond(lane: str, *, nbytes: int, keep_bytes: int, what: str, wait_s: float
         cost_limits.use(costs)
         yield from body()
 
-    response = Response(limited(), mimetype=mimetype)
+    response = Response(axis_marks.held_frames(limited(), frame), mimetype=mimetype)
     response.call_on_close(release)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Accel-Buffering"] = "no"

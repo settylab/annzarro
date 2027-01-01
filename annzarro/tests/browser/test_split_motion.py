@@ -100,8 +100,7 @@ def run(browser, root, direction, reduced):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     try:
-        # the live panels' own easing (layout-motion.js) is what this file measures; view transitions are tested in test_close_animation
-        page.goto(f"{root}/?dataset_path={urllib.parse.quote(STORE, safe='/')}&layout_motion=basic")
+        page.goto(f"{root}/?dataset_path={urllib.parse.quote(STORE, safe='/')}")
         # a row takes its height once, when its panel is made: the dataset bar, 2 px taller while it says a link is opening, is final first
         wait_for_open(page)
         wait_header_still(page)

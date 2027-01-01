@@ -382,3 +382,36 @@ test('the last step cannot be cancelled, and the notice says so', async () => {
     await entering;
     assert.ok(describeUnresolved({ state: 'building' }, 'T').actions.some(a => a[0] === 'cancel-filter'));
 });
+
+test('a result the table does not take is said, and built again only by Retry', async () => {
+    const t = fake();
+    t.wanted.p = 'A';
+    let takes = false;
+    t.host.publish = (id, selection) => { if (takes) t.published.push([id, selection]); return takes; };
+    t.resolver.need('A', 'p');
+    await started(t);
+    t.builds[0].finish({ passing: [] });
+    await until(() => t.resolver.need('A', 'p').state === 'failed', 'the word');
+    for (let i = 0; i < 5; i++) { t.resolver.need('A', 'p'); await tick(); }
+    assert.equal(t.builds.length, 1, 'asking again builds nothing');
+    takes = true;
+    t.resolver.retry('A');
+    await started(t, 2);
+    t.builds[1].finish({ passing: [] });
+    await until(() => t.published.length === 1, 'the result');
+});
+
+test('a table opened again, or deleted, in the last step of its build leaves no word that it could not be built', async () => {
+    for (const leaves of [(t) => t.resolver.claim('A'), (t) => { t.wanted.p = null; t.resolver.drop('A'); }]) {
+        const t = fake();
+        t.wanted.p = 'A';
+        t.host.publish = () => { t.published.push('A'); return false; };       // a table with rows of its own takes nothing
+        t.host.build = async ({ enter }) => { await enter(); t.builds.push(1); return { passing: [] }; };
+        t.resolver.need('A', 'p');
+        await until(() => t.resolver.status('A').frozen, 'the last step');
+        leaves(t);
+        await tick(100);
+        assert.deepEqual([t.published, t.builds], [[], []], 'the step does not begin');
+        assert.notEqual(t.resolver.status('A').state, 'failed');
+    }
+});

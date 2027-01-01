@@ -321,3 +321,49 @@ def test_screenshots_of_plot_options_and_a_capped_legend(page, served):
     page.locator(SC).screenshot(path=os.path.join(SHOTS, "wp5a-count-capped-legend.png"))
     _open_options(page, SC, ".ccnt-options-btn")
     page.screenshot(path=os.path.join(SHOTS, "wp5a-count-plot-options.png"))
+
+
+YES = f"{POP} .az-pop-apply-yes"
+#: the question has stood for a moment: its yes takes a press
+ANSWERS = "(s) => document.querySelector(s).getAttribute('aria-disabled') !== 'true'"
+
+
+def _at_apply_to_others(page, served):
+    """A plot of its own look beside another plot, the focus on "Apply to other plots"."""
+    second = _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}])
+    second["id"] = P2
+    second["title"] = "Cell-Gene Plot 2"
+    _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}]), P2: second, S1: _sig(S1, "Markers", GENES[:4])}, (P, P2, S1))
+    _cg_ready(page, P)
+    _cg_ready(page, P2)
+    _open_options(page, TP, ".cgene-options-btn")
+    _set_number(page, "fontSize", 15)
+    _section(page, "apply")
+    page.focus(f"{POP} .az-pop-apply-others")
+
+
+def test_enter_pressed_twice_on_apply_to_others_stops_at_the_question(page, served):
+    """The question takes the focus to its yes: a second Enter at once was meant for the first button, one after the question was there to read is an answer."""
+    _at_apply_to_others(page, served)
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    assert page.inner_text(f"{POP} .az-pop-apply-done") == "" and page.is_visible(YES)
+    assert _config(page, P2).get("look", {}).get("fontSize") != 15
+    assert page.evaluate("(s) => document.activeElement === document.querySelector(s)", YES), "the focus stays at the answer"
+    until(page, ANSWERS, YES, timeout=10)
+    page.keyboard.press("Enter")
+    assert page.inner_text(f"{POP} .az-pop-apply-done") == "Applied to 1 plot."
+    assert _config(page, P2)["look"]["fontSize"] == 15
+
+
+def test_enter_held_on_apply_to_others_stops_at_the_question(page, served):
+    """A key held down repeats. The question it opens takes the focus to its yes, so the repeat must not answer it: only a second press does."""
+    _at_apply_to_others(page, served)
+    for _ in range(4):
+        page.keyboard.down("Enter")
+    page.keyboard.up("Enter")
+    assert page.is_visible(f"{POP} .az-pop-apply-yes") and page.inner_text(f"{POP} .az-pop-apply-done") == ""
+    assert _config(page, P2).get("look", {}).get("fontSize") != 15
+    until(page, ANSWERS, YES, timeout=10)
+    page.keyboard.press("Enter")
+    assert page.inner_text(f"{POP} .az-pop-apply-done") == "Applied to 1 plot."

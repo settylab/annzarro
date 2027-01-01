@@ -256,8 +256,8 @@ test('a palette past its own colors says generated colors follow, and that they 
     assert.match(joined(at('Set1')), /Past its 9 colors, generated colors follow\./);
     assert.ok(!/Past its 9 colors, generated colors follow, which/.test(joined(at('Set1'))));
     assert.match(joined(at('classic')), /Past its 20 colors, generated colors follow\./);
-    assert.ok(!/Past its/.test(joined(infoOf(entries[0]))), 'the default has its own sentence about the smaller blocks');
-    assert.match(joined(infoOf(entries[0])), /smaller blocks after the gap/);
+    assert.ok(!/Past its/.test(joined(infoOf(entries[0]))), 'the default has its own note, not a generated-tail sentence');
+    assert.match(joined(infoOf(entries[0])), /Colors do not repeat before 64/);
 });
 
 test('a sampled entry says how it takes its colors, and differently in a binned menu', () => {

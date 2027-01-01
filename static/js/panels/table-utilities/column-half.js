@@ -7,6 +7,7 @@
 import { newController, isAbort, abortError } from '../../utils/load-scope.js';
 import { Coverage, GAP, ROLE } from '../../utils/coverage.js';
 import { DataManager } from '../../data-manager.js';
+import { isNumberType } from '../../utils/subset.js';
 import { loadColumnData, getColumnDisplayName, seriesOfValues } from './column-read.js';
 
 /** Requests a table makes at once for its columns; the rest wait their turn. */
@@ -36,11 +37,23 @@ const WORDS = Object.freeze({ the: 'the column', none: 'no values', ready: 'the 
 const words = (none) => ({ ...WORDS, none });
 
 /**
+ * Whether a column is one of names where no value says it: none of the cells shown has one. Then the dataset's type does: a column that is not
+ * stored as numbers has names. (`columns_info` does not tell a category of numbers from one of names; its values do, once one is seen.)
+ */
+async function namesUnseen(column, values, signal) {
+    if ((column.type !== 'obs' && column.type !== 'var') || !Array.isArray(values) || !values.length || values.some((v) => v !== null && v !== undefined)) return false;
+    const structure = await DataManager.getDatasetStructure(undefined, signal).catch(() => null);         // the column is read all the same
+    return !isNumberType(structure?.[column.type]?.columns_info?.[column.key]?.type);
+}
+
+/**
  * What a read left: the series, or the reason there is none.
  * @param {{values: *, coverage: Coverage}} loaded - from loadColumnData
  * @param {number} expected - the rows the table has
+ * @param {string} source - the column's name
+ * @param {boolean} names - see `namesUnseen`
  */
-function snapshotOf(loaded, expected, source) {
+function snapshotOf(loaded, expected, source, names) {
     const { values, coverage } = loaded;
     const fits = (Array.isArray(values) || ArrayBuffer.isView(values)) && values.length === expected;
     const reason = coverage.worstReason;
@@ -50,7 +63,7 @@ function snapshotOf(loaded, expected, source) {
         const said = Coverage.missing(GAP.FAILED, `returned ${values ? values.length : 0} values for ${expected} rows`, { source, unit: 'rows', total: expected, role: ROLE.DESCRIBES });
         return { state: 'failed', words: words('failed'), coverage: coverage.isComplete ? said : coverage, message: 'the read gave the wrong number of values' };
     }
-    return { state: 'ready', words: WORDS, coverage, exact: true, ...seriesOfValues(values) };
+    return { state: 'ready', words: WORDS, coverage, exact: true, ...seriesOfValues(values, names) };
 }
 
 /** The notice of a column that failed or was stopped: its words and its ways (utils/source-actions.js names them). */
@@ -91,8 +104,9 @@ export const COLUMN_HALF = {
                 await turn(own.signal);
                 let loaded;
                 try { loaded = await loadColumnData(column, entity, own.signal); } finally { done(); }
+                const names = mine === serial && await namesUnseen(column, loaded.values, own.signal);
                 if (mine !== serial) return;
-                say(snapshotOf(loaded, expected, getColumnDisplayName(column)));
+                say(snapshotOf(loaded, expected, getColumnDisplayName(column), names));
             } catch (error) {
                 if (mine !== serial) return;
                 if (isAbort(error)) say({ state: 'stopped', words: words('stopped') });
@@ -102,10 +116,10 @@ export const COLUMN_HALF = {
             }
         }
 
-        const stop = () => {
+        const stop = (kept) => {
             serial++;
             if (controller) controller.abort();
-            say({ state: 'stopped', words: words('stopped') });
+            if (kept) snap = kept; else say({ state: 'stopped', words: words('stopped') });
         };
         // the read starts when the entry is made (after its first look at the handle)
         queueMicrotask(() => { if (!serial) read(); });
@@ -115,7 +129,7 @@ export const COLUMN_HALF = {
             compute: () => false,
             retry: () => { if (snap.state !== 'failed' && snap.state !== 'stopped') return false; snap = { state: 'reading', words: WORDS }; onChange(snap); read(); return true; },
             cancel: () => { if (snap.state !== 'reading') return false; stop(); return true; },
-            halt: () => { stop(); },
+            halt: (kept) => { stop(kept); },
             reread: () => { read(); },
             release: () => { serial++; if (controller) controller.abort(); }
         };

@@ -18,19 +18,26 @@
  *
  * The figures a run makes carry the browser that drew them in their recipe (`browser`), as `open` was told it.
  */
+import { Config } from '../config.js';
+import { DataManager } from '../data-manager.js';
 import { PanelManager } from '../panel-manager.js';
 import { panelSetToView, collectTileIds } from '../utils/deeplink.js';
 import { savedStoreOf, compareStores, describeComparison } from '../utils/view-store.js';
 import { probeStore } from '../utils/store-identity.js';
+import { isStoreOf, namesFor } from '../utils/names-of-dataset.js';
 import { exportOptions } from '../panels/plot-utilities/plot-options.js';
-import { exportImageData } from '../utils/plot-export.js';
+import { exportSettings } from '../panels/plot-utilities/plot-style.js';
+import { resolveStyle } from '../panels/plot-utilities/options-schema.js';
+import { exportImageData, hasGraphics, CanvasGuard } from '../utils/plot-export.js';
 import { stagedImage, StageGuard } from '../utils/staged-image.js';
 import { pathFor, classOfPlot } from '../utils/export-path.js';
 import { panelImage, imageOptions } from '../utils/panel-image.js';
 import { settled as settleFigures, settledVerdict, noticeEnd } from '../utils/headless-ready.js';
 import { onSettleChange, notifySettle, workUnderWay, openQuestions } from '../utils/settle-bus.js';
 import { fontsReady } from '../utils/fonts.js';
-import { loadsInFlight } from '../utils/load-scope.js';
+import { loadsInFlight, notFinal } from '../utils/load-scope.js';
+import { fetchNameMatches } from '../utils/name-picker.js';
+import { partUnread } from '../utils/panel-surface.js';
 import { durationText } from '../utils/source-notices.js';
 import { stagePlan, OPEN_TITLES } from '../utils/stage-plan.js';
 import { CacheManager } from '../cache-manager.js';
@@ -100,6 +107,16 @@ function placeholderOf(tile) {
     return state === null ? { pending: message } : { state, message, ...(kind === 'awaiting' ? { noYes: true } : {}) };     // --yes does not start a computation
 }
 
+/**
+ * A plot's own Export settings, for its stage and for its image. The Count Plot and the Cell-Gene Plot keep them under `look`. There is no
+ * size on screen here: a side that is not set is the default's.
+ */
+function ownExport(panel) {
+    const settings = (panel && panel.getConfig && panel.getConfig()) || {};
+    const kind = panel && panel.getType && panel.getType();
+    return exportOptions(kind === 'cell-count' || kind === 'cell-gene' ? exportSettings(resolveStyle(settings, kind)) : settings);
+}
+
 /** WebGL2 as this browser has it: the figures of 3D and large plots need it. */
 function webglInfo() {
     try {
@@ -131,8 +148,10 @@ const nextFrame = () => new Promise((resolve) => {
 export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) {
     let fonts = false;
     let answerYes = false;
+    let graphics = true;       // whether the page could draw points when the set was opened
     let observing = false;
     let stagedPlots = [];       // the plots of a staged run: {id, type, open, uses}
+    let notThere = new Map();       // what namesNotThere() found, by panel
 
     /** Press "Load all" on a growth question when the caller said yes; tell the waiters about any question. */
     function onQuestion() {
@@ -175,18 +194,21 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
             // a large plot that still shows its open preview (every 4th point) or holds the full picture for an edit is not final
             const lod = gd && gd.dataset ? gd.dataset.azLod : '';
             const thinned = lod === 'preview' || lod === 'stale';
-            const pending = styling || thinned;
+            const own = workUnderWay(gd).filter((why) => !work.includes(why));      // what holds back this plot alone
+            const pending = styling || thinned || own.length > 0;
             let terminal = null;
             const panel = PanelManager.getPanel(id);
-            const missing = drawn && panel && panel.missingInFigure ? panel.missingInFigure() : '';     // a part of the figure that failed to load
+            const missing = notThere.get(id) || (drawn && panel && panel.missingInFigure ? panel.missingInFigure() : drawn ? partUnread(gd) : '');     // a part of the figure that failed to load
+            const unfiltered = drawn && gd.parentElement.querySelector(':scope > .plot-status .ps-tag[data-tag="table-large"]');       // the plot of all cells, under the name of a filter
             if (missing) terminal = { state: 'error', message: missing };
+            else if (unfiltered) terminal = { state: 'refused', message: unfiltered.title };
             else if (!drawn && placeholder && !computing) terminal = placeholder;
             else if (!drawn && asking.length) terminal = { state: 'question', message: asking.map(sentence).join(' ') };
             else if (cost(id, drawn)) {          // a question in this panel's own chain
                 const q = cost(id, drawn);
                 terminal = { state: 'question', noYes: true, message: q.detail || `It waits for '${q.scoreTitle || q.title}', which asks first: it will take ${durationText(q.estimate && q.estimate.seconds)}.` };
             }
-            panels[id] = { drawn, pending, terminal, ...(computing ? { note: computing } : {}), ...(thinned ? { why: `drawing all points (${lod})` } : {}) };
+            panels[id] = { drawn, pending, terminal, ...(computing ? { note: computing } : {}), ...(thinned ? { why: `drawing all points (${lod})` } : own.length ? { why: own[0] } : {}) };
         }
         return { opened: true, loadingDataset: !!isLoadingDataset(), noData: !!noDataView(), loads, work, asking: asking.length, fonts, panels };
     }
@@ -203,12 +225,46 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         return said && said.strong ? said.message : null;
     }
 
+    /**
+     * The genes and cells that plots of the set name and the dataset does not have, by panel, where the set names no focus: the page follows
+     * the focus there, so it draws the dataset's first one. Nobody sees that in a run: no image is made of such a plot.
+     */
+    async function namesNotThere(view) {
+        const lacking = new Map(), datasetPath = DataManager.getCurrentDataset(), focus = view?.constants || {};
+        for (const [id, config] of Object.entries(view?.layout?.panelConfigs || {})) {
+            const [ofGene, ofCell] = id.startsWith('cell-plot') ? ['layer', 'obsp'] : id.startsWith('gene-plot') ? ['varp', 'layer'] : [];
+            for (const spec of ofGene ? [config?.x, config?.y, config?.z, config?.color] : []) {
+                const gene = spec?.type === ofGene, name = spec?.column;
+                if (!name || spec.locked || !(gene || spec.type === ofCell) || (gene ? focus.focusedGene : focus.focusedCell)) continue;
+                if ((gene ? DataManager.getGeneIndex(name) : DataManager.getCellIndex(name)) >= 0) continue;
+                const what = `the ${gene ? 'gene' : 'cell'} "${name}"`;
+                try {
+                    const found = await fetchNameMatches(Config.API.NAMES, { datasetPath, entity: gene ? 'genes' : 'cells', query: name, mode: 'exact', limit: 1 });
+                    if (found.matches?.[0]?.name === name) continue;
+                    if (found.partial || !found.matches) throw new Error('its names were not read to the end');
+                    lacking.set(id, `The view asks for something that is not there: ${what} is not in this dataset. Choose another ${gene ? 'gene' : 'cell'}.`);
+                } catch (error) {
+                    lacking.set(id, `It is not known whether the dataset has ${what}, which the view asks for: ${error.message.replace(/\.$/, '')}. Try again.`);
+                }
+            }
+        }
+        return lacking;
+    }
+
     /** The tile ids a plan opens, in layout order. */
     const planIds = (plan) => collectTileIds(plan.view && plan.view.layout ? plan.view.layout.hierarchy : []);
+
+    /** Does the set bring names or colors given to groups by hand that the page keeps aside, as another dataset's (names-of-dataset.js)? */
+    async function bringsOthersNames({ view, closedPanels }, dataset) {
+        if (isStoreOf(savedStoreOf(view, dataset), dataset, (await probeStore(dataset)).relPath)) return false;
+        const configs = [...Object.values((view.layout && view.layout.panelConfigs) || {}), ...[...(view.panels || []), ...closedPanels].map((p) => p.config)];
+        return configs.some((config) => config && namesFor({ ...config, namesOf: undefined }, 'a', 'b').namesOf);
+    }
 
     async function open(doc, { dataset = null, allowOtherStore = false, answerYes: yes = false, browser = '', timeoutMs = 0, staged = false } = {}) {
         _browser = String(browser || '');
         answerYes = !!yes;
+        graphics = hasGraphics();      // before the set is drawn at the size of its files
         fonts = false;
         observeQuestions();
         seeEverything(true);       // every panel of the set computes, inside the window or not, and a table filter off screen too
@@ -216,13 +272,17 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         if (window.annzarro && window.annzarro.ready) await window.annzarro.ready;
         const whole = Array.isArray(doc) ? null : panelSetToView(doc);
         if (!whole) return { status: 'error', message: 'This is not a panel set that AnnZarro can read.', webgl: webglInfo() };
+        // a choice of cells that cannot be read is dropped (utils/subset.js normalizeViewSubset): null and 'all' are every cell, and stay
+        if (doc.view && doc.view.subset !== undefined && whole.view.subset === undefined) return { status: 'error', message: 'This version of AnnZarro cannot read which cells the panel set names.', webgl: webglInfo() };
         // staged: every plot waits on the closed list, to be opened one at a time; the other panels are as the set saved them
         const sp = staged ? stagePlan(whole) : null;
         stagedPlots = sp ? sp.plots : [];
         const plan = sp ? sp.plan : whole;
         const store = dataset ? await otherStore(plan, dataset) : null;
         if (store && !allowOtherStore) return { status: 'other-store', message: store, webgl: webglInfo() };
-        const applied = Promise.resolve(applyPanelSet(plan, doc, { onDataset: dataset })).then((result) => ({ ...result, store }));
+        const namesAside = !!dataset && await bringsOthersNames(whole, dataset);
+        const named = structuredClone(whole.view);     // an open plot writes the name it follows into the set's own settings
+        const applied = Promise.resolve(applyPanelSet(plan, doc, { onDataset: dataset, unasked: true })).then(async (result) => { notThere = await namesNotThere(named); return { ...result, store, namesAside }; });
         const asked = new Promise((resolve) => {
             // a question nobody may answer ends the call: the caller reads it (the run stays blocked on it otherwise)
             const stop = onSettleChange(() => {
@@ -275,7 +335,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
     function sizeOf(id, { width, height, scale, transparent } = {}) {
         const panel = PanelManager.getPanel(id);
         if (!panel) return { error: `Panel ${id} is not in this set` };
-        const o = imageOptions(exportOptions((panel.getConfig && panel.getConfig()) || {}), 'png', { width, height, scale, transparent });
+        const o = imageOptions(ownExport(panel), 'png', { width, height, scale, transparent });
         return { width: o.width, height: o.height, scale: o.scale };
     }
 
@@ -355,17 +415,16 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         if (!there || !there._fullLayout) return { error: `Panel ${id} has no plot` };
         if (!(await drawnInFull(there))) return { refused: 'The plot did not finish drawing in full, so nothing was exported: a thinned picture is not the plot.' };
         // something began since the plot was final (a resized window paints its notices again): it ends first
-        const due = workUnderWay().length ? (await settled([id], { timeoutMs: waitMs })).waiting : [];
+        const due = workUnderWay(there).length || notFinal(there) ? (await settled([id], { timeoutMs: waitMs })).waiting : [];
         if (due.length) return { refused: notYet(due.map((w) => w.why).join(', ')) };
         const gd = plotOf(id);
         if (!gd || !gd._fullLayout) return { error: `Panel ${id} has no plot` };
+        const unlike = notFinal(gd);      // what the page's own Export asks; here, once what was under way has ended
+        if (unlike) return { refused: `${unlike} Nothing was exported.` };
         const panel = PanelManager.getPanel(id);
-        const missing = panel && panel.missingInFigure ? panel.missingInFigure(true) : '';     // a part of the figure that is not there
+        const missing = notThere.get(id) || (panel && panel.missingInFigure ? panel.missingInFigure(true) : partUnread(gd));     // a part of the figure that is not there
         if (missing) return { refused: `A part of the plot is missing, so nothing was exported. ${missing}` };
-        const settings = (panel && panel.getConfig && panel.getConfig()) || {};
-        const own = typeof gd.__exportOptions === 'function' ? gd.__exportOptions() : null;
-        const options = exportOptions(settings);
-        if (own && own.transparent) options.transparent = true;
+        const options = ownExport(panel);
         const overrides = { width, height, scale, transparent };
         const way = pathFor(classOfPlot(panel && panel.getType && panel.getType(), gd), window.__azExportPath || '');
         const out = {};
@@ -379,7 +438,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
                 // plot is refused only if that is too much on its own (the driver empties the cache and asks once more)
                 try {
                     const made = await panelImage(gd, format, { options, overrides, panel: id, how: 'staged',
-                        make: (opts) => exportImageData(gd, 'full', { format, ...opts, draw: (o) => stagedImage(gd, { ...o, settle: async () => {
+                        make: (opts) => exportImageData(gd, 'full', { format, graphics, ...opts, draw: (o) => stagedImage(gd, { ...o, settle: async () => {
                             const end = await settled([id], { timeoutMs: stagedWaitMs });
                             if (!end.ok) throw new NotFinal(end.waiting.map((w) => w.why).join(', '));
                         } }) }) });
@@ -388,13 +447,15 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
                     continue;
                 } catch (error) {
                     if (error instanceof NotFinal) return { refused: notYet(error.message) };
+                    if (error instanceof CanvasGuard) return { refused: error.message };
                     if (!(error instanceof StageGuard)) throw error;
                     drawn = 'twice';
                     why = error.message;
                 }
             }
             const made = await panelImage(gd, format, { options, overrides, panel: id,
-                make: (opts) => exportImageData(gd, 'full', { format, ...opts }) });
+                make: (opts) => exportImageData(gd, 'full', { format, graphics, ...opts }) })
+                .catch((error) => { if (error instanceof CanvasGuard) return { refused: { text: error.message } }; throw error; });
             if (made.refused) return { refused: made.refused.text };
             out[format] = made.value;
         }

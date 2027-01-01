@@ -12,6 +12,8 @@ import errno
 import json
 import logging
 import os
+import select
+import signal
 import socket
 import sys
 import threading
@@ -23,6 +25,7 @@ from flask import Flask, current_app
 
 from .core import create_app, DEFAULT_CONFIG, load_config_from_file
 from . import servable_host
+from ..utils import own_program
 from annzarro.utils.paths import default_data_dir
 from annzarro.utils import private_files
 
@@ -46,6 +49,22 @@ def _end(proc):
         proc.wait(5)
     except Exception:
         proc.kill()
+
+
+@contextlib.contextmanager
+def _interrupted_after():
+    """A Ctrl+C that comes meanwhile counts at the end: a process that is just being started is known by then."""
+    was, came = signal.getsignal(signal.SIGINT), []
+    held = callable(was) and threading.current_thread() is threading.main_thread()          # else it is ignored, or not this thread's
+    if held:
+        signal.signal(signal.SIGINT, lambda *what: came.append(what))
+    try:
+        yield
+    finally:
+        if held:
+            signal.signal(signal.SIGINT, was)
+    if came:
+        was(*came[0])
 
 
 def _wait_until_it_listens(proc, port, limit=None):
@@ -142,7 +161,8 @@ def run_server(
     
     # Ensure data directory exists
     data_dir = final_config.get("data_dir") or default_data_dir()
-    os.makedirs(data_dir, exist_ok=True)
+    from .confinement import beside_the_start
+    beside_the_start(lambda: os.makedirs(data_dir, exist_ok=True), f"the data directory {data_dir}")
     
     # Log configuration with full details
     host = final_config.get("host", "127.0.0.1")
@@ -171,12 +191,12 @@ def run_server(
         logger.info("Starting server in detached mode")
         
         # Prepare command for detached process
-        cmd = [
-            sys.executable, "-m", "annzarro.cli", "start",
+        cmd = own_program.command(
+            "start",
             "--host", host,
             "--port", str(port),
-            "--data-dir", data_dir
-        ] + list(detach_args or [])
+            "--data-dir", data_dir,
+            *(detach_args or []))
         
         # server.debug reaches the child through the same configuration
         # (--config / --development in detach_args). Appending `--debug` here
@@ -197,38 +217,44 @@ def run_server(
             logger.info("Using --no-browser flag for detached process")
         
         # Start detached process
-        proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            start_new_session=True
-        )
+        proc = path = None
         try:
+            with _interrupted_after():
+                proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True
+                )
             problem = _wait_until_it_listens(proc, port)
-        except BaseException:                       # Ctrl+C: no server that `annzarro stop` does not know
-            _end(proc)
-            raise
-        if problem:
-            logger.error(f"The server did not start: {problem}")
-            return False
+            if problem:
+                logger.error(f"The server did not start: {problem}")
+                return False
 
-        # Server started successfully in background
-        logger.info(f"Server started in detached mode (PID: {proc.pid})")
-        
-        # Store the PID for `annzarro stop`, in the per-user state directory
-        # only: a file in the shared temp directory could be replaced by any
-        # user on the machine.
-        from annzarro.utils.paths import pid_file
-        path = pid_file()
-        try:
-            private_files.makedirs(path.parent)
-            with private_files.open_private(path, "w") as f:
-                f.write(str(proc.pid))
-            logger.info(f"PID file written to {path}")
-        except OSError as e:
-            logger.error(f"Could not write the PID file {path} ({e}); stop the server "
-                         f"with `kill {proc.pid}`")
-            
+            # Server started successfully in background
+            logger.info(f"Server started in detached mode (PID: {proc.pid})")
+
+            # Store the PID for `annzarro stop`, in the per-user state directory
+            # only: a file in the shared temp directory could be replaced by any
+            # user on the machine.
+            from annzarro.utils.paths import pid_file
+            path = pid_file()
+            try:
+                private_files.makedirs(path.parent)
+                with private_files.open_private(path, "w") as f:
+                    f.write(str(proc.pid))
+                logger.info(f"PID file written to {path}")
+            except OSError as e:
+                logger.error(f"Could not write the PID file {path} ({e}); stop the server "
+                             f"with `kill {proc.pid}`")
+        except BaseException:                       # Ctrl+C: no server that `annzarro stop` does not know
+            if proc is not None:
+                _end(proc)
+            with contextlib.suppress(OSError, ValueError):          # a file that is no text is not ours either
+                if path is not None and path.read_text(encoding="utf-8").strip() in ("", str(proc.pid)):        # else it is another server's
+                    path.unlink()
+            raise
+
     else:
         try:
             # Run the server in foreground
@@ -361,6 +387,10 @@ class _SliceLargeBodies:
     columns were requested at once. In pieces, waitress holds at most outbuf_high_watermark (16 MB)
     and makes the app wait for the client; the bytes, headers and Content-Length are unchanged.
     Werkzeug and gunicorn write the chunk straight to the socket and do not need this.
+
+    A file sent by send_file (the program's own static files) of at most one piece is handed on whole, as bytes. In
+    werkzeug's pieces of 8 KB each file was many small sends, and with poll() a browser's first visit was slow. A larger
+    file, a part of one (a range) and a reply that is no file go as before.
     """
 
     def __init__(self, app, size=None):
@@ -369,9 +399,30 @@ class _SliceLargeBodies:
 
     def __call__(self, environ, start_response):
         body = self.app(environ, start_response)
-        if hasattr(body, "filelike"):   # wsgi.file_wrapper (send_file): waitress sends the file itself
-            return body
+        wrapper = environ.get("wsgi.file_wrapper")          # send_file's body is one of these (waitress: a class)
+        if isinstance(wrapper, type) and isinstance(body, wrapper):
+            whole = _whole_if_small(body, self.size)
+            if whole is not None:
+                return whole
         return _Sliced(body, self.size)
+
+
+def _whole_if_small(body, size):
+    """A waitress file wrapper of at most ``size`` bytes as a list of its bytes, the file closed; else None, the wrapper as it was.
+    Whether the file is small is told by reading one byte more than ``size``, not by asking the disk for its length."""
+    if not hasattr(body, "seek"):             # what cannot be turned back is not read here
+        return None
+    try:
+        at = body.tell()
+        data = body.file.read(size + 1)
+        if len(data) > size:
+            body.seek(at)
+            return None
+    except BaseException:
+        body.close()
+        raise
+    body.close()
+    return [data]
 
 
 class _Sliced:
@@ -453,7 +504,19 @@ def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, det
     serve(_SliceLargeBodies(app), **where, threads=int(threads or WAITRESS_THREADS),
           channel_timeout=WAITRESS_CHANNEL_TIMEOUT, max_request_body_size=body_limit,
           clear_untrusted_proxy_headers=False,
-          ident="AnnZarro", **({"channel_request_lookahead": 1} if detect_disconnect else {}))
+          ident="AnnZarro", **_room_for_connections(), **({"channel_request_lookahead": 1} if detect_disconnect else {}))
+
+
+def _room_for_connections():
+    """More connections than waitress' own 100 need poll(), since select() takes no descriptor past 1023; half of the open
+    files are left for the data. Without poll() (Windows), waitress' own."""
+    if not hasattr(select, "poll"):
+        return {}
+    import resource
+    open_files = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+    if open_files == resource.RLIM_INFINITY:          # -1 on Linux
+        open_files = 2000
+    return {"connection_limit": max(100, min(1000, open_files // 2)), "asyncore_use_poll": True}
 
 
 def _exit_with_parent_from_env():

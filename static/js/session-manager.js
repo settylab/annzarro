@@ -22,18 +22,19 @@ import { VIEW_SCHEMA_VERSION, panelSetToView, panelTypeFromTileId, remapPanelRef
 import { referencedFields } from './utils/panel-references.js';
 import { storeRecord, storeName } from './utils/view-store.js';
 import { modeOptions } from './utils/panelset-load.js';
-import { knownStore, settleStore, appVersion } from './utils/store-identity.js';
+import { knownStore, prewarmStore, settleStore, appVersion } from './utils/store-identity.js';
 import { convenienceStorage, dropPersistentConvenience } from './utils/convenience-storage.js';
 import {
     HISTORY_KEY, RESTORING_KEY, pushHistory, lastSessionList, autoRestoreMode, shouldAutoRestore, deadMarker, linkDidNotFinish,
-    hashString, sessionKey, withDefaultSubset, unfinishedReason, openPanelIds, lastSessionFileName, sessionDrawnAgain, unfinishedKeys
+    hashString, sessionKey, withDefaultSubset, unfinishedReason, whyUnfinished, openPanelIds, lastSessionFileName, sessionDrawnAgain, unfinishedKeys
 } from './utils/last-sessions.js';
 import { PAGE_ID } from './utils/page-id.js';
 import { windowId, rememberWindowId, createAutosaveSlot, lockedWindowId, windowIsGone, windowIsLive } from './utils/window-slots.js';
 import { autosaveDocument } from './utils/autosave-document.js';
-import { writeHistory as _writeHistory, dropMarkerWhenQuiet, drawingNote, markerStore, viewOnItsWay } from './utils/session-marker.js';
-import { ownNavigation } from './utils/own-navigation.js';
+import { writeHistory as _writeHistory, dropMarkerWhenQuiet, drawingNote, markerStore, pageBefore, viewOnItsWay } from './utils/session-marker.js';
+import { ownNavigation } from './utils/own-navigation.js'; import { lastSessionCells, nameEveryCell } from './app/every-cell.js';
 import { ledger, drawsInFlight, outOfMemoryPanels, crashedLastTime } from './utils/memory-guard-ui.js';
+import { drawsHeavily } from './utils/draws-heavily.js';
 
 const SessionManager = (function() {
     // Private variables
@@ -78,8 +79,11 @@ const SessionManager = (function() {
      * @returns {Object|null}
      */
     function storeOfView() {
-        if (_detachedStore) return _detachedStore;
-        const path = DataManager.getCurrentDataset();
+        return _detachedStore || _recordOf(DataManager.getCurrentDataset());
+    }
+
+    /** The `store` record of the dataset at `path`, open or not. @private */
+    function _recordOf(path) {
         if (!path) return null;
         const known = knownStore(path);
         return storeRecord({ path, relPath: known ? known.relPath : null,
@@ -87,21 +91,24 @@ const SessionManager = (function() {
     }
 
     /**
-     * Wait up to `ms` for the open store's fingerprint before a view is
-     * saved, so a link or panel set made right after opening a large store
-     * still records it. Past that the view is saved with what is known
-     * (counts and the metadata tier) and `complete` is false.
-     * @returns {Promise<{complete: boolean}>}
+     * Wait up to `ms` for a store's fingerprint (of the dataset at `of`, else of the open one) before a view is saved, so a link or panel set
+     * made right after opening a large store still records it. Past that `complete` is false and `store` holds what is known (counts, metadata tier). `store` is of the dataset of this call.
+     * @returns {Promise<{complete: boolean, store: Object|null}>}
      */
-    async function settleStoreOfView(ms = 3000) {
-        const path = DataManager.getCurrentDataset();
-        if (!path) return { complete: true };
-        try {
-            const result = await settleStore(path, ms);
-            return { complete: !!(result && result.ok && result.status === 'ready') };
-        } catch {
-            return { complete: false };
-        }
+    async function settleStoreOfView(ms = 3000, of = null) {
+        const path = of || DataManager.getCurrentDataset(), before = _recordOf(path), opening = DataManager.getDatasetOpening();
+        if (!path || (!of && _detachedStore)) return { complete: true, store: storeOfView() };
+        const result = await settleStore(path, ms).catch(() => null);
+        if (path === DataManager.getCurrentDataset() && DataManager.getDatasetOpening() !== opening) { prewarmStore(path); return { complete: false, store: before }; }      // read again meanwhile (Refresh): the answer may be of another file
+        return { complete: !!(result && result.ok && result.status === 'ready'), store: _recordOf(path) };
+    }
+
+    /** The view at this moment, as a copy, once its store's fingerprint is known or 3 s have passed: what the user changes meanwhile is not in it. */
+    async function settledView() {
+        const view = JSON.parse(JSON.stringify(_detachedView ? captureView() : nameEveryCell(captureView())));
+        const { complete, store } = await settleStoreOfView();
+        if (store) view.store = store;
+        return { view, complete, store };
     }
 
     /**
@@ -265,7 +272,7 @@ const SessionManager = (function() {
      * The saved panel sets, after the last sessions (lastSessions) when
      * `includeLast`: each of those has `isLastSession` and `entry`.
      * @param {boolean} [includeLast] - ui.autosave.show_in_list by default
-     * @returns {Promise<Array>}
+     * @returns {Promise<Array>} with `unread` where the server's sets could not be had
      */
     async function listSessions(includeLast = Config.AUTOSAVE.SHOW_IN_LIST && Config.AUTOSAVE.ENABLED) {
         if (includeLast) await _slot.sweep().catch(() => {});      // a window that closed since is a last session now
@@ -283,7 +290,7 @@ const SessionManager = (function() {
         } catch (error) {
             console.error('Error listing sessions:', error);
             // the last sessions are in this browser: listed even when the server is not reached
-            return last;
+            return Object.assign(last, { unread: true });
         }
     }
 
@@ -299,9 +306,10 @@ const SessionManager = (function() {
     /**
      * Save current panel set
      * @param {string} name - Panel set name
-     * @returns {Promise<Object>} - Save result
+     * @param {string} [overwrite] - the version of the set the user said yes to replacing; without it a name that is taken is refused
+     * @returns {Promise<Object>} - Save result; `taken` names the set that is in the way
      */
-    async function saveSession(name) {
+    async function saveSession(name, overwrite) {
         _setCache.clear();
         if (!name) {
             console.error('Panel set name is required');
@@ -311,7 +319,7 @@ const SessionManager = (function() {
         try {
             const built = await _buildPanelSet(name);
             if (built.status === 'error') return built;
-            return await _storePanelSet(name, built.sessionData, built.settled);
+            return await _storePanelSet(name, built.sessionData, built.settled, overwrite);
         } catch (error) {
             console.error('Error saving panel set:', error);
             return { status: 'error', message: error.message };
@@ -346,18 +354,10 @@ const SessionManager = (function() {
             return { sessionData, settled: { complete: true } };
         }
         
-        // 1. Save dataset information: relative to the data directory
-        //    when the store is inside it, so the set opens on another
-        //    server; the absolute path stays as a hint
-        const settled = await settleStoreOfView();
-        const store = storeOfView();
-        sessionData.dataset = store ? store.path : DataManager.getCurrentDataset();
-        if (store && store.abs) sessionData.datasetAbs = store.abs;
-        // Get dataset name from URL parameter if available
-        const urlParams = new URLSearchParams(window.location.search);
-        const datasetName = urlParams.get('dataset_name');
-        sessionData.datasetName = datasetName || '';
-        
+        // 1. The dataset: relative to the data directory when it is inside it, so the set opens on another server; the
+        //    absolute path stays as a hint (both laid in at the end, from its record)
+        sessionData.dataset = DataManager.getCurrentDataset();
+        sessionData.datasetName = new URLSearchParams(window.location.search).get('dataset_name') || '';
         // 2. Save focus state
         sessionData.constants = _constants();
         
@@ -404,11 +404,13 @@ const SessionManager = (function() {
         // Store only the panel configurations in the session data
         sessionData.panelConfigs = panelConfigs;
 
-        // The full view (focus + split layout + every panel's config), the
-        // same object a share link encodes; what loading restores.
-        sessionData.view = captureView();
-        
-        return { sessionData, settled };
+        // The full view, the same object a share link encodes; what loading restores. All of it is taken before the wait in settledView().
+        const kept = JSON.parse(JSON.stringify(sessionData));
+        const settled = await settledView();
+        if (settled.store) kept.dataset = settled.store.path;
+        if (settled.store && settled.store.abs) kept.datasetAbs = settled.store.abs;
+        kept.view = settled.view;
+        return { sessionData: kept, settled };
     }
 
     /**
@@ -450,8 +452,8 @@ const SessionManager = (function() {
             const entry = lastSessions().find(e => e.key === key);
             if (!entry) return { status: 'error', message: 'That session is no longer kept in this browser.' };
             const name = lastSessionFileName(entry, index);
-            const doc = { ...entry.session, name };
-            delete doc.isAutosave;      // a file is a panel set, not this browser's autosave
+            const doc = { ...lastSessionCells(entry.session, true), name };
+            delete doc.isAutosave; delete doc.beyond;      // a file is a panel set, not this browser's autosave
             delete doc.page;
             delete doc.wid;
             return _writePanelSetFile(name, doc);
@@ -478,11 +480,11 @@ const SessionManager = (function() {
      * @param {{complete?: boolean}} settled - false when the store's fingerprint was still being read
      * @private
      */
-    async function _storePanelSet(name, sessionData, settled) {
+    async function _storePanelSet(name, sessionData, settled, overwrite) {
         const response = await csrfFetch(Config.API.SESSIONS_SAVE, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(sessionData)
+            body: JSON.stringify({ ...sessionData, overwrite })
         });
 
         if (!response.ok) {
@@ -586,7 +588,7 @@ const SessionManager = (function() {
     async function _restoreAutosave(autosaveData) {
         if (autosaveData.view && _viewApplier) {
             const applied = await _applyPanelSet(autosaveData,
-                { keepDataset: !!DataManager.getCurrentDataset() });
+                { keepDataset: !!DataManager.getCurrentDataset(), unasked: true });
             return applied && applied.status
                 ? applied
                 : { status: 'success', message: 'Autosave loaded' };
@@ -791,7 +793,7 @@ const SessionManager = (function() {
      * @returns {Promise<Object>} - Save result
      */
     async function saveToLocalStorage() {
-        if (viewOnItsWay() || (_autosaveHeld && (_autosaveHeld !== 'room' || PanelManager.getActivePanels().length === 0))) return { status: 'skipped', message: 'Autosave is held' };     // a view on its way (its dataset being read, or none of its panels there yet): what is on screen is not to be kept
+        if (document.documentElement.classList.contains('page-away') || viewOnItsWay() || (_autosaveHeld && (_autosaveHeld !== 'room' || PanelManager.getActivePanels().length === 0))) return { status: 'skipped', message: 'Autosave is held' };     // a view on its way (its dataset being read, or none of its panels there yet): what is on screen is not to be kept
         try {
             // Only autosave if we have panels to save
             const allPanels = PanelManager.getAllPanels ? PanelManager.getAllPanels() : PanelManager.getActivePanels();
@@ -898,9 +900,9 @@ const SessionManager = (function() {
      * Get the autosaved session if it exists
      * @returns {Promise<Object|null>} - Autosaved session or null
      */
-    function getAutosaveSession() {
-        return loadFromLocalStorage();
-    }
+    function getAutosaveSession() { return loadFromLocalStorage(); }
+    /** The address holds what the autosave holds (app/view-history.js). Read and written in one task, this window's own slot: no autosave falls between. */
+    function forgetBeyond() { const own = loadFromLocalStorage(); if (own && own.beyond) { delete own.beyond; try { _writeAutosave(JSON.stringify(own)); } catch { /* storage full */ } } }
 
     /** The session a starting page restores by itself: this window's own slot, else an adopted last session (window-slots.js adopt). */
     function autoRestoreCandidate({ navigation = 'reload' } = {}) {
@@ -994,7 +996,7 @@ const SessionManager = (function() {
         _initialised = true;
         await _slot.start();
         try {
-            _previousPage = (window.history.state && window.history.state.azPage) || null;
+            _previousPage = pageBefore(loadFromLocalStorage(), PAGE_ID);
             ownNavigation(() => window.history.replaceState({ ...(window.history.state || {}), azPage: PAGE_ID }, ''));
         } catch { /* a sandboxed frame */ }
         const crashedHere = await _note.take();
@@ -1007,7 +1009,7 @@ const SessionManager = (function() {
         const keys = new Set(_deadMarker ? unfinishedKeys(_deadMarker, [loadFromLocalStorage(), ..._readHistory()]) : []);
         if (crashed && crashed.page) keys.add(crashed.page);
         if (keys.size) {
-            const reason = { reason: _deadMarker && _deadMarker.failed && _deadMarker.failed.length ? 'memory' : 'ended',
+            const reason = { reason: whyUnfinished(_deadMarker),
                 at: Date.now() };
             _markUnfinished(keys, reason);
         }
@@ -1050,11 +1052,11 @@ const SessionManager = (function() {
     }
 
     /**
-     * Offer a link that was not opened (its question was cancelled) among the last sessions, so the welcome screen lists it with the others
-     * and Restore opens it as the link would have. A link with no panel open is not offered (nothing to restore).
-     * @param {{view: Object, datasetPath: string, name?: string}} link
+     * Offer a link that was not opened (cancelled, or `unfinished`: the page before ended while it drew it) among the last sessions: the welcome
+     * screen lists it, and Restore opens it as the link would have. A link with no panel open is not offered (nothing to restore).
+     * @param {{view: Object, datasetPath: string, name?: string, unfinished?: boolean}} link
      */
-    function offerLink({ view, datasetPath, name = '' }) {
+    function offerLink({ view, datasetPath, name = '', unfinished = false }) {
         if (!view || !Config.AUTOSAVE.ENABLED) return;
         const layout = view.layout || {};
         const configs = layout.panelConfigs || {};
@@ -1063,7 +1065,7 @@ const SessionManager = (function() {
             panelConfigs[id] = { id, type: panelTypeFromTileId(id), title: (config && config.title) || id, config: config || {} };
         }
         const session = { page: `link-${Date.now().toString(36)}`, name: name || 'Link', fromLink: true, timestamp: new Date().toISOString(),
-            dataset: datasetPath || null, datasetName: name || (datasetPath ? String(datasetPath).split('/').pop() : ''), view, panelConfigs };
+            dataset: datasetPath || null, datasetName: name || (datasetPath ? String(datasetPath).split('/').pop() : ''), view, panelConfigs, ...(unfinished ? { unfinished: unfinishedReason({ page: _deadMarker.page }, _deadMarker) } : {}) };
         _retire(session);
     }
 
@@ -1085,7 +1087,7 @@ const SessionManager = (function() {
         await whenReady();
         const entry = lastSessions().find(e => e.key === key);
         if (!entry) return { status: 'error', message: 'That session is no longer kept in this browser.' };
-        const session = defaultSubset ? withDefaultSubset(entry.session) : entry.session;
+        const session = defaultSubset ? withDefaultSubset(entry.session) : lastSessionCells(entry.session);
         beginRestore('last-session', { session: key });
         try {
             const applied = await _applyInMode(session, mode, 'The last session');
@@ -1188,9 +1190,8 @@ const SessionManager = (function() {
         }
     }
     ledger.onChange(_scheduleSettle);
-    // a step back is no draw to hold back: its reload opens a view the tab has shown before
     dropMarkerWhenQuiet(window, { quiet: () => !!_marker && !outOfMemoryPanels().length
-        && (!!_marker.known || viewOnItsWay() || (_hold === 0 && drawsInFlight() === 0)), drop: leaveOnPurpose, back: _takeMarkerBack });      // on its way: nothing of it is drawn yet
+        && (!!_marker.known || viewOnItsWay() || !drawsHeavily()), drop: leaveOnPurpose, back: _takeMarkerBack });      // on its way: nothing of it is drawn yet
 
     /** The page is back from the back/forward cache: where it goes on restoring or drawing, the marker it left without (`left`) stands again. */
     function _takeMarkerBack(left) {
@@ -1267,7 +1268,7 @@ const SessionManager = (function() {
         startAutosave,
         stopAutosave,
         holdAutosave,
-        getAutosaveSession,
+        getAutosaveSession, forgetBeyond,
         autoRestoreCandidate,
         ownSlotKey: _slot.ownKey,
         sweepLastSessions: _slot.sweep,
@@ -1296,11 +1297,12 @@ const SessionManager = (function() {
         fetchPanelSet,
         getPanelSetStatus,
         getCurrentDatasetInfo,
-        buildPanelSet: _buildPanelSet,
+        buildPanelSet: (name) => _buildPanelSet(name).catch((error) => ({ status: 'error', message: error.message })),
         invalidatePanelSets,
         captureView,
         setDetachedStore,
         settleStoreOfView,
+        settledView,
         storeOfView
     };
 })();

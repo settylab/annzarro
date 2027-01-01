@@ -47,14 +47,14 @@ import { Coverage, GAP, breakdown, compactCount, exactCount } from './coverage.j
 import { keepTitlesFitted } from './plot-titles.js';
 import { releasePlot } from './release-plot.js';
 import { forget } from './memory-guard-ui.js';
-import { withShownCamera, withHomeCamera } from './scene-camera.js';
+import { withShownCamera, withHomeCamera } from './scene-camera.js'; import { withClearedDepth } from './scene-clear.js';
 import { hoverLabel } from './plot-theme.js';
 import { installGlColors } from './scattergl-calc.js';
 import { withLegendInvariant, withLegendState, traceUid } from './legend-entries.js';
 import { watchModebarAnchor } from './modebar-anchor.js';
 import { watchBelowLegend } from './legend-below.js';
 import { syncLegendColumns, watchLegendColumns, withLegendColumns } from './legend-options.js';
-import { duringWork } from './settle-bus.js';
+import { duringWork } from './settle-bus.js'; import { coverageMarginFor, fitNotice, forImage } from './notice-lines.js'; import { abortError, drawInTurn } from './load-scope.js';
 
 /** Class of the status strip; styled in static/css/styles.css. */
 const STRIP_CLASS = 'plot-status';
@@ -347,12 +347,10 @@ export function reserveStatusStrip(host) {
 export function renderCoverageNotice(host, coverage, unit, { persistent, verb } = {}) {
     if (!stripAnchor(host)) return null;
     const s = stateOf(host);
-    s.noCount = false;
-    s.baseCoverage = coerce(coverage, unit);
+    s.noCount = false; s.baseCoverage = coerce(coverage, unit);
     s.coverage = withLevelsGap(host, s.baseCoverage);
     s.unit = unit || s.coverage.unit;
-    if (persistent !== undefined) s.persistent = persistent;
-    if (verb) s.verb = verb;
+    if (persistent !== undefined) s.persistent = persistent; if (verb) s.verb = verb;
     return paint(host);
 }
 
@@ -364,10 +362,12 @@ export function renderCoverageNotice(host, coverage, unit, { persistent, verb } 
  */
 export function clearCoverageNotice(host) {
     if (!stripAnchor(host)) return null;
-    const s = stateOf(host);
-    s.noCount = true;
+    stateOf(host).noCount = true;
     return paint(host);
 }
+/** What the view asks for and the drawing of `host` lacks (its color: the points are gray then), because it could not be read or the dataset does not have it, else ''. A column that is there and blank is
+ * read; names that are fewer than the points are no part of the drawing. `annzarro export` makes no image of it; in the page the image says it. */
+export const partUnread = (host) => { const s = stateOf(host), gap = !s.noCount && s.baseCoverage?.gaps.find((one) => (one.reason === GAP.FAILED || (one.reason === GAP.UNAVAILABLE && one.kind !== 'unmapped')) && one.source !== `${s.unit} names`); return !gap ? '' : gap.reason === GAP.FAILED ? `Some of its data could not be read. ${gap.detail || ''}`.trim() : gap.kind === 'mode' ? gap.detail : `The view asks for something that is not there: ${(gap.detail || gap.source).replace(/\.$/, '')}.${gap.hides ? '' : ' Choose another color, or none.'}`; };
 
 /**
  * Put (or with `tag` null take away) a tag at the right of the strip: a
@@ -573,21 +573,23 @@ export function coverageAnnotation(coverage) {
     // then one line per reason with its exact count
     const { severity } = cov.describe();
     const b = breakdown(cov);
-    const lines = [
-        ...b.rows.map(r => `${exactCount(r.count)} ${r.chip}`),
-        ...b.notes.map(n => n.label)
-    ].map(escapeHtml);
-    const shown = lines.slice(0, MAX_ANNOTATION_LINES);
-    const elided = lines.length - shown.length;
+    const said = [...b.rows.map(r => [r, `${exactCount(r.count)} ${r.chip}`]), ...b.notes.filter(n => n.kind !== 'points').map(n => [n, n.label])];
+    // what could not be read or is not there, then what the drawing leaves out, then what the headline counts already: a small image has room for the first alone
+    const wrong = ([gap]) => gap.reason === GAP.FAILED || gap.reason === GAP.UNAVAILABLE;
+    const inWords = (list) => list.map(([, text]) => escapeHtml(forImage(text))), bad = inWords(said.filter(wrong)), rest = inWords(said.filter(one => !wrong(one)).sort(([a], [b]) => (b.reason === GAP.SAMPLED) - (a.reason === GAP.SAMPLED))), lines = [...bad, ...rest];
+    const head = `<b>${escapeHtml(b.headlineExact)}</b>`, points = inWords(b.notes.filter(n => n.kind === 'points').map(n => [n, n.label]));
+    const shown = lines.slice(0, MAX_ANNOTATION_LINES), elided = lines.length - shown.length;
     if (elided > 0) shown.push(`...and ${elided} more`);
 
-    const text = [`<b>${escapeHtml(b.headlineExact)}</b>`, ...shown].filter(Boolean).join('<br>');
+    const text = [head, ...shown, ...points].filter(Boolean).join('<br>');
 
     return {
         // Tagged so the plot code can find and replace its own annotation
         // without disturbing any annotation a future feature may add.
         name: 'coverage-notice',
         text,
+        // for an image too low for all of it: nothing else says the points left out, the headline has the cells
+        ...(points.length && { low: [head, ...bad, ...points, ...rest].join('<br>') }),
         // Hidden on screen, where the status strip under the plot says it
         // (a box over the plot covered points), and
         // shown only while an image is exported (exportWithCoverage). Placed
@@ -620,12 +622,6 @@ export function withCoverageAnnotation(layout, coverage) {
     return next;
 }
 
-/** Top margin (px) an export needs to show the coverage annotation's lines. */
-export function coverageMarginFor(annotation) {
-    if (!annotation) return 0;
-    return 15 * String(annotation.text).split('<br>').length + 16;
-}
-
 /**
  * A large plot in a gesture preview draws in full now: a preview frame is never read into an image
  * (panels/plot-utilities/gesture-lod-host.js). Every reader of a plot's canvases calls this first.
@@ -644,20 +640,24 @@ export function settleGesturePreview(gd) {
  */
 export async function exportWithCoverage(gd, exportFn) {
     settleGesturePreview(gd);
-    const anns = (gd && gd.layout && gd.layout.annotations) || [];
-    const i = anns.findIndex(a => a && a.name === 'coverage-notice');
+    const place = () => ((gd && gd.layout && gd.layout.annotations) || []).findIndex(a => a && a.name === 'coverage-notice');
+    const i = place();
     if (i < 0 || typeof Plotly === 'undefined') return exportFn();
-    const prevTop = gd.layout.margin ? gd.layout.margin.t : undefined;
-    const needed = coverageMarginFor(anns[i]);
-    const show = { [`annotations[${i}].visible`]: true };
+    const { t, own: top = t } = gd.layout.margin || {}, prevTop = top ?? undefined, full = gd._fullLayout || {}, own = gd.layout.annotations[i].whole || gd.layout.annotations[i].text;     // another image under way has its marks there
+    const notice = fitNotice(gd.layout.annotations[i], full.width || 1200, full.margin && full.margin.r, full.height || 800), needed = coverageMarginFor(notice);
+    const show = { [`annotations[${i}].visible`]: true, [`annotations[${i}].text`]: notice.text };
     if (!(prevTop >= needed)) show['margin.t'] = needed;
     await Plotly.relayout(gd, show);
+    const shown = gd.layout.annotations[place()], margin = gd.layout.margin;       // an image of another size fits the notice anew (plot-export.js)
+    if (shown && margin) { shown.whole = own; margin.own = prevTop ?? null; }
     try {
         return await exportFn();
     } finally {
-        const hide = { [`annotations[${i}].visible`]: false };
-        if (!(prevTop >= needed)) hide['margin.t'] = prevTop === undefined ? null : prevTop;
-        await Plotly.relayout(gd, hide);
+        // the plot may have been closed (no layout) or drawn anew meanwhile: only what was set here goes back
+        const now = place(); if (now >= 0) delete gd.layout.annotations[now].whole; if (gd.layout && gd.layout.margin) delete gd.layout.margin.own;
+        const hide = now < 0 ? {} : { [`annotations[${now}].visible`]: false, ...(notice.text !== own && gd.layout.annotations[now].text === notice.text && { [`annotations[${now}].text`]: own }) };
+        if ('margin.t' in show && gd.layout && gd.layout.margin && gd.layout.margin.t === needed) hide['margin.t'] = prevTop === undefined ? null : prevTop;
+        if (Object.keys(hide).length) await Plotly.relayout(gd, hide);
     }
 }
 
@@ -762,8 +762,8 @@ function watchOIT(gd) {
  * @returns {Promise<*>} Whatever `Plotly.react` resolves to.
  */
 export const drawReady = async () => { if (typeof Plotly !== 'undefined' && typeof Plotly.newPlot === 'function') await installGlColors(scatterglModule); };   // once per page
-export const drawPlot = (...args) => duringWork('a plot being drawn', () => drawNow(...args), args[0]);
-async function drawNow(plotContainer, traces, layout, config, coverage, unit, { legendFirst = false } = {}) {
+export const drawPlot = (...args) => duringWork('a plot being drawn', () => drawInTurn(args[0], !!(args[6] && args[6].legendFirst), (replaced) => drawNow(args[0], args[1], args[2], args[3], args[4], args[5], { ...args[6], replaced })), args[0]);      // legendFirst: a large plot, whose drawing waits between two steps
+async function drawNow(plotContainer, traces, layout, config, coverage, unit, { legendFirst = false, replaced } = {}) {
     const cov = coerce(coverage, unit);
     // The notice and status strip first: it takes height from the graph, and
     // drawn after the graph it made a second, full render once the graph was
@@ -780,8 +780,7 @@ async function drawNow(plotContainer, traces, layout, config, coverage, unit, { 
     }
     // no legend entry without a name, no legend without an entry (legend-entries.js)
     withLegendInvariant(traces, layout);
-    // categories hidden with the legend stay hidden by name, and each trace
-    // gets a uid from what it is (legend-entries.js withLegendState)
+    // categories hidden with the legend stay hidden by name, each trace with a uid from what it is (legend-entries.js withLegendState)
     withLegendState(plotContainer, traces, layout);
     // a legend in columns: the entries dealt into legend groups, one per column (legend-options.js)
     withLegendColumns(traces, layout);
@@ -792,11 +791,12 @@ async function drawNow(plotContainer, traces, layout, config, coverage, unit, { 
         // a large plot: the legend is drawn and placed first, on its own (its column's width and the plot's margin come from
         // the drawn legend: legend-options.js syncLegendColumns), so the points are drawn once, into the settled layout. Placed
         // after the points, it drew every point a second time: seconds of GPU work at tens of millions of points
-        await Plotly.react(plotContainer, traces.filter(t => t.showlegend !== false), drawnLayout, withCoverageExportButton(config));
+        await withClearedDepth(plotContainer, Plotly.react(plotContainer, traces.filter(t => t.showlegend !== false), drawnLayout, withCoverageExportButton(config)));
         await syncLegendColumns(plotContainer);
+        if (replaced()) throw abortError('Superseded by a newer draw');      // nothing of this one is painted over that one
         drawnLayout = plotContainer.layout;
     }
-    const result = await Plotly.react(plotContainer, traces, drawnLayout, withCoverageExportButton(config));
+    const result = await withClearedDepth(plotContainer, Plotly.react(plotContainer, traces, drawnLayout, withCoverageExportButton(config)));
     watchContextLoss(plotContainer);
     watchOIT(plotContainer);
     watchBelowLegend(plotContainer);
@@ -973,7 +973,7 @@ export function drawPlaceholder(host, coverage, unit, { actions, say } = {}) {
 export function showCancelled(host, unit, kept) {
     const actions = [['redraw', 'Load']];
     if (kept) {
-        const text = 'The load was canceled, so what is shown may not match the settings. Load reads the data again.';
+        const text = 'The load was canceled, so what is shown may not match the settings or the cells chosen. Load reads the data again.';
         setStatusTag(host, 'cancelled', { text: 'Loading canceled', severity: 'warning', title: text, pop: { text, actions } });
     } else {
         drawPlaceholder(host, null, unit, { actions, say: { severity: 'notice', kind: 'cancelled', headline: 'Loading canceled',
@@ -981,4 +981,4 @@ export function showCancelled(host, unit, kept) {
     }
 }
 
-export { Coverage, GAP };
+export { Coverage, GAP, coverageMarginFor };

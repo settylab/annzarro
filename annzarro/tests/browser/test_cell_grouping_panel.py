@@ -644,6 +644,8 @@ def test_a_fast_recompute_does_not_flash_the_loading_line(page, served):
 
     def recompute():
         page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
+        # the editor asks for its histogram, and the card is drawn anew with the reply: a method is chosen on the card that stays
+        until(page, "() => !!document.querySelector('[data-popover] .pbc-hist:not(.is-empty)')")
         with page.expect_response(lambda response: _equal_width_compute(response.request)):
             pick_method(page.locator("[data-popover] .pbc-method"), "equal_width")
         _ready(page, text=f"10 groups · {N:,} of {N:,} cells in a group")     # the ten bins' reply is shown

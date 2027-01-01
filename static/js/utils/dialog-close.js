@@ -8,6 +8,9 @@
  *
  * The way out has the same gap: `show()` is ignored while the dialog fades, and accepted while only its backdrop does, so that the
  * `hidden` of the old showing arrives in the new one. A show asked before `hidden` waits for it.
+ *
+ * And at the end of the way in Bootstrap gives the focus to the dialog itself (its trap for Tab): what a user was typing in a field of it
+ * by then went nowhere. The field gets the focus back.
  */
 
 /**
@@ -30,6 +33,10 @@ function keepEarlyClose(Modal, doc) {
     doc.addEventListener('show.bs.modal', (event) => {
         const modal = Modal.getInstance(event.target);
         if (modal && !event.defaultPrevented) opening.add(modal);
+    });
+    doc.addEventListener('focusin', (event) => {
+        const field = event.relatedTarget, modal = field && Modal.getInstance(event.target);
+        if (modal && opening.has(modal) && event.target.contains(field)) field.focus({ preventScroll: true });
     });
     // after the dialog's own `shown` listeners, which may move the focus into it
     doc.addEventListener('shown.bs.modal', (event) => {

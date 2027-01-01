@@ -107,8 +107,10 @@ def start_server(args: argparse.Namespace) -> int:
     if not config.get('auth', {}).get('enabled'):
         logger.info("Authentication disabled")
     
-    for warning in paths.state_dir_warnings(config.get("server", {})):
-        logger.warning(warning)
+    # beside the start: it asks where each configured folder really lies
+    from annzarro.server.confinement import beside_the_start
+    beside_the_start(lambda: [logger.warning(w) for w in paths.state_dir_warnings(config.get("server", {}))],
+                     "the check of where the state is kept")
 
     # Convert to flat structure for the server
     flask_config = config_manager.to_flask_config()
@@ -324,8 +326,12 @@ def manage_users(args: argparse.Namespace) -> int:
         # Get username
         username = args.username
         if not username:
-            username = input("Username: ").strip()
+            username = input("Username: ")
             
+        if not username or username != username.strip():
+            logger.error("A username cannot be empty, and cannot begin or end with a blank")
+            return 1
+
         # Check if user already exists
         if auth_manager.get_user(username):
             logger.error(f"User '{username}' already exists")
@@ -347,12 +353,20 @@ def manage_users(args: argparse.Namespace) -> int:
             return 1
         _record_cli_audit(auth_manager, config, "user.add", username, {"is_admin": bool(args.admin)})
         logger.info(f"User '{username}' added successfully")
+        from .server import access
+        kept = "" if args.admin else access.rights_of_name(username, {"user_file": user_file})      # an administrator is never restricted
+        if kept:
+            logger.warning(access.RIGHTS_TAKEN_OVER.format(username, username))
+        elif kept is None:
+            logger.warning(access.RIGHTS_NOT_KNOWN)
+        elif kept is False:
+            logger.info(f"'{username}' reads every dataset until restricted (annzarro user access {username} --restrict)")
         
     elif args.user_command == "remove":
         # Get username
         username = args.username
         if not username:
-            username = input("Username to remove: ").strip()
+            username = input("Username to remove: ")
             
         # Check if user exists
         if not auth_manager.get_user(username):
@@ -369,9 +383,12 @@ def manage_users(args: argparse.Namespace) -> int:
             return 1
         _record_cli_audit(auth_manager, config, "user.remove", username, {"force": True} if args.force else None)
         logger.info(f"User '{username}' removed successfully")
+        from .server import access
+        if access.rights_of_name(username, {"user_file": user_file}) is not False:
+            logger.warning(access.RIGHTS_LEFT.format(username))
         
     elif args.user_command == "passwd":
-        username = args.username or input("Username: ").strip()
+        username = args.username or input("Username: ")
         if not auth_manager.get_user(username):
             logger.error(f"User '{username}' does not exist")
             return 1
@@ -389,7 +406,7 @@ def manage_users(args: argparse.Namespace) -> int:
         logger.info(f"Password of '{username}' changed; their existing logins are signed out")
 
     elif args.user_command == "set-admin":
-        username = args.username or input("Username: ").strip()
+        username = args.username or input("Username: ")
         try:
             found = auth_manager.set_admin(username, not args.no_admin, force=args.force)
         except LastAdminError:
@@ -405,7 +422,7 @@ def manage_users(args: argparse.Namespace) -> int:
         logger.info(f"User '{username}' is {'no longer ' if args.no_admin else 'now '}an admin")
 
     elif args.user_command == "unlock":
-        username = args.username or input("Username: ").strip()
+        username = args.username or input("Username: ")
         cleared = auth_manager.unlock(username, args.address)
         if cleared is None:
             logger.error(f"User '{username}' does not exist")
@@ -485,11 +502,13 @@ def _user_access(args, auth_manager, config, user_file) -> int:
         for path in args.revoke or []:
             removed = access.remove_grant(flat, username, path)
             if not removed:
-                logger.error(f"'{username}' has no grant for {path}")
+                logger.error(f"'{username}' has no grant for {path}." + access.blank_note(path))
                 audit("access.revoke", {"path": path}, "refused:not_granted")
                 return 1
             audit("access.revoke", {"path": path, "removed": len(removed)})
             logger.info(f"Revoked {len(removed)} grant(s) for {path} from '{username}'")
+            if removed.not_known:
+                logger.warning(access.MAY_BE_ANOTHER)
             changed = True
     except access.GrantError as exc:
         audit("access.grant", {"reason": exc.reason}, f"refused:{exc.reason}")
@@ -506,23 +525,33 @@ def _user_access(args, auth_manager, config, user_file) -> int:
         print(f"{username}: {'restricted to the grants below' if restricted else 'unrestricted (sees every dataset)'}"
               + (" [admin: never restricted]" if record.is_admin else ""))
         for grant in report:
-            state = "active" if grant["active"] else f"inactive: {grant['inactive_reason']}"
+            state = SILENT if grant["active"] == UNKNOWN else "active" if grant["active"] else GRANT_STATE.get(grant["inactive_reason"], f"inactive: {grant['inactive_reason']}")
             print(f"  {grant['kind']:6} {grant['path']}  ({state})")
         if restricted and not any(g["active"] for g in report):
             print("  (no active grant: this user sees nothing)")
         if entry.get("policy"):
             print(f"  per-user settings: {', '.join(sorted(entry['policy']))}")
     elif args.restrict:
-        if not any(g["active"] for g in _grants_report(flat, username)):
+        if not any(g["active"] for g in _grants_report(flat, username)):        # one of which nothing is known counts as one
             logger.warning(f"'{username}' is restricted and has no grant yet, so they see nothing. "
                            "Add one with --grant PATH.")
     return 0
 
 
+#: ``active`` of a grant while a data folder does not answer
+UNKNOWN = "unknown"
+SILENT = "not known now: a data folder does not answer"
+#: why a grant does not count, where the word alone says little
+GRANT_STATE = {"folder_silent": SILENT, "not_followed": "inactive: the server cannot follow this path"}
+
+
 def _grants_report(flat, username):
-    """The grants of ``username`` with their state, read without a request."""
+    """The grants of ``username`` with their state, read without a request; as stored where a data folder does not answer."""
     from .server import access
-    return access.describe(username, flat)["grants"]
+    told = access.in_time(lambda: access.describe(username, flat)["grants"])
+    if told is None:
+        told = [{**grant, "active": UNKNOWN} for grant in access.entry_of(username, flat).get("grants") or [] if isinstance(grant, dict)]
+    return told
 
 
 def manage_admin(args: argparse.Namespace) -> int:
@@ -596,7 +625,7 @@ def install_dependencies(args: argparse.Namespace) -> int:
                 subprocess.check_call([uv_executable, 'venv', venv_path])
             else:
                 logger.info("Creating virtual environment with standard venv module")
-                subprocess.check_call([sys.executable, '-m', 'venv', venv_path])
+                subprocess.check_call([sys.executable, '-P', '-m', 'venv', venv_path])
             
             # Get the Python executable from the virtual environment
             if os.name == 'nt':  # Windows
@@ -624,11 +653,11 @@ def install_dependencies(args: argparse.Namespace) -> int:
                 subprocess.check_call(pip_cmd, env=env)
             else:
                 logger.info("Upgrading pip in virtual environment")
-                subprocess.check_call([python_executable, '-m', 'pip', 'install', '--upgrade', 'pip'])
+                subprocess.check_call([python_executable, '-P', '-m', 'pip', 'install', '--upgrade', 'pip'])
                 
                 # Install dependencies in virtual environment
                 logger.info("Installing dependencies in virtual environment")
-                pip_cmd = [python_executable, '-m', 'pip', 'install', '-r', requirements_file]
+                pip_cmd = [python_executable, '-P', '-m', 'pip', 'install', '-r', requirements_file]
                 if upgrade:
                     pip_cmd.append('--upgrade')
                 subprocess.check_call(pip_cmd)
@@ -639,7 +668,7 @@ def install_dependencies(args: argparse.Namespace) -> int:
             if use_uv:
                 subprocess.check_call([uv_executable, 'pip', 'install', '-e', project_root], env=env)
             else:
-                subprocess.check_call([python_executable, '-m', 'pip', 'install', '-e', project_root])
+                subprocess.check_call([python_executable, '-P', '-m', 'pip', 'install', '-e', project_root])
             
             logger.info(f"Virtual environment setup complete at {venv_path}")
             logger.info(f"Activate with: source {os.path.join(venv_path, 'bin', 'activate')} (Unix) or {os.path.join(venv_path, 'Scripts', 'activate')} (Windows)")
@@ -656,7 +685,7 @@ def install_dependencies(args: argparse.Namespace) -> int:
                 subprocess.check_call(pip_cmd)
             else:
                 # Install with pip
-                pip_cmd = [sys.executable, "-m", "pip", "install", "-r", requirements_file]
+                pip_cmd = [sys.executable, "-P", "-m", "pip", "install", "-r", requirements_file]
                 if upgrade:
                     pip_cmd.append('--upgrade')
                 subprocess.check_call(pip_cmd)

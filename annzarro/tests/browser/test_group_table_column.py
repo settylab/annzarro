@@ -391,7 +391,9 @@ def test_a_table_filtering_on_a_grouping_built_from_it_shows_the_cycle_state_fro
     assert key_of(GA) not in cfg, cfg
     until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'ready'", A)
     assert _computes(page), "the grouping computes once the loop is gone"
-    assert "Grouping 1" in _headers(page), "the column stays"
+    # the column stays; its header is written by the table, up to some 0.4 s after the grouping says "ready"
+    until(page, """(box) => { const heads = [...document.querySelectorAll(box + ' .dataTables_scrollHead th')].map((th) => th.textContent.trim());
+        return heads.includes('Grouping 1') && !heads.some((h) => h.includes('(computing)')); }""", BOX, timeout=5.0)
     _filled(page, 2)
     assert set(_all(page, 2)) == {f"in Table 1 | {t}" for t in TYPES}
     assert "Grouping 1" not in _builder_columns(page), "and a condition on it cannot be made again"
@@ -448,3 +450,76 @@ def test_a_saved_value_no_row_has_now_is_kept_and_shows_no_rows(page, served):
     assert _api(page, "dt.rows({search: 'applied'}).count()") == 0, "and shows no rows, as the link says"
     saved = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().searchBuilderConfig", TA)
     assert saved["criteria"][0]["value"] == ["Platelet"], saved
+
+
+# ------------------------------------------------------------------ names with & and <
+
+WRITTEN = {"c:T cell": "T & <i>helper</i>", "c:B cell": 'B <img src="b.png"> & more', "c:NK cell": "NK &amp; <5"}
+
+
+def _found(page, text):
+    """How many rows the table's search finds for `text`, and what it finds with no text again."""
+    return page.evaluate("""([box, text]) => { const dt = $(box + ' .dataTables_scrollBody table').DataTable();
+        dt.search(text, false, false).draw(); const n = dt.rows({ search: 'applied' }).count();
+        dt.search('').draw(); return [n, dt.rows({ search: 'applied' }).count()]; }""", [BOX, text])
+
+
+ROWS = "([box, n]) => $(box + ' .dataTables_scrollBody table').DataTable().rows({ search: 'applied' }).count() === n"
+
+
+def _written(page, served, condition, name, rows):
+    """A table with a saved condition on the groups' column: it is built once the groups are there, so its search reads every name from the start."""
+    asked = []
+    page.on("request", lambda r: asked.append(r.url) if r.url.endswith("/b.png") else None)
+    saved = equals(GA, "Grouping 1", name)
+    saved["criteria"][0]["condition"] = condition
+    _open(page, served, {TA: _table([by(GA)], searchBuilderConfig=saved), GA: _grouping(partitionings=[{**CELL_TYPE, "labels": WRITTEN}])})
+    until(page, ROWS, [BOX, rows])
+    return asked
+
+
+def _values(page, pop):
+    """The values a condition's list offers, as shown."""
+    return page.eval_on_selector_all(f"{pop} select.dtsb-value option", "os => os.filter(o => !o.disabled && o.value !== '').map(o => o.textContent)")
+
+
+def _pick(page, pop, value):
+    page.evaluate("([s, v]) => { const e = document.querySelector(s); e.value = v; $(e).trigger('change'); }", [f"{pop} select.dtsb-value", value])
+
+
+def test_the_search_finds_names_with_and_and_less_than_as_they_are_written(page, served):
+    rows = N - SIZES["Platelet"]
+    _written(page, served, "!=", "Platelet", rows)
+    found = {name: _found(page, name) for name in [*WRITTEN.values(), "<img", "&amp;"]}
+    sizes = [SIZES[k[2:]] for k in WRITTEN]
+    assert found == dict(zip([*WRITTEN.values(), "<img", "&amp;"], [[n, rows] for n in [*sizes, SIZES["B cell"], SIZES["NK cell"]]]))
+
+
+def test_the_search_in_a_table_makes_no_request_of_its_own(page, served):
+    asked = _written(page, served, "!=", "Platelet", N - SIZES["Platelet"])
+    _found(page, "cell")
+    waits.expect_stays(lambda: not asked, "the search reads names and loads nothing", page=page, seconds=1.0)
+
+
+def test_a_condition_on_a_name_with_and_and_less_than_keeps_its_rows(page, served):
+    name = WRITTEN["c:T cell"]
+    _written(page, served, "=", name, SIZES["T cell"])
+    assert set(_column(page, 1)) == {name}
+    pop = open_filter(page, TA)
+    assert _values(page, pop) == sorted([*WRITTEN.values(), "Monocyte", "Dendritic", "Platelet"])
+    assert page.evaluate("(s) => document.querySelector(s).value", f"{pop} select.dtsb-value") == name
+    _pick(page, pop, WRITTEN["c:NK cell"])
+    until(page, ROWS, [BOX, SIZES["NK cell"]])
+    saved = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().searchBuilderConfig", TA)
+    assert saved["criteria"][0]["value"] == [WRITTEN["c:NK cell"]], "saved as written"
+
+
+def test_the_list_of_a_number_columns_values_shows_and_matches_them(page, served):
+    batch = DATA.obs["batch"]
+    saved = {"logic": "AND", "criteria": [{"condition": "=", "data": "batch", "origData": "obs_batch_main", "type": "num", "value": ["3"]}]}
+    _open(page, served, {TA: _table([{"type": "obs", "key": "batch", "column": ""}], searchBuilderConfig=saved)})
+    until(page, ROWS, [BOX, int((batch == 3).sum())])
+    pop = open_filter(page, TA)
+    assert _values(page, pop) == [str(n) for n in range(12)]
+    _pick(page, pop, "10")
+    until(page, ROWS, [BOX, int((batch == 10).sum())])

@@ -327,3 +327,16 @@ test("an aborted signal never reaches the worker", async () => {
   await assert.rejects(client.cluster(input(0), 4, 3, { signal: a.signal }), (e) => e.name === "AbortError");
   assert.equal(w.posts.length, 0);
 });
+
+test("a worker that failed answers no more: the next request makes another", async () => {
+  const workers = [];
+  const client = createHclustClient(() => { const w = heldWorker(); workers.push(w); return w; });
+  const first = client.cluster(input(0), 4, 3);
+  workers[0].onerror({});
+  await assert.rejects(first, /clustering worker failed/);
+  const again = client.cluster(input(0), 4, 3);
+  assert.equal(workers.length, 2);
+  assert.equal(workers[0].terminated, 1);
+  workers[1].answer(workers[1].posts[0]);
+  assert.ok((await again).order);
+});

@@ -247,6 +247,7 @@ def test_export_is_off_until_every_column_is_there_and_a_failed_read_can_be_retr
     app.rules["total_counts"] = "fail-once"
     app.open([KIND, COUNTS])
     app.until("(id) => [...document.querySelectorAll(`#table-container-${id} .dataTables_scrollHead th[data-score-state]`)].some(th => th.dataset.scoreState === 'failed')", TABLE)
+    app.until("(id) => [...document.querySelectorAll(`#table-container-${id} .dataTables_scrollHead th[data-score-state]`)].every(th => ['failed', 'ready'].includes(th.dataset.scoreState))", TABLE)      # Export names a column that is still read first
     assert app.page.locator(f"#export-csv-{TABLE}").is_disabled()
     assert app.page.get_attribute(f"#export-csv-{TABLE}", "title") == "'total_counts' has failed: retry it, or remove the column to export"
     assert "failed" in " ".join(h["text"] for h in app.eval(HEADS, TABLE))
@@ -331,3 +332,39 @@ def test_the_menu_of_a_column_that_is_read_stays_while_another_arrives_and_its_s
     app.page.click(f"{menu} [data-op='stop']")
     app.until("(s) => !document.querySelector(s).dataset.before && /stopped/.test(document.querySelector(s).textContent)", card)
     app.release()
+
+
+@pytest.mark.parametrize("late", ["still read", "failed", "fails later"])
+def test_the_rows_come_when_the_condition_of_the_column_that_is_not_there_is_taken_off(app, late):
+    """The filter reads two columns, one is there: with the other's condition gone nothing is waited for."""
+    app.rules = {"total_counts": "hold"}
+    app.open([COUNTS, KIND], [CRIT["text-equals"], CRIT["number"]])
+    app.wait_held("total_counts")
+    app.until(f"() => !!document.querySelector('{HELD}') && !!document.querySelector('{BOX} .dataTables_scrollHead th[data-score-state=ready]')")
+    if late == "failed":
+        for _, route in app.held:
+            route.fulfill(status=500, body="{}")
+        app.until(f"() => !!document.querySelector('{BOX} th[data-score-state=\"failed\"]')")
+    pop = open_filter(app.page, TABLE)
+    app.page.locator(f"{pop} .dtsb-delete").nth(1).click()
+    app.until(f"() => !document.querySelector('{HELD}') && !document.querySelector('{BOX} .az-score-held-note')", timeout=15_000)
+
+    def right():
+        rows = app.eval(f"() => [...document.querySelectorAll('{BOX} .dataTables_scrollBody tbody tr')].map((tr) => tr.textContent)")
+        assert rows and all("Kupffer" in row for row in rows), rows
+        assert "filtered from 200" in app.page.locator(f"{BOX} .dataTables_info").text_content()
+        assert app.page.locator(HELD).count() == 0
+    right()
+    state = "(s) => document.querySelector(`#table-container-%s .dataTables_scrollHead th[data-score-state='${s}']`)" % TABLE
+    if late == "fails later":
+        app.page.keyboard.press("Escape")
+        for _, route in app.held:
+            route.fulfill(status=500, body="{}")
+        app.until(state, "failed")
+        right()
+    if late != "still read":                                  # and Retry reads it, the rows are the filter's as before
+        app.rules = {}
+        lh.table_action(app.page, BOX, "score-retry")
+        app.until(state.replace("document.querySelector(", "!document.querySelector("), "failed")
+        app.until(f"() => !document.querySelector('{BOX} .dataTables_scrollHead th[aria-busy=\"true\"]')")
+        right()

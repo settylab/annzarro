@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import {
     beginLoad, endLoad, cancelLoads, wasCancelled, hasLoads, abortAllLoads,
     abortError, isAbort, abortOf, check, commit, commitOrStop, sleep, nextTask, newController,
-    pendingPartial, partialsSettled, loadsInFlight, readJson, readText,
+    pendingPartial, partialsSettled, loadsInFlight, readJson, readText, cancelForUser,
 } from '../../../static/js/utils/load-scope.js';
 import { onSettleChange } from '../../../static/js/utils/settle-bus.js';
 
@@ -360,4 +360,19 @@ test('abortAllLoads does not reach a uiController, and loadsInFlight does not co
     assert.equal(panel.signal.aborted, true);
     assert.equal(dialog.signal.aborted, false, 'the dataset changing is not the dialog closing');
     dialog.abort();
+});
+
+test("the user's Cancel of what many panels load at once is said by the loads it ends, begun before it or after", () => {
+    const batch = new AbortController(), replaced = {}, running = {}, late = {}, other = {};
+    const older = beginLoad(replaced, 'plot', batch.signal), newer = beginLoad(replaced, 'plot');
+    const stopped = beginLoad(running, 'plot', batch.signal), untouched = beginLoad(other, 'plot');
+    cancelForUser(batch);
+    assert.equal(stopped.aborted && wasCancelled(stopped), true);
+    assert.equal(wasCancelled(beginLoad(late, 'plot', batch.signal)), true, 'a panel that begins after the press');
+    assert.equal(older.aborted, true);
+    assert.equal(wasCancelled(older), false, 'a load that a newer one had replaced was not ended by it');
+    assert.deepEqual([newer.aborted, untouched.aborted], [false, false]);
+    const superseded = new AbortController(), silent = beginLoad({}, 'plot', superseded.signal);
+    superseded.abort();
+    assert.deepEqual([silent.aborted, wasCancelled(silent)], [true, false], 'a newer change of cells is no Cancel');
 });

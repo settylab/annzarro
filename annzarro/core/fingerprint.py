@@ -67,8 +67,8 @@ from typing import Any, Dict, Iterable, Optional
 
 import numpy as np
 
-from . import freshness, store_confine
-from .remote import is_remote_path
+from . import axis_marks, freshness, store_confine
+from .remote import counted, is_remote_path
 from annzarro.utils import private_files
 
 logger = logging.getLogger(__name__)
@@ -448,14 +448,16 @@ _executor: Optional[ThreadPoolExecutor] = None
 
 def _cache_key(dataset_path: str) -> Optional[str]:
     """What must not change for a stored fingerprint to hold: the stat()
-    signature of the store and its freshness generation (a refresh that
-    found the store changed bumps it). Not the global generation: a cache
-    reset does not change any store."""
+    signature of the store, the files its names lie in (names written in place
+    move nothing else) and its freshness generation (a refresh that found the
+    store changed bumps it). Not the global generation: a cache reset does not
+    change any store."""
+    names = axis_marks.names(dataset_path)        # of a remote store it may begin a new generation: before that is read
     gen = freshness.generation(dataset_path)
     if is_remote_path(dataset_path):
-        return f"v{FINGERPRINT_VERSION}|remote|{gen}"
+        return f"v{FINGERPRINT_VERSION}|remote|{names}|{gen}"
     stat = freshness.store_fingerprint(dataset_path)
-    return None if stat is None else f"v{FINGERPRINT_VERSION}|{stat}|{gen}"
+    return None if stat is None else f"v{FINGERPRINT_VERSION}|{stat}|{names}|{gen}"
 
 
 def _cache_file(dataset_path: str):
@@ -464,6 +466,7 @@ def _cache_file(dataset_path: str):
     return user_state_dir() / "fingerprints" / (hashlib.sha1(real.encode("utf-8")).hexdigest() + ".json")
 
 
+@counted()
 def _load_persisted(dataset_path: str, key: str) -> Optional[Dict[str, Any]]:
     try:
         with open(_cache_file(dataset_path), "r", encoding="utf-8") as fh:
@@ -485,6 +488,17 @@ def _persist(dataset_path: str, key: str, fp: Dict[str, Any]) -> None:
         os.replace(tmp, path)
     except OSError as exc:
         logger.warning("Fingerprint of %s kept in memory only: %s", dataset_path, exc)
+
+
+def _names_of(key: str) -> str:
+    """The mark of the names in a :func:`_cache_key`."""
+    return key.rsplit("|", 2)[1]
+
+
+def look_anew(dataset_path: str) -> None:
+    """The next :func:`cached` goes by a look at the names' files that begins now: for what is kept longer than the answer (a link, a
+    saved view, the digests carried over a save)."""
+    axis_marks.names(dataset_path, float("inf"))
 
 
 def cached(dataset_path: str) -> Optional[Dict[str, Any]]:
@@ -559,6 +573,8 @@ def get(reader, dataset_path: str, wait: float = 0.0) -> Dict[str, Any]:
     seconds and leaves it running when that is not enough. ``wait == 0``
     (opening a dataset) answers from the cache or from a hash already
     running and never starts one."""
+    if wait > 0:
+        look_anew(dataset_path)
     fp = cached(dataset_path)
     if fp is None and wait > 0:
         future = start(reader, dataset_path)
@@ -588,8 +604,12 @@ def carry_over(dataset_path: str, before: Optional[Dict[str, Any]]) -> bool:
     try:
         if not before or "cells" not in before or is_remote_path(dataset_path):
             return False
+        with _lock:
+            was = _memory.get(dataset_path)
+        look_anew(dataset_path)             # a look kept from before the save says nothing of now
         key = _cache_key(dataset_path)
-        if key is None:
+        # another program wrote the names meanwhile. In an .h5ad every write moves their mark, ours too: there the save's lock keeps others out
+        if key is None or was is None or os.path.isdir(dataset_path) and _names_of(key) != _names_of(was[0]):
             return False
         fp = {k: before[k] for k in ("n_obs", "n_var", "cells", "genes", "data") if k in before}
         fp = {"v": FINGERPRINT_VERSION, **fp, **metadata_part(dataset_path)}

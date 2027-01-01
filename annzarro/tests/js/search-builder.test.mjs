@@ -88,6 +88,31 @@ test('a column with more distinct values than the list limit is filtered by typi
     assert.equal(Criteria.stringConditions['='].init, select, 'the shared string conditions are not changed');
 });
 
+test('a filter saved by an older release finds the one name it can stand for, and is itself not changed', async () => {
+    const { savedAsWritten } = await import('../../../static/js/utils/saved-names.js');
+    const names = ['T <new>', 'x &amp; y', 'x <b> &amp; y', 'B', 'A <1>', 'A <2>'];
+    const now = (value, of = names, condition = '=') => savedAsWritten({ logic: 'AND', criteria: [{ criteria: [{ condition, value: [value] }] }] }, () => of && { names: of, marked: of, known: 'all' }).criteria[0].criteria[0].value;
+    for (const condition of ['=', '!=']) {
+        assert.deepEqual(now('T ', names, condition), ['T <new>']);
+        assert.deepEqual(now('x & y', names, condition), ['x &amp; y']);
+        assert.deepEqual(now('x <b> & y', names, condition), ['x <b> &amp; y'], 'a grouping kept what is between < and >');
+    }
+    assert.deepEqual(now('x & y', [...names, 'x & y']), ['x & y'], 'one of the names is that name');
+    assert.deepEqual(now('A '), ['choose again\u2063'], 'two names fit: not guessed');
+    assert.deepEqual(now('gone'), ['gone']);
+    assert.deepEqual(now('T ', null), ['T '], 'the names are not known yet');
+    assert.deepEqual(now('T ', names, 'contains'), ['T '], 'typed text is what was typed');
+    const saved = Object.freeze({ condition: '=', value: Object.freeze(['T ']) });
+    assert.deepEqual(savedAsWritten(saved, () => ({ names, marked: names, known: 'all' })).value, ['T <new>']);
+    assert.deepEqual(saved.value, ['T ']);
+    // where the names are read: the column's own, by its key or its title, as its list has them
+    const { namesIn } = await import('../../../static/js/utils/saved-names.js');
+    const of = namesIn([{ data: 'k', searchBuilderTitle: 'Type', names: () => ['a\nb', 'c'] }, { data: 'typed', names: () => Array.from({ length: 10001 }, (_, i) => `c${i}`) }, { data: 'n' }, { data: 'late', names: () => null }]);
+    for (const none of [undefined, null, {}]) assert.deepEqual(savedAsWritten(none, of), none, 'no filter was saved: none is made');
+    assert.deepEqual([of({ origData: 'k' }).names, of({ data: 'Type' }).names, of({ origData: 'typed' }).typed], [['a b', 'c'], ['a b', 'c'], true]);
+    assert.deepEqual(['n', 'late', 'gone'].map((origData) => of({ origData, data: origData }) ?? null), [null, null, null]);
+});
+
 test('Equals lists each value once, in one pass over the rows, sorted and preselected as SearchBuilder does', async () => {
     const { fastSelectInit, fastSelectConditions } = await import('../../../static/js/utils/search-builder.js');
     // a jQuery of the calls fastSelectInit makes
@@ -119,6 +144,12 @@ test('Equals lists each value once, in one pass over the rows, sorted and presel
     assert.equal(options.find(o => o.attrs.value === 'b').props.selected, true);
     assert.ok(!select.classes.has('i'), 'a preselected value is not shown in italics');
     assert.ok(reads <= rows.length + 4, `one pass: ${reads} reads`);             // + a display read per value
+    // a saved value that no row has now (another subset's, or one on its way) stays what it is, listed as written beside the names there are
+    for (const name of ['x & y', 'x &amp; y', 'T <new>']) {
+        const saved = [name], there = name === 'x & y' ? 'x &amp; y' : 'x & y';
+        const chosen = init(that('string', [there, 'b']), () => {}, saved).children.slice(1).filter(o => o.props.selected);
+        assert.deepEqual([chosen.map(o => o.attrs.value), chosen.map(o => o.text), saved], [[name], [name], [name]]);
+    }
     const nums = init(that('num', [10, 9, 100, 9]), () => {}).children.slice(1).map(o => o.attrs.value);
     assert.deepEqual(nums, [9, 10, 100]);
     const conds = fastSelectConditions(Criteria, $);
@@ -189,7 +220,8 @@ test('a filter tests the value SearchBuilder tests', async () => {
     assert.equal(criteriaSearch(criterion({ decimal: ',', value: ['1.5'] }), ['a', '1,5'], 0), true, 'decimal mark');
     assert.equal(criteriaSearch(criterion({ thousands: '.', decimal: ',', value: ['1,000.5'] }), ['a', '1.000,5'], 0), true,
         'thousands and decimal marks');
-    assert.equal(criteriaSearch(criterion({ type: 'html', value: ['bold'] }), ['a', '<b>bold</b>'], 0), true, 'tags dropped');
+    assert.equal(criteriaSearch(criterion({ type: 'html', value: ['bold'] }), ['a', '<b>bold</b>'], 0), false, 'a name is compared as written');
+    assert.equal(criteriaSearch(criterion({ type: 'html', value: ['<b>bold</b>'] }), ['a', '<b>bold</b>'], 0), true);
     assert.equal(criteriaSearch(criterion({ type: 'string', value: ['a b'] }), ['a', 'a\nb'], 0), true, 'line breaks');
     assert.equal(criteriaSearch(criterion({ type: 'string', value: [''] }), ['a', null], 0), true, 'null tests as empty');
     const sorted = criterion({ type: 'array', condition: '=', value: [undefined] });
@@ -225,7 +257,7 @@ async function keeps(cells, condition, value, type = 'num', tests = NUM) {
     return cells.filter((cell, i) => criteriaSearch(c, ['name', cell], i));
 }
 
-test('a cell without a value in a number column passes no comparison, and Empty finds it', async () => {
+test('a cell without a value in a number column passes no comparison but Not, and Empty finds it; a dash there is a name', async () => {
     const cells = ['', '0', '3', '7', '-2', null, '-'];
     for (const type of ['num', 'az-num', 'html-num']) {
         assert.deepEqual(await keeps(cells, '<', ['5'], type), ['0', '3', '-2'], `less than 5 (${type})`);
@@ -235,16 +267,101 @@ test('a cell without a value in a number column passes no comparison, and Empty 
     assert.deepEqual(await keeps(cells, '>=', ['0']), ['0', '3', '7']);
     assert.deepEqual(await keeps(cells, '>', ['-1']), ['0', '3', '7']);
     assert.deepEqual(await keeps(cells, 'between', ['-1', '5']), ['0', '3']);
-    assert.deepEqual(await keeps(cells, '!=', ['3']), ['0', '7', '-2'], 'Not');
+    for (const type of ['num', 'az-num', 'html-num']) assert.deepEqual(await keeps(cells, '!=', ['3'], type), ['', '0', '7', '-2', null, '-'], `Not (${type})`);
+    assert.deepEqual([await keeps(cells, '=', ['-']), await keeps(cells, '!=', ['-'])], [['-'], ['', '0', '3', '7', '-2', null]], 'the name itself');
     assert.deepEqual(await keeps(cells, '!between', ['1', '5']), ['0', '7', '-2'], 'Not Between');
     assert.deepEqual(await keeps(cells, 'null', []), ['', null]);
     assert.deepEqual(await keeps(cells, '!null', []), ['0', '3', '7', '-2', '-']);
     assert.deepEqual(await keeps(['$1', '', '$9'], '<', ['5'], 'num-fmt', NUM_FMT), ['$1'], 'amounts with a sign');
-    assert.deepEqual(await keeps(['$1', '', '$9'], '!=', ['1'], 'num-fmt', NUM_FMT), ['$9']);
+    assert.deepEqual(await keeps(['$1', '', '$9'], '!=', ['1'], 'num-fmt', NUM_FMT), ['', '$9']);
 });
 
 test('a text column keeps its rule: an empty cell is empty text, so Not keeps it', async () => {
     const text = { '=': (t, i) => t === i[0], '!=': (t, i) => t !== i[0], '!contains': (t, i) => !t.includes(i[0]) };
     assert.deepEqual(await keeps(['', 'a', 'b'], '!=', ['a'], 'string', text), ['', 'b']);
     assert.deepEqual(await keeps(['', 'a', 'b'], '!contains', ['a'], 'string', text), ['', 'b']);
+});
+
+test('a mark such as "<LOD>" among numbers equals itself, is not empty, and is neither smaller nor greater', async () => {
+    const { criteriaSearch } = await import('../../../static/js/utils/search-builder.js');
+    const cells = ['5', '7', '12', '<LOD>', '<LOQ1>', ''];
+    const number = { '=': (v, c) => +v === +c[0], '!=': (v, c) => +v !== +c[0], '<': (v, c) => +v < +c[0], '>': (v, c) => +v > +c[0], null: (v) => v.length === 0, '!null': (v) => v.length > 0 };
+    const conditions = Object.fromEntries(Object.entries(number).map(([k, search]) => [k, { search }]));
+    const found = (condition, ...value) => cells.filter((cell) => criteriaSearch({ c: { orthogonal: { search: 'filter' } },
+        s: { type: 'html-num', condition, conditions, value, dataIdx: 0, dt: { settings: () => [{ oLanguage: { sDecimal: '', sThousands: '' } }] } } }, [cell], 0));
+    assert.deepEqual(found('=', '<LOD>'), ['<LOD>']);
+    assert.deepEqual(found('!=', '<LOD>'), ['5', '7', '12', '<LOQ1>', '']);
+    assert.deepEqual(found('=', '5'), ['5']);
+    assert.deepEqual(found('!=', '5'), ['7', '12', '<LOD>', '<LOQ1>', '']);
+    assert.deepEqual([found('<', '7'), found('>', '5')], [['5'], ['7', '12']]);
+    assert.deepEqual([found('null'), found('!null').length], [[''], 5]);
+});
+
+test('two conditions on one column that is still being read keep each its own form', async () => {
+    const { heldAsSaved } = await import('../../../static/js/panels/table-utilities/table-definitions.js');
+    const node = (condition, value) => ({ condition, data: 'kind', origData: 'k', type: 'html', value });
+    const saved = { logic: 'OR', criteria: [node('=', ['']), node('null', [])] };
+    const details = { logic: 'OR', criteria: [node('null', []), node('null', [])] };
+    assert.deepEqual(heldAsSaved(details, new Map([['k', 'html']]), saved), saved);
+});
+
+test('an Equals or a Not with a blank box has no value, in a group too; what else is blank stays', async () => {
+    const { blankAsNone } = await import('../../../static/js/utils/search-builder.js');
+    const value = (condition, type, held) => blankAsNone({ logic: 'AND', criteria: [{ logic: 'OR', criteria: [{ condition, type, value: held }] }] }).criteria[0].criteria[0].value;
+    for (const condition of ['=', '!=']) {
+        for (const type of ['az-text', 'az-num', 'date']) assert.deepEqual([value(condition, type, ['']), value(condition, type, ['B'])], [[], ['B']]);
+        assert.deepEqual(value(condition, 'string', ['']), [''], 'the N/A picked in a list');
+    }
+    assert.deepEqual([value('null', 'az-text', []), value('>', 'az-num', ['']), value('between', 'date', ['', '2024-01-10'])], [[], [''], ['', '2024-01-10']]);
+    assert.equal(blankAsNone(undefined), undefined);
+});
+
+test('Equals and Not in a column of names compare the names, whatever type the condition has; a column not read passes no row', async () => {
+    const { criteriaSearch } = await import('../../../static/js/utils/search-builder.js');
+    const names = ['1', '01', '1.1', '1.10', '1e1', '10', '1.1 ', '10%', '-', 'two\nlines', ''];
+    const conditions = { '=': { search: (a, b) => +a === +b[0] }, '!=': { search: (a, b) => +a !== +b[0] }, '<': { search: (a, b) => +a < +b[0] } };
+    const kept = (condition, value, type, nameAt) => names.filter((name, i) => criteriaSearch({ c: { orthogonal: { search: 'filter' } },
+        s: { type, condition, conditions, value: [value], dataIdx: 0, dt: { settings: () => [{ oLanguage: { sDecimal: '', sThousands: '' }, aoColumns: [{ nameAt }] }] } } }, [name], i));
+    for (const type of ['num', 'num-fmt', 'html-num', 'az-num', 'az-text', 'string']) {
+        for (const name of names) {
+            const asked = name.replace('\n', ' ');
+            assert.deepEqual(kept('=', asked, type, (i) => names[i]), [name], `${type}: ${asked}`);
+            assert.deepEqual(kept('!=', asked, type, (i) => names[i]), names.filter((n) => n !== name), `${type}: not ${asked}`);
+        }
+        assert.deepEqual(kept('=', '3.0', type, (i) => names[i]), [], type);
+        assert.deepEqual([kept('=', '1', type, () => undefined), kept('!=', '1', type, () => undefined)], [[], []], `${type}: not read`);
+    }
+    assert.deepEqual(kept('=', '1.1', 'num', () => null), ['1.1', '1.10', '1.1 '], 'a column of numbers: by the number');
+    assert.deepEqual(kept('<', '1.1', 'num', (i) => names[i]), ['1', '01'], 'the order goes by the number');
+});
+
+test('a column that is not read lets no row through, whatever is asked of it', async () => {
+    const { criteriaSearch } = await import('../../../static/js/utils/search-builder.js');
+    const conditions = Object.fromEntries(['=', '!=', '<', '>', 'between', '!between', 'contains', '!contains', '!starts', '!ends', 'null', '!null'].map((c) => [c, { search: () => true }]));
+    const passes = (condition, type, nameAt) => criteriaSearch({ c: { orthogonal: { search: 'filter' } },
+        s: { type, condition, conditions, value: ['2024-02-10', '2024-02-11'], dataIdx: 0, dt: { settings: () => [{ oLanguage: { sDecimal: '', sThousands: '' }, aoColumns: [{ nameAt }] }] } } }, [''], 0);
+    for (const type of ['num', 'az-num', 'date', 'string', 'az-text']) {
+        for (const condition of Object.keys(conditions)) assert.equal(passes(condition, type, () => undefined), false, `${condition} (${type})`);
+        assert.equal(passes('!=', type, () => null), true, `read, and this cell has no value (${type})`);
+    }
+});
+
+test('names such as 10.1.1 are no days: the filter has them as names; a day has a year of four digits', async () => {
+    const { impossibleDayType } = await import('../../../static/js/utils/search-builder.js');
+    for (const names of [['10.1.1', '10.1.2', '11.2.1'], ['2024-01-02', '10.1.1'], ['24-02-10', null, ''], ['10-1-1']]) assert.equal(impossibleDayType(names), 'string', names.join());
+    for (const days of [['2024-01-02', '2024/1/3'], ['2024-01-02T08:00'], ['1.1', '1.10'], ['T', '10.1.1'], ['10.1.1', 'T <new>'], ['10.1.1', '<LOD>'], ['10.1.1', '10.1.1x'], []]) assert.equal(impossibleDayType(days), null, days.join());
+    assert.equal(impossibleDayType(['2024-02-29', '2024-02-30']), 'date');
+});
+
+test('a condition without a value is no question for a name: a cluster called null is not found by it', async () => {
+    const { criteriaSearch } = await import('../../../static/js/utils/search-builder.js');
+    const asked = (value, condition) => {
+        const settings = { oLanguage: { sDecimal: '', sThousands: '' }, aoColumns: [{ nameAt: () => 'null' }] };
+        const s = { dt: { settings: () => [settings] }, dataIdx: 0, type: 'string', condition, conditions: { '=': { search: () => 'own' }, '!=': { search: () => 'own' } }, value };
+        return criteriaSearch({ s, c: { orthogonal: { search: 'filter' } } }, ['null'], 0);
+    };
+    for (const condition of ['=', '!=']) {
+        for (const none of [[null], [undefined], [], undefined]) assert.equal(asked(none, condition), 'own');
+        assert.equal(asked(['null'], condition), condition === '=');
+    }
 });

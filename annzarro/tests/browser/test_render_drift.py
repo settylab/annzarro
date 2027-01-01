@@ -48,6 +48,7 @@ from annzarro.tests.browser import test_focus_outside_subset as _focus  # noqa: 
 from annzarro.tests.browser.map_picker import pick_map, pick_palette  # noqa: E402
 from annzarro.tests.browser.settle import DUE, INFLIGHT, MOVING, PLACES, QUIET_MS, check_late, count_due, retire, wait_state, watch  # noqa: E402,F401
 from annzarro.tests.browser.test_names_dataset_scope import _serve  # noqa: E402
+from annzarro.tests.browser.waits import _wait  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
 
 SEEDS = int(os.environ.get("ANNZARRO_DRIFT_SEEDS", "5"))
@@ -441,18 +442,34 @@ def _diff_records(edited, fresh):
 
 # ------------------------------------------------------------------ the harness
 
+#: why the plot could not be saved now ("" = it can, null = no drawing stands there): the question every export asks first
+REFUSED = """async (sel) => { const { notFinal } = await import('/static/js/utils/load-scope.js'), gd = document.querySelector(sel + ' .js-plotly-plot'); return gd && gd._fullLayout && gd._fullData ? notFinal(gd) : null; }"""
+
+
+def wait_until(page, condition, what, timeout=10.0):
+    try:
+        _wait(page, condition, "not yet", timeout=timeout)
+    except AssertionError:
+        raise AssertionError(what()) from None
+
+
 class Harness:
     """One panel under edit in one page; `fresh()` opens its final config in a new page and diffs the drawings."""
 
     def __init__(self, browser, served, pid, kind, configs, open_ids, constants=None):
         self.browser, self.served, self.pid, self.kind = browser, served, pid, kind
         self.steps = []
+        self.savable = 0            # how often a drawing that stood was asked, and said that it may be saved
         self.ctx, self.page = _harness_page(browser)
         self.page.goto(_link(served, _encode(_view(configs, open_ids, constants))))
         self.settle()
 
     def settle(self):
         _at_rest(self.page, self.pid, self.kind)
+        said = []
+        wait_until(self.page, lambda: not said.append(self.page.evaluate(REFUSED, TILE.format(self.pid))) and not said[-1],
+                   lambda: f"a plot at rest after {self.steps[-1:]} may be saved: {said[-1]}")
+        self.savable += said[-1] == ""
 
     def step(self, name, act):
         """Apply one edit (`act(page)` returns False when it does not apply now) and wait for the plot to settle."""
@@ -491,6 +508,9 @@ class Harness:
 
 def _verdict(h, label, final):
     unknown, known, errors, msg = h.check(label)
+    if final:
+        print("SAVABLE", label, h.savable, "drawings asked, after", len(h.steps), "steps")
+        assert h.savable, "no drawing stood to be asked"
     if final or unknown:
         assert not errors, errors
         assert not unknown, msg

@@ -255,6 +255,13 @@ export function noteExtent(gd, extents) {
   if (extents) EXTENTS.set(gd, extents); else EXTENTS.delete(gd);
 }
 
+/** The graph's points as an export's later steps read them (their extents, their number), kept as they are now. */
+export function stillPoints(gd) {
+  const points = { _drawnCount: gd._drawnCount, _pointCount: gd._pointCount };
+  EXTENTS.set(points, extentsOf(gd));
+  return points;
+}
+
 /**
  * The bounds of an export's copy, for the axis lengths IT has (a plot area under 220 px makes the margin depend on them, so the keys in the
  * layout it was copied from are the tile's, not the export's): the keys of `fitKeys` that the copy does not hold yet, drawn, at most 3
@@ -413,6 +420,42 @@ export function resizeBounds(gd) {
   const lengths = predictedLengths(gd);
   const extents = extentsOf(gd);
   return extents && lengths && !(gd.__azSettings && gd.__azSettings.z) ? undrawn(gd, fitKeys(extents, lengths)) : {};
+}
+
+/**
+ * How many times wider than the fitted view a 2D plot is drawn, on the axis where that is least (a drag may have zoomed in on one alone, and its way
+ * back is open); 0: not known. Under Equal aspect the fitted view of one axis is wider than its bounds: both have the scale of the one that needs more.
+ * @param {HTMLElement} gd
+ * @returns {number}
+ */
+// export-unused-ok: held by the Node tests
+export function timesFitted(gd) {
+  const fl = gd && gd._fullLayout, extents = extentsOf(gd), lengths = axisLengths(gd);
+  if (!extents || !lengths || !(lengths.x > 0 && lengths.y > 0)) return 0;
+  const fitted = { x: 0, y: 0 };
+  for (const axis of ['x', 'y']) {
+    const e = extents[axis], bounds = fitBounds(e, lengths[axis]);
+    if (bounds) fitted[axis] = e.category ? e.hi - e.lo + 1 : bounds[1] - bounds[0];     // Plotly's own half-category margin (fitKeys)
+  }
+  if (fl.yaxis.scaleanchor === 'x') {
+    const scale = Math.max(fitted.x / lengths.x, fitted.y / lengths.y);
+    for (const axis of ['x', 'y']) fitted[axis] = scale * lengths[axis];
+  }
+  const times = (axis) => (fitted[axis] > 0 ? Math.abs(fl[`${axis}axis`].range[1] - fl[`${axis}axis`].range[0]) / fitted[axis] : Infinity);
+  const least = Math.min(times('x'), times('y'));
+  return least < Infinity ? least : 0;
+}
+
+const LIMITED = new WeakSet();     // the graphs whose button is listened to
+const ZOOM_OUT = '.modebar-btn[data-attr="zoom"][data-val="out"]';
+
+/** The toolbar's "Zoom out" doubles the view at each press: on a 2D plot twice as wide as the fitted view on both axes, or wider, it does nothing more. */
+export function limitZoomOut(gd) {
+  if (!gd || LIMITED.has(gd) || typeof gd.addEventListener !== 'function') return;
+  LIMITED.add(gd);
+  gd.addEventListener('click', (e) => {
+    if (e.target && e.target.closest && e.target.closest(ZOOM_OUT) && timesFitted(gd) > 1.98) e.stopPropagation();      // a hair under 2: rounding
+  }, true);
 }
 
 // the automatic point size and opacity read the extents and the margin (utils/covered-area.js)

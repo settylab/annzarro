@@ -10,6 +10,8 @@ import { fillPaletteSelect } from '../../ui/palette-select.js';
 import { createPaletteMenu } from '../../ui/palette-picker.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { resetGroupColors } from '../../utils/grouping-order.js';
+import { FAMILY, SHADES, shadesFactor } from '../../utils/shades.js';
+import { SHADE_WORDS } from '../../utils/vocabulary-shades.js';
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -160,6 +162,34 @@ export function withoutLevelLabels(p) {
     return out;
 }
 
+/** Whether a recipe's groups are colored in shades of its first categorical factor. */
+const inShades = (recipe) => !!recipe.colors && recipe.colors.by === SHADES;
+
+/** What an edit says when it took the choice of shades away with the factors it needs (the recipe's normaliser drops it), or ''. */
+export const shadesLeft = (before, now) => (inShades(before) && !inShades(now) && shadesFactor(now.partitionings) < 0 ? SHADE_WORDS.left : '');
+
+/**
+ * What is said under Colors of a grouping colored in shades, a sentence each: how its colors came out, over the whole grouping, and
+ * whether the shades may still change (utils/whole-groups.js).
+ * @param {Object} sources - the page's group sources
+ * @param {string} id
+ * @param {?Object} reply
+ * @returns {string[]}
+ */
+export function shadeNotes(sources, id, reply) {
+    const shades = reply ? sources.coloursOf(id, reply).shades : null;
+    if (!shades) return [];
+    const factor = sources.factorsOf(id, reply)[shades.factor];
+    const names = (ids) => ids.map(factor.labelOf);
+    const state = (sources.shadesSaid().find(([of]) => of === id) || [])[1];
+    return [
+        state ? SHADE_WORDS[state].text : '',
+        shades.gray.length ? SHADE_WORDS.gray(names(shades.gray), factor.title) : '',
+        shades.alike.length ? SHADE_WORDS.alike(names(shades.alike[0]), shades.alike.length - 1) : '',
+        shades.repeat.length ? SHADE_WORDS.repeat(names(shades.repeat), factor.title, FAMILY) : ''
+    ].filter(Boolean);
+}
+
 let paletteSerial = 0;
 
 function selectOf(el, className, label, options, value) {
@@ -217,7 +247,7 @@ export function levelSwatch({ D, id, label, colour, pick }) {
  * palette control is shown for every grouping and never disabled: it edits whatever colors the groups now (design 6.2),
  *  - one factor: that factor's palette, labeled "Palette";
  *  - several factors, "Color groups by" Own palette: the recipe's palette;
- *  - several factors, colored by factor k: factor k's palette, labeled "Palette of <factor>".
+ *  - several factors, colored by factor k, or in shades of it (the first categorical one): factor k's palette, labeled "Palette of <factor>".
  * The factor's own card edits the same field. Under it, each only when it applies: the palette's past-length note, and, when groups
  * keep colors saved by hand or by Freeze, a note with a link-style button "Reset group colors (n)". Custom colors always win, so a
  * palette change repaints only groups with no saved color. Moving through the list previews the palette on every reader of the
@@ -233,9 +263,10 @@ export function levelSwatch({ D, id, label, colour, pick }) {
  * @param {() => void} [o.endPreview]
  * @param {(i: number) => {info: Object|null, kind: string}} [o.factor] - what the factor at `i` has now, for its entries and note
  * @param {() => number} [o.groups] - how many groups there are now
+ * @param {() => string[]} [o.shades] - what is said of the groups' shades now (`shadeNotes`)
  * @returns {{element: HTMLElement, paint: () => void}}
  */
-export function groupColorsSection({ D, id, recipe, names, set, preview = null, endPreview = null, factor = null, groups = null }) {
+export function groupColorsSection({ D, id, recipe, names, set, preview = null, endPreview = null, factor = null, groups = null, shades = null }) {
     const { el } = D;
     const by = el('select', { class: 'form-select form-select-sm cgrp-color-by', id: `cgrp-colorby-${id}`, aria: { label: 'Color groups by' } });
     const palette = el('select', { class: 'form-select form-select-sm cgrp-group-palette', id: `cgrp-grouppal-${id}`, aria: { label: 'Palette of the groups' } });
@@ -249,12 +280,13 @@ export function groupColorsSection({ D, id, recipe, names, set, preview = null, 
         el('label', { class: 'az-pop-field__label', for: by.id, text: 'Color groups by' }), el('span', { class: 'az-pop-field__control' }, by));
     const paletteLine = el('div', { class: 'az-pop-field' }, paletteLabel, el('span', { class: 'az-pop-field__control' }, paletteMenu.element));
     const note = el('small', { class: 'az-pop-help cgrp-palette-note' });
+    const shadesNote = el('div', { class: 'cgrp-shades-notes', hidden: true });
     const saved = el('small', { class: 'az-pop-help cgrp-saved-note' });
     const resetSaved = el('button', { type: 'button', class: 'btn btn-sm btn-link az-pop-reset cgrp-group-colors-reset' });
     const savedLine = el('div', { class: 'cgrp-saved-line' }, saved, resetSaved);
     const element = el('details', { class: 'az-pop-section cgrp-settings__colors', open: true },
         el('summary', { class: 'az-pop-section__title', text: 'Colors' }),
-        el('div', { class: 'az-pop-section__body' }, byLine, paletteLine, note, savedLine));
+        el('div', { class: 'az-pop-section__body' }, byLine, paletteLine, note, shadesNote, savedLine));
 
     /** Where the palette lives now: a factor (`index`), or the recipe, or nowhere (no factor yet). */
     function target() {
@@ -262,7 +294,7 @@ export function groupColorsSection({ D, id, recipe, names, set, preview = null, 
         const ps = r.partitionings || [];
         if (!ps.length) return null;
         if (ps.length === 1) return { index: 0, label: VOCABULARY.palette.label };
-        const k = r.colors && Number.isInteger(r.colors.by) && r.colors.by < ps.length ? r.colors.by : -1;
+        const k = inShades(r) ? shadesFactor(ps) : r.colors && Number.isInteger(r.colors.by) && r.colors.by < ps.length ? r.colors.by : -1;
         return k < 0 ? { index: -1, label: VOCABULARY.palette.label } : { index: k, label: `${VOCABULARY.palette.label} of ${names()[k]}` };
     }
     const storedOf = (t) => {
@@ -283,7 +315,7 @@ export function groupColorsSection({ D, id, recipe, names, set, preview = null, 
         if (t && preview) preview(patchFor(t, value));
     }
     const changeBy = (patch, label) => set({ colors: patched(recipe().colors, patch) }, label);
-    by.addEventListener('change', () => changeBy({ by: by.value === 'own' ? undefined : Number(by.value) },
+    by.addEventListener('change', () => changeBy({ by: by.value === 'own' ? undefined : by.value === SHADES ? SHADES : Number(by.value) },
         by.value === 'own' ? 'color groups by their own palette' : `color groups by ${by.selectedOptions[0].textContent}`));
     palette.addEventListener('change', () => {
         const t = target();
@@ -312,11 +344,16 @@ export function groupColorsSection({ D, id, recipe, names, set, preview = null, 
             by.textContent = '';
             by.appendChild(el('option', { value: 'own', text: 'Own palette' }));
             factors.forEach((n, i) => by.appendChild(el('option', { value: String(i), text: n })));
-            const k = r.colors && Number.isInteger(r.colors.by) && r.colors.by < factors.length ? String(r.colors.by) : 'own';
+            const first = shadesFactor(r.partitionings);
+            if (first >= 0) by.appendChild(el('option', { value: SHADES, text: SHADE_WORDS.choice(factors[first]) }));
+            const k = inShades(r) ? SHADES : r.colors && Number.isInteger(r.colors.by) && r.colors.by < factors.length ? String(r.colors.by) : 'own';
             by.value = k;
         }
         const t = target();
         paletteLine.hidden = !t;
+        const said = shades ? shades() : [];
+        shadesNote.replaceChildren(...said.map((text) => el('div', { class: 'az-pop-help cgrp-shades-note', text })));
+        shadesNote.hidden = !said.length;
         if (!t) { note.hidden = true; savedLine.hidden = true; return; }
         // the list is open and being walked (each step previews, which paints): leave it as it is, it is rebuilt when it closes
         if (paletteMenu.picker.isOpen()) return;

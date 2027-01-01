@@ -1,35 +1,31 @@
 /**
- * Sources of groups: who reads which groups, what each reader asks of the server, and what must be known upstream first
- * (SHR-31, SHR-33, SHR-34, PER-3, PER-6). The derived sources of utils/derived-sources.js, over the group store of
- * utils/group-store.js, with what is particular to groups. Pure (no DOM, no page state): the page supplies what each
- * source is, and what each source of another panel stands for, through `host`.
+ * Sources of groups: who reads which groups, what each reader asks of the server, and what must be known upstream first (SHR-31, SHR-33, SHR-34,
+ * PER-3, PER-6). The derived sources of utils/derived-sources.js, over the group store of utils/group-store.js, with what is particular to groups.
+ * Pure (no DOM, no page state): the page supplies what each source is, and what each source of another panel stands for, through `host`.
  *
- * A SOURCE is anything made of partitionings, named by an id the page chooses: a Cell Grouping panel, a count plot
- * (its grid), a Cell-Gene Plot's own cell axis. Its SHAPE says how its recipe is read: the normaliser, the sources it
- * reads, its key, and what a consumer's option asks the group store for. `GROUPING` is the Cell Grouping's (and an
- * axis's); `gridShape` in utils/count-plot-model.js is the count plot's. Everything else is the same for every shape:
+ * A SOURCE is anything made of partitionings, named by an id the page chooses: a Cell Grouping panel, a count plot (its grid), a Cell-Gene Plot's own
+ * cell axis. Its SHAPE says how its recipe is read: the normaliser, the sources it reads, its key, and what a consumer's option asks the group store
+ * for. `GROUPING` is the Cell Grouping's (and an axis's); `gridShape` in utils/count-plot-model.js is the count plot's. Everything else is the same
+ * for every shape:
  *
- * - RESOLVED recipes: the normalised recipe with what each source of another panel stands for now (a table's cells
- *   shown that pass it, with their hash; a score's recipe, inline; another grouping's applied recipe). So a key follows
- *   PER-3 (the hash of the bitset sent, of the score's recipe, of the upstream grouping), an upstream change is an edit
- *   of the source, and a rename changes nothing.
- * - GATES, in this order, before anything is asked: a cycle through the source (SHR-34), a grouping with no factor yet
- *   (`nofactors`, reason 'no_factors'), groupings nested deeper than
- *   the server takes, a table factor above 1M cells shown (SHR-33), the gate of a table or a score source upstream (the
- *   host's: building, ask, refused, failed), and an upstream grouping whose groups for its current recipe are not there
- *   yet (its own state). Behind a gate that is computing, a consumer keeps what it shows.
- * - UPSTREAM GROUPINGS are watched here as consumers of kind `grouping`, visible while the source that uses them has a
- *   consumer on screen, and released with that source's last consumer: a chain restores without opening anything,
- *   on-screen first (PER-6).
+ * - RESOLVED recipes: the normalised recipe with what each source of another panel stands for now (a table's cells shown that pass it, with their
+ *   hash; a score's recipe, inline; another grouping's applied recipe). So a key follows PER-3 (the hash of the bitset sent, of the score's recipe,
+ *   of the upstream grouping), an upstream change is an edit of the source, and a rename changes nothing.
+ * - GATES, in this order, before anything is asked: a cycle through the source (SHR-34), a grouping with no factor yet (`nofactors`, reason
+ *   'no_factors'), groupings nested deeper than the server takes, a table factor above 1M cells shown (SHR-33), the gate of a table or a score source
+ *   upstream (the host's: building, ask, refused, failed), and an upstream grouping whose groups for its current recipe are not there yet (its own
+ *   state). Behind a gate that is computing, a consumer keeps what it shows.
+ * - UPSTREAM GROUPINGS are watched here as consumers of kind `grouping`, visible while the source that uses them has a consumer on screen, and
+ *   released with that source's last consumer: a chain restores without opening anything, on-screen first (PER-6).
  *
- * A consumer's OPTION says what it reads: `codes` (a plot's colour or axis, a table's column), `features` (a Cell-Gene
- * Plot's genes and scores, each as the request carries it), `histograms` (the panel's own binning controls).
+ * A consumer's OPTION says what it reads: `codes` (a plot's colour or axis, a table's column), `features` (a Cell-Gene Plot's genes and scores, each
+ * as the request carries it), `histograms` (the panel's own binning controls).
  *
- * NAMES. A level of a grouping used as a factor is a group of that grouping, `g:<key>`, and its name comes from the
- * browser: the upstream reply and its names (PER-3). A reply is named by the recipe that MADE it (its factors, their
- * binning), with the renames and the separator as they are now: groups still shown while an edit computes keep their
- * names. `namesOf` and `labelsOf` make them once per reply and recipe.
+ * NAMES. A level of a grouping used as a factor is a group of that grouping, `g:<key>`, and its name comes from the browser: the upstream reply and
+ * its names (PER-3). A reply is named by the recipe that MADE it (its factors, their binning), with the renames and the separator as they are now:
+ * groups still shown while an edit computes keep their names. `namesOf` and `labelsOf` make them once per reply and recipe.
  */
+import { createWholeGroups } from './whole-groups.js';
 import { createDerivedSources } from './derived-sources.js';
 import { VOCABULARY } from './vocabulary.js';
 import { normalizeGrouping, groupingHasher, groupNames, generatedGroupNames, serverRequest, MAX_NESTING } from './cell-grouping.js';
@@ -266,7 +262,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
 
     /** Release what `id` watches upstream, and so on up the chain for what is then watched by no one. */
     function releaseHolds(id, keep = null) {
-        const mine = holds.get(id);
+        const mine = holds.get(id); if (!keep) wholes.leave(id);
         if (!mine) return;
         for (const [upId, hold] of [...mine]) {
             if (keep && keep.has(upId)) continue;
@@ -361,6 +357,10 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         countOf: (values) => values.reply.n_shown,
         kind: 'grouping', thing: 'grouping'
     });
+
+    const wholes = createWholeGroups({ store, context, tell: (id) => changed(id), visible: (id) => inner.handlesOf(id).some((h) => h.visible()),
+        keyOf: (hash, dataset) => `${hash}\u0001${dataset || ''}\u0001`,
+        requestOf: (r) => (r.shape !== GROUPING || [...r.upstream.values()].some((u) => u.bitset) ? null : variantOf({ ...r, recipe: { ...r.recipe, small: undefined } }, {})) });
 
     // the moments of every gene over one group (utils/moments-sources.js): the same sources, behind their groups
     const genesInner = !genesStore ? null : createMomentsSources({ store: genesStore, groupStore: store, groups: inner, readers, ctxOf, keyOf,
@@ -459,14 +459,14 @@ export function createGroupSources({ store, host, context, genesStore = null, li
             const resolved = inner.appliedOf(id) || resolve(id);
             return { resolved, up: upstreamReplies(id, resolved) };
         })();
-        const live = src && src.shape === by.resolved.shape ? recipeOf(src) : null;
+        const live = src && src.shape === by.resolved.shape ? recipeOf(src) : null, whole = wholes.of(id, by.resolved, (live || by.resolved.recipe).colors);
         const upNames = by.up.map((u) => (u ? namesOf(u.id, u.reply) : null));
         const upColours = by.up.map((u) => (u ? coloursOf(u.id, u.reply) : null));
         const upOrders = by.up.map((u) => (u ? orderOf(u.id, u.reply) : null));
         const upFactors = by.up.map((u) => (u ? factorsOf(u.id, u.reply) : null));
         const mine = readings.get(reply) || readings.set(reply, new Map()).get(reply);
         const was = mine.get(id);
-        if (was && was.live === live && was.upNames.length === upNames.length && was.upNames.every((n, i) => n === upNames[i])
+        if (was && was.live === live && was.whole === whole && was.upNames.length === upNames.length && was.upNames.every((n, i) => n === upNames[i])
             && was.upColours.every((c, i) => c === upColours[i]) && was.upOrders.every((o, i) => o === upOrders[i]) && was.upFactors.every((f, i) => f === upFactors[i])) return was;
         const field = Array.isArray(reply.partitionings) ? 'partitionings' : 'axes';
         // a part that is a grouping carries that grouping's names, colours and order for its groups, as a column carries its own
@@ -481,7 +481,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
             return { ...p, names: maps.names, generatedNames: maps.generatedNames, colors: maps.colors, order: maps.order, orderStatus: upOrders[i].status,
                 off: maps.off, offIn: host.titleOf(by.up[i].id), factors: upFactors[i] };
         }) };
-        const out = { live, upNames, upColours, upOrders, upFactors, recipe: namedRecipe(by.resolved.recipe, live), reading };
+        const out = { live, whole, upNames, upColours, upOrders, upFactors, recipe: namedRecipe(by.resolved.recipe, live), reading };
         mine.set(id, out);
         return out;
     }
@@ -504,8 +504,8 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         const r = readingOf(id, reply);
         if (!r.colours) {
             const generated = generatedGroupNames(r.recipe, r.reading, host.sourceTitle);
-            const got = groupingColours(r.recipe, r.reading, generated);
-            r.colours = { factors: got.factors, groups: got.groups.map((c) => c || NO_COLOUR), chosen: got.chosen, generated };
+            const got = groupingColours(r.recipe, r.reading, generated, r.whole && r.whole.groups);
+            r.colours = { factors: got.factors, shades: got.shades, groups: got.groups.map((c) => c || NO_COLOUR), chosen: got.chosen, generated };
         }
         return r.colours;
     }
@@ -595,7 +595,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         recheck: () => { inner.recheck(); if (genesInner) genesInner.recheck(); },
         isReady: inner.isReady,
         estimate: inner.estimate,
-        contextChanged: () => { inner.contextChanged(); if (genesInner) genesInner.contextChanged(); },
+        shadesSaid: () => wholes.said(), forgetWhole: () => { wholes.forget(); wholes.contextChanged(); }, contextChanged: () => { wholes.contextChanged(); inner.contextChanged(); if (genesInner) genesInner.contextChanged(); },
         visibilityChanged: () => { inner.visibilityChanged(); if (genesInner) genesInner.visibilityChanged(); },
         status: inner.status,
         onSource: inner.onSource,

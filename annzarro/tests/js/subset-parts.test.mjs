@@ -134,6 +134,33 @@ test('a number being typed stays in the box while the header is written again', 
     assert.equal(input.value, '900');
 });
 
+test('a part that does not come leaves the box at the part shown, before its request has ended; a later request keeps its own', async () => {
+    const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+    DataManager.getSubset = () => info(2);
+    DataManager.getSubsetReply = () => info(2);
+    DataManager.getCurrentDataset = () => '/d.zarr';
+    const asked = [];
+    SubsetControl.init({ onApply: (spec, { over }) => new Promise(resolve => { asked.push({ part: spec.part, over, end: resolve }); }) });
+    SubsetControl.update();
+    const input = els['subset-part-input'];
+    SubsetControl.goTo(3);
+    assert.equal(input.value, '4');
+    asked.at(-1).over();                // the panels still load: the request has not ended
+    assert.equal(input.value, '3');
+
+    SubsetControl.goTo(3);
+    SubsetControl.goTo(4);
+    assert.deepEqual(asked.map((a) => a.part), [3, 3, 4]);
+    asked[0].end();
+    asked[1].over();
+    asked[1].end();
+    await tick();
+    assert.equal(input.value, '5', 'the last part asked for');
+    asked[2].end();
+    await tick();
+    assert.equal(input.value, '3');
+});
+
 test('an emptied box asks for no part and says the part shown again', () => {
     DataManager.getSubset = () => info(2);
     DataManager.getSubsetReply = () => info(2);

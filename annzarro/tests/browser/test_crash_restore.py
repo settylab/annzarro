@@ -44,6 +44,7 @@ else:
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 from annzarro.tests.ui_helpers import wait_for_late_errors  # noqa: E402
+from annzarro.tests.browser.killed_tab import ENDS
 from annzarro.tests.browser.autosave_slots import OWN_AUTOSAVE, seed_own_js  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -426,6 +427,7 @@ def test_a_tab_that_ended_mid_restore_is_not_restored_again(server, page):
         await window.sessionManager.saveToLocalStorage();
         window.sessionManager.beginRestore('switch');
     }""")
+    page.evaluate(ENDS)
     assert page.evaluate("() => !!localStorage.getItem('annzarro_restoring')")
     # the reload: neither the view in the address nor the autosave is drawn by itself
     page.reload()

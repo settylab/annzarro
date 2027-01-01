@@ -274,11 +274,12 @@ def test_a_refresh_inside_the_interval_is_answered_at_once_and_served_later(tmp_
     import annzarro.core as core
     core.zarr_reader.clear_cache()
     client = create_app({"TESTING": True, "data_dir": str(tmp_path), "log_file": str(tmp_path / "l.log"),
-                         "refresh_min_interval_s": 2}).test_client()
+                         "refresh_min_interval_s": 4}).test_client()
     path = make_rich_store(tmp_path / "r.zarr")
     q = {"dataset_path": path}
     old = _first_total_counts(client, path)
     _slice_write(path, old + 1000)
+    began = _time.monotonic()
     first = client.post("/api/v1/data/refresh", query_string=q).get_json()
     assert first["status"] == "full" and first["waited_s"] == 0
     assert _first_total_counts(client, path) == old + 1000
@@ -288,7 +289,7 @@ def test_a_refresh_inside_the_interval_is_answered_at_once_and_served_later(tmp_
     second = client.post("/api/v1/data/refresh", query_string=q).get_json()
     assert _time.monotonic() - t < 0.5, "the request waited for the interval"
     assert second["status"] == "scheduled" and second["checked"] is False
-    assert 1.0 <= second["retry_after_s"] <= 2.5
+    assert 4 - (_time.monotonic() - began) <= second["retry_after_s"] <= 4.5, "the interval less the time that has gone"
     # too early: still scheduled, and no second walk is queued
     early = client.post("/api/v1/data/refresh", query_string={**q, "after": second["after"]}).get_json()
     assert early["status"] == "scheduled"

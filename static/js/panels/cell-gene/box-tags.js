@@ -5,6 +5,7 @@
 import { setStatusTag } from '../../utils/panel-surface.js';
 import { Coverage, GAP } from '../../utils/coverage.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { EDITOR_WORDS } from '../../utils/vocabulary-binning.js';
 import { SWARM_WORDS } from '../../utils/vocabulary-swarm.js';
 import { BEESWARM_MAX_POINTS } from '../../utils/swarm-layout.js';
 import { CROWDED_PER_SLOT, NARROW_PER_SLOT } from './cell-boxes.js';
@@ -13,18 +14,25 @@ import { LEVELS_WORDS } from './levels-words.js';
 import { withSubsetCoverage } from '../plot-utilities/subset-coverage.js';
 
 /**
- * What the plot shows of the cells (utils/coverage.js): all of them, or a sample a swarm draws (the Sampled gap, with the counts).
- * @param {{sampled?: {drawn: number, held: number, most: number}|null}} figure
+ * What the plot shows of the cells (utils/coverage.js): those of the groups it draws, or a sample of them a swarm draws. Each cause has its own gap.
+ * The outliers a box plot does not draw are a line beside them, and so is each of `notes` (what the clustering left out).
+ * @param {{sampled?: {drawn: number, held: number, most: number}|null, outliersNotDrawn?: number, boxes?: number}} figure
  * @param {number} shown - the cells shown
- * @param {?Object} [ord] - the plot's order (utils/plot-levels.js plotOrd): the cells of its unticked groups are a gap
+ * @param {?Object} [ord] - the plot's order (utils/plot-levels.js plotOrd): its unticked groups, and those the grouping turned off
+ * @param {{groups?: ?Array<{n: number}>, title?: string, notes?: string[]}} [axis] - the reply's groups (null: single cells), and the name of what makes them
  */
 // export-unused-ok: the panel (panels/cell-gene.js) is its one caller
-export function coverageOf(figure, shown, ord = null) {
-    const s = figure.sampled;
-    if (s) return withSubsetCoverage(Coverage.partial(s.drawn, s.held, GAP.SAMPLED, SWARM_WORDS.sampled(s), { unit: 'cells' }));
-    // the cells of the groups this plot leaves out are a gap of their own, beside the groups the grouping turned off
-    const left = levelsNote(ord);
-    return withSubsetCoverage(left ? Coverage.partial(Math.max(0, shown - left.cells), shown, GAP.FILTERED, LEVELS_WORDS.coverage(left), { unit: 'cells' }) : Coverage.complete(shown, 'cells'));
+export function coverageOf(figure, shown, ord = null, { groups = null, title = '', notes = [] } = {}) {
+    const s = figure.sampled, left = levelsNote(ord), off = (ord && ord.status) || {}, gaps = [];
+    const add = (reason, kind, count, detail) => { if (count > 0) gaps.push({ reason, kind, count, detail: detail(), source: '' }); };
+    add(GAP.FILTERED, '', left ? left.cells : 0, () => LEVELS_WORDS.coverage(left));
+    add(GAP.FILTERED, 'groups-off', off.offCells, () => VOCABULARY.countPlot.strip.offGap(off.offGroups, title));
+    add(GAP.FILTERED, 'no-group', groups ? shown - groups.reduce((sum, g) => sum + g.n, 0) : 0, () => EDITOR_WORDS.strip.noGroup(title));
+    add(GAP.SAMPLED, '', s ? s.held - s.drawn : 0, () => SWARM_WORDS.sampled(s));
+    const missing = gaps.reduce((sum, gap) => sum + gap.count, 0), points = figure.outliersNotDrawn;
+    if (points > 0) gaps.push({ reason: GAP.SAMPLED, kind: 'points', detail: SWARM_WORDS.outliersLeft(points, figure.boxes), hides: false });      // points, not cells: in no sum
+    for (const detail of notes) gaps.push({ reason: GAP.SAMPLED, kind: 'points', detail, hides: false });
+    return withSubsetCoverage(new Coverage({ shown: shown - missing, total: shown, unit: 'cells', gaps }));
 }
 
 /**

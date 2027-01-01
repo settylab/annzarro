@@ -14,7 +14,8 @@ import { SelectionTile } from './selection-tile.js';
 import { Config } from './config.js';
 import { panelTypeFromTileId, collectTileIds, serializableConfig } from './utils/deeplink.js';
 import { setControlsVisible, controlsElementOf } from './utils/controls-visibility.js';
-import { notifyEach } from './utils/notify-panels.js';
+import { createRests, notifyEach } from './utils/notify-panels.js';
+import { cancelForUser } from './utils/load-scope.js';
 import { askPolicy } from './utils/ask-policy.js';
 import { createPlaceholderPanel } from './utils/placeholder-panel.js';
 import { Policy } from './policy.js';
@@ -35,11 +36,11 @@ import { carried } from './utils/closed-restore.js';
 const PanelManager = (function() {
     // Private variables
     const _panels = new Map(); // All panels by ID
+    const _made = (panel) => { panel.openedWith ??= panel.getConfig?.(); return panel; };      // what a panel opened with, its own defaults among it: none of that is a change of the user's (utils/url-history.js changedOver)
     const _panelsByType = new Map(); // Panels by type
     const _activePanels = new Set(); // Currently open panels
     const _panelTypes = new Map(); // Panel types (constructors)
     const UNFOLDABLE_TYPES = new Set(['gene-signature', 'cell-grouping']); // editors: no Hide controls
-    
     // References to DOM elements
     let _container = null;
     let _welcomeSelectionTile = null;
@@ -273,7 +274,7 @@ const PanelManager = (function() {
             : createPlaceholderPanel(contentContainer, type, panelConfig, { disabled: true });
         
         // Store reference to the panel
-        _panels.set(id, panel);
+        _panels.set(id, _made(panel));
         _panelsByType.get(type).add(panel);
         _activePanels.add(panel);
         
@@ -677,6 +678,7 @@ const PanelManager = (function() {
     // a cell table announces its rows from inside every subset change.
     const _WHOLE_VIEW_UPDATES = new Set(['datasetChanged', 'subsetChanged']);
     let _wholeViewUpdate = null;   // the running whole-view batch, as a promise
+    const _rests = createRests(() => _panels);      // the panels that wait out of sight since a batch
     
     /**
      * Notify panels of a data update
@@ -685,17 +687,16 @@ const PanelManager = (function() {
      * @returns {Promise<void>} - Promise that resolves when all panels are updated
      */
     async function notifyPanels(updateType, data) {
-        // other cells (or another dataset): builds of closed tables for the old ones end
-        if (_WHOLE_VIEW_UPDATES.has(updateType)) TableResolver.cellsChanged();
+        const whole = _WHOLE_VIEW_UPDATES.has(updateType);
+        // other cells (or another dataset): builds of closed tables for the old ones end, and so does what rests
+        if (whole) { TableResolver.cellsChanged(); _rests.end(); }
         // A table's rows changed: a gene table that is a source of a gene score has new genes (utils/score-source.js)
         if (updateType === 'tableFiltered' && data && data.id) {
             document.dispatchEvent(new CustomEvent('annzarro:table-filtered', { detail: { id: data.id } }));
         }
         // A table notice waits for the whole-view update that is running; it
         // is told the table's rows as they are by then
-        while (_wholeViewUpdate && !_WHOLE_VIEW_UPDATES.has(updateType)) {
-            await _wholeViewUpdate;
-        }
+        while (_wholeViewUpdate && !whole) await _wholeViewUpdate;
 
         // If there's an ongoing update, abort it
         if (_currentUpdateAbortController) {
@@ -703,10 +704,8 @@ const PanelManager = (function() {
             _currentUpdateAbortController.abort();
             _currentUpdateAbortController = null;
         }
-        
         // Create a new abort controller for this update batch
-        _currentUpdateAbortController = new AbortController();
-        const signal = _currentUpdateAbortController.signal;
+        const controller = _currentUpdateAbortController = new AbortController(), signal = controller.signal;
         
         // Add the signal to the data object so panels can check for abort
         const updateData = {
@@ -722,13 +721,13 @@ const PanelManager = (function() {
         // previous dataset, through Refresh too.
         let ended = null;
         let running = null;
-        if (_WHOLE_VIEW_UPDATES.has(updateType)) {
+        if (whole) {
             running = new Promise(resolve => { ended = resolve; });
             _wholeViewUpdate = running;
         }
         // Wait for all panel updates to complete or be aborted. Every panel
         // updates on its own: one failing cannot hold up the rest.
-        const batch = notifyEach(_activePanels, updateType, updateData);
+        const batch = notifyEach(whole ? _activePanels : _rests.awake(_activePanels, updateType, data), updateType, updateData);
         if (running) {
             batch.catch(() => {}).then(() => {
                 if (_wholeViewUpdate === running) _wholeViewUpdate = null;
@@ -736,7 +735,8 @@ const PanelManager = (function() {
             });
         }
         try {
-            await batch;
+            const outcomes = await batch;
+            if (!signal.aborted) _rests.note(outcomes, controller);
 
             // The opener's rows say what each panel's settings are (utils/panel-summary.js), and a new dataset
             // changes some of them (a colour the panel picked itself is dropped where the dataset lacks it)
@@ -762,15 +762,14 @@ const PanelManager = (function() {
     }
     
     /**
-     * Stop the panel updates that are running (a newer subset change, or
-     * Cancel, makes them pointless). Each panel's loads end with an abort and
-     * its previous plot stays.
+     * Stop the panel updates that are running (a newer subset change, or Cancel, makes them pointless). Each panel's loads end with an
+     * abort and its previous plot stays; after the user's Cancel (`byUser`) it says so, for the page has the new cells by then. Returns whether any ran.
      */
-    function abortUpdates() {
-        if (_currentUpdateAbortController) {
-            _currentUpdateAbortController.abort();
-            _currentUpdateAbortController = null;
-        }
+    function abortUpdates(byUser = false) {
+        const running = _currentUpdateAbortController;
+        if (running) { if (byUser) cancelForUser(running); else running.abort(); }
+        _currentUpdateAbortController = null;
+        return _rests.end() || !!running;
     }
 
     /**
@@ -1030,12 +1029,12 @@ const PanelManager = (function() {
                 if (!panel && (options.placeholder || disabled)) {
                     panel = createPlaceholderPanel(contentContainer, type, { ...panelConfig, id },
                         options.placeholder || { disabled: true });
-                    _panels.set(id, panel);
+                    _panels.set(id, _made(panel));
                     _panelsByType.get(type).add(panel);
                 } else if (!panel) {
                     const Constructor = _panelTypes.get(type);
                     panel = new Constructor(contentContainer, panelConfig);
-                    _panels.set(id, panel);
+                    _panels.set(id, _made(panel));
                     _panelsByType.get(type).add(panel);
                 }
                 _activePanels.add(panel);
@@ -1211,7 +1210,7 @@ const PanelManager = (function() {
         _panelsByType.forEach(set => set.delete(old));
         content.innerHTML = '';
         const panel = new Constructor(content, { ...config, id });
-        _panels.set(id, panel);
+        _panels.set(id, _made(panel));
         _panelsByType.get(type).add(panel);
         _activePanels.add(panel);
         const titleInput = tile.querySelector('.tile-title');

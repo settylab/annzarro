@@ -10,8 +10,7 @@
  * by 'max-width') and transitioned to the new one, and the inline styles are
  * removed when the transition ends. Rows are overflow: clip, so content
  * taller than the moving row is clipped, not squeezed. 'height: auto' cannot
- * be transitioned itself, and the View Transitions API cross-fades snapshots
- * (a stretched plot image) and is missing in Firefox.
+ * be transitioned itself.
  *
  * Plots do not follow the frames: listeners.js asks moving() and defers its
  * Plotly relayout to afterMotion(), which runs it once at the end.
@@ -28,34 +27,32 @@ let _tiles = null;         // Map tile -> its rectangle before the change: a pan
 let _running = null;       // {pinned, timer} of the transition on screen
 let _flex = null;          // {els, timer} of the split sizes easing, while they do
 const _after = new Set();  // callbacks deferred to the end of the transition
-let _held = false;         // a view transition runs the change (utils/view-motion.js): the browser makes the motion, not this file
+let _held = false;         // the change that is being made has no motion (a heavy plot is on the page)
 
 function reduced() {
     return typeof window.matchMedia === 'function'
         && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/** While held, capture() does nothing: a view transition (utils/view-motion.js) eases the change that is being made. */
-export function hold(on) {
-    _held = !!on;
+/** A plot with this many points or more is too slow to redraw beside a motion (large-plot mode always is). */
+const HEAVY_POINTS = 500000;
+
+/** Whether a plot on the page is heavy: a large plot, or one with a very large trace. Cheap: a tag and the length of the first array of each trace. */
+function heavyOnPage() {
+    return [...document.querySelectorAll('.js-plotly-plot')].some((gd) => {
+        const tile = gd.closest('.tile');
+        return !!(tile && tile.querySelector('.plot-status .ps-tag[data-tag="large"]')) || (gd.data || []).some((trace) => ((trace.x || trace.y || []).length || 0) >= HEAVY_POINTS);
+    });
 }
 
-let _change = null;        // resolves when the change a view transition is about to make has been made (utils/view-motion.js)
-
-/** A view transition makes its change a frame later: `promise` resolves when it has been made. */
-export function expectChange(promise) {
-    _change = promise;
-    promise.then(() => { if (_change === promise) _change = null; });
-}
-
-/** Resolves once a layout change that was asked for has been made (at once when none waits): an undo pressed meanwhile steps it, not nothing. */
-export function whenChanged() {
-    return _change || Promise.resolve();
-}
-
-/** Whether a view transition is making the change that is being made (see hold). */
-export function isHeld() {
-    return _held;
+/**
+ * Make a close or a split, whole and synchronous; the panels ease to their new places, or go there at once with a heavy plot on the page.
+ * Never a view transition of the browser's: while one plays, Chromium and WebKit give every press to the page's root and no button hears it.
+ * @param {function(): void} change
+ */
+export function makeChange(change) {
+    _held = heavyOnPage();
+    try { change(); } finally { _held = false; }
 }
 
 /** True while a layout transition is on screen (or about to start). */

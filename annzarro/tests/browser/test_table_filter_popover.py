@@ -99,9 +99,11 @@ def _passing(page):
 def test_it_stays_open_while_the_user_presses_elsewhere_and_escape_closes_it(page, server):
     _open(page, server, [KIND])
     pop = open_filter(page, TABLE)
-    page.click(f"{TAB} .dataTables_scrollBody tbody tr >> nth=3")
-    page.click(f'.tile[data-tile-id="{OTHER}"] .dataTables_scrollBody tbody tr >> nth=3')
-    assert page.locator(pop).is_visible()
+    for table in (TABLE, OTHER):                                            # a row by its name: the pop-over lies over its middle
+        body = f'.tile[data-tile-id="{table}"] .dataTables_scrollBody tbody'
+        page.click(f"{body} tr >> nth=3", position={"x": 30, "y": 16})
+        page.wait_for_selector(f"{body} tr.selected >> nth=0")
+        assert page.locator(pop).is_visible(), table
     page.focus(f"{pop} .az-filter-search input")
     page.keyboard.press("Escape")
     page.wait_for_selector(pop, state="detached")

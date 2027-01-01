@@ -201,6 +201,11 @@ def builds(page):
                          "published: b.published, aborted: b.signals.map(s => s.aborted), done: b.done }; }")
 
 
+def _build_runs(page):
+    """Waits until the instrumented build itself runs: the resolver says 'building' a step earlier, when there is nothing to end yet."""
+    until(page, "async () => window.__builds.running > 0 && (await import('/static/js/utils/table-resolver.js')).TableResolver.building === 'cell-table-t0'")
+
+
 def watch(page):
     """Record every notice that appears, and every draw of a plot (its points)."""
     page.evaluate("""() => {
@@ -371,7 +376,7 @@ def test_race_open_while_the_rows_load(page, server):
     page.evaluate("""async () => { const { TableResolver } = await import('/static/js/utils/table-resolver.js');
         window.PanelManager.getPanel('cell-plot-p0').onDataUpdate('tableFiltered', { id: 'cell-table-t0' });
         window.PanelManager.getPanel('cell-plot-p1').onDataUpdate('tableFiltered', { id: 'cell-table-t0' }); }""")
-    until(page, "async () => (await import('/static/js/utils/table-resolver.js')).TableResolver.building === 'cell-table-t0'")
+    _build_runs(page)
     watch(page)
     page.click('.panel-closed-btn[data-id="cell-table-t0"]')
     page.wait_for_selector(f"{tile(table_id(0))} .dataTables_scrollBody tbody tr", timeout=30000)
@@ -510,7 +515,7 @@ def test_race_delete(page, server):
     page.evaluate("() => window.PanelManager.getPanel('cell-table-t0').setClosedSelection(null)")
     instrument(page, delay=2500)
     page.evaluate("() => window.PanelManager.getPanel('cell-plot-p0').onDataUpdate('tableFiltered', { id: 'cell-table-t0' })")
-    until(page, "async () => (await import('/static/js/utils/table-resolver.js')).TableResolver.building === 'cell-table-t0'")
+    _build_runs(page)
     page.evaluate("() => window.PanelManager.removePanel('cell-table-t0')")
     # the slowed build would have ended by now; it must not publish
     page.wait_for_timeout(3500)
@@ -525,7 +530,7 @@ def test_race_dataset_switch(page, server):
     page.evaluate("() => window.PanelManager.getPanel('cell-table-t0').setClosedSelection(null)")
     instrument(page, delay=2500)
     page.evaluate("() => window.PanelManager.getPanel('cell-plot-p0').onDataUpdate('tableFiltered', { id: 'cell-table-t0' })")
-    until(page, "async () => (await import('/static/js/utils/table-resolver.js')).TableResolver.building === 'cell-table-t0'")
+    _build_runs(page)
     page.evaluate("() => document.dispatchEvent(new CustomEvent('datasetChanged', { detail: {} }))")
     # the slowed build would have ended by now; it must not publish
     page.wait_for_timeout(3500)
@@ -558,7 +563,7 @@ def test_race_subset_change(page, server):
     page.evaluate("() => window.PanelManager.getPanel('cell-table-t0').setClosedSelection(null)")
     instrument(page, delay=2500)
     page.evaluate("() => window.PanelManager.getPanel('cell-plot-p0').onDataUpdate('tableFiltered', { id: 'cell-table-t0' })")
-    until(page, "async () => (await import('/static/js/utils/table-resolver.js')).TableResolver.building === 'cell-table-t0'")
+    _build_runs(page)
     _subset(page, 100)
     cells = page.evaluate("async () => Array.from((await import('/static/js/data-manager.js')).DataManager.getCells()).map(String)")
     want = sorted(c for c in cells if PASS.match(c))
@@ -651,7 +656,7 @@ def test_race_panel_set_load_aborts_builds_and_builds_what_the_set_needs(page, s
     page.evaluate("() => window.PanelManager.getPanel('cell-table-t0').setClosedSelection(null)")
     instrument(page, delay=4000)
     page.evaluate("() => window.PanelManager.getPanel('cell-plot-p0').onDataUpdate('tableFiltered', { id: 'cell-table-t0' })")
-    until(page, "async () => (await import('/static/js/utils/table-resolver.js')).TableResolver.building === 'cell-table-t0'")
+    _build_runs(page)
     loaded = page.evaluate("(n) => window.sessionManager.loadSession(n)", name)
     assert loaded["status"] == "success", loaded
     wait_names(page, PASS)

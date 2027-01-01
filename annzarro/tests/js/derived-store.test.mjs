@@ -271,3 +271,102 @@ test('Cancel on a job that has not started (no dependant on screen) ends it: not
     assert.equal(store.cancel('a'), true, 'Cancel finds something to cancel');
     assert.equal(store.snapshot('a').state, 'cancelled');
 });
+
+test('clear() while a value is computed: it is asked for again, and the answer of before is neither kept nor shown', async () => {
+    const fake = fakeApi(), store = D.createDerivedStore({ api: fake.api }), o = owner(), said = [];
+    store.on((key, snapshot) => said.push(snapshot.state));
+    store.attach('k', spec('k'), o);
+    await settle();
+    store.clear();
+    fake.finish(0, grouping(10));                 // an answer that comes all the same
+    await settle();
+    assert.equal(store.snapshot('k').state, 'computing');
+    assert.equal(fake.calls.compute.length, 2);
+    assert.ok(!said.includes('cancelled') && !said.includes('failed'), 'who waits goes on waiting');
+    fake.finish(1, grouping(20));
+    await settle();
+    assert.equal(store.snapshot('k').state, 'ready');
+    assert.equal(store.snapshot('k').values.codes.length, 20);
+    assert.equal(store.stats().active, 0);
+});
+
+test('clear() twice in a row: one computation goes on, the last', async () => {
+    const fake = fakeApi(), store = D.createDerivedStore({ api: fake.api });
+    store.attach('k', spec('k'), owner());
+    await settle();
+    store.clear();
+    await settle();
+    store.clear();
+    await settle();
+    assert.deepEqual(fake.calls.compute.map((c) => c.signal.aborted), [true, true, false]);
+    fake.finish(2, grouping(30));
+    await settle();
+    assert.equal(store.snapshot('k').values.codes.length, 30);
+});
+
+test('clear() asks nothing where nobody waits, and does not ask the user again for what was agreed to', async () => {
+    const fake = fakeApi({ tier: 'confirm' }), store = D.createDerivedStore({ api: fake.api }), o = owner();
+    store.attach('left', spec('left'), o);
+    await settle();
+    store.detach('left', o);
+    store.clear();
+    await settle();
+    assert.equal(fake.calls.compute.length, 0);
+    store.attach('k', spec('k'), o);
+    await settle();
+    assert.equal(store.snapshot('k').state, 'awaiting');
+    store.clear();
+    assert.equal(store.snapshot('k').state, 'awaiting', 'a question stays a question');
+    store.accept('k');
+    await settle();
+    store.clear();
+    await settle();
+    assert.equal(store.snapshot('k').state, 'computing');
+});
+
+test('a value that is ready is asked for again after clear(), when it is looked at', async () => {
+    const fake = fakeApi(), store = D.createDerivedStore({ api: fake.api });
+    store.attach('k', spec('k'), owner());
+    await settle();
+    fake.finish(0, grouping(10));
+    await settle();
+    store.clear();
+    assert.equal(store.snapshot('k').values, null);
+    await settle();
+    fake.finish(1, grouping(20));
+    await settle();
+    assert.equal(store.snapshot('k').values.codes.length, 20);
+});
+
+for (const [state, end] of [
+    ['noscore', (fake) => fake.finish(0, null, { message: 'None of the genes is in the dataset.' })],
+    ['failed', (fake) => fake.fail(0, Object.assign(new Error('no such layer'), { status: 404 }))],
+    ['refused', (fake) => fake.fail(0, Object.assign(new Error('too large'), { status: 413, reason: 'score_too_expensive' }))]
+]) {
+    test(`a job that ended as "${state}" on the old files is asked for again after clear(), its sentence gone`, async () => {
+        const fake = fakeApi(), store = D.createDerivedStore({ api: fake.api });
+        store.attach('k', spec('k'), owner());
+        await settle();
+        end(fake);
+        await settle();
+        assert.equal(store.snapshot('k').state, state);
+        store.clear();
+        assert.deepEqual([store.snapshot('k').message, store.snapshot('k').reason], [null, null]);
+        await settle();
+        assert.equal(store.snapshot('k').state, 'computing');
+        fake.finish(1, grouping(10));
+        await settle();
+        assert.equal(store.snapshot('k').state, 'ready');
+    });
+}
+
+test('what the user canceled stays canceled after clear()', async () => {
+    const fake = fakeApi(), store = D.createDerivedStore({ api: fake.api });
+    store.attach('k', spec('k'), owner());
+    await settle();
+    store.cancel('k');
+    store.clear();
+    await settle();
+    assert.equal(store.snapshot('k').state, 'cancelled');
+    assert.equal(fake.calls.compute.length, 1);
+});

@@ -11,7 +11,9 @@ Starts the servers on free 127.0.0.1 ports (e2e/dsb_servers.py).
 import json
 import os
 import re
+import shutil
 import time
+import urllib.parse
 
 import pytest
 
@@ -497,6 +499,32 @@ def test_a_local_server_says_any_path(server):
         open_browser(s.page)
         label, placeholder = _label(s.page)
         assert label == "Open any path, or a remote store URL" and "full path" in placeholder
+    finally:
+        s.close()
+
+
+def test_a_typed_path_is_asked_for_as_it_is_typed_and_one_without_its_blank_is_only_named(server, tmp_path):
+    base, data = server
+    source = os.path.join(data, "projects", "liver", "deep_store.zarr")
+    shutil.copytree(source, tmp_path / "alone.zarr")
+    s = Session(base)
+    page = s.page
+    try:
+        open_browser(page)
+        page.keyboard.press("Control+l")
+        # not there with its blank, there without it: asked about, not opened
+        page.fill("#dsb-path", str(tmp_path / "alone.zarr") + " ")
+        with page.expect_request(lambda r: "alone.zarr" in r.url, timeout=20_000) as asked:
+            page.press("#dsb-path", "Enter")
+        named = urllib.parse.parse_qs(urllib.parse.urlsplit(asked.value.url).query)
+        assert str(tmp_path / "alone.zarr") + " " in [v for values in named.values() for v in values], asked.value.url
+        page.wait_for_selector("#dsb-path-error:not([hidden])", timeout=20_000)
+        assert "Did you mean " + str(tmp_path / "alone.zarr") + "?" in page.inner_text("#dsb-path-error")
+        assert page.locator(BROWSER).is_visible()
+        # nothing is there under either name: the blank is still said
+        page.fill("#dsb-path", str(tmp_path / "nowhere.zarr") + " ")
+        page.press("#dsb-path", "Enter")
+        page.wait_for_function("() => /ends with a blank\\.$/.test(document.querySelector('#dsb-path-error').textContent)", timeout=20_000)
     finally:
         s.close()
 

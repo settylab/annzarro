@@ -11,7 +11,7 @@ depth, entry and time limits stop it. What the walk reached is left in a ``WalkS
 import os
 import time
 
-from . import access, panel_sets
+from . import access, confinement, panel_sets
 
 
 class WalkStats:
@@ -22,7 +22,9 @@ class WalkStats:
 
     def __init__(self):
         self.visited = 0
+        self.silent = False         # something was left out, for its storage does not answer
         self.truncated = False
+        self.deadline = None
 
 
 def iter_stores(config, scope=None, user=None, deadline=None, max_depth=6, max_visited=20000, stats=None):
@@ -39,14 +41,18 @@ def iter_stores(config, scope=None, user=None, deadline=None, max_depth=6, max_v
     """
     from .routes import data_routes, dataset_folders as df
     stats = stats if stats is not None else WalkStats()
+    stats.deadline = deadline
     data_dir = os.path.expanduser(config.get("data_dir"))
-    top_skip = panel_sets.top_level_skip(config)
+    began = time.monotonic()
+    top, top_skip = confinement.place_of_data_dir(data_dir), panel_sets.top_level_skip(config)
+    if top is None and deadline is not None:        # waited for in vain: what lies elsewhere has its time still
+        stats.deadline += time.monotonic() - began
     stores = []
     if scope is not None:
         if not os.path.isdir(scope):
             raise FileNotFoundError(scope)
         if df.is_store_dir(scope, os.path.basename(scope.rstrip(os.sep))):
-            return _walk(config, data_dir, [], [], set(), None, user, deadline, max_depth, max_visited, stats, data_routes, df, top_skip)
+            return _walk(config, data_dir, [], [], set(), None, user, max_depth, max_visited, stats, data_routes, df, top, top_skip)
         queue, seen = [(scope, 0)], {os.path.realpath(scope)}
     elif user:
         queue, seen = [], set()
@@ -57,7 +63,7 @@ def iter_stores(config, scope=None, user=None, deadline=None, max_depth=6, max_v
             else:
                 stores.append(entry)
     else:
-        queue, seen = [(data_dir, 0)], {os.path.realpath(data_dir)}
+        queue, seen = [(data_dir, 0)], {top}
     if scope is None and not user:
         # the data directories admins added are top-level folders of the picker, so they are walked too
         for root in df._admin_root_entries(config, data_dir, set()):
@@ -65,24 +71,32 @@ def iter_stores(config, scope=None, user=None, deadline=None, max_depth=6, max_v
             if real not in seen:
                 seen.add(real)
                 queue.append((root["path"], 1))
-    return _walk(config, data_dir, stores, queue, seen, scope, user, deadline, max_depth, max_visited, stats, data_routes, df, top_skip)
+    return _walk(config, data_dir, stores, queue, seen, scope, user, max_depth, max_visited, stats, data_routes, df, top, top_skip)
 
 
-def _walk(config, data_dir, stores, queue, seen, scope, user, deadline, max_depth, max_visited, stats, data_routes, df, top_skip):
+def _walk(config, data_dir, stores, queue, seen, scope, user, max_depth, max_visited, stats, data_routes, df, top, top_skip):
     yield from stores
     while queue and not stats.truncated:
         folder, depth = queue.pop(0)
-        skip = top_skip if os.path.realpath(folder) == os.path.realpath(data_dir) else ()
+        skip = top_skip if confinement.is_data_dir(folder, data_dir, top) else ()
         skip = skip + panel_sets.state_folders_in(config, folder)
         for name in data_routes._listdir(folder):
             if name in skip or name.startswith("."):
                 continue
             stats.visited += 1
-            if stats.visited > max_visited or (deadline is not None and time.monotonic() > deadline):
+            if stats.visited > max_visited or (stats.deadline is not None and time.monotonic() > stats.deadline):
                 stats.truncated = True
                 break
+            began = time.monotonic()
             entry = df._entry(data_dir, folder, name)
             if entry is None:
+                continue
+            if "error" in entry:            # nothing more is asked of it
+                if not stats.silent and stats.deadline is not None:
+                    stats.deadline += time.monotonic() - began      # the first one is waited for; what the walk finds beside it has its time still
+                stats.silent = True
+                if entry["kind"] == "store":
+                    yield entry
                 continue
             if user and not access.may_read(user, entry["path"]):
                 continue      # a link leading out of the grant is not entered, listed or counted

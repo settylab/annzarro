@@ -84,7 +84,7 @@
 
 import { normalizeViewSubset } from './subset.js';
 import { remapReferences } from './panel-references.js';
-import { savedLayout } from './layout-tree.js';
+import { savedLayout, withClosedOnly } from './layout-tree.js';
 
 /** Current deep-link `view` schema version (what this build reads; a view is written 2 only with a split of three or more). */
 export const VIEW_SCHEMA_VERSION = 2;
@@ -393,8 +393,7 @@ export function normalizeView(view) {
     } else if (Array.isArray(view.panels)) {
         out.panels = view.panels;
     }
-
-    return out;
+    return withClosedOnly(out, view);
 }
 
 /**

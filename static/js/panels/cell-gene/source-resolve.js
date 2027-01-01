@@ -21,7 +21,7 @@ export function resolveSourceOf(id, { panelId, cache, adapter, hasGene, perGroup
     } else {
         const gate = src.gate(panelId);
         if (gate) {
-            out = { key: `gate|${gate.state}`, kind: src.kind, title: src.title, genes: [], total: 0, missing: 0, recipe: null,
+            out = { key: `gate|${gate.state}`, kind: src.kind, title: src.title, genes: [], total: 0, missing: 0, recipe: null, why: gate.message,
                 empty: gate.message || `Waiting for ${src.title}.` };
         } else {
             const recipe = src.recipe();
@@ -67,5 +67,14 @@ export function resolveSourceOf(id, { panelId, cache, adapter, hasGene, perGroup
  */
 export function waitingOnTable(sections, resolveSource) {
     const held = sections.filter((s) => s.source).map((s) => resolveSource(s.source)).find((r) => r.key === 'gate|building');
-    return held ? { text: WAIT.source(held.title) } : null;
+    return held ? { text: WAIT.source(held.title), title: held.title } : null;
+}
+
+/**
+ * Why the plot lacks the genes of a section, '' where none does: its table could not be read, was refused, or asks first. `annzarro export` makes no
+ * image of such a plot; a table on its way is waited for.
+ */
+export function tableUnread(sections, resolveSource) {
+    const r = sections.filter((s) => s.source).map((s) => resolveSource(s.source)).find((one) => one.key.startsWith('gate|') && one.key !== 'gate|building');
+    return r ? `The genes of '${r.title}' could not be read: ${r.why || (r.key === 'gate|cycle' ? 'it reads itself' : 'its table asks before it is built')}` : '';
 }

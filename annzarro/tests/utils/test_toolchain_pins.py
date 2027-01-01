@@ -1,6 +1,7 @@
 """constraints/test-toolchain.txt: the test toolchain is pinned exactly, CI installs with it, and the gate says when it drifts."""
 import importlib.util
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -67,3 +68,17 @@ def test_this_interpreter_matches_the_pins_when_it_is_the_gate_venv(gate):
     if "v050-gate-venv" not in __import__("sys").executable:
         pytest.skip("not the gate venv: %s" % drift)
     assert drift == []
+
+
+def test_the_source_installer_asks_for_the_versions_the_package_asks_for():
+    project = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]
+    extras = project["optional-dependencies"]
+
+    def by_name(lines):
+        return {re.match(r"[\w-]+", ln)[0].lower(): ln for ln in lines}
+
+    needed = by_name(project["dependencies"])
+    required, more = (by_name(pins_of((REPO / "annzarro" / "server" / name).read_text())) for name in ("requirements.txt", "requirements-extras.txt"))
+    assert "zarr" in needed and {name: required.get(name) for name in needed} == needed
+    optional, listed = by_name(extras["server"] + extras["remote"]), {**more, **required}
+    assert {name: listed.get(name) for name in optional} == optional

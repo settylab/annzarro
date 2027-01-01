@@ -165,5 +165,5 @@ test('the first seven sets keep their colours of before 0.8.3, as literals; the 
     const colours = S.setColours(Array.from({ length: 9 }, (_, i) => obsSet(`c${i}`)));
     assert.deepEqual(colours.slice(0, 7), ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#F0E442']);
     assert.equal(colours[7], '#393B79');
-    assert.equal(colours[8], '#9edae5');
+    assert.equal(colours[8], '#5389ee');
 });

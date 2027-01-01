@@ -256,7 +256,7 @@ class Paths(_List):
     def _item(self, item):
         if not isinstance(item, str) or not item.strip() or "\x00" in item:
             raise PolicyValueError(BAD_TYPE, "expected paths")
-        return item.strip()
+        return item
 
     def _universe(self):
         return ["/srv/a", "/srv/b"]
@@ -311,7 +311,7 @@ class RemoteAccess(PolicyType):
         from ...core.remote import REMOTE_SCHEMES, _Prefix, validate_remote_url
         if not isinstance(item, str) or not item.strip():
             raise PolicyValueError(BAD_TYPE, "expected a URL prefix")
-        text = item.strip()
+        text = item
         scheme = text.split("://", 1)[0].lower() if "://" in text else ""
         if scheme not in REMOTE_SCHEMES:
             raise PolicyValueError(BAD_TYPE, f"{text!r} must start with one of "

@@ -144,6 +144,8 @@ which also starts its steps afresh, and an undo is recorded in the address like 
 
 - Click a column header to sort ascending; click again for descending. Here, two clicks on
   `kompot_de_Young_to_Old_mahalanobis` put H2-Q7 (15.2217) first.
+  Sorted upwards, the rows without a value come first, also in the CSV file and in ids copied in Gene Set Analysis; filter with
+  **Not empty** before you take the first ones.
 - **Filter**, in the table's controls, opens the table's filter: a field that filters rows by text in any column, and the
   conditions of **Advanced search** under it. The buttons next to the field
   switch on regular expressions (`.*`), smart search (the wand; on by default) and case
@@ -194,9 +196,13 @@ Groups nest further: the **>** of a condition inside a group makes a group insid
 removes that group and **Clear all** removes every condition. Numeric columns offer Equals, Not,
 Less than, Less than or equal to, Greater than or equal to, Greater than, Between, Not between, Empty and
 Not empty; text columns offer the text conditions (Equals, Contains, Starts with, …).
-A number column is a column whose values are all numbers, also when stored as text, as the names of clusters often are.
-A cell without a value in a number or date column passes no comparison, Not and Not between included, and only Empty finds it;
-in a text column it counts as empty text, so Not and the other negated conditions keep it.
+A column whose values are all numbers offers the number conditions, also when they are stored as text, as the names of clusters often are.
+Equals and Not take a text as it is written: 1, 01 and 1.0 are three names, and so are 1.1 and 1.10. In a column stored as numbers, also one whose
+categories are stored as numbers, they compare the number. Less than, Greater than and Between go by the number in both.
+Not and the other negated text conditions leave out what you name and nothing else, so a cell without a value stays, in every kind of column.
+Empty finds these cells; Equals, Less than, Greater than and Between never do. "Not between" finds values outside the range, so it takes no cells without a value.
+A `-` among the numbers, or a name in angle brackets such as `<LOD>`, is found by Equals and kept by Not. Any other word, such as `n/a`,
+makes the column a text column, where Not keeps it.
 **no value** in the value list of Equals and Not stands for these cells: Equals no value is the same as Empty, Not no value the same as Not empty.
 
 Equals and Not on a text column list its distinct values to pick from. A column with more than

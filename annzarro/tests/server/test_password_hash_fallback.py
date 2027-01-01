@@ -3,12 +3,15 @@ Login works on a Python whose hashlib has no scrypt (Apple's Xcode Python,
 built against LibreSSL), where werkzeug's default hash raised AttributeError.
 """
 import hashlib
+from importlib.metadata import version
 
 import pytest
 
 from annzarro.server import auth as auth_module
 from annzarro.server.auth import AuthManager, UnsupportedPasswordHash
 from annzarro.server.core import create_app
+
+by_scrypt = pytest.mark.skipif(int(version("werkzeug").split(".")[0]) < 3, reason="scrypt is Werkzeug's default from 3.0 on; before, new passwords are kept by pbkdf2")
 
 
 @pytest.fixture
@@ -26,6 +29,7 @@ def test_new_users_get_pbkdf2_without_scrypt(tmp_path, no_scrypt):
 
 
 @pytest.mark.skipif(not hasattr(hashlib, "scrypt"), reason="needs scrypt to create the hash")
+@by_scrypt
 def test_new_users_keep_scrypt_where_available(tmp_path):
     manager = AuthManager(user_file=str(tmp_path / "users.json"))
     manager.create_user("alice", "pw")
@@ -33,6 +37,7 @@ def test_new_users_keep_scrypt_where_available(tmp_path):
 
 
 @pytest.mark.skipif(not hasattr(hashlib, "scrypt"), reason="needs scrypt to create the hash")
+@by_scrypt
 def test_stored_scrypt_hash_without_scrypt_is_a_clear_error(tmp_path, monkeypatch):
     users = tmp_path / "users.json"
     AuthManager(user_file=str(users)).create_user("alice", "pw")   # scrypt

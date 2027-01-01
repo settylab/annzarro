@@ -10,7 +10,7 @@ from ..server.atomic_store import LockTimeout
 from . import categories as category_rules
 from typing import Literal, Optional
 import logging
-from . import freshness
+from . import axis_length, freshness
 from .zarr_reader import consolidated_notice, ZarrFormatError
 from annzarro.utils.host_words import hw, webonly
 
@@ -146,6 +146,8 @@ def extract_metadata(dataset_path: str, reader: Reader):
             # (the store is then read without it): the client says so
             "consolidated_metadata": consolidated_notice(
                 freshness.recorded(dataset_path).get("consolidated_stale")),
+            # cells or genes without names: numbers stand in their place
+            "numbered": axis_length.notice(reader.numbered(dataset_path) if metadata else []),
             # dense obsp/varp whose chunks make a row read too expensive for
             # this server (read_guard.chunking_notice): the fix is the owner's
             "pairwise_chunking": _pairwise_chunking(reader, dataset_path, metadata),

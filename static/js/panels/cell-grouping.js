@@ -66,7 +66,7 @@ import { describeStatus, smallLine, noGroupReasons, shownGrouping, createEmptySt
 import { progressBar } from '../utils/source-notices.js';
 import { wait } from '../utils/wait.js';
 import { GROUP_GRID } from './cell-grouping/group-grid.js';
-import { factorColorsSection, levelSwatch, groupColorsSection, withOverride } from './cell-grouping/colours.js';
+import { factorColorsSection, levelSwatch, groupColorsSection, shadeNotes, shadesLeft, withOverride } from './cell-grouping/colours.js';
 import { factorColours, withDefaultColours } from '../utils/grouping-colours.js';
 import { mountBinningControl } from './partition-options/binning-control.js';
 import { usedByText } from '../utils/panel-users.js';
@@ -801,7 +801,7 @@ function createStatus({ D, id, on }) {
  *   `set` takes `{separator}`, `{small}` or `{colors}` with the defaults left out (the recipe's normaliser drops them);
  *   `names` the title of each factor, for "Color groups by"
  */
-function createSettings({ D, id, recipe, set, names, preview, endPreview, factor, groups }) {
+function createSettings({ D, id, recipe, set, names, preview, endPreview, factor, groups, shades }) {
     const { el } = D;
     const summary = el('span', { class: 'cgrp-settings__summary visually-hidden' });
     const head = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgrp-settings-btn' },
@@ -816,7 +816,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
     const radio = (value) => (modes[value] = el('input', { type: 'radio', class: 'cgrp-smallmode', name: modeName, value,
         on: { change: () => setSmall({ mode: value }, `small groups ${smallModeWord(value)}`) } }));
     const collectText = el('span');
-    const colors = groupColorsSection({ D, id, recipe, names, set, preview, endPreview, factor, groups });
+    const colors = groupColorsSection({ D, id, recipe, names, set, preview, endPreview, factor, groups, shades });
     const field = (label, control, ...extra) => el('div', { class: 'az-pop-field' },
         el('label', { class: 'az-pop-field__label', for: control.id, text: label }), el('span', { class: 'az-pop-field__control' }, control), ...extra);
     const mode = (value, text) => el('label', { class: 'az-pop-check cgrp-smallmode-opt' }, radio(value), ` ${text}`);
@@ -1100,7 +1100,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             _recipe = normalizeGrouping(factors.recipe).recipe;
             const step = _undo.peek();
             if (step) step.closesLoop = !looped && !!cycleIds(_id);
-            _message = { text: said, undo: !!said };
+            _message = { text: said = [said, shadesLeft(before, _recipe)].filter(Boolean).join(' '), undo: !!said };
             changed();
         }
 
@@ -1220,7 +1220,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             } });
             _settings = createSettings({ D, id: _id, recipe: () => _recipe, set: setFields, preview: previewFields, endPreview,
                 factor: (i) => ({ info: factorsModel().infos[i] || null, kind: factorKind(_recipe.partitionings[i]) }),
-                groups: () => { const s = shown(); return s ? groupSources().sources.coloursOf(_id, s.reply).groups.length : 0; },
+                groups: () => { const s = shown(); return s ? groupSources().sources.coloursOf(_id, s.reply).groups.length : 0; }, shades: () => { const s = shown(); return s ? shadeNotes(groupSources().sources, _id, s.reply) : []; },
                 names: () => _recipe.partitionings.map((p) => factorTitle(p, sourceTitleOf)) });
             // Methods ▾ (decision 34): each parameter edit is one step through setFields; the readers follow as for any edit
             _methods = createCellMethods({ D, id: _id, getFields: () => _recipe, apply: setFields,

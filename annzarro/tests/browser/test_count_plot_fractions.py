@@ -26,7 +26,7 @@ POP = "[data-popover='aggregation']"
 
 
 def _ticks(page):
-    return page.evaluate("""(s) => { const a = document.querySelector(s + ' .ccnt-plot').layout.yaxis; return { format: a.tickformat, title: a.title.text }; }""", S)
+    return page.evaluate("""(s) => { const a = document.querySelector(s + ' .ccnt-plot').layout.yaxis; return { format: a.tickformat, small: a.exponentformat, title: a.title.text }; }""", S)
 
 
 def _share(page, served, **extra):
@@ -38,7 +38,7 @@ def test_a_share_axis_is_a_fraction_with_ticks_up_to_one_and_a_fraction_title(pa
     _share(page, served)
     got = _ticks(page)
     assert got["title"] == "Fraction within each cell_type", got
-    assert "%" not in got["format"] and got["format"] == ".2~f", got
+    assert got.get("format") is None and got["small"] == "none", got
     top = page.evaluate("(s) => Math.max(...document.querySelector(s + ' .ccnt-plot').data.flatMap(t => t.y || []))", S)
     assert 0 < top <= 1
     ticks = page.evaluate("(s) => [...document.querySelectorAll(s + ' .ccnt-plot .yaxislayer-above .ytick text')].map(t => t.textContent)", S)

@@ -153,6 +153,41 @@ def test_usage_reassign_filter_and_delete(browser, served):
         context.close()
 
 
+@pytest.mark.parametrize("width", [1400, 700])
+@pytest.mark.parametrize("gap", [0, 200, 500, 800, 1500])
+def test_a_second_click_where_delete_was_pressed_deletes_nothing(browser, served, gap, width):
+    """A double click, a slow one too: Cancel stands there and has the focus."""
+    _, base, sessions = served
+    context, page, errors = _sign_in(browser, base, ADMIN)
+    try:
+        page.set_viewport_size({"width": width, "height": 1000})
+        _open(page, base)
+        sent, focus = [], []
+        page.on("request", lambda r: sent.append(r.url) if r.method != "GET" else None)
+        for name in ("alice one", "alice two", "alice three"):
+            _tick(page, name)
+        before = sorted(p.name for p in sessions.glob("*.json"))
+        box = page.locator("#ps-delete").bounding_box()
+        for at in (0.05, 0.5, 0.95):        # wherever on the button
+            x, y = box["x"] + box["width"] * at, box["y"] + box["height"] / 2
+            page.mouse.click(x, y)
+            focus.append(page.evaluate("() => document.activeElement.id"))
+            if gap:
+                page.evaluate("(ms) => new Promise((done) => setTimeout(done, ms))", gap)
+            page.mouse.click(x, y)
+            page.wait_for_selector("#ps-delete")
+            assert sent == [] and sorted(p.name for p in sessions.glob("*.json")) == before, "nothing is asked of the server, nothing is gone"
+            focus.append(page.evaluate("() => document.activeElement.id"))
+        assert focus == ["ps-delete-cancel", "ps-delete"] * 3, "and where Cancel was pressed one is back at the button"
+        page.click("#ps-delete")
+        page.click("#ps-delete-confirm")          # a press of its own
+        page.wait_for_selector('tr[data-name="alice one"]', state="detached")
+        assert len(list(sessions.glob("*.json"))) == len(before) - 3
+        assert not errors, errors
+    finally:
+        context.close()
+
+
 def test_a_refused_reassignment_is_shown_and_changes_nothing(browser, served):
     app, base, sessions = served
     context, page, errors = _sign_in(browser, base, ADMIN)

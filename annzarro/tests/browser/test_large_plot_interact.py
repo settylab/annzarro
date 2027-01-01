@@ -253,9 +253,9 @@ def test_a_table_filter_is_ignored_in_large_plot_mode_and_applies_again_with_a_s
     _wait(page, READY, P1)
     assert page.query_selector(f"{P1} .coverage-placeholder") is None
     assert page.evaluate("t => document.querySelector(t + ' .js-plotly-plot').__largeState.index.X.length", P1) == 200
-    page.click(f'{P1} .plot-status .ps-tag[data-tag="large"]')
-    text = page.text_content(f'{P1} .plot-status .ps-pop[data-pop="large"]')
-    assert "table filter set for this plot is not applied in large-plot mode" in text, text
+    page.click(f'{P1} .plot-status .ps-tag[data-tag="table-large"]')
+    text = page.text_content(f'{P1} .plot-status .ps-pop[data-pop="table-large"]')
+    assert "Table filter not applied: large plot. It shows 200 cells" in text, text
     if os.environ.get("AZ_SHOT_DIR"):
         page.screenshot(path=os.path.join(os.environ["AZ_SHOT_DIR"], "large-plot-filter-info.png"))
     assert page.evaluate("() => PanelManager.getPanel('cell-plot-L').getConfig().tableFilter") == "cell-table-L"

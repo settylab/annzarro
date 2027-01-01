@@ -30,12 +30,24 @@ const hopeless = { hopeless: true, doomed: true, emptyName: 'heap', emptyNeedByt
 const actionNames = (panel) => panel.actions.map(([a]) => a);
 
 test('a refusal closing panels can fix keeps the ways out it had', () => {
-    const t = refusalPanel({ result: near, kind: 'cell-table', n: 1000, checkAt: () => ({ fits: false }), anyway: 'Load anyway' });
+    const t = refusalPanel({ result: near, kind: 'cell-table', n: 1000, checkAt: m => ({ fits: m <= 500 }), anyway: 'Load anyway' });
     assert.equal(t.headline, 'Not loaded: not enough browser memory');
     assert.deepEqual(actionNames(t), ['subset-half', 'subset', 'close-others', 'draw-anyway']);
     const g = refusalPanel({ result: near, kind: 'gene-plot', n: 1000, checkAt: () => ({ fits: false }), anyway: 'Draw anyway' });
     assert.equal(g.headline, 'Not drawn: not enough browser memory');
     assert.deepEqual(actionNames(g), ['close-others', 'draw-anyway']);
+});
+
+test('half the cells are offered only where half of them fit; else the number that does, or neither', () => {
+    const offered = (most, n = 1001) => refusalPanel({ result: near, kind: 'cell-plot', n, checkAt: m => ({ fits: m <= most }), anyway: 'Draw anyway' }).actions;
+    assert.deepEqual(offered(501)[0], ['subset-half', 'Half the cells']);      // the half of 1,001 is 501, as the button asks for it
+    assert.deepEqual(offered(500)[0], ['subset-n:500', 'Show 500 cells']);
+    assert.deepEqual(offered(120)[0], ['subset-n:120', 'Show 120 cells']);
+    assert.deepEqual(offered(0).map(([a]) => a), ['subset', 'close-others', 'draw-anyway']);
+    // a table offers at most its cap, a 3D plot at most its ceiling, whatever the memory holds: the half too
+    const table = (cap) => refusalPanel({ result: near, kind: 'cell-table', n: 1001, checkAt: () => ({ fits: true }), anyway: 'Load anyway', cap }).actions[0];
+    assert.deepEqual(table(501), ['subset-half', 'Half the cells']);
+    assert.deepEqual(table(300), ['subset-n:300', 'Show 300 cells']);
 });
 
 test('an empty page cannot hold a Cell Table: say so, offer the subset that fits, no close-others', () => {

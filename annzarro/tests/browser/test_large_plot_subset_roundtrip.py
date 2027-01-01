@@ -133,6 +133,9 @@ INIT = """() => {
 @pytest.fixture
 def page(server):
     with playwright.sync_playwright() as p:
+        if p.chromium.name != "chromium":
+            pytest.skip(f"NOT ASKED in {p.chromium.name}: the rows call gc(), there only by Chromium's switch; "
+                        "test_large_plot_mode.py asks for a large plot, a subset and all cells again in every browser")
         browser = p.chromium.launch(args=["--js-flags=--expose-gc"])
         try:
             page = browser.new_page(viewport={"width": 1400, "height": 900})

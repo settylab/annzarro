@@ -105,7 +105,7 @@ function barFigure(config, table, opts) {
     const value = {
         title: { text: esc(mode.barnorm ? opts.words.fill : spec.title) },
         ...(log && spec.kind === 'count' ? { type: 'log', ...logTicks(spec.values) } : { rangemode: spec.kind === 'measure' ? 'normal' : 'tozero' }),
-        ...(spec.fraction || mode.barnorm ? { tickformat: FRACTION_TICKS } : {})
+        ...(spec.fraction || mode.barnorm ? { exponentformat: FRACTION_TICKS } : {})
     };
     const level = even ? { title: { text: esc(xTitle) }, tickmode: 'array', tickvals: even.tickvals, ticktext: even.ticktext, zeroline: false, ...(reverse ? { autorange: 'reversed' } : {}) }
         : bins ? { title: { text: esc(xTitle) }, ...(reverse ? { autorange: 'reversed' } : {}) }
@@ -216,7 +216,7 @@ function rectFigure(config, table, opts) {
     } else {
         Object.assign(trace, {
             ...scaleKeys(opts.options, 'z', scaleFallback(config), finiteRange(z)),
-            colorbar: { title: { text: esc(spec.title) }, tickformat: spec.fraction ? FRACTION_TICKS : undefined }
+            colorbar: { title: { text: esc(spec.title) }, exponentformat: spec.fraction ? FRACTION_TICKS : undefined }
         });
     }
     const axisFor = (a, positions, order, title, extra2, even) => (even

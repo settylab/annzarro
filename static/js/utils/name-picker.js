@@ -430,6 +430,10 @@ export function mountNamePicker({ input, noun, search, onPick, indexState = null
     };
     input.addEventListener('focus', openFresh);
     input.addEventListener('click', () => { if (!open) openFresh(); });
+    // WebKit sets the caret as the button comes up, which would take that selection away again. A click into a name being typed is the user's own.
+    let takes = false;
+    input.addEventListener('mousedown', (e) => { takes = e.button === 0 && (doc.activeElement !== input || !open); });
+    input.addEventListener('mouseup', (e) => { if (takes) e.preventDefault(); });
     input.addEventListener('input', () => {
         show();
         schedule(input.value);

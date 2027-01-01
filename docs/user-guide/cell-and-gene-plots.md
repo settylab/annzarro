@@ -43,8 +43,8 @@ The **toolbar row** under the controls holds the plot's actions at the left, and
    ({doc}`spatial-coordinates`). A new Cell Plot starts with it on when both axes are the
    default, taken from one embedding (UMAP, PCA, spatial); it stays as you set it, and changing
    the axes does not switch it.
-12. **Highlight focused cell** (in gene plots, **Highlight focused gene**) draws the focused point
-   as a red dot with a black ring. On by default.
+12. **Highlight focused cell** (in gene plots, **Highlight focused gene**) draws an open
+   circle around the focused point, black (white in the dark theme). On by default.
 13. **Undo** takes back the last change to the plot's settings (colour, axes, options), one step at a time. Its title says
    what it undoes ("Undo: change the colour"), and it is disabled when there is nothing to undo.
 14. **Plot options** opens appearance and export settings ({doc}`plot-options`, {doc}`export`). A plot has no
@@ -188,6 +188,16 @@ so does an edit of the grouping's **Expressed above** in its **Methods ▾**, wh
 cells read. The statistics have the Cell-Gene Plot's names and units (fraction of cells is 0 to 1). The colour bar is titled by the
 grouping and the group, then the statistic and the layer ("Fraction of cells (> 0) · logged").
 
+```{important}
+A group's mean, fraction or difference is made over the **cells shown**, for a Cell Grouping's group and for a Cell Table's cells
+({ref}`below <gene-plot-by-cell-table>`) alike. With a {doc}`cell subset <subsets>`, by its filter, its size or its part, it is the statistic of the
+group's cells in that subset, and another subset or part changes it. Neither the plot nor its exported image says so.
+Read **Cells** in the dataset bar first ("Cells: 3,000 of 8,090").
+A difference ("vs. rest") is also taken against the cells shown: every other cell for a table; for a grouping only the
+cells in its other groups that are on, so not those it leaves out of all groups.
+```
+
+(gene-plot-by-cell-table)=
 ### Colour or place a gene plot by a Cell Table's cells
 
 The item list of a layer also has **Cell tables**: every Cell Table, open or closed, by its name; a line says so when there is none.
@@ -288,7 +298,7 @@ the focused cell.
 
 - **Left**: x = `var` → `kompot_de_Young_to_Old_mean_lfc`, y = `var` →
   `kompot_de_Young_to_Old_mahalanobis` (a volcano plot); colour = `varp` → `spearman_fold_change`
-  → focused gene (H2-Q7, the red dot at the top right).
+  → focused gene (H2-Q7, in the open circle at the top right).
 - **Right**: x and y = `varm` → `PCs` → `0` and `1`; colour = `layer` →
   `kompot_de_Young_to_Old_fold_change` → focused cell (the HSC): each gene's fold change in that one
   cell.
@@ -313,8 +323,8 @@ missing is therefore still numerical.
   RdBu and viridis; the 72 Chroma.js copies of ColorBrewer's names are not listed a second time), each drawn as a gradient of the colours the plot would use; it opens by itself when your current palette is one of them,
   and a link that stores one still draws it. Every row is the same as in the colour map menu: a 12 pixel strip in a 100 pixel
   column, then the name, then one fact on the right (the number of colours of a palette, which is the strip's length at 5 pixels a colour, or
-  `any` for one sampled from a map). The colour-blind-checked colours are underlined (the first 10 of the default colours, every colour
-  of the Colorblind-safe palettes), and the menu says so at its foot only when a row has the underline. Dataset colors and Grouping colors show
+  `any` for one sampled from a map). The colour-blind-checked colours are underlined (every colour of the Colorblind-safe palettes,
+  and the checked colours of **Default colors** among those the strip shows), and the menu says so at its foot only when a row has the underline. Dataset colors and Grouping colors show
   the colours the plot uses. The keys are the colour map menu's: arrows, Home, End, type-ahead over the open rows, Enter to choose and Escape to close. Click a legend entry to hide that
   category; double-click it to show only that category.
 - **Numerical**: a colour bar and the colour-map and range controls of {doc}`colour-scales`.
@@ -348,12 +358,12 @@ this section explains. The note of the button shows the current choice; a screen
 
 - *How many categories?* The number at the right of a palette's row is how many colours it has of
   its own. Past that number AnnZarro does not repeat colours before 64: it continues with generated
-  ones (hues a golden angle apart, at three lightness levels). The four smaller blocks after the gap
-  at the end of the **Default colors** strip are the first of them. Generated colours are not checked
+  ones (hues a golden angle apart, at three lightness levels). The **Default colors** palette has 64
+  of its own; with more than 64 groups they repeat. Generated colours are not checked
   for colour blindness.
 - *Who will read the figure?* About one man in twelve has red-green colour blindness. The underlined
   colours keep a tested distance from each other under simulated red-green colour blindness (Machado
-  2009, protan and deutan): the first 10 of **Default colors**, and all of **Tol bright**, **Tol
+  2009, protan and deutan): the first 24 of **Default colors**, and all of **Tol bright**, **Tol
   vibrant**, **Tol muted** and **DutchField**. With more categories than that, do not rely on colour alone: label the
   groups, split the plot, or turn categories off in the legend. Cells without a value are drawn in
   grey, and a few palettes contain a grey close to it (Set1's ninth colour, tab20c's grey, and the

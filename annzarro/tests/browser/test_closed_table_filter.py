@@ -41,6 +41,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.test_a_plot_beside_its_settings_is_not_saved import _cancel
 from annzarro.tests.browser.table_filter import search  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import STORE, _serve, until  # noqa: E402
 
@@ -88,12 +89,12 @@ def held_page(server):
             browser.close()
 
 
-def _link(root, subset, table_open=True, table_cfg=None):
+def _link(root, subset, table_open=True, table_cfg=None, removes=True):
     x = {"type": "obsm", "key": "X_umap", "column": "0"}
     y = {"type": "obsm", "key": "X_umap", "column": "1"}
     cfgs = {"cell-plot-B": {"id": "cell-plot-B", "x": x, "y": y, "z": None,
                             "color": {"type": "obs", "key": "cell_type", "column": ""},
-                            "tableFilter": "cell-table-A", "removeNonTableEntries": True},
+                            "tableFilter": "cell-table-A", "removeNonTableEntries": removes},
             "cell-table-A": {"id": "cell-table-A", "title": "Table 1",
                              "columns": [{"type": "obs", "key": "cell_type", "column": ""}], **(table_cfg or {})}}
     tiles = [{"type": "tile", "id": "cell-plot-B", "controlsVisible": True}]
@@ -245,6 +246,89 @@ def test_closed_on_a_part_then_other_part_and_larger_when_held(held_page, server
     until(page, f"() => document.querySelector('{B} .js-plotly-plot').data.reduce((s, t) => s + (t.customdata ? t.customdata.length : 0), 0) === 200", timeout=20)
 
 
+SAVES = """async (s) => { const m = await import('/static/js/panels/plot-utilities/plot-aesthetics-menu.js');
+    if ((await import('/static/js/utils/load-scope.js')).notFinal()) return null;
+    const gd = document.querySelector(s + ' .js-plotly-plot'), refused = m.refuseSave(gd, 'exported');
+    return { refused, copied: refused ? await m.copyPlotToClipboard(gd, {}) : null, why: document.querySelector(s + ' .ps-tag[data-tag="export"]')?.title || '' }; }"""
+
+
+# how many passing cells the plot shows, in each frame that would allow an image
+ALLOWED = """async (s) => { const { filterNotApplied, notFinal } = await import('/static/js/utils/load-scope.js');
+    window.__allowed = [];
+    const look = () => { const gd = document.querySelector(s + ' .js-plotly-plot');
+        if (gd && gd.data && !notFinal(gd) && !filterNotApplied(gd)) window.__allowed.push(gd.data.filter((t) => t.name !== 'Not in table').reduce((n, t) => n + (t.customdata || []).length, 0));
+        requestAnimationFrame(look); };
+    look(); }"""
+
+
+@pytest.mark.parametrize("removes", [True, False])
+def test_no_image_is_made_while_the_filter_is_out_of_date(held_page, server, removes):
+    """Cells that pass are missing (or gray, where the plot keeps the others): the page says so, an image would not."""
+    page = held_page
+    page.goto(_link(server, {"n": 100, "seed": 0}, removes=removes))
+    _filter_table(page)
+    want = sum(1 for c in _cells_now(page) if PASS.match(c)) if removes else 100
+    until(page, f"(n) => document.querySelector('{B} .js-plotly-plot')?.data?.reduce((s, t) => s + (t.customdata ? t.customdata.length : 0), 0) === n", want)
+    until(page, f"(s) => ({SAVES})(s).then((r) => r && !r.refused)", B)
+    page.evaluate("() => window.PanelManager.closePanel('cell-table-A')")
+    _subset(page, None)
+    until(page, f"(s) => ({SAVES})(s).then((r) => r && r.refused && r.copied === false)", B)
+    s, said = _state(page), page.evaluate(SAVES, B)
+    assert "is out of date: 100 cells were not in it" in s["tag"] and "is out of date: 100 cells were not in it" in said["why"], (s, said)
+    assert "No cells are drawn" not in s["tag"], s["tag"]
+    if removes:
+        assert s["names"] and "table filter out of date" in s["summary"], s
+    else:
+        assert len(s["names"]) == 200, s
+    # a grouping, and what colors or counts by the table, takes none of its rows for cells it does not know: it asks for the build
+    taken = page.evaluate("async () => (await import('/static/js/utils/group-host.js')).tableMembership('cell-table-A', 'cell-plot-B')")
+    assert taken["gate"]["state"] == "ask" and "flags" not in taken, taken
+    # from the click on, in every frame: an image is allowed only of the plot that shows all cells that pass
+    page.evaluate(ALLOWED, B)
+    page.click(f'{B} .ps-tag[data-tag="table-stale"]')
+    page.click(f'{B} [data-ps-action="build-filter"]')
+    until(page, f"() => !document.querySelector('{B} .ps-tag[data-tag=\"table-stale\"]')")
+    until(page, "() => window.__allowed.length > 0")
+    assert set(page.evaluate("() => window.__allowed")) == {sum(1 for c in _cells_now(page) if PASS.match(c))}
+    until(page, f"(s) => ({SAVES})(s).then((r) => r && !r.refused)", B)
+    assert "out of date" not in _state(page)["summary"]
+
+
+def test_a_filter_out_of_date_and_a_canceled_color_give_one_sentence(held_page, server):
+    """Both hold the file back: the filter's sentence comes, alone."""
+    page = held_page
+    page.goto(_link(server, {"n": 100, "seed": 0}))
+    _filter_table(page)
+    want = sum(1 for c in _cells_now(page) if PASS.match(c))
+    until(page, f"(n) => document.querySelector('{B} .js-plotly-plot')?.data?.reduce((s, t) => s + (t.customdata ? t.customdata.length : 0), 0) === n", want)
+    page.evaluate("() => window.PanelManager.closePanel('cell-table-A')")
+    _subset(page, None)
+    until(page, f"(s) => ({SAVES})(s).then((r) => r && r.refused)", B)
+    _cancel(page, lambda: page.select_option(f"{B} .axis-key-select[data-axis='color']", "leiden"), keys=("/data/obs",), plot="cell-plot-B")
+    own = page.evaluate("async (s) => (await import('/static/js/utils/load-scope.js')).notFinal(document.querySelector(s + ' .js-plotly-plot'))", B)
+    assert "does not show its last change" in own, own
+    said = page.evaluate(SAVES.replace("notFinal()) return null", "hasLoads()) return null"), B)
+    assert said["refused"] and "is out of date" in said["why"] and "last change" not in said["why"], said
+
+
+def test_a_table_too_large_to_build_names_the_way_that_is_there(held_page, server):
+    page = held_page
+    page.add_init_script("window.__azTableLimits = { AUTO_ROWS: 10, ASK_ROWS: 100 };")
+    page.goto(_link(server, {"n": 100, "seed": 0}))
+    _filter_table(page)
+    _wait_passing(page)
+    page.evaluate("() => window.PanelManager.closePanel('cell-table-A')")
+    _subset(page, None)
+    until(page, f"(s) => ({SAVES})(s).then((r) => r && r.refused)", B)
+    tag = _state(page)["tag"]
+    assert "is too large to build here (200 rows). Open the table to filter by it." in tag and "No cells are drawn" not in tag, tag
+    page.click(f'{B} .ps-tag[data-tag="table-stale"]')
+    assert page.locator(f'{B} [data-ps-action="build-filter"]').count() == 0
+    page.click(f'{B} [data-ps-action="reopen-table"]')
+    _wait_passing(page)
+    until(page, f"(s) => ({SAVES})(s).then((r) => r && !r.refused)", B)
+
+
 def test_open_table_still_filters_by_its_own_rows(page, server):
     page.goto(_link(server, {"n": 100, "seed": 0}))
     _filter_table(page)
@@ -281,9 +365,15 @@ def test_restored_closed_table_carries_no_rows(held_page, server):
     assert '"closedSelection"' not in cfg
     # opened, its subset is computed and the plot updates by itself: no reload, no re-selection
     origin = page.evaluate("() => performance.timeOrigin")
+    page.evaluate("""(b) => { window.__silent = []; const look = () => { const tile = document.querySelector(b), gd = tile.querySelector('.js-plotly-plot');
+        const points = (gd?.data || []).some((t) => (t.customdata || []).length > 0);
+        const says = [...tile.querySelectorAll('.filter-notice, .coverage-placeholder, .az-wait, .ps-tag')].some((el) => el.offsetParent !== null) || !!tile.querySelector('[aria-busy="true"]');
+        if (!points && !says) window.__silent.push(tile.innerText.slice(-300)); requestAnimationFrame(look); }; look(); }""", B)
     page.click('.panel-closed-btn[data-id="cell-table-A"]')
     page.wait_for_selector(f'{B} .filter-notice', state="detached", timeout=30000)
     until(page, f"() => document.querySelectorAll('{B} .ps-tag[data-tag=\"table-unresolved\"]').length === 0")
+    _wait_passing(page)
+    assert page.evaluate("() => window.__silent") == [], "a plot without points says that it waits"
     s = _state(page)
     assert len(s["names"]) == 100 and all(PASS.match(c) for c in s["names"])
     assert page.evaluate("() => performance.timeOrigin") == origin

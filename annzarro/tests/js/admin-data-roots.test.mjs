@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test, { beforeEach, afterEach } from "node:test";
 import { find, findAll, installFakeDocument, uninstallFakeDocument } from "./fake-dom.mjs";
-import dataRoots, { inactiveText, storeText } from "../../../static/js/admin/data-roots.js";
+import dataRoots, { MAY_BE_ANOTHER, inactiveText, storeText } from "../../../static/js/admin/data-roots.js";
 
 let doc;
 beforeEach(() => { doc = installFakeDocument(); });
@@ -59,6 +59,32 @@ test("only admin-added roots can be removed, every active root can be looked int
   assert.match(el.textContent, /the directory is missing/);
 });
 
+test("another entry that may be the same folder is said for as long as it is listed", async () => {
+  let roots = LISTING.roots;
+  const said = (el) => find(el, (n) => n.getAttribute("id") === "data-root-may-be-another");
+  const { el } = await mounted({
+    list: async () => ({ ...LISTING, roots }),
+    remove: async (path) => { roots = roots.filter((r) => r.path !== path); return { removed: path, panel_sets_affected: 0, ...(path.endsWith("lab2") ? { not_known: ["/srv/atlases/old"] } : {}) }; },
+  });
+  assert.equal(said(el), null);
+  await button(el, "remove", "/srv/atlases/lab2").dispatch("click");
+  await button(el, "confirm-remove", "/srv/atlases/lab2").dispatch("click");
+  assert.equal(said(el).textContent, MAY_BE_ANOTHER);
+  await button(el, "remove", "/srv/atlases/old").dispatch("click");
+  await button(el, "confirm-remove", "/srv/atlases/old").dispatch("click");
+  assert.equal(said(el), null);
+});
+
+test("a folder of which nothing is known now is listed as it is stored and can be removed", async () => {
+  const roots = [{ path: "/srv/data", real: null, source: "data_dir", active: null, inactive_reason: "folder_silent" },
+    { path: "/srv/atlases/lab2", real: null, source: "admin", active: null, inactive_reason: "folder_silent", added_by: "alice" }];
+  const { el } = await mounted({ list: async () => ({ parents: [{ path: "/srv/atlases", ok: null }], roots }) });
+  assert.equal(findAll(el, (n) => n.tagName === "TR" && /not known now, a data folder does not answer/.test(n.textContent)).length, 2);
+  assert.ok(button(el, "remove", "/srv/atlases/lab2"));
+  assert.equal(button(el, "datasets", "/srv/atlases/lab2"), null);
+  assert.doesNotMatch(el.textContent, /inactive|missing/);
+});
+
 test("remove asks first, then calls the API and reports the panel sets", async () => {
   const toasts = [];
   const { el, calls } = await mounted({}, { toast: (m, l) => toasts.push([m, l]) });
@@ -71,7 +97,31 @@ test("remove asks first, then calls the API and reports the panel sets", async (
   assert.match(toasts[0][0], /Removed \/srv\/atlases\/lab2\. 2 saved panel sets/);
 });
 
-test("add by typing posts the trimmed path; a refusal is shown and nothing is cleared", async () => {
+test("a folder that the configuration names too is said to be read still", async () => {
+  const toasts = [];
+  const { el } = await mounted({ remove: async () => ({ removed: "x", panel_sets_affected: 0, still_read: true, message: "Still read." }) }, { toast: (m, l) => toasts.push([m, l]) });
+  await button(el, "remove", "/srv/atlases/lab2").dispatch("click");
+  await button(el, "confirm-remove", "/srv/atlases/lab2").dispatch("click");
+  assert.deepEqual(toasts, [["Still read.", "warning"]]);
+});
+
+test("a folder of which it is not known whether another one still gives it is said to be that", async () => {
+  const toasts = [];
+  const { el } = await mounted({ remove: async () => ({ removed: "x", panel_sets_affected: 0, message: "Not known." }) }, { toast: (m, l) => toasts.push([m, l]) });
+  await button(el, "remove", "/srv/atlases/lab2").dispatch("click");
+  await button(el, "confirm-remove", "/srv/atlases/lab2").dispatch("click");
+  assert.deepEqual(toasts, [["Not known.", "warning"]]);
+});
+
+test("where the panel sets could not be counted, the message says so", async () => {
+  const toasts = [];
+  const { el } = await mounted({ remove: async () => ({ removed: "x", panel_sets_affected: null }) }, { toast: (m) => toasts.push(m) });
+  await button(el, "remove", "/srv/atlases/lab2").dispatch("click");
+  await button(el, "confirm-remove", "/srv/atlases/lab2").dispatch("click");
+  assert.deepEqual(toasts, ["Removed /srv/atlases/lab2. Its saved panel sets were not counted: the disks took too long to answer."]);
+});
+
+test("add by typing posts the path as it was typed; a refusal is shown and nothing is cleared", async () => {
   const toasts = [];
   const refuse = async () => { throw new Error("That directory is not inside an allowed parent directory."); };
   const { el, calls } = await mounted({ add: refuse }, { toast: (m, l) => toasts.push([m, l]) });
@@ -82,6 +132,17 @@ test("add by typing posts the trimmed path; a refusal is shown and nothing is cl
   assert.deepEqual(toasts, [["That directory is not inside an allowed parent directory.", "danger"]]);
   assert.equal(find(el, (n) => n.id === "data-root-path").value.trim(), "/etc");
   assert.equal(calls.filter((c) => c[0] === "list").length, 2, "the table is reloaded either way");
+});
+
+test("a blank at the end of a typed path is sent with it, and blanks alone send nothing", async () => {
+  const { el, calls } = await mounted();
+  for (const typed of ["/srv/atlases/lab3 ", "   "]) {
+    const input = find(el, (n) => n.id === "data-root-path");
+    input.value = typed;
+    await input.dispatch("input");
+    await find(el, (n) => n.id === "data-root-add-button").dispatch("click");
+  }
+  assert.deepEqual(calls.filter((c) => c[0] === "add"), [["add", "/srv/atlases/lab3 "]]);
 });
 
 test("browsing starts at the parents, descends, and Use fills the field", async () => {

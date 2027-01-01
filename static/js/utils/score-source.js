@@ -86,7 +86,7 @@ function isSource(panel) {
 /** A gene table's score hangs on its rows, which the table resolver may have to build: it is reached through here. */
 const tableResolver = {
     need: (id, dependant) => TableResolver.need(id, dependant),
-    accept: (id) => TableResolver.accept(id),
+    accept: (id) => TableResolver.accept(id), gate: (id) => TableResolver.gate(id),
     cancel: (id) => TableResolver.cancel(id),
     retry: (id) => TableResolver.retry(id),
     cycleOf: (id) => findCycle(id, (x) => TableResolver.host.depends(x))
@@ -104,7 +104,7 @@ function signatureAdapter() {
 
 function context() {
     const cells = DataManager.getCells();
-    return { dataset: DataManager.getCurrentDataset() || '', subset: DataManager.getSubsetParam(),
+    return { dataset: DataManager.datasetHeld(), subset: DataManager.getSubsetParam(), opening: DataManager.namesPending(),
         cells: cells && Number.isFinite(Number(cells.length)) ? Number(cells.length) : null };
 }
 
@@ -116,9 +116,9 @@ let _limiter = null;
  */
 // export-unused-ok: the cell-group store (G7) is given it
 export function pageLimiter() {
-    if (!_limiter) _limiter = createLimiter(DEFAULT_MAX_ACTIVE);
-    return _limiter;
+    return _limiter || (_limiter = createLimiter(DEFAULT_MAX_ACTIVE, () => DataManager.namesPending()));
 }
+export function forgetScores() { if (_store) _store.clear(); _layerFacts.clear(); _kindClient = null; }      // every opening (utils/group-host.js forgetGroupResults)
 
 /** The store and the sources, made when first needed. */
 export function scores() {
@@ -281,9 +281,9 @@ function binding() {
             matches: (rec, setting) => rec.sigId === setting.key && rec.sub === scoreSub(setting) && (rec.layer || '') === layerOf(setting),
             describe: describeScore,
             stillUsed,
-            // drawn without a value, its strip says "not ready yet", "not available" or "not in this dataset": the
-            // plot is drawn again when that changes (computing, then refused), and only then
-            stale: (rec, snap) => rec.drawnKey === null && rec.drawnKind !== undefined && coverageKindOf(snap) !== rec.drawnKind,
+            // drawn without a value, its strip says so ("not ready yet", "not available"): drawn again when that changes, and only then
+            stale: (rec, snap) => (!!rec.drawnKey && !!snap.values && snap.values !== rec.drawnValues)      // the same score, read anew after a Refresh
+                || (rec.drawnKey === null && rec.drawnKind !== undefined && coverageKindOf(snap) !== rec.drawnKind),
             refresh: refreshPanel,
             visibilityChanged: () => scores().sources.visibilityChanged(),
             placeholder: drawScorePlaceholder
@@ -327,13 +327,13 @@ export function loadScoreSeries(setting, { host, role, expected, unit = 'cells',
         rec.drawnKey = snap.shownKey || snap.key;
         rec.drawnKind = undefined;
         binding().paint(host);
-        const vector = snap.values;
+        const vector = rec.drawnValues = snap.values;
         const values = array ? Array.from(vector) : null;
         const source = `gene score ${title}`;
         const coverage = array ? classifyValues({ values, expected, unit, source }) : Coverage.complete(vector.length, unit);
         return Promise.resolve({ values: array ? values : vector, type: 'numerical', categories: null, coverage, vector });
     }
-    rec.drawnKey = null;
+    rec.drawnKey = rec.drawnValues = null;
     rec.drawnKind = coverageKindOf(snap);
     const notice = describeScore(snap, { role, sharers: rec.handle.sharers() })
         || describeScore({ ...snap, state: 'estimating' }, { role });
@@ -804,9 +804,9 @@ export function layerFacts(layers) {
         const key = `${dataset}\u0001${layer}`;
         if (page && dataset && !_layerFacts.has(key)) {
             _layerFacts.set(key, null);
-            if (!_kindClient) _kindClient = createKindClient({ url: Config.API.MATRIX_KIND });
-            Promise.resolve(_kindClient.kind(dataset, layer, { suggest: false })).then((reply) => {
-                if (!reply || !reply.kind) return;
+            const client = _kindClient = _kindClient || createKindClient({ url: Config.API.MATRIX_KIND });
+            Promise.resolve(client.kind(dataset, layer, { suggest: false })).then((reply) => {
+                if (!reply || !reply.kind || client !== _kindClient) return;
                 _layerFacts.set(key, { kind: reply.kind, stats: reply.stats || null, layout: reply.layout || null });
                 // the menus grade by it now
                 if (DataManager.getCurrentDataset() === dataset) announcePanelsChanged();

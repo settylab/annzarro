@@ -252,7 +252,7 @@ test('the lock line of the Save dialog', () => {
     const holders = [{ pid: 4211, name: 'python3.12' }, { pid: 5120, name: 'RStudio' }];
     const busy = S.lockLine({ lock: 'in_use', holders });
     assert.deepEqual([busy.kind, busy.canSave, busy.text, busy.holders],
-        ['in_use', false, 'This file is open in another program; close it to save here.', 'Open in: python3.12 (4211), RStudio (5120)']);
+        ['in_use', false, 'This file is open in another program or another AnnZarro; close it there to save here.', 'Open in: python3.12 (4211), RStudio (5120)']);
     assert.equal(S.lockLine({ lock: 'in_use', holders: null }).holders, '');
     const stale = S.lockLine({ lock: 'free', stale_write_flag: true });
     assert.deepEqual([stale.kind, stale.canSave, stale.text], ['stale', false, 'This file is marked as open for writing, but no program has it open.']);
@@ -292,8 +292,10 @@ test('Copy to this server posts the set recorded against the open dataset, under
     const posted = [];
     const post = async (url, init) => { posted.push({ url, body: JSON.parse(init.body) }); return reply(200, { status: 'success' }); };
     let invalidated = 0, settled = 0;
-    const sessionManager = { settleStoreOfView: async () => { settled++; }, invalidatePanelSets: () => { invalidated++; },
-        storeOfView: () => ({ path: 'pbmc.zarr', abs: '/data/pbmc.zarr', name: 'pbmc.zarr', fp: { v: 1, cells: 'now' } }) };
+    // the record is asked for the set's own dataset; storeOfView(), what is open now, is not
+    const sessionManager = { settleStoreOfView: async (ms, of) => { settled++; asked.push(of); return { complete: true, store: { path: 'pbmc.zarr', abs: '/data/pbmc.zarr', name: 'pbmc.zarr', fp: { v: 1, cells: 'now' } } }; },
+        invalidatePanelSets: () => { invalidated++; }, storeOfView: () => ({ path: 'other.zarr', name: 'other.zarr' }) };
+    const asked = [];
     const result = await S.copyDatasetSet(stored(), 'Overview', { datasetPath: '/data/pbmc.zarr', sessionManager, post, url: '/api/v1/sessions/save' });
     assert.deepEqual(result, { status: 'success', message: 'Copied "Overview"' });
     const body = posted[0].body;
@@ -301,11 +303,18 @@ test('Copy to this server posts the set recorded against the open dataset, under
     assert.deepEqual([body.name, body.dataset, body.datasetAbs, body.datasetName], ['Overview', 'pbmc.zarr', '/data/pbmc.zarr', '']);
     assert.deepEqual(body.view.store, { path: 'pbmc.zarr', abs: '/data/pbmc.zarr', name: 'pbmc.zarr', fp: { v: 1, n_obs: 3, cells: 'c' } });
     assert.ok(!JSON.stringify(body).includes('elsewhere') && !JSON.stringify(body).includes('Other'));
-    assert.deepEqual([settled, invalidated], [1, 1]);
+    assert.deepEqual([settled, invalidated, asked], [1, 1, ['/data/pbmc.zarr']]);
     const refused = async () => reply(409, { error: 'That name belongs to an autosave.' });
     assert.deepEqual(await S.copyDatasetSet(stored(), 'X', { datasetPath: '/d/x', sessionManager, post: refused, url: 'u' }),
         { status: 'error', message: 'That name belongs to an autosave.' });
     assert.equal((await S.copyDatasetSet(stored(), '', { datasetPath: '/d/x', sessionManager, post, url: 'u' })).status, 'error');
+    // a name that is taken: nothing is replaced until the version of that set is sent with it
+    assert.ok(!('overwrite' in body));
+    const taken = { name: 'X', owner: null, version: 'v1' };
+    const there = async () => reply(409, { error: 'It exists.', reason: 'exists', taken });
+    assert.deepEqual(await S.copyDatasetSet(stored(), 'X', { datasetPath: '/d/x', sessionManager, post: there, url: 'u' }), { status: 'error', message: 'It exists.', taken });
+    await S.copyDatasetSet(stored(), 'X', { datasetPath: '/d/x', sessionManager, post, url: 'u', overwrite: 'v1' });
+    assert.equal(posted[1].body.overwrite, 'v1');
 });
 
 // ---- the Save dialog ---------------------------------------------------------------------------------------------------
@@ -334,6 +343,17 @@ test('an existing name is an overwrite, in any case, and starts ticked only for 
     const qc = S.describeSave({ name: 'QC', label: 'pbmc.zarr', sets, defaultKey: 'Overview' });
     assert.deepEqual([qc.exists, qc.offerTicked, qc.defaultFlag], [true, false, null]);
     assert.equal(qc.lines[1], 'It replaces the panel set "QC set" stored there.');
+});
+
+test('a yes to replace or delete names the very set that was asked about', async () => {
+    const versions = sets.map(s => ({ ...s, version: `v-${s.key}` }));
+    const plan = (name, list) => S.describeSave({ name, label: 'x', sets: list, defaultKey: null }).replaces;
+    assert.deepEqual([plan('qc', versions), plan('Fresh', versions), plan('QC', sets)], ['v-QC', false, true]);      // a server that tells no version is asked as before
+    const sent = [];
+    const client = S.createDatasetSetsClient({ fetchImpl: () => {}, writeFetch: async (_url, init) => { sent.push(JSON.parse(init.body)); return reply(200, {}); } });
+    await client.save('/d/x', { name: 'QC', set: {}, overwrite: 'v-QC' });
+    await client.remove('/d/x', 'QC', { version: 'v-QC', confirmUnlocked: true });
+    assert.deepEqual([sent[0].overwrite, sent[1]], ['v-QC', { key: 'QC', version: 'v-QC', confirm_unlocked: true }]);
 });
 
 test('ticking another set as the default says what it replaces; unticking the default clears it', () => {

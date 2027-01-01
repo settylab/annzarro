@@ -244,3 +244,30 @@ test('an open table is told of new values even when a panel asked for its gate j
     assert.equal(TableColumns.gateOf(id, config), null);
     TableColumns.release(id);
 });
+
+for (const open of [true, false]) for (const [asked, ask] of [['the news alone', () => {}], ['its gate asked just before', (id, config) => TableColumns.gateOf(id, config)], ['a build begun just before and given up', (id) => TableColumns.readerOf(id, FAKE)]]) test(`renamed or edited groups are told once: ${open ? 'an open' : 'a closed'} table, ${asked}`, () => {
+    const id = `cell-table-name-${open}-${asked}`;
+    const config = { columns: [FAKE], searchBuilderConfig: { logic: 'AND', criteria: [{ condition: '=', data: 'Grouping A', origData: getColumnKey(FAKE), type: 'string', value: ['B cells'] }] } };
+    TableColumns.readerOf(id, FAKE);
+    const handle = handles.at(-1), told = [];
+    if (open) TableColumns.setSink(id, (entry, changed) => told.push(changed));
+    const off = open ? null : TableColumns.on((tableId, entry, changed) => { if (tableId === id) told.push(changed); });
+    const first = ready();
+    handle.push(first);
+    told.length = 0;
+    handle.push({ ...first });
+    assert.deepEqual(told, [false], 'the same again is no change');
+    for (const more of [{ categories: ['Bnew', 'T cells', '<NK> cells'] }, { categories: ['Bnew', 'T cells', '<NK> cells'], rank: [2, 1, 0] },
+        { categories: ['Bnew', 'T cells', '<NK> cells'], rank: [2, 1, 0], codes: Uint8Array.from([1, 0, MISSING, 2, 1]) }]) {
+        told.length = 0;
+        handle.snap = { ...first, ...more };
+        ask(id, config);
+        handle.push(handle.snap);
+        ask(id, config);
+        handle.push(handle.snap);
+        assert.deepEqual(told, [true, false], 'the table hears of it, once');
+        assert.deepEqual(TableColumns.entry(id, FAKE).reader.names().slice(0, 1), ['Bnew']);
+    }
+    off?.();
+    TableColumns.release(id);
+});

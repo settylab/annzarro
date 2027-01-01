@@ -858,8 +858,9 @@ def test_at_most_two_scores_compute_at_once_and_a_shared_score_is_one_request(pa
     page.wait_for_timeout(800)
     assert page.evaluate("() => window.__ctls.length") == 2, "two at a time"
     assert len(_calls(page, "compute")) == 2
-    queued = page.evaluate("""() => [...document.querySelectorAll('.ps-pop[data-pop="wait"] .ps-pop-text')].map(e => /waiting for another score/.test(e.textContent) ? 'queued' : 'computing').sort()""")
-    assert queued.count("queued") == 2 and queued.count("computing") == 2, queued
+    # the words of each plot come a moment after its request, in WebKit up to a second
+    until(page, """() => [...document.querySelectorAll('.ps-pop[data-pop="wait"] .ps-pop-text')]
+        .map(e => /waiting for another score/.test(e.textContent) ? 'queued' : 'computing').sort().join() === 'computing,computing,queued,queued'""")
     _finish(page, 0)
     until(page, "() => window.__ctls.length === 3")
     _finish(page, 1)

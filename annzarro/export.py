@@ -27,6 +27,7 @@ used; 3 no browser, or it did not start; 4 a deadline passed.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -38,6 +39,7 @@ import sys
 import tempfile
 import time
 import urllib.parse
+import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -48,7 +50,7 @@ from annzarro.headless.errors import (EXIT_PANELS_FAILED, ExportError, ExportTim
                                       NoBrowserError)
 from annzarro.headless.recipe import (RECIPE_KEY, decode_view_payload, encode_view_payload, png_text,  # noqa: F401
                                       read_recipe, svg_recipe_text, view_from_link)
-from annzarro.utils import private_files
+from annzarro.utils import own_program, private_files
 
 __all__ = [
     "read_recipe",
@@ -140,8 +142,8 @@ class LocalServer:
                    ANNZARRO_REQUIRE_TOKEN=self.token, ANNZARRO_INSTANCE_ID=self.instance)
         out = None if self.verbose else subprocess.DEVNULL
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "annzarro.cli", "start", "--host", "127.0.0.1", "--port", str(self.port),
-             "--data-dir", str(self.data_dir), "--no-browser", "--auth-disabled"]
+            own_program.command("start", "--host", "127.0.0.1", "--port", str(self.port),
+                                "--data-dir", str(self.data_dir), "--no-browser", "--auth-disabled")
             + (["--config", str(self.config)] if self.config else []),
             env=env, stdout=out, stderr=subprocess.STDOUT if out is not None else None)
 
@@ -173,8 +175,15 @@ class LocalServer:
 
     def get(self, path: str, timeout: float = 30):
         request = urllib.request.Request(self.root + path, headers={"X-AnnZarro-Token": self.token})
-        with urllib.request.urlopen(request, timeout=timeout) as r:
-            return json.loads(r.read())
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as exc:           # in the server's own words, where it gives some
+            try:
+                words = json.loads(exc.read())["error"]
+            except (ValueError, KeyError, TypeError):
+                raise exc from None
+            raise ExportError(words) from exc
 
     def _stop(self):
         if self.proc is not None and self.proc.poll() is None:
@@ -309,14 +318,21 @@ def store_fingerprint(server: "LocalServer", dataset_path: str, budget_s: float 
     q = urllib.parse.quote(dataset_path, safe="")
     deadline = time.time() + budget_s
     while True:
-        body = server.get(f"/api/v1/data/fingerprint?dataset_path={q}&wait=10", timeout=40)
+        try:
+            body = server.get(f"/api/v1/data/fingerprint?dataset_path={q}&wait=10", timeout=40)
+        except ExportError as exc:          # not now, says the server: the storage does not answer yet
+            again = getattr(exc.__cause__, "headers", {}).get("Retry-After")
+            if not again or time.time() > deadline:
+                raise
+            time.sleep(min(float(again), max(0.0, deadline - time.time())))
+            continue
         if body.get("status") == "ready" or time.time() > deadline:
             return body
 
 
 def compare(saved: Optional[Dict[str, Any]], current: Optional[Dict[str, Any]]) -> str:
     """'unknown', 'same', 'fields' or 'different' (as static/js/utils/view-store.js)."""
-    if not saved or not current or saved.get("v") != current.get("v"):
+    if not saved or not isinstance(saved, dict) or not current or saved.get("v") != current.get("v"):
         return "unknown"
     if (saved.get("n_obs"), saved.get("n_var")) != (current.get("n_obs"), current.get("n_var")):
         return "different"
@@ -327,10 +343,50 @@ def compare(saved: Optional[Dict[str, Any]], current: Optional[Dict[str, Any]]) 
     return "same"
 
 
+def other_cells_note(saved: Dict[str, Any], current: Dict[str, Any]) -> str:
+    """What to say of a set drawn from other cells or genes than it was saved on."""
+    was, now = ([fp.get("n_obs"), fp.get("n_var")] for fp in (saved, current))
+    if was == now or not all(isinstance(n, int) for n in was + now):
+        return "Note: this panel set was saved on a dataset of other cells or genes than this one has."
+    return (f"Note: this panel set was saved on a dataset of {was[0]:,} cells and {was[1]:,} genes; "
+            f"this one has {now[0]:,} cells and {now[1]:,} genes.")
+
+
+def names_note(saved: Optional[Dict[str, Any]], level: str) -> str:
+    """What to say of a view saved before its dataset's names were known ('' when they were): it is not one that was compared."""
+    if level not in ("same", "fields") or not saved or saved.get("data"):
+        return ""
+    return "Note: this view does not record the names of its cells and genes; only how many there are was compared."
+
+
+def _recorded_options(P, recorded: Dict[str, Any], given, log):
+    """``given`` (the command line), filled in from the export a figure's recipe records; a value that cannot be taken is left out."""
+    values = {name: getattr(given, name) for name in ("scale", "width", "height", "background")}
+    if "width" not in recorded:          # a recipe without a recorded export
+        return given
+    # "shown" is the plot as it stood on a screen: the page records no true size for it
+    for name in () if recorded.get("how") == "shown" else ("scale", "width", "height"):
+        # an SVG of an older version records 1 whatever its Scale was
+        if values[name] is None and not (name == "scale" and recorded.get("format") == "svg" and recorded.get(name) == 1):
+            value = recorded.get(name)          # from a file that may come from anyone
+            try:
+                P.ExportOptions(**{**values, name: value})
+            except (InputError, OverflowError):          # OverflowError: a number too long for the refusal's own words
+                with contextlib.suppress(InputError, OverflowError):
+                    P.ExportOptions(**{name: value})          # sound by itself
+                    log(f"The figure's own {name} {value:g} does not fit the rest of this export and is not taken.")
+                continue
+            values[name] = value
+    if values["background"] is None:     # the recipe says "transparent" only when the figure was
+        values["background"] = "transparent" if recorded.get("transparent") is True else "opaque"
+    return P.ExportOptions(**values)
+
+
 def _texture_problems(document: Dict[str, Any], selected, options, limit: int) -> List[str]:
     """Panels whose export would be wider or taller than the drawing context allows, with the numbers.
 
-    Known sizes only: an override, or the panel's own ``exportWidth``/``exportHeight`` with its ``scaleExport``.
+    Known sizes only: an override, or the panel's own ``exportWidth``/``exportHeight`` with its ``scaleExport``. A Count Plot
+    and a Cell-Gene Plot keep theirs under ``look``, the scale as ``export2x``.
     """
     view = document.get("view") if isinstance(document.get("view"), dict) else {}
     layout = view.get("layout") if isinstance(view.get("layout"), dict) else {}
@@ -338,7 +394,9 @@ def _texture_problems(document: Dict[str, Any], selected, options, limit: int) -
     out = []
     for panel in selected:
         config = configs.get(panel.id) if isinstance(configs.get(panel.id), dict) else {}
-        scale = options.scale if options.scale is not None else (2 if config.get("scaleExport") is True else 1)
+        config = config["look"] if isinstance(config.get("look"), dict) else config
+        twice = config.get("scaleExport") is True or config.get("export2x") is True
+        scale = options.scale if options.scale is not None else (2 if twice else 1)
         for name, override, own in (("width", options.width, config.get("exportWidth")),
                                     ("height", options.height, config.get("exportHeight"))):
             size = override if override is not None else own
@@ -422,6 +480,11 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
     if not selected:
         raise InputError("There is no plot to export in this panel set.\n" + P.panels_sentence(available))
     options = P.ExportOptions(width=width, height=height, scale=scale, background=background)
+    # --from: the recipe is of one plot, so what it records is for that plot alone
+    own = _recorded_options(P, resolved.export, options, log)
+
+    def options_of(panel):
+        return own if panel.id == resolved.panel else options
     kinds = P.parse_formats(formats)
     files = P.plan_outputs(selected, kinds, out, no_clobber=not overwrite, formats_given=formats is not None)
     kinds = list(dict.fromkeys(fmt for _, fmt, _ in files))       # a file name's extension may set the format
@@ -438,6 +501,9 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
     with LocalServer(data_dir, verbose=verbose, config=config) as server:
         # the figure's recipe carries the store's full fingerprint: let the server finish hashing the names first
         identity = store_fingerprint(server, dataset_path, timeout)
+        numbered = server.get(f"/api/v1/data/dataset_structure?dataset_path={urllib.parse.quote(dataset_path, safe='')}").get("numbered")
+        if numbered:
+            log("Note: " + numbered["message"])
         with Driver(program, server.root, server.token, timeout=timeout, deadline=deadline, gpu=gpu,
                     sandbox=sandbox, log=log, init_script=_page_script, base_window=_base_window) as driver:
             result.browser = {"product": driver.product, "path": program.path, "source": program.source,
@@ -459,7 +525,7 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
                 raise NoBrowserError("this browser has no WebGL; try another with --browser PATH")
             limit = int(opened.webgl.get("maxTexture") or 0)
             if limit:
-                problems = _texture_problems(resolved.document, selected, options, limit)
+                problems = [line for panel in selected for line in _texture_problems(resolved.document, [panel], options_of(panel), limit)]
                 if problems:
                     raise InputError(f"This browser cannot draw an image larger than {limit} pixels a side:\n  "
                                      + "\n  ".join(problems) + "\nLower the size or the scale (--width, --height, --scale).")
@@ -470,6 +536,13 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
                 log("Note: the store has the same cells and genes as when the view was saved, but other fields.")
             elif level == "unknown":
                 log("Note: this view records no store fingerprint (saved before v0.4.1); the store is not checked.")
+            elif level == "different":
+                log(other_cells_note(saved, identity["fingerprint"]))
+            if names_note(saved, level):
+                log(names_note(saved, level))
+            if opened.names_aside:
+                log("Note: the names and colors given to groups by hand were not used: the set does not say for certain that it was made on this "
+                    "dataset. A set saved in the dataset keeps them.")
             page_uses = {p.get("id"): p.get("uses") or [] for p in opened.plots if isinstance(p, dict)}
             by_panel: Dict[str, list] = {}
             for entry in files:
@@ -484,7 +557,8 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
                     result.failed.append({"panel": panel.id, "reason": str(why)})
                     log(f"[{index}/{len(selected)}] {label} failed: {why}")
 
-                size = driver.size_of(panel.id, options.as_page())
+                chosen = options_of(panel)
+                size = asked = driver.size_of(panel.id, chosen.as_page())
                 if size.get("width"):
                     driver.set_window(size["width"], size["height"])
                 staged = driver.stage(panel.id, size)
@@ -503,23 +577,28 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
                         if state.get("state") == "question" and not yes and not state.get("noYes"):
                             why += " (pass --yes to answer yes)"
                         return fail(why)
-                    images = driver.export(panel.id, kinds, options.as_page())
+                    images = driver.export(panel.id, kinds, chosen.as_page())
                     if images.get("refused"):
                         driver.clear_cache()
-                        images = driver.export(panel.id, kinds, options.as_page())
+                        images = driver.export(panel.id, kinds, chosen.as_page())
                     if images.get("refused") or images.get("error"):
                         return fail(str(images.get("refused") or images.get("error")))
-                    sizes = []
+                    sizes, taller = [], ""
                     for _, fmt, path in by_panel[panel.id]:
                         data = image_bytes(images[fmt], fmt)
                         _write_atomic(path, data)
                         size = image_size(data, fmt)
                         result.written.append(WrittenFile(panel.id, panel.title, panel.type, fmt, str(path),
                                                           size[0] if size else None, size[1] if size else None,
-                                                          scale, state.get("coverage"), list(page_uses.get(panel.id, panel.uses)),
+                                                          chosen.scale, state.get("coverage"), list(page_uses.get(panel.id, panel.uses)),
                                                           round(time.time() - started, 2), images.get("drawn"), images.get("why")))
                         sizes.append(f"{size[0]} x {size[1]} {fmt}" if size else fmt)
+                        high = round((asked.get("height") or 0) * (1 if fmt == "svg" else asked.get("scale") or 1))       # an SVG has no pixels to sharpen
+                        if size and high and size[1] > high + 1 and not taller:
+                            taller = f"Note: {label} is {size[1]} pixels high, not {high}: it holds its whole legend."
                     log(f"[{index}/{len(selected)}] {label} ... " + ", ".join(sizes))
+                    if taller:
+                        log(taller)
                     if images.get("drawn") == "twice":
                         log(f"{panel.id}: drawn twice ({images.get('why') or 'no reason given'})")
                 finally:

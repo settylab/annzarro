@@ -9,7 +9,7 @@ import path from "node:path";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const js = p => pathToFileURL(path.resolve(__dirname, "../../../static/js", p)).href;
-const { normalMax, drawPathFor } = await import(js("panels/plot-utilities/large-plot-controls.js"));
+const { normalMax, drawPathFor, largeFilterTag } = await import(js("panels/plot-utilities/large-plot-controls.js"));
 const { largePlotTag, normalPlotTag } = await import(js("panels/plot-utilities/large-plot.js"));
 const { drawModeHelp, AESTHETICS_KINDS } = await import(js("panels/plot-utilities/aesthetics-kinds.js"));
 const { fieldsOf } = await import(js("panels/plot-utilities/options-schema.js"));
@@ -79,4 +79,11 @@ test("the four tags: normal, large with the choice offered, held by the ceiling,
   assert.deepEqual(memory.pop.actions.map(a => a[0]), ["try-normal", "subset-regular"]);
   const off = largePlotTag(3e6, {}, { defaults: { ...D, NORMAL_PLOT_MAX_POINTS: 0 } });
   assert.deepEqual(off.pop.actions.map(a => a[0]), ["subset-regular"], "with the choice off no action is added");
+});
+
+test("the tag of a filter that is not applied: a refused file gives the same reason, and the way out is in it", () => {
+  const tag = largeFilterTag(1e6 + 1, D);
+  assert.equal(tag.text, "Table filter not applied: large plot");
+  assert.ok(tag.title.startsWith(tag.text) && tag.title === tag.pop.text);
+  assert.deepEqual(tag.pop.actions.map(a => a[0]), ["table-filter-off", "subset-regular"]);
 });

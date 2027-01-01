@@ -104,12 +104,12 @@ test('a level\'s own color from the reply wins over the palette', () => {
     assert.equal(traceOf(f, 1).marker.color, LEVELS[1]);
 });
 
-test('a share is drawn as the model computes it, as a fraction axis (ticks to two decimals, no % sign); stacked means are never added', () => {
+test('a share is drawn as the model computes it, as a fraction axis (no % sign); stacked means are never added', () => {
     const { config, table } = fixture({ value: { kind: 'share', of: 'x' }, measure: undefined });
     const share = M.shareValues(table, 'x');
     const f = D.countFigure(config, table, opts());
     assert.equal(f.layout.yaxis.title.text, 'Share of x');
-    assert.equal(f.layout.yaxis.tickformat, '.2~f');
+    assert.deepEqual([f.layout.yaxis.tickformat, f.layout.yaxis.exponentformat], [undefined, 'none']);
     f.data.forEach((t, i) => t.y.forEach((y, l) => assert.equal(y, share[l * table.stride[0] + levelOf(f, i) * table.stride[1]])));
     const m = fixture({ value: { kind: 'measure' } });
     const g = D.countFigure(m.config, m.table, opts());
@@ -297,7 +297,7 @@ test('a heatmap of shares by its row, column or total is the model\'s share', ()
         const share = M.shareValues(table, of);
         const rows = [0, 1].map((yl) => [0, 1, 2].map((xl) => share[xl * table.stride[0] + yl * table.stride[1]]));
         assert.deepEqual(f.data[0].z, rows.map((r) => r.map((v) => (Number.isNaN(v) ? null : v))), of);
-        assert.equal(f.data[0].colorbar.tickformat, '.2~f');
+        assert.deepEqual([f.data[0].colorbar.tickformat, f.data[0].colorbar.exponentformat], [undefined, 'none']);
     }
 });
 

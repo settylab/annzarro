@@ -20,6 +20,7 @@
 /** The 401 body's markers for "this request needs a login". */
 const LOGIN_REQUIRED_REASON = 'login_required';
 const LOGIN_REQUIRED_ERROR = 'Authentication required';
+const WORD_MS = 300;
 
 /**
  * Whether a response says the login is gone (and not some other 401).
@@ -77,11 +78,17 @@ export function installSessionExpiryHandler({ win = globalThis, root = '', curre
     const originalFetch = win.fetch.bind(win);
     const go = navigate || (url => win.location.assign(url));
     let redirecting = false;
+    // a tab covered after a sign-out in another one (page-return.js) stays as it is: its user may sign in again there
+    const covered = () => !!win.document?.documentElement?.classList.contains('page-away');
 
     win.fetch = async function annzarroFetch(input, init) {
+        const away = covered();
         const response = await originalFetch(input, init);
-        if (!redirecting && await isLoginRequired(response)) {
+        if (!redirecting && await isLoginRequired(response) && !away && !covered()) {
             redirecting = true;
+            // the word of the sign-out can come a moment after the first refusal
+            await new Promise((done) => { setTimeout(done, WORD_MS); });
+            if (covered()) { redirecting = false; return response; }
             let returnUrl = win.location.href;
             try {
                 returnUrl = (await currentViewUrl()) || returnUrl;

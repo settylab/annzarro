@@ -19,6 +19,8 @@ export const SWARM_WORDS = Object.freeze({
     crowded: (kind, n) => (kind === 'genes'
         ? `${n} genes share each group's slot. Split them into sections, show a section as one row, or use Group, over cells.`
         : `${n} groups share each gene's slot. Turn groups off in the grouping, untick groups in Choose levels, or use Gene, over cells.`),
+    /** The outliers a Box Plot does not draw, as the line of an image, which has no strip. */
+    outliersLeft: (n, boxes) => `${n.toLocaleString('en-US')} ${n === 1 ? 'outlier' : 'outliers'} not drawn; ${boxes === 1 ? 'the box counts' : 'the boxes count'} all`,
     sampled: (s) => `This plot draws ${fmt(s.drawn)} of ${fmt(s.held)} cells: at most ${fmt(s.most)} per swarm, picked at random with a fixed seed. Smaller groups are drawn whole. Median lines, boxes and violins use every cell.`,
     noValuesTag: 'Swarm not drawn',
     noValues: 'The values are not loaded; Box and Violin are drawn from summaries.',

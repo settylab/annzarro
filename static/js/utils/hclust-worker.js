@@ -1,6 +1,6 @@
 // The clustering worker: one message in ({id, values, rows, cols, linkage, distance, maxRows}), one message out
 // ({id, result} or {id, error}). The arrays of the result are transferred, not copied. See hclust.js.
-import { clusterRows } from "./hclust.js";
+import { clusterRows } from "./hclust-rows.js";
 
 self.onmessage = ({ data }) => {
   const { id, values, rows, cols, linkage, distance, maxRows } = data;

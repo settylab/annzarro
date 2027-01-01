@@ -91,10 +91,10 @@ export function gateState(status) {
     switch (status.state) {
         case 'ask': return { state: 'ask', gate };
         case 'refused':
-            return { state: 'refused', gate, message: status.reason === 'memory'
+            return { state: 'refused', gate, message: status.said || status.reason === 'score' ? status.detail : status.reason === 'memory'
                 ? `Not enough browser memory to build the table.${status.detail ? ` ${status.detail}` : ''}`
                 : `The table is too large to build here${status.rows ? ` (${Number(status.rows).toLocaleString('en-US')} rows)` : ''}. Open it to score its genes.` };
-        case 'failed': return { state: 'failed', gate, message: status.reason || 'the table could not be built' };
+        case 'failed': return { state: 'failed', gate, message: (status.reason === 'score' ? status.detail : status.reason) || 'the table could not be built' };
         case 'cycle': return { state: 'cycle', gate, cycle: status.cycle || [], cycleKinds: status.cycleKinds || [] };
         default: return { state: 'building', gate };      // waiting, building, opening, idle
     }
@@ -106,7 +106,7 @@ export function gateState(status) {
  * @param {(panel: Object) => boolean} host.active - the panel is open
  * @param {() => ArrayLike<string>} host.geneNames - the dataset's genes, in row order
  * @param {() => boolean} [host.off] - gene scores are turned off here
- * @param {Object} [host.resolver] - the table resolver: `need(id, dependant)`, `accept(id)`, `cancel(id)`, `retry(id)`,
+ * @param {Object} [host.resolver] - the table resolver: `need(id, dependant)`, `gate(id)`, `accept(id)`, `cancel(id)`, `retry(id)`,
  *   `cycleOf(id)` (the ids on a cycle through the table, or null)
  */
 export function createSourceAdapter({ panel, active, geneNames, off = () => false, resolver = null }) {
@@ -127,7 +127,10 @@ export function createSourceAdapter({ panel, active, geneNames, off = () => fals
         if (cycle) return gateState({ state: 'cycle', cycle: cycle.map(titleOf), cycleKinds: cycle.map(kindOf) });
         // only whether the rows can be read: a gate is asked on every read of a dependant, the rows when they change
         const rows = tableSelectionStatus(p, { open: active(p) }).status;
-        if (rows === 'waiting') return gateState({ state: 'waiting', reason: 'opening' });
+        if (rows === 'waiting') {
+            const held = resolver && resolver.gate ? resolver.gate(id) : null;        // an open one says why when it is refused or failed
+            return gateState(['refused', 'failed'].includes(held && held.state) ? held : { state: 'waiting', reason: 'opening' });
+        }
         if (rows === 'open' || rows === 'closed') return null;
         // a closed table with no rows kept (restored from a link or a panel set, or built for other cells): the
         // resolver builds its filter in the background when it may

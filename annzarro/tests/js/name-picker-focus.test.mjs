@@ -54,3 +54,24 @@ test('focus changes show in a focused box whose menu is closed, not while typing
     picker.setValue('Actb');
     assert.equal(input.value, 'Actb');
 });
+
+test('the press that takes the name keeps the caret of its end away; one into a name being typed does not', () => {
+    const wrapper = fakeEl(doc, 'div'), input = fakeEl(doc, 'input');
+    wrapper.appendChild(input);
+    const picker = mountNamePicker({ input, noun: 'gene', search: async () => ({ matches: [], truncated: false }), onPick() {} });
+    const press = (button = 0) => {
+        let kept = false;
+        input.fire('mousedown', { button });
+        if (doc.activeElement !== input) input.focus();
+        input.fire('mouseup', { preventDefault() { kept = true; } });
+        input.fire('click');
+        return kept;
+    };
+    doc.activeElement = null;
+    assert.equal(press(), true, 'the field was not in use');
+    assert.equal(press(), false, 'it is being typed in');
+    picker.close();
+    assert.equal(press(), true, 'a name was chosen, and the field kept the focus');
+    picker.close();
+    assert.equal(press(1), false, 'the middle button may paste as it comes up');
+});

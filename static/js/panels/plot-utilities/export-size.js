@@ -73,11 +73,11 @@ export function exportSizeActions({ el, ctx, panelId, config, style, write, limi
         const now = size();
         return now ? ctx.copyImage(atSize(style(), now), ON_SCREEN) : settledSize(gd).then((s) => ctx.copyImage(atSize(style(), s), ON_SCREEN));
     };
-    const copyNow = ctx.copyImage ? register(panelId, onScreen) : null;
+    const copyNow = ctx.copyImage ? register(panelId, onScreen, graph, () => JSON.stringify(atSize(style(), { width: 0, height: 0 }))) : null;
     const button = (text, id, title, click) => el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-copy-btn', id: ctx.ids && id ? `${id}-${panelId}` : null, title, on: { click } }, text);
     const copyBtn = copyNow ? el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-copy-btn', id: ctx.ids ? `copy-to-clipboard-${panelId}` : null,
         title: hint.title, 'aria-keyshortcuts': hint.keys, on: { click: copyNow } }, 'Copy at size on screen') : null;
-    const copyAtExportBtn = copyNow ? button('Copy at export size', 'copy-at-export-size', 'Copy the plot as an image at the Width and Height set below', copyNow.other(() => ctx.copyImage(style()))) : null;
+    const copyAtExportBtn = copyNow ? button('Copy at export size', 'copy-at-export-size', 'Copy the plot as an image at the Width and Height set below', copyNow.other(() => ctx.copyImage(style()), () => JSON.stringify(style()))) : null;
     const clamp = (field, v) => { const l = limits(field) || {}; return Math.min(l.max ?? Infinity, Math.max(l.min ?? 0, v)); };
     const use = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-use-screen-size', id: ctx.ids ? `use-screen-size-${panelId}` : null,
         title: 'Set Width and Height to the size this plot has on screen now. They stay as they are when the plot is resized.',

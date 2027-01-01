@@ -11,10 +11,13 @@ import os
 import threading
 import time
 
+import anndata as ad
 import numpy as np
+import pandas as pd
 import pytest
+import zarr
 
-from annzarro.core import cell_groups as cg
+from annzarro.core import axis_marks, cell_groups as cg
 from annzarro.core import freshness
 from annzarro.core import subset as cell_subset
 from annzarro.core import zarr_reader
@@ -26,6 +29,8 @@ from annzarro.core import get_reader
 from annzarro.core import group_features as gf
 from annzarro.tests.server.test_cell_groups_route import (CELL_TYPE, GENE1, N, SUBSET, data, ds, grouping, layout,
                                                           parse, post, run)
+
+PAST_THE_LISTING = {"use_consolidated": False} if int(zarr.__version__.split(".")[0]) >= 3 else {}     # zarr 2 opens so as it is
 
 __all__ = ["data", "layout"]          # fixtures, imported for pytest
 
@@ -214,6 +219,49 @@ def test_another_subset_or_another_recipe_misses(client, layout, resolves):
         frames, _ = run(client, layout, body)
         assert frames[0]["codes"] == "miss", body
     assert run(client, layout, base)[0][0]["codes"] == "hit"
+
+
+@pytest.mark.parametrize("fmt", [2, 3])
+def test_a_part_whose_column_was_written_over_has_the_groups_and_the_names_of_its_new_cells(tmp_path, fmt):
+    """As many cells as before, others: the table shows the new ones, so neither the grouping nor a name found among them may be of the old."""
+    if fmt == 3 and int(zarr.__version__.split(".")[0]) < 3:
+        pytest.skip("needs zarr >= 3")
+    old, new, letters = np.tile([0, 1, 2], 20), np.tile([1, 2, 0], 20), np.array(["a", "b", "c"])
+    path = str(tmp_path / "part.zarr")
+    x = ad.AnnData(np.ones((60, 2), "f4"), obs=pd.DataFrame({"number": old.astype("f8"), "kind": pd.Categorical(letters[old])}, index=[f"c{i:02d}" for i in range(60)]))
+    with ad.settings.override(zarr_write_format=fmt):
+        x.write_zarr(path)
+    ours = create_app({"TESTING": True, "host": "127.0.0.1", "data_dir": str(tmp_path), "log_file": str(tmp_path / "part.log")}).test_client()
+    part = json.dumps({"n": None, "seed": 0, "where": [{"col": "number", "op": "==", "value": 1}]})
+
+    def asked():
+        got = ours.post("/api/v1/data/cell_groups", query_string={"dataset_path": path},
+                        json={"shape": "grouping", "subset": part, "partitionings": [{"source": {"type": "obs", "key": "kind"}}]}).get_data()
+        levels = next(json.loads(line) for line in got.split(b"\n") if b'"result"' in line)["partitionings"][0]["levels"]
+        table = ours.get("/api/v1/data/obs", query_string={"dataset_path": path, "columns": "kind", "subset": part, "format": "json"}).get_json()
+        return {level["id"]: level["n"] for level in levels if level["n"]}, set(table["data"]["kind"])
+
+    def found():
+        hits = ours.get("/api/v1/data/names", query_string={"dataset_path": path, "entity": "cells", "q": "c0", "subset": part, "limit": 9}).get_json()["matches"]
+        shown = ours.get("/api/v1/data/obs", query_string={"dataset_path": path, "columns": "_index", "subset": part, "format": "json"}).get_json()["data"]["_index"]
+        return [hit["name"] for hit in hits], [shown[hit["index"]] for hit in hits]
+    assert asked() == ({"c:b": 20}, {"b"}) and found() == (["c01", "c04", "c07"],) * 2
+    zarr.open_group(path, mode="r+", **PAST_THE_LISTING)["obs/number"][...] = new.astype("f8")
+    axis_marks._looks.clear()                       # a look is kept for a moment
+    assert asked()[1] == {"a"}, "the case: the table shows the new cells"
+    assert found() == (["c00", "c03", "c06", "c09"],) * 2, "a name found is the one of its row"
+    assert asked()[0] == {"c:a": 20}
+    zarr.open_group(path, mode="r+", **PAST_THE_LISTING)["obs/number"][...] = (np.arange(60) < 5).astype("f8")      # and fewer of them
+    axis_marks._looks.clear()
+    assert found() == (["c00", "c01", "c02", "c03", "c04"],) * 2 and asked()[0] == {"c:a": 2, "c:b": 2, "c:c": 1}
+
+
+def test_what_is_kept_of_a_resolved_part_has_the_name_of_the_files_it_was_resolved_from(monkeypatch):
+    """Written over between the two looks: the old rows may not be kept under the name of the new ones."""
+    monkeypatch.setattr(axis_marks, "columns", lambda *_args: "new")
+    spec = cell_subset.parse_spec('{"n":null,"seed":0,"where":[{"col":"number","op":"==","value":1}]}')
+    old = cell_subset.Subset("a store", spec, np.arange(3), {}, files="old")
+    assert cell_subset.kept_as("a store", old) == f"{spec.key()}@old" != cell_subset.kept_as("a store", spec.key()) == f"{spec.key()}@new"
 
 
 def test_a_label_or_the_codes_wanted_change_nothing(client, layout, resolves):

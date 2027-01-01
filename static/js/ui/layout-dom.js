@@ -225,7 +225,8 @@ export function panelWrapper(container, before, height) {
 /**
  * One listener for every split handle, wired on `root` once. A press on a handle between two panes moves those two: their
  * combined share stays, every other pane keeps its share and its pixels. The travel is clamped so neither pane goes under
- * the minimum (a pane already under it is not shrunk further, and may grow).
+ * the minimum (a pane already under it is not shrunk further, and may grow). A pane goes no lower than its content either:
+ * the shares kept are those the panes stand at, and the ones from before where nothing moved.
  * @param {Document|HTMLElement} root
  */
 export function installSplitDrag(root) {
@@ -242,22 +243,29 @@ export function installSplitDrag(root) {
         const floor = row ? MIN_PANE_ROW_PX : MIN_PANE_STACK_PX;
         const a0 = size(before);
         const b0 = size(after);
-        const pair = shareOf(before) + shareOf(after);
+        const shares = [shareOf(before), shareOf(after)];
+        const pair = shares[0] + shares[1];
         const from = row ? down.clientX : down.clientY;
         handle.classList.add('dragging');
         const move = (e) => {
             e.preventDefault();
             const travel = Math.min(b0 - Math.min(floor, b0), Math.max(Math.min(floor, a0) - a0, (row ? e.clientX : e.clientY) - from));
             const first = pair * (a0 + travel) / (a0 + b0);
-            for (const [pane, share] of [[before, first], [after, pair - first]]) {
-                pane.style.flex = `${share}`;
-                pane.dataset.flexPercentage = share;
-            }
+            before.style.flex = `${first}`;
+            after.style.flex = `${pair - first}`;
+            const a = size(before);
+            const b = size(after);
+            let kept = first;
+            if (a === a0 && b === b0) kept = shares[0];
+            else if (Math.abs(a - a0 - travel) > 1) kept = pair * a / (a + b);
+            before.dataset.flexPercentage = kept;
+            after.dataset.flexPercentage = kept === shares[0] ? shares[1] : pair - kept;
         };
         const up = () => {
             document.removeEventListener('mousemove', move);
             document.removeEventListener('mouseup', up);
             handle.classList.remove('dragging');
+            for (const pane of [before, after]) pane.style.flex = `${shareOf(pane)}`;
         };
         document.addEventListener('mousemove', move);
         document.addEventListener('mouseup', up);

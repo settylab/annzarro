@@ -67,6 +67,7 @@ from ...core import cell_grid, cell_groups, gene_moments, gene_score, get_reader
 from ...core import cost_limits, group_boxes, group_boxes_groups, group_boxes_points, group_cache, group_features
 from ...core import subset as cell_subset
 from . import compute_stream, data_routes
+from ...core.user_error import client_text
 
 logger = logging.getLogger(__name__)
 
@@ -266,7 +267,7 @@ def _error_frame(exc):
         logger.warning("Read timed out: %s", exc)
         return {"type": "error", "reason": "remote_timeout", "message": "Timed out reading the dataset"}
     logger.exception("Cell groups failed")
-    return {"type": "error", "reason": "read_failed", "message": "Failed to read the dataset"}
+    return {"type": "error", "reason": "read_failed", "message": client_text(exc, "Failed to read the dataset")}
 
 
 class _Job:

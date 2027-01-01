@@ -17,11 +17,15 @@ and the field names). What must hold:
 import os
 import shutil
 
+import anndata as ad
 import numpy as np
+import pandas as pd
 import pytest
+import zarr
 
-from annzarro.core import fingerprint, get_reader
+from annzarro.core import axis_marks, dataset_panel_sets, fingerprint, freshness, get_reader, zarr_reader
 from annzarro.tests import zarr_compat
+from annzarro.tests.core.panel_sets_store import ZARR3, sample_set
 from annzarro.tests.zarr_compat import (ZARR_V3, NEW_FORMAT, consolidate, copy_node, drop_consolidated,
                                         open_group, require_group, set_attrs, write_strings)
 
@@ -228,6 +232,70 @@ def test_a_rewritten_store_is_recomputed(tmp_path):
     os.utime(store / "obs", ns=(1, 1))
     second = fingerprint.get(reader, str(store), wait=10)["fingerprint"]
     assert second["cells"] != first["cells"]
+
+
+def _rename_in_place(path):
+    """Another program writes the cells' names over the ones there: no document moves, and no folder."""
+    names = zarr.open_group(path, mode="r+", use_consolidated=False)["obs/_index"]
+    names = names["values"] if isinstance(names, zarr.Group) else names
+    names[:] = np.asarray(names[:])[::-1]
+
+
+@pytest.mark.skipif(not ZARR3, reason="opens the store with zarr 3's API")
+@pytest.mark.parametrize("then", ["asked again", "asked after a restart", "a panel set is saved first"])
+@pytest.mark.parametrize("fmt", [2, 3])
+def test_names_written_in_place_are_other_cells(tmp_path, monkeypatch, fmt, then):
+    """Asked at once: a link that is shared now is kept for longer than any look at the files is."""
+    obs = pd.DataFrame(index=[f"cell{i:02d}" for i in range(30)])
+    path = str(tmp_path / "d.zarr")
+    with ad.settings.override(zarr_write_format=fmt):
+        ad.AnnData(np.ones((30, 4), dtype=np.float32), obs=obs).write_zarr(path)
+    monkeypatch.setattr(axis_marks, "KEEP_S", 3600.0)
+    before = fingerprint.get(get_reader(path), path, wait=60)["fingerprint"]
+    kept = freshness.store_fingerprint(path)
+    _rename_in_place(path)
+    assert freshness.store_fingerprint(path) == kept, "the case: nothing but the names' own file moved"
+    if then == "asked after a restart":
+        fingerprint.forget()
+    elif then == "a panel set is saved first":
+        dataset_panel_sets.save_set(path, "A", sample_set())
+    zarr_reader.clear_cache()
+    after = fingerprint.get(get_reader(path), path, wait=60)["fingerprint"]
+    assert after["cells"] != before["cells"] and after["genes"] == before["genes"] and after["data"] != before["data"]
+    _rename_in_place(path)
+    zarr_reader.clear_cache()
+    assert fingerprint.get(get_reader(path), path, wait=60)["fingerprint"]["cells"] == before["cells"]
+
+
+@pytest.mark.skipif(not ZARR3, reason="opens the store with zarr 3's API")
+def test_names_written_while_a_panel_set_is_saved_are_not_taken_for_the_ones_before(tmp_path, monkeypatch):
+    path = str(tmp_path / "d.zarr")
+    ad.AnnData(np.ones((30, 4), dtype=np.float32), obs=pd.DataFrame(index=[f"cell{i:02d}" for i in range(30)])).write_zarr(path)
+    before = fingerprint.get(get_reader(path), path, wait=60)["fingerprint"]
+    known = dataset_panel_sets._known_fingerprint
+    monkeypatch.setattr(axis_marks, "KEEP_S", 3600.0)
+    monkeypatch.setattr(dataset_panel_sets, "_known_fingerprint", lambda path: (known(path), _rename_in_place(path))[0])
+    dataset_panel_sets.save_set(path, "A", sample_set())
+    zarr_reader.clear_cache()
+    assert fingerprint.get(get_reader(path), path, wait=60)["fingerprint"]["cells"] != before["cells"]
+
+
+@pytest.mark.skipif(not ZARR3, reason="opens the store with zarr 3's API")
+def test_another_file_with_the_times_of_the_one_before_is_other_cells(tmp_path):
+    """As a copy leaves it that keeps the times: folder, documents and names' files all say the old ones."""
+    stores = [str(tmp_path / name) for name in ("d.zarr", "next.zarr")]
+    for path, word in zip(stores, ("cell", "nova")):
+        ad.AnnData(np.ones((30, 4), dtype=np.float32), obs=pd.DataFrame(index=[f"{word}{i:02d}" for i in range(30)])).write_zarr(path)
+        for folder, _, files in os.walk(path, topdown=False):
+            for one in [os.path.join(folder, name) for name in files] + [folder]:
+                os.utime(one, (1_700_000_000, 1_700_000_000))
+    path = stores[0]
+    before, kept = fingerprint.get(get_reader(path), path, wait=60)["fingerprint"], freshness.store_fingerprint(path)
+    shutil.rmtree(path)
+    os.rename(stores[1], path)
+    assert freshness.store_fingerprint(path) == kept, "the case: the folder and its documents say what they said"
+    zarr_reader.clear_cache()
+    assert fingerprint.get(get_reader(path), path, wait=60)["fingerprint"]["cells"] != before["cells"]
 
 
 def test_pending_never_blocks_and_has_the_metadata_tier(tmp_path, monkeypatch):

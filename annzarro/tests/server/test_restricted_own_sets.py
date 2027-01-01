@@ -18,8 +18,8 @@ def document(name, path):
             "panels": [{"title": path, "json": json.dumps({"a": path})}], "ü": f"ü {path}"}
 
 
-def saved(client, path, name="mine"):
-    assert client.post(S + "save", json=document(name, path)).status_code == 200
+def saved(client, path, name="mine", **more):
+    assert client.post(S + "save", json={**document(name, path), **more}).status_code == 200
 
 
 def after_save(*steps):
@@ -134,7 +134,7 @@ def test_a_set_an_administrator_wrote_over_is_cut_and_a_renamed_one_is_not(hoste
     for name in ("edited", "renamed"):
         saved(bob, text, name)
     doc = alice.get(S + "load", query_string={"name": "edited"}).get_json()
-    assert alice.post(S + "save", json={**doc, "note": text}).status_code == 200
+    assert alice.post(S + "save", json={**doc, "note": text, "overwrite": True}).status_code == 200
     assert alice.post(S + "rename", json={"old_name": "renamed", "new_name": "new name"}).status_code == 200
     got = bob.get(S + "load", query_string={"name": "edited"}).get_json()
     assert got["owner"] == "bob" and got["note"] == "q" and got["panels"][0]["title"] == "q"
@@ -159,7 +159,7 @@ def test_a_set_from_before_stays_cut_until_it_is_saved_again(hosted):  # noqa: F
     with open(os.path.join(folder, "old.json"), "w") as f:
         json.dump({**document("old", text), "owner": "bob"}, f)
     none_names_a_folder(hosted, replies_about(bob, "old"))
-    saved(bob, text, "old")
+    saved(bob, text, "old", overwrite=True)
     assert bob.get(S + "load", query_string={"name": "old"}).get_json()["panels"][0]["title"] == text
 
 
@@ -186,7 +186,7 @@ def test_a_set_changed_by_a_version_that_knows_no_writer_is_cut(hosted, monkeypa
         with open(os.path.join(folder, "mine.json"), "w") as f:
             json.dump(changed, f)
     else:
-        as_before(monkeypatch, lambda: alice.post(S + "save", json=changed) if how == "save" else upload(alice, changed, overwrite="true"))
+        as_before(monkeypatch, lambda: alice.post(S + "save", json={**changed, "overwrite": True}) if how == "save" else upload(alice, changed, overwrite="true"))
     with open(os.path.join(folder, "mine.json")) as f:
         stored = json.load(f)
     assert stored["texts_by"] == note and hosted.data in stored["note"]       # the note is still there, and no longer counts
@@ -250,7 +250,7 @@ def test_a_set_written_before_the_user_was_restricted_is_cut(hosted):  # noqa: F
     # nor does a time the server took over from it come back as a text of his
     with open(os.path.join(clear(hosted), "mine.json"), "w") as f:
         json.dump({"name": "mine", "dataset": "in.zarr", "owner": "bob", "timestamp": text}, f)
-    saved(bob, "plain")
+    saved(bob, "plain", overwrite=True)
     assert bob.get(S + "load", query_string={"name": "mine"}).get_json()["created_at"] == "q"
 
 

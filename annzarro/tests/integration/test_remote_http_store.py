@@ -13,6 +13,7 @@ import functools
 import http.server
 import os
 import re
+import shutil
 import sys
 import threading
 import time
@@ -22,9 +23,10 @@ import pytest
 import scipy.sparse as sp
 import zarr
 
-from annzarro.core import remote
+from annzarro.core import remote, store_confine
 from annzarro.core.zarr_reader import ZarrReader
 from annzarro.server.core import create_app
+from annzarro.tests.server.test_refresh_names_unconsolidated import FIXTURES, without_a_listing
 
 pytest.importorskip("fsspec")
 pytest.importorskip("aiohttp")
@@ -123,6 +125,7 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
     /stall-all/<p>     accept the connection, then say nothing for STALL_S
     /stall-chunks/<p>  serve /<p>, but stall on chunk keys only: metadata
                        opens fine and the stall hits mid-read
+    /<how>-chunks/<p>  serve /<p>, but answer chunk keys with 500 or 403, or cut the connection in the middle of them
     /trickle/<p>       serve /<p>, but send chunk keys one byte every
                        TRICKLE_S: always inside the read timeout, so only an
                        overall deadline ends it; records a client hang-up
@@ -146,11 +149,27 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
             if _CHUNK_KEY.match(self.path.rsplit("/", 1)[-1]):
                 time.sleep(STALL_S)
                 return
+        failing = re.match("/(500|403|cut)-chunks(/.*)", self.path)
+        if failing:
+            how, self.path = failing.groups()
+            if _CHUNK_KEY.match(self.path.rsplit("/", 1)[-1]):
+                if how != "cut":
+                    return self.send_error(int(how))
+                self.send_response(200)
+                self.send_header("Content-Length", "1000")
+                self.end_headers()
+                self.wfile.write(b"cut")
+                self.close_connection = True
+                return
         if self.path.startswith("/trickle/"):
             self.path = self.path[len("/trickle"):]
             if _CHUNK_KEY.match(self.path.rsplit("/", 1)[-1]):
                 return self._trickle()
         super().do_GET()
+
+    def list_directory(self, path):
+        """A page of its files for every folder but that of parts.zarr: an object store has none."""
+        return self.send_error(404) if "/parts.zarr" in self.path else super().list_directory(path)
 
     def _trickle(self):
         with open(self.translate_path(self.path), "rb") as f:
@@ -175,6 +194,11 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
 def http_store(tmp_path_factory):
     root = tmp_path_factory.mktemp("served")
     _write_store(root / "toy.zarr")
+    shutil.copytree(root / "toy.zarr", root / "bare.zarr")
+    without_a_listing(str(root / "bare.zarr"))
+    if _ZARR_V3:
+        shutil.copytree(os.path.join(FIXTURES, "fixture_small_v3.zarr"), root / "parts.zarr")
+        without_a_listing(str(root / "parts.zarr"), full=True)
     handler = type("Handler", (_Handler,), {"requests": [], "hangups": []})
     class _Server(http.server.ThreadingHTTPServer):
         # socketserver's accept queue is 5: three readers open several connections at once, and on Linux a full queue drops the SYN
@@ -204,6 +228,7 @@ def make_client(tmp_path, monkeypatch):
 
     yield _make
     remote._policy = saved
+    store_confine.configure(True, None)      # as before any server: it holds for the whole process
 
 
 def _get(client, route, url, **params):
@@ -255,6 +280,25 @@ def test_data_routes_read_a_zarr_store_over_http(http_store, make_client):
     # The root was opened once and reused: one consolidated-metadata fetch
     # for the five requests above, not one per request.
     assert handler.requests.count("/toy.zarr/.zmetadata") == 1
+
+
+def test_a_store_that_lost_its_listing_has_its_names_by_its_address_too(http_store, make_client):
+    """HTTP lists nothing, and what the groups say of their own members is the empty listing zarr 3 left in them."""
+    client = make_client()
+    for route, key in (("genes", "genes"), ("cells", "cells")):
+        whole, one = (_get(client, route, at).get_json()[key] for at in (http_store[0] + "/toy.zarr", http_store[0] + "/bare.zarr"))
+        assert one == whole and not one[0].isdigit()
+
+
+@pytest.mark.skipif(not _ZARR_V3, reason="needs zarr >= 3")
+def test_what_the_groups_of_an_address_list_themselves_is_taken(http_store, make_client):
+    """Nothing else says which columns there are: no listing of the root, and HTTP has none."""
+    client, url = make_client(), http_store[0] + "/parts.zarr"
+    found = _get(client, "dataset_structure", url).get_json()
+    here = _get(client, "dataset_structure", os.path.join(FIXTURES, "fixture_small_v3.zarr")).get_json()
+    print("COLUMNS", found["obs"]["columns"], here["obs"]["columns"])
+    assert found["obs"]["columns"] and sorted(found["obs"]["columns"]) == sorted(here["obs"]["columns"])
+    assert not _get(client, "genes", url).get_json()["genes"][0].isdigit()
 
 
 def test_missing_remote_store_is_404(http_store, make_client):
@@ -416,7 +460,7 @@ def test_store_that_stalls_on_open_is_a_504(http_store, make_client):
 def test_store_that_stalls_mid_read_is_a_504(http_store, make_client, route, params):
     base, _ = http_store
     url = f"{base}/stall-chunks/toy.zarr"
-    client = make_client(**FAST_TIMEOUTS)
+    client = make_client(**FAST_TIMEOUTS | {"remote_read_timeout_s": 1.0})    # the store opens under it, on a busy machine too
     # metadata is served normally, so the store opens...
     assert _get(client, "dataset_structure", url).status_code == 200
     # ...and the stall hits the chunk read. It must surface, not be read as an
@@ -424,6 +468,30 @@ def test_store_that_stalls_mid_read_is_a_504(http_store, make_client, route, par
     resp = _get(client, route, url, **params)
     assert resp.status_code == 504, resp.get_json()
     assert resp.get_json()["reason"] == "remote_timeout"
+
+
+@pytest.mark.parametrize("route,params", [
+    ("X", {"cols": "2"}),
+    ("obs", {"columns": "total_counts"}),
+    ("obs", {"columns": "cell_type"}),
+    ("obsm/X_umap", {"cols": "1"}),
+    ("obsp/connectivities", {"rows": "4"}),
+])
+@pytest.mark.parametrize("how", ["500", "cut"])
+def test_a_piece_whose_request_fails_is_an_error_and_no_zeros(http_store, make_client, how, route, params):
+    base, _ = http_store
+    client = make_client()
+    assert _get(client, "dataset_structure", f"{base}/{how}-chunks/toy.zarr").status_code == 200
+    resp = _get(client, route, f"{base}/{how}-chunks/toy.zarr", **params)
+    assert resp.status_code >= 400, resp.get_json()
+    assert _get(client, route, f"{base}/toy.zarr", **params).status_code == 200
+
+
+def test_a_403_for_a_piece_means_that_it_is_not_there(http_store, make_client):
+    """So a bucket answers for a piece that was never written, unless the caller may list it (``_http_status``): the fill value, with every zarr."""
+    base, _ = http_store
+    resp = _get(make_client(), "obs", f"{base}/403-chunks/toy.zarr", columns="total_counts")
+    assert resp.status_code == 200 and resp.get_json()["data"]["total_counts"] == [0.0] * N_OBS
 
 
 # --------------------------------------------------------------------------

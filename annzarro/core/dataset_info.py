@@ -29,7 +29,7 @@ from urllib.parse import quote
 
 import numpy as np
 
-from . import dataset_schema, store_details, unconsolidated
+from . import dataset_schema, store_confine, store_details, unconsolidated
 from .dataset_schema import FIELDS, MAX_FIELD_BYTES, contact_url as _contact_url, http_url as _http_url
 from .user_error import is_own, public_message
 
@@ -103,7 +103,7 @@ def _open_on_disk(path: str):
     if not any(os.path.exists(os.path.join(path, f)) for f in (".zgroup", ".zarray", "zarr.json")):
         raise InfoError(f"{os.path.basename(path)} does not look like a zarr store (no .zgroup or zarr.json)")
     try:
-        return unconsolidated.open_group(path) if _ZARR3 else zarr.open_group(store_confine.store_arg(path), mode="r")
+        return unconsolidated.open_group(path) if _ZARR3 else zarr.open_group(store_confine.local_store(path), mode="r")
     except Exception as exc:
         _log.error("Cannot open %s: %s", path, exc)
         raise InfoError(f"Cannot open {os.path.basename(path)}") from exc
@@ -287,7 +287,7 @@ def _stored_bytes_ok(node) -> bool:
     return size is None or size <= MAX_STORED_TEXT
 
 
-def _about_from(uns, by_name: bool = False) -> Dict[str, Any]:
+def _about_from(uns, path: str, by_name: bool = False) -> Dict[str, Any]:
     fields: Dict[str, Any] = {}
     ignored: List[str] = []
     fallbacks: List[str] = []
@@ -299,8 +299,9 @@ def _about_from(uns, by_name: bool = False) -> Dict[str, Any]:
         group = None
     if group is not None:
         # the panel sets are another reader's (core/dataset_panel_sets.py): never walked here
+        elsewhere = set(_names(group)) - set(_read_there(path, _names(group)))
         state = {"nodes": TREE_NODES, "skipped": [], "by_name": by_name,
-                 "skip": {f"annzarro/{k}" for k in dataset_schema.RESERVED_KEYS}}
+                 "skip": {f"annzarro/{k}" for k in elsewhere.union(dataset_schema.RESERVED_KEYS)}}
         tree = _read_tree(group, "annzarro", state)
         result = dataset_schema.normalise(tree)
         fields.update(result["fields"])
@@ -382,7 +383,8 @@ _NULLABLE = ("nullable-integer", "nullable-boolean", "nullable-string-array")
 class _Walk:
     """What one structure read may still spend: a deadline and the budgets of the optional small reads."""
 
-    def __init__(self, remote: bool, budget_s: Optional[float] = None):
+    def __init__(self, path: str, remote: bool, budget_s: Optional[float] = None):
+        self.path = path
         self.remote = remote
         budget = REMOTE_BUDGET_S if budget_s is None else budget_s
         self.deadline = time.monotonic() + budget if remote else None
@@ -597,6 +599,21 @@ def _scalar_preview(node, name: str):
     return {"colors": texts} if colours else {"value": texts[0] if texts else ""}
 
 
+def _read_there(path: str, names: List[str]) -> List[str]:
+    """Those of ``names``, the members of ``uns/annzarro``, that a read of the store at ``path`` finds: its listing may have others."""
+    if not os.path.isdir(path):
+        return names
+    holds, ours = store_confine.Confinement(path), []
+    for name in names:
+        try:
+            for document in ("zarr.json", ".zgroup", ".zarray", ".zattrs"):
+                holds.check(f"uns/annzarro/{name}/{document}")
+        except (store_confine.StoreEscapeError, OSError):
+            continue
+        ours.append(name)
+    return ours
+
+
 def _uns_node(name: str, node, depth: int, budget: List[int], walk: _Walk) -> Dict[str, Any]:
     budget[0] -= 1
     short = _short(name, 200)
@@ -613,6 +630,8 @@ def _uns_node(name: str, node, depth: int, budget: List[int], walk: _Walk) -> Di
         return {**_entry(name, node), "type": "encoded"}      # a dataframe, categorical or sparse matrix is one thing
     out = {"name": short, "type": "group", "children": [], "total": 0}
     names = _names(node)
+    if depth == 1 and name == "annzarro":
+        names = _read_there(walk.path, names)
     out["total"] = len(names)
     if depth >= MAX_UNS_DEPTH:
         return out
@@ -640,8 +659,8 @@ def _raw_from(root, walk: _Walk) -> Optional[Dict[str, Any]]:
     return out
 
 
-def _structure_from(root, remote: bool = False, budget_s: Optional[float] = None) -> Dict[str, Any]:
-    walk = _Walk(remote, budget_s)
+def _structure_from(root, path: str, remote: bool = False, budget_s: Optional[float] = None) -> Dict[str, Any]:
+    walk = _Walk(path, remote, budget_s)
     counts = store_details.counts_from_root(root)
     out: Dict[str, Any] = {"n_obs": counts["cells"], "n_vars": counts["genes"]}
     try:
@@ -704,11 +723,11 @@ def read_info(path: str, parts=PARTS, remote: bool = False, on_disk: bool = Fals
         uns = root["uns"] if _has(root, "uns") and _is_group(root["uns"]) else None
         out: Dict[str, Any] = {}
         if "about" in parts:
-            out["about"] = _about_from(uns, by_name=on_disk)
+            out["about"] = _about_from(uns, path, by_name=on_disk)
         if "readme" in parts:
             out["readme"] = _readme_from(uns)
         if "structure" in parts:
-            out["structure"] = _structure_from(root, remote)
+            out["structure"] = _structure_from(root, path, remote)
         return out
     except InfoError:
         raise

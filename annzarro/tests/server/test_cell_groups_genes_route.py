@@ -12,7 +12,7 @@ import json
 import numpy as np
 import pytest
 
-from annzarro.core import cell_groups as cg
+from annzarro.core import axis_marks, cell_groups as cg
 from annzarro.core import cost_limits
 from annzarro.core import gene_score as gsc
 from annzarro.core import gene_moments as gm
@@ -371,6 +371,7 @@ def settled(layout, name):
     from annzarro.tests.core.moments_helpers import settle
     path = str(layout / "data" / name)
     settle(path)
+    axis_marks._looks.clear()       # a look at the files is kept for a second: one from before the new times would end between two requests
     return name
 
 

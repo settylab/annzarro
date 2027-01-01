@@ -28,6 +28,7 @@ import zarr
 
 from . import layout_thresholds as T
 from . import read_guard, unconsolidated, zarr_open
+from .quoting import literal
 
 __all__ = [
     "check_store",
@@ -209,12 +210,26 @@ def _chunks_text(meta: Dict[str, Any]) -> str:
 
 # --- fix snippets ---------------------------------------------------------
 
+#: A local path with one of these gets no snippet.
+PATH_MARKS = ("#", "?", ";", "::", "\t", "\n", "\r")
+
+
+def rename_first(path: str) -> Optional[str]:
+    """What stands in the place of every snippet for a local path with one of ``PATH_MARKS``, or None without one."""
+    parts = path.split(os.sep)
+    held = [os.sep.join(parts[:i + 1]) for i, part in enumerate(parts) if any(mark in part for mark in PATH_MARKS)]
+    if not held:
+        return None
+    return ('# No snippet for this path: a name in it holds "#", "?", ";" or "::", or a tab or line break.\n'
+            "# Close AnnZarro on it, then rename this folder or dataset, and check again: " + literal(held[0]))
+
+
 def _slot(label: str) -> str:
     """``layers/counts`` -> ``adata.layers["counts"]``; ``X`` -> ``adata.X``."""
     if "/" not in label:
         return f"adata.{label}"
     group, key = label.split("/", 1)
-    return f'adata.{group}["{key}"]'
+    return f'adata.{group}[{literal(key)}]'
 
 
 FIX_CSC = '''import anndata as ad, scipy.sparse as sp
@@ -234,7 +249,7 @@ adata.write_zarr(path + ".new")'''
 
 FIX_RECHUNK = '''import anndata as ad, zarr
 g = zarr.open_group(path, mode="r+", use_consolidated=False)
-slot, key = "{group}", "{key}"
+slot, key = {group}, {key}
 ad.io.write_elem(g[slot], key, g[slot][key][...], dataset_kwargs={{"chunks": {chunks}}})
 zarr.consolidate_metadata(path)     # without this the old chunking is still advertised'''
 
@@ -247,7 +262,7 @@ zarr.consolidate_metadata(path)     # see docs/data/preparing-a-store.md for chu
 
 FIX_CATEGORY = '''import anndata as ad
 adata = ad.read_zarr(path)
-adata.{axis}["{col}"] = adata.{axis}["{col}"].astype("category")   # codes of the smallest integer type
+adata.{axis}[{col}] = adata.{axis}[{col}].astype("category")   # codes of the smallest integer type
 adata.write_zarr(path + ".new")'''
 
 FIX_CONSOLIDATE = 'import zarr\nzarr.consolidate_metadata(path)'
@@ -255,7 +270,7 @@ FIX_CONSOLIDATE = 'import zarr\nzarr.consolidate_metadata(path)'
 
 def _fix(template: str, path: str, **kw) -> str:
     """A snippet from ``template`` that names the store once, as ``path``."""
-    return f'path = "{path}"\n' + template.format(**kw)
+    return f"path = {literal(path)}\n" + template.format(**kw)
 
 
 # --- the checks -----------------------------------------------------------
@@ -264,6 +279,8 @@ class _Checker:
     def __init__(self, root, path: str, remote: bool, consolidated: bool, limit_bytes: int,
                  deadline: Optional[float] = None):
         self.root, self.path, self.remote, self.consolidated = root, path, remote, consolidated
+        if not remote and not os.path.isabs(path):      # a snippet is run from anywhere
+            self.path = os.path.join(os.getcwd(), path)
         self.limit = limit_bytes
         self.deadline = deadline
         self.partial = False
@@ -278,6 +295,8 @@ class _Checker:
             raise _BudgetReached()
 
     def add(self, code, severity, element, summary, cost, fix, **details):
+        if fix and not self.remote:          # a remote address has its "?" and "::" for a purpose
+            fix = rename_first(self.path) or fix
         self.findings.append(Finding(code, severity, element, summary, cost, fix, details))
 
     # -- arrays --
@@ -379,8 +398,8 @@ class _Checker:
                              f"which follow neither axis of the matrix.",
                              f"Each {what} decompresses ~{mb(got)} (a {unit} from chunks {ideal} would read "
                              f"~{mb(base)}, {ratio:,.0f}x less).",
-                             _fix(FIX_RECHUNK, self.path, group=label.split("/")[0],
-                                  key=label.split("/", 1)[1] if "/" in label else label, chunks=ideal)
+                             _fix(FIX_RECHUNK, self.path, group=literal(label.split("/")[0]),
+                                  key=literal(label.split("/", 1)[1] if "/" in label else label), chunks=ideal)
                              + ("\n# X is rewritten with adata.write_zarr(path, chunks=...)" if label == "X" else ""),
                              decompressed_bytes=int(got), ideal_bytes=int(base), suggested_chunks=list(ideal),
                              read=unit)
@@ -406,8 +425,8 @@ class _Checker:
                      f"Focusing a cell reads one row: it holds ~{item['row_read_mb']:,.0f} MB, more than the "
                      f"server's read limit of {mb(self.limit)} (server.max_read_mb), so focusing a cell is "
                      "refused.",
-                     _fix(FIX_RECHUNK, self.path, group=item["element"].split("/")[0],
-                          key=item["element"].split("/", 1)[1], chunks="(1, 8192)")
+                     _fix(FIX_RECHUNK, self.path, group=literal(item["element"].split("/")[0]),
+                          key=literal(item["element"].split("/", 1)[1]), chunks="(1, 8192)")
                      + "\n# chunks of whole rows, a few thousand columns: (1, 8192) to (64, 8192)",
                      row_read_mb=item["row_read_mb"], chunks=item["chunks"], suggested_chunks=[1, 8192])
         for row in self.arrays:
@@ -479,9 +498,9 @@ class _Checker:
                                      f"{label} is a plain string column of {n:,} values.",
                                      f"Colouring or filtering by it reads and decodes all {n:,} strings, then "
                                      "finds the categories (a categorical stores one small code per cell).",
-                                     _fix(FIX_CATEGORY, self.path, axis=axis, col=name), rows=n)
+                                     _fix(FIX_CATEGORY, self.path, axis=axis, col=literal(name)), rows=n)
                     elif m["dtype"] == "float64":
-                        self.float64(label, m, f'adata.{axis}["{name}"]')
+                        self.float64(label, m, f'adata.{axis}[{literal(name)}]')
                 elif node.attrs.get("encoding-type") == "categorical" and "codes" in node:
                     codes = _meta(node["codes"])
                     n = codes["shape"][0] if codes["shape"] else 0
@@ -497,7 +516,7 @@ class _Checker:
                                          f"{label} stores {k:,} categories as {codes['dtype']} codes.",
                                          f"Each colour or filter by it reads {mb(size)} of codes, "
                                          f"{mb(saved)} more than integer codes of {8 * small} bits need.",
-                                         _fix(FIX_CATEGORY, self.path, axis=axis, col=name),
+                                         _fix(FIX_CATEGORY, self.path, axis=axis, col=literal(name)),
                                          code_bytes=int(size), categories=k, rows=n)
                     if "categories" in node and n >= T.STRING_COLUMN_ROWS and node["categories"].shape[0] > n // 2:
                         self.add("categorical_unique", "warning", label,
@@ -506,7 +525,7 @@ class _Checker:
                                  "A categorical of almost unique values is a string column with extra steps: "
                                  "every use reads all the categories as well as the codes.",
                                  f'# store it as an index or free text; if it is a label, merge rare categories:\n'
-                                 f'adata.{axis}["{name}"] = adata.{axis}["{name}"].cat.remove_unused_categories()',
+                                 f'adata.{axis}[{literal(name)}] = adata.{axis}[{literal(name)}].cat.remove_unused_categories()',
                                  categories=int(node["categories"].shape[0]), rows=n)
             except Exception:
                 continue

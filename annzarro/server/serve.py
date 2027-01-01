@@ -29,6 +29,7 @@ __all__ = ["add_parser", "prepare_serve", "serve_command"]
 
 WSGI_TARGET = "annzarro.server.wsgi:create_wsgi_app()"
 GUNICORN_CONFIG = "python:annzarro.server.gunicorn_config"
+GUNICORN_START = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gunicorn_start.py")
 
 # flag name -> environment variable the configuration manager maps to a key
 _FLAG_ENV = {
@@ -73,13 +74,13 @@ def add_parser(subparsers):
 def gunicorn_argv(extra=()):
     """The command line that starts gunicorn on the AnnZarro WSGI factory.
 
-    Uses ``python -m gunicorn`` of this interpreter, so it is the gunicorn of
-    the environment AnnZarro is installed in whatever ``PATH`` says.
+    Uses the gunicorn of this interpreter, whatever ``PATH`` says, and this
+    AnnZarro, whatever folder the command stands in (gunicorn_start.py).
     """
     extra = list(extra)
     if extra and extra[0] == "--":
         extra = extra[1:]
-    return [sys.executable, "-m", "gunicorn", "-c", GUNICORN_CONFIG, *extra, WSGI_TARGET]
+    return [sys.executable, "-P", GUNICORN_START, "-c", GUNICORN_CONFIG, *extra, WSGI_TARGET]
 
 
 def _check_runnable():

@@ -403,3 +403,15 @@ export function splitAt(hierarchy, id, direction) {
     return insertBeside(hierarchy, id, direction === 'vertical' ? 'bottom' : 'right', { type: 'selector' });
 }
 
+/**
+ * A view whose every panel is closed opens none, so it has no `layout`: the settings of its panels stay beside, as `closedOnly`
+ * (closed-restore.js closedPanelsOfView reads both).
+ * @param {Object} out - the view as it is read
+ * @param {Object} view - as it was written, or as it was read before
+ * @returns {Object} `out`
+ */
+export function withClosedOnly(out, view) {
+    const configs = out.layout ? null : (view.layout || view.closedOnly || {}).panelConfigs;
+    if (configs && typeof configs === 'object' && Object.keys(configs).length) out.closedOnly = { hierarchy: [], panelConfigs: configs };
+    return out;
+}

@@ -35,6 +35,7 @@ class OpenResult:
     webgl: Dict[str, Any] = field(default_factory=dict)
     waiting: List[Dict[str, Any]] = field(default_factory=list)
     plots: List[Dict[str, Any]] = field(default_factory=list)
+    names_aside: bool = False       # the set brought names or colors given to groups by hand, which were not used
 
 
 def _waiting_text(waiting: List[Dict[str, Any]], fallback: str = "") -> str:
@@ -165,7 +166,7 @@ class Driver:
         answer = answer or {}
         result = OpenResult(str(answer.get("status") or "error"), str(answer.get("message") or ""),
                             answer.get("store"), answer.get("webgl") or {}, answer.get("waiting") or [],
-                            answer.get("plots") or [])
+                            answer.get("plots") or [], bool(answer.get("namesAside")))
         if result.status == "timeout":
             raise ExportTimeout(f"The panel set did not finish loading within {self.timeout:.0f} s ("
                                 + _waiting_text(result.waiting, result.message) + ").")

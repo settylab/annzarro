@@ -57,7 +57,7 @@ async function answer(response) {
  * @param {{fetchImpl?: function, writeFetch?: function}} [env]
  */
 // export-unused-ok: consumed by the Load and Save dialogs, the welcome list and the offer (C7 to C9)
-export function createDatasetSetsClient({ fetchImpl = globalThis.fetch, writeFetch = csrfFetch } = {}) {
+export function createDatasetSetsClient({ fetchImpl = (...a) => globalThis.fetch(...a), writeFetch = csrfFetch } = {}) {
     const read = async (url, signal) => {
         try { return await answer(await fetchImpl(url, { signal })); } catch (error) { return failure(error); }
     };
@@ -75,11 +75,11 @@ export function createDatasetSetsClient({ fetchImpl = globalThis.fetch, writeFet
         writeCheck: (path, { signal } = {}) => read(withPath(URLS.writeCheck(), path), signal),
         save: (path, { name, set, overwrite = false, makeDefault = null, confirmUnlocked = false }) =>
             write(withPath(URLS.save(), path), {
-                name, set, overwrite: overwrite === true, default: makeDefault,
+                name, set, overwrite: overwrite || false, default: makeDefault,      // true, or the version of the set to replace
                 ...(confirmUnlocked ? { confirm_unlocked: true } : {})
             }),
-        remove: (path, key, { confirmUnlocked = false } = {}) =>
-            write(withPath(URLS.remove(), path), { key, ...(confirmUnlocked ? { confirm_unlocked: true } : {}) }),
+        remove: (path, key, { confirmUnlocked = false, version = null } = {}) =>
+            write(withPath(URLS.remove(), path), { key, ...(version ? { version } : {}), ...(confirmUnlocked ? { confirm_unlocked: true } : {}) }),
         setDefault: (path, key, { confirmUnlocked = false } = {}) =>
             write(withPath(URLS.setDefault(), path), { key, ...(confirmUnlocked ? { confirm_unlocked: true } : {}) })
     };
@@ -162,19 +162,19 @@ export async function loadDatasetSet(set, { mode = 'current', name = '', dataset
 }
 
 /**
- * Save a copy of a set of the open dataset among the user's own panel sets (the server's sessions/save, so that store's
- * permissions, quotas and name rule apply unchanged): the set's view, recorded against the open dataset.
- * @returns {Promise<{status: string, message?: string}>}
+ * Save a copy of a set of the dataset at `datasetPath` among the user's own panel sets (the server's sessions/save, so that store's
+ * permissions, quotas and name rule apply unchanged): the set's view, recorded against that dataset, whatever is open by then.
+ * `overwrite`: the version of the set the user said yes to replacing; without it a name that is taken comes back as `taken`.
+ * @returns {Promise<{status: string, message?: string, taken?: Object}>}
  */
 // export-unused-ok: used by the section through hooksOf
-export async function copyDatasetSet(set, name, { datasetPath, sessionManager, post, url }) {
+export async function copyDatasetSet(set, name, { datasetPath, sessionManager, post, url, overwrite }) {
     if (!datasetPath || !name) return { status: 'error', message: 'Open the dataset first.' };
     try {
-        await sessionManager.settleStoreOfView();
-        const store = sessionManager.storeOfView();
+        const { store } = await sessionManager.settleStoreOfView(3000, datasetPath);
         const doc = sessionOfDatasetSet(set, datasetPath);
         if (!doc) return { status: 'error', message: 'This is not a panel set.' };
-        const body = { ...doc, name, timestamp: new Date().toISOString(), dataset: store ? store.path : datasetPath, datasetName: '' };
+        const body = { ...doc, name, timestamp: new Date().toISOString(), dataset: store ? store.path : datasetPath, datasetName: '', overwrite };
         if (store && store.abs) body.datasetAbs = store.abs;
         const fp = doc.view && doc.view.store && doc.view.store.fp;
         if (body.view && store) body.view = { ...body.view, store: { ...store, ...(fp ? { fp } : {}) } };
@@ -182,7 +182,7 @@ export async function copyDatasetSet(set, name, { datasetPath, sessionManager, p
         sessionManager.invalidatePanelSets();
         if (response.ok) return { status: 'success', message: `Copied "${name}"` };
         const said = await readJson(response, { fallback: null });
-        return { status: 'error', message: (said && said.error) || `${hw.Actor} answered ${response.status}.` };
+        return { status: 'error', message: (said && said.error) || `${hw.Actor} answered ${response.status}.`, ...(said && said.taken ? { taken: said.taken } : {}) };
     } catch (error) {
         return { status: 'error', message: error.message };
     }
@@ -208,7 +208,7 @@ export function datasetKeyOf(name) {
  * What pressing "Save in dataset" asks (design 4.2), as data. Two keys that differ only in case are one set.
  * @param {{name: string, label: string, sets: Array<{key: string, name?: string}>, defaultKey: string|null,
  *          offerTicked?: boolean|null, confirm?: string|null}} input  `offerTicked` null: the box's first state
- * @returns {{key: string, exists: boolean, existingName: string, lines: string[], offerTicked: boolean,
+ * @returns {{key: string, exists: boolean, replaces: boolean|string, existingName: string, lines: string[], offerTicked: boolean,
  *            defaultFlag: boolean|null, replacedDefault: string, confirm: string, button: string}}
  */
 // export-unused-ok: used by the Save dialog (save-in-dataset.js)
@@ -223,7 +223,8 @@ export function describeSave({ name, label, sets, defaultKey, offerTicked = null
     if (exists) lines.push(`It replaces the panel set "${found.name || found.key}" stored there.`);
     const replacedDefault = tick && other ? (other.name || other.key) : '';
     return {
-        key, exists, existingName: found ? (found.name || found.key) : '', lines, offerTicked: tick,
+        // the very set the question is about; true where the server told no version
+        key, exists, replaces: found ? found.version || true : false, existingName: found ? (found.name || found.key) : '', lines, offerTicked: tick,
         // ticked: this set becomes the default; unticked while it is the default: it no longer is; otherwise the default is left as it is
         defaultFlag: tick ? true : (exists && key === defaultKey ? false : null),
         replacedDefault, confirm: confirm || '', button: confirm ? 'Save anyway' : 'Save in dataset'
@@ -355,7 +356,7 @@ export function lockLine(check) {
     const holders = Array.isArray(check.holders) && check.holders.length
         ? `Open in: ${check.holders.map(h => `${h.name} (${h.pid})`).join(', ')}` : '';
     if (check.lock === 'in_use') {
-        return { kind: 'in_use', text: 'This file is open in another program; close it to save here.', holders, confirm: '', canSave: false };
+        return { kind: 'in_use', text: 'This file is open in another program or another AnnZarro; close it there to save here.', holders, confirm: '', canSave: false };
     }
     if (check.stale_write_flag) {
         return { kind: 'stale', text: 'This file is marked as open for writing, but no program has it open.', holders, confirm: '', canSave: false };

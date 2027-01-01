@@ -238,8 +238,8 @@ const columnsOf = (c) => (isGroup(c) ? (c.any || c.all).flatMap(columnsOf) : [c.
  * but stays in the intent for a dataset that has it. A condition on a column the dataset lacks (a group naming one too) is dormant whole;
  * a text condition (`in`, `not_in`) is dormant for its values the column lacks, as a condition of just those values.
  * @param {Object[]} where - the filter (the intent's)
- * @param {{has: (col: string) => boolean, levels: (col: string) => Set<string>|null}} dataset - whether it has the column, and its
- *   levels as strings (null when they are not known: a column with too many to list; its values are then taken as present)
+ * @param {{has: (col: string) => boolean, levels: (col: string) => {has: (word: string) => boolean}|null}} dataset - whether it has the column, and
+ *   the words that name its levels (null when they are not known: a column with too many to list; its values are then taken as present)
  * @returns {Object[]}
  */
 export function dormantOf(where, { has, levels }) {

@@ -14,6 +14,7 @@ from flask import Flask, Response
 
 from annzarro.server import access, path_display
 from annzarro.tests.server.test_no_server_paths import hosted, login  # noqa: F401  (hosted is a fixture)
+from annzarro.tests.server.admin_helpers import grants_at
 
 ROOT, OTHER = "/srv/with space/data", "/srv/with space/datb"
 TEXT = path_display.FULL_PATH_TEXT
@@ -22,7 +23,7 @@ TEXT = path_display.FULL_PATH_TEXT
 @pytest.fixture
 def replied(monkeypatch):
     """``replied(body)``: what the hook makes of that reply to bob, who has the folder ``pub``."""
-    grants = type("G", (), {"active": staticmethod(lambda: [{"real": f"{ROOT}/lab/pub"}])})
+    grants = grants_at(f"{ROOT}/lab/pub")
     monkeypatch.setattr(access, "grants_of", lambda user, config=None: grants)
     monkeypatch.setattr(path_display, "_roots", lambda: [ROOT])
 

@@ -309,7 +309,7 @@ registerDisabled('cell-gene', (field, c, env) => {
         if (field.id === 'groupLabels' && ticksOf(c) === 'genes') return arrangement === 'gene_cells' ? why.axis.cells : why.axis.groups;
         const colour = colourReason(field.id, c, why);
         if (colour !== undefined) return colour;
-        if (field.id === 'boxPoints' && c.mode === 'violin') return why.violinPoints;
+        if (c.mode === 'violin' && (field.id === 'boxPoints' || field.id === 'boxWhiskers')) return field.id === 'boxPoints' ? why.violinPoints : why.violinWhiskers;
     }
     if (drawnIn3d(c, env) && NOT_IN_3D.has(field.id)) return VOCABULARY.plotOptionsWhy.notIn3d;
     // in dots the footprint's area is Size
@@ -483,7 +483,7 @@ export function tableOf(model) {
 // ================================================================================================ the menus
 
 /** The clustering's sentences for the drawing (CXG-24, CXG-25): rows and groups left out, blocks too large. */
-function clusterNotes(drawn) {
+export function clusterNotes(drawn) {
     if (!drawn || !drawn.order) return [];
     const { order, model } = drawn;
     const out = [];

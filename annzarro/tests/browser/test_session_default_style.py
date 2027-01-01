@@ -490,7 +490,7 @@ def test_badges_never_overlap_the_card_icons(page, served, width):
     _open(page, served)
     _new_plot(page)
     _make_default_from_a(page)
-    name = "a_really_long_house_style_panel_set_name_that_goes_on_and_on_and_on"
+    name = f"a_really_long_house_style_panel_set_name_that_goes_on_and_on_a_{width:04d}"      # one of its own, as long for both: a stored set is not replaced unasked
     saved = page.evaluate("(n) => window.sessionManager.saveSession(n)", name)
     assert saved["status"] == "success", saved
     page.click("#btn-load-session")

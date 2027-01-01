@@ -94,6 +94,39 @@ test("a view that cannot be encoded still returns to the current page", async ()
     }
 });
 
+test("a tab covered after a sign-out stays, also when the word of it comes after the refusal", async () => {
+    const { win } = fakeWindow(() => json(401, { reason: "login_required" }));
+    let covered = false;
+    win.document = { documentElement: { classList: { contains: (name) => name === "page-away" && covered } } };
+    const went = [];
+    const uninstall = installSessionExpiryHandler({ win, navigate: url => went.push(url), currentViewUrl: () => "" });
+    try {
+        setTimeout(() => { covered = true; }, 50);
+        assert.equal((await win.fetch("/api/v1/config")).status, 401, "the caller still gets the response");
+        assert.deepEqual(went, []);
+        covered = false;
+        await win.fetch("/api/v1/config");
+        assert.equal(went.length, 1, "uncovered again, a refusal leads to the sign-in page as before");
+    } finally {
+        uninstall();
+    }
+});
+
+test("a tab uncovered again stays, though a request it sent while covered was refused", async () => {
+    let covered = true;
+    const { win } = fakeWindow(() => json(401, { reason: "login_required" }));
+    win.document = { documentElement: { classList: { contains: (name) => name === "page-away" && covered } } };
+    const went = [];
+    const uninstall = installSessionExpiryHandler({ win, navigate: url => went.push(url), currentViewUrl: () => "" });
+    try {
+        setTimeout(() => { covered = false; }, 50);      // the same user has signed in meanwhile
+        assert.equal((await win.fetch("/api/v1/config")).status, 401);
+        assert.deepEqual(went, []);
+    } finally {
+        uninstall();
+    }
+});
+
 test("installing twice wraps fetch once", async () => {
     const { win, calls } = fakeWindow(() => json(200, {}));
     const u1 = installSessionExpiryHandler({ win, currentViewUrl: () => "" });

@@ -45,9 +45,9 @@ def _size(page, pid, value, settle=True):
         page.wait_for_timeout(SETTLE_MS)
 
 
-def test_back_during_a_pending_edit_shows_the_last_recorded_view_and_keeps_the_entries(page, server):
-    """A user can press Back inside the address's quiet delay after an edit. The edit is no entry yet, so Back shows the last recorded
-    view (the edit is gone: something visible happens) and stays on that entry; the next Back goes to the entry before it."""
+def test_back_during_a_pending_edit_shows_the_last_recorded_view_and_redo_has_the_edit(page, server):
+    """A user can press Back inside the address's quiet delay after an edit. Back shows the last recorded view and stays on
+    that entry; the edit is an entry ahead of it, which one Redo brings; the next Back goes to the entry before, and the page is not loaded in between."""
     _start(page, server)
     initial = _font(page, A)
     _size(page, A, 14)
@@ -59,7 +59,14 @@ def test_back_during_a_pending_edit_shows_the_last_recorded_view_and_keeps_the_e
     _until_font(page, A, 14)
     page.wait_for_function("(i) => history.state && history.state.azIdx === i", arg=index, timeout=15000)
     page.wait_for_function("() => /^Undo: /.test(document.getElementById('view-undo').title)", timeout=30000)
-    assert (_font(page, A), page.evaluate(LENGTH), page.evaluate("() => history.state.azIdx")) == (14, length, index), "the dropped edit left no entry and Back stayed on the recorded one"
+    page.evaluate("() => { window.__same = true; }")
+    page.wait_for_function("() => !document.getElementById('view-redo').disabled", timeout=30000)
+    assert (_font(page, A), page.evaluate(LENGTH), page.evaluate("() => history.state.azIdx")) == (14, length + 1, index), "Back stayed on the recorded entry, and the edit is one ahead"
+    page.click("#view-redo")
+    _until_font(page, A, 18)
+    page.go_back()
+    _until_font(page, A, 14)
+    assert page.evaluate("() => window.__same"), "no load of the page in between"
     page.go_back()
     _until_font(page, A, initial)
 

@@ -20,6 +20,7 @@ import os
 import logging
 import posixpath
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as _FutureTimeout
 import numpy as np
 import zarr
@@ -34,11 +35,13 @@ from .caching import CacheSettings, DatasetCache, cached_method
 from . import freshness, nested_columns, store_confine, unconsolidated, zarr_open
 from . import axis_length, cancel, read_guard
 from . import string_chunks
+from .lost_arrays import LostArrayError, lost_array
 from .user_error import UserFacingError, client_text, own, rewrap
 from . import categories as category_rules
 from .remote import is_remote_path, check_remote_access, open_remote_group, raise_if_timeout
 from annzarro.utils import refresh_words
 from annzarro.utils.host_words import hw, webonly
+from annzarro.utils.real_place import lasting
 
 __all__ = [
     "ZarrReader",
@@ -109,6 +112,11 @@ class ZarrFormatError(ValueError):
     own_words = True
 
 
+def _did_not_say(exc) -> bool:
+    """Whether the storage erred: then nothing is known of the dataset. What is not there, or may not be read, is an answer (zarr says it without a number)."""
+    return isinstance(exc, OSError) and not isinstance(exc, (FileNotFoundError, NotADirectoryError, PermissionError)) and not lasting(exc)
+
+
 class StoreReadError(RuntimeError):
     """
     Reading an array that the store says exists failed.
@@ -164,6 +172,9 @@ def store_read_error(node, exc, dataset_path=None) -> StoreReadError:
     """The StoreReadError for a failed read of ``node``, saying whether stale
     consolidated metadata is the cause and how to fix it."""
     where = getattr(node, 'path', '?')
+    lost = lost_array(exc)
+    if lost:
+        return StoreReadError(str(lost), public=str(lost))
     try:
         mismatch = _metadata_mismatch(node)
     except Exception:
@@ -648,6 +659,7 @@ class ZarrReader(CacheSettings):
 
         # url -> zarr root group for remote stores (see _get_remote_root)
         self._remote_roots = OrderedDict()
+        self._remote_opened = {}            # of each, the dataset's generation it was opened in, and when
         self._remote_roots_lock = threading.Lock()
         
         # Optional initialization of backends
@@ -922,6 +934,12 @@ class ZarrReader(CacheSettings):
             logger.error(error_msg)
             raise RuntimeError(error_msg) from e
 
+    def forget_remote(self, url: str, before: float) -> None:
+        """The next read of the remote store at ``url`` opens it anew, if it was opened ``before`` (``time.monotonic``)."""
+        with self._remote_roots_lock:
+            if url in self._remote_roots and self._remote_opened[url][1] < before:
+                self._remote_roots.pop(url)
+
     def _get_remote_root(self, url: str) -> zarr.Group:
         """Open (or reuse) the root group of a remote store.
 
@@ -930,20 +948,23 @@ class ZarrReader(CacheSettings):
         zarr.json probes), paid on EVERY request -- so remote roots are kept,
         keyed by URL and bounded by ``cache_limit``. The policy is checked on
         every call, including hits, so a cached root never outlives a refusal.
-        Like every other cache here, it assumes the store is not rewritten
-        while the server runs; ``clear_cache`` drops it.
+        One is kept for as long as the dataset's generation (core/freshness.py)
+        lasts: it holds the store's listing and the chunks read through it.
         """
         check_remote_access(url)
+        now = (freshness.generation(url), freshness.generation())
         with self._remote_roots_lock:
             root = self._remote_roots.get(url)
-            if root is not None:
+            if root is not None and self._remote_opened[url][0] == now:
                 self._remote_roots.move_to_end(url)
                 return root
         # Open outside the lock: a slow store must not stall the others.
         logger.info(f"_get_remote_root: opening remote store {url}")
+        began = time.monotonic()
         root = open_remote_group(url)
         with self._remote_roots_lock:
             self._remote_roots[url] = root
+            self._remote_opened[url] = (now, began)
             while len(self._remote_roots) > max(1, self.cache_limit):
                 self._remote_roots.popitem(last=False)
         return root
@@ -1218,6 +1239,10 @@ class ZarrReader(CacheSettings):
             logger.error(f"Error getting basic counts from {path}: {e}")
             raise
     
+    def numbered(self, dataset_path) -> list:
+        """Of "cells" and "genes", those without names (core/axis_length.py)."""
+        return axis_length.numbered_axes(self._get_root(dataset_path))
+
     @cached_method
     def _extract_metadata(self, root: Optional[zarr.Group] = None, dataset_path: Optional[str] = None, 
                       detail_level: str = "full") -> Dict[str, Any]:
@@ -1250,6 +1275,8 @@ class ZarrReader(CacheSettings):
           return metadata
       except Exception as e:
           raise_if_timeout(e)
+          if _did_not_say(e):
+              raise                     # the disk did not say: {} would be kept, and the dataset stay empty when it does again
           logger.error(f"Error in path-based metadata extraction: {e}")
           import traceback
           logger.error(traceback.print_exc())
@@ -1285,6 +1312,8 @@ class ZarrReader(CacheSettings):
             raise                       # not an empty dataset: the route says why
         except Exception as e:
             raise_if_timeout(e)
+            if _did_not_say(e):
+                raise
             logger.error(f"GET_METADATA: Error extracting metadata: {e}")
             import traceback
             logger.info(traceback.print_exc())
@@ -1699,15 +1728,17 @@ class ZarrReader(CacheSettings):
             # bounded scan of the stored indices now (_minor_axis_slice), and
             # a selection on both axes slices the compressed axis lazily and
             # cuts the other in memory.
-            compressed = all(k in matrix for k in ['data', 'indices', 'indptr'])
-            if sparse_format == 'csc_matrix' and compressed and (
+            for part in (['data', 'row', 'col'] if sparse_format == 'coo_matrix' else ['data', 'indices', 'indptr']):
+                if part not in matrix:
+                    raise LostArrayError(f"{matrix.path.strip('/')}/{part}", "is a part of this dataset")
+            if sparse_format == 'csc_matrix' and (
                     col_indices is not None or row_indices is not None):
                 if col_indices is None:
                     return self._minor_axis_slice(matrix, shape, row_indices, axis='row')
                 if row_indices is not None:
                     return self._rows_of_major_slices(matrix, shape, col_indices, row_indices, axis='col')
                 return self._lazy_sparse_slice(matrix, shape, col_indices, axis='col')
-            if sparse_format == 'csr_matrix' and compressed and (
+            if sparse_format == 'csr_matrix' and (
                     row_indices is not None or col_indices is not None):
                 if row_indices is None:
                     return self._minor_axis_slice(matrix, shape, col_indices, axis='col')
@@ -1717,10 +1748,6 @@ class ZarrReader(CacheSettings):
 
             # Handle CSR format
             if sparse_format == 'csr_matrix':
-                if not all(k in matrix for k in ['data', 'indices', 'indptr']):
-                    logger.error("Missing required components for CSR matrix")
-                    return None
-                    
                 data = matrix['data'][:]
                 indices = matrix['indices'][:]
                 indptr = matrix['indptr'][:]
@@ -1740,10 +1767,6 @@ class ZarrReader(CacheSettings):
                     
             # Handle CSC format
             elif sparse_format == 'csc_matrix':
-                if not all(k in matrix for k in ['data', 'indices', 'indptr']):
-                    logger.error("Missing required components for CSC matrix")
-                    return None
-                    
                 data = matrix['data'][:]
                 indices = matrix['indices'][:]
                 indptr = matrix['indptr'][:]
@@ -1763,10 +1786,6 @@ class ZarrReader(CacheSettings):
                     
             # Handle COO format
             elif sparse_format == 'coo_matrix':
-                if not all(k in matrix for k in ['data', 'row', 'col']):
-                    logger.error("Missing required components for COO matrix")
-                    return None
-                    
                 data = matrix['data'][:]
                 row = matrix['row'][:]
                 col = matrix['col'][:]
@@ -2193,6 +2212,9 @@ class ZarrReader(CacheSettings):
         # Determine which columns to get
         if column_names is not None:
             columns_to_get = [col for col in column_names if col in root[obj]]
+            if '_index' in column_names and '_index' not in columns_to_get:       # the names, in a column called otherwise or in none
+                result['data']['_index'] = (self.get_cell_gene_names(dataset_path, entity) if indices is None
+                                            else self.get_cell_gene_names_at(dataset_path, entity, indices))
         else:
             # Get the index column name from attributes or default to '_index'
             obs_index_column = '_index'
@@ -3259,6 +3281,8 @@ class ZarrReader(CacheSettings):
         except Exception as e:
             raise_if_timeout(e)
             logger.error(f"Error reading names from {dataset_path}: {type(e).__name__}: {e}")
+            if lost_array(e):
+                raise axis_length.names_missing(obj, index_column) from e
             raise rewrap(e, RuntimeError, str(e) or f"Failed to read names ({type(e).__name__})") from e
     
     def iter_cell_gene_name_chunks(self, dataset_path: str, entity: Literal["cells", "genes"]):
@@ -3285,7 +3309,12 @@ class ZarrReader(CacheSettings):
         local_dir = None
         if not is_remote_path(dataset_path) and os.path.isdir(dataset_path):
             local_dir = os.path.join(dataset_path, member.path)          # the array that was found
-        return string_chunks.iter_chunks(member, local_dir, dataset_path)
+        def chunks():
+            try:
+                yield from string_chunks.iter_chunks(member, local_dir, dataset_path)
+            except LostArrayError as e:
+                raise axis_length.names_missing(obj, index_column) from e
+        return chunks()
 
     def count_cell_gene_names(self, dataset_path: str, entity: Literal["cells", "genes"]) -> Optional[int]:
         """How many names the axis has, from the length of its index array
@@ -3319,6 +3348,7 @@ class ZarrReader(CacheSettings):
             return []
         index_column = root[obj].attrs.get('_index', '_index') if hasattr(root[obj], 'attrs') else '_index'
         if index_column not in root[obj]:
+            axis_length.numbered(root[obj], obj)
             return [str(int(r)) for r in rows]                  # named by position
         member = root[obj][index_column]
         try:
@@ -3333,6 +3363,8 @@ class ZarrReader(CacheSettings):
         except Exception as e:
             raise_if_timeout(e)
             logger.error(f"Error reading names from {dataset_path}: {type(e).__name__}: {e}")
+            if lost_array(e):
+                raise axis_length.names_missing(obj, index_column) from e
             raise rewrap(e, RuntimeError, str(e) or f"Failed to read names ({type(e).__name__})") from e
 
     def get_obs_names(self, dataset_path: Optional[str] = None) -> List[str]:

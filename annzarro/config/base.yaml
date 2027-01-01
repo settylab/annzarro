@@ -108,6 +108,9 @@ server:
   # POST /data/refresh (Refresh dataset; any user) walks a dataset's files at
   # most this often; a refresh sooner answers with the last walk's finding.
   refresh_min_interval_s: 10
+  # Whether an open page is told when a dataset's file was written anew with other
+  # cells or genes, or in another order. Off: its requests are answered from the new file.
+  watch_names: true
   # Memory the name-search indices (Focused cell / focused gene typeahead)
   # may hold together, per worker process, in MB. null = 15% of the machine's
   # RAM, between 512 MB and 16 GB. A dataset whose index would not fit is
@@ -443,10 +446,8 @@ ui:
     three_d_max_points: 100000000
     # A Cell Plot set to Normal plot in Plot options is drawn as a normal plot up to this many cells. 0 turns the choice off.
     normal_plot_max_points: 5000000
-    # How panels move when one closes or splits: `auto` uses the browser's view transitions where it has them (the panels morph
-    # and the plots are redrawn at their new size before the motion ends) and the basic ease otherwise; `view-transitions`
-    # forces them (basic where the browser lacks them); `basic` is the page's own ease. prefers-reduced-motion overrides all
-    # three. A page opened with ?layout_motion=basic (or view-transitions) uses that for the page load only.
+    # Has no effect any more: panels move with the page's own ease when one closes or splits, and at once with
+    # prefers-reduced-motion. `auto`, `view-transitions` and `basic` are accepted, so an older configuration still loads.
     layout_motion: auto
     # A link opened from the address bar that has a view (#view=) shows what it would load and asks first; a visitor can tick
     # "Don't ask again in this browser". `off` skips the question for an ordinary link (a demo or tutorial site whose visitors

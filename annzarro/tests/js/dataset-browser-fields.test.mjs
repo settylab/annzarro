@@ -152,6 +152,8 @@ test('the line about the index says field names are being read, with the counts 
 test('a query with no hit', () => {
     assert.equal(M.noHitText('donr', null), "No dataset has a name, description or field matching 'donr'.");
     assert.equal(M.noHitText('donr', { names: { state: 'building', read: 1, total: 2 } }), 'No dataset matches yet: field names are still being indexed');
+    assert.equal(M.noHitText('donr', null, true), 'None found so far.');
+    assert.equal(M.noHitText('donr', { names: { state: 'building', read: 1, total: 2 } }, true), 'No dataset matches yet: field names are still being indexed');
 });
 
 test('the placeholder and the toggle name what is searched', () => {

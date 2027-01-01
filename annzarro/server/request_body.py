@@ -1,23 +1,31 @@
 """The one place that reads the JSON body of a request.
 
-A body nested deeper than Python reads is answered the same on every route: 400 ``bad_request`` with ``TOO_DEEP``. The answer is an
+A body nested deeper than ``json_bounds.DEEPEST``, the same on every Python, is answered the same on every route: 400 ``bad_request`` with ``TOO_DEEP``. The answer is an
 error handler (``register``), so a route with a catch-all ``except`` lets ``NestedTooDeeply`` pass.
 """
 import json
 
 from flask import jsonify, request
 
+from annzarro.utils import json_bounds
+
 TOO_DEEP = "The request is nested too deeply."
 
 
 class NestedTooDeeply(Exception):
-    """The JSON of the request is nested deeper than Python reads."""
+    """The JSON of the request is nested too deeply."""
+
+
+def _bounded(value):
+    if json_bounds.too_deep(value):
+        raise NestedTooDeeply(TOO_DEEP)
+    return value
 
 
 def parse(text):
     """The value the JSON ``text`` holds; ``ValueError`` for anything else."""
     try:
-        return json.loads(text)
+        return _bounded(json.loads(text))
     except RecursionError:
         raise NestedTooDeeply(TOO_DEEP) from None
 
@@ -25,7 +33,7 @@ def parse(text):
 def json_value():
     """What the request carries as JSON, or None (a form, broken JSON, nothing)."""
     try:
-        return request.get_json(silent=True)
+        return _bounded(request.get_json(silent=True))
     except RecursionError:
         raise NestedTooDeeply(TOO_DEEP) from None
 

@@ -1,8 +1,8 @@
-"""A cell without a value in a number column passes no comparison of a table filter, in a real browser.
+"""A cell without a value in a number column passes no comparison of a table filter but "Not", in a real browser.
 
 SearchBuilder read an empty cell as 0: "less than 5" and "equals 0" kept the cells without a value, and the plot linked to the
-table, the CSV and the counts followed. They pass no comparison now ("Not" and "Not Between" included, as for dates); "Empty"
-finds them.
+table, the CSV and the counts followed. "Not" leaves out the value it names and nothing else, so it keeps them; no other comparison
+does, "Not Between" included; "Empty" finds them.
 
 Needs Playwright with Chromium; skipped otherwise, unless
 ANNZARRO_REQUIRE_BROWSER=1 (set in CI), where a missing Playwright is an error.
@@ -123,7 +123,7 @@ HAS = ~np.isnan(SCORE)
 CASES = {
     "less than 5": ("<", ["5"], HAS & (SCORE < 5)),
     "equals 0": ("=", ["0"], HAS & (SCORE == 0)),
-    "not 3": ("!=", ["3"], HAS & (SCORE != 3)),
+    "not 3": ("!=", ["3"], SCORE != 3),               # and those without a value
     "not between 1 and 4": ("!between", ["1", "4"], HAS & ((SCORE < 1) | (SCORE > 4))),
     "empty": ("null", [], ~HAS),
 }
@@ -134,7 +134,7 @@ def _score(condition, value):
 
 
 @pytest.mark.parametrize("case", list(CASES))
-def test_the_table_the_plot_the_count_and_the_csv_leave_out_the_cells_without_a_value(page, server, case):
+def test_the_table_the_plot_the_count_and_the_csv_have_the_same_cells(page, server, case):
     condition, value, keep = CASES[case]
     want = _names(lambda i: keep[i])
     assert 0 < len(want) < N_CELLS

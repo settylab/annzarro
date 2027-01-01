@@ -6,13 +6,27 @@ draw, a button that does nothing. Chromium reports each refusal as a console err
 following Content Security Policy directive: script-src ..."), so each page a test opens is listened to, and the test fails at
 its end if one was reported. Refusals of other directives (the outbound-host tests make connect-src ones on purpose) are not
 counted. A test that injects a script to see it refused says so with ``@pytest.mark.expects_script_refusal``.
+
+A row that starts Firefox is skipped where Firefox is not installed: the public suite installs Chromium and WebKit alone. It
+stays an error where the run is asked for Firefox (ANNZARRO_BROWSERS names it), and so does a missing Chromium or WebKit.
 """
+import os
+
 import pytest
 
 try:
-    from playwright.sync_api import Browser, BrowserContext
+    from playwright.sync_api import Browser, BrowserContext, BrowserType
 except ImportError:      # no Playwright: the tests skip themselves
     Browser = BrowserContext = None
+else:
+    _start = BrowserType.launch
+
+    def _launch(self, *args, **kwargs):
+        if self.name == "firefox" and "firefox" not in os.environ.get("ANNZARRO_BROWSERS", "") and not os.path.exists(self.executable_path):
+            pytest.skip("NOT ASKED: Firefox is not installed here")
+        return _start(self, *args, **kwargs)
+
+    BrowserType.launch = _launch
 
 SCRIPT_REFUSAL = ("script-src", "Refused to execute", "Refused to evaluate", "Refused to load the script")
 
