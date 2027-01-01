@@ -97,7 +97,7 @@ export function noneColour(settings, theme = currentTheme()) {
 }
 
 /** The grey of points whose colour could not be read (a missing column): a gap, which the panel says. */
-export const GAP_COLOUR = 'rgba(150, 150, 150, 1.)';
+export const GAP_COLOUR = 'rgba(150, 150, 150, 1)';
 
 /**
  * The one colour of a plot drawn without a colour series: None's blue, or

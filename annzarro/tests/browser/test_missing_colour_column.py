@@ -49,7 +49,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 FIXTURE = os.path.join(os.path.dirname(HERE), "data", "fixture_small.zarr")
 PID = "cell-plot-S"
 SUBSET = {"n": 60, "seed": 1, "part": 0}
-GREY = "rgba(150, 150, 150, 1.)"
+GREY = "rgba(150, 150, 150, 1)"
 
 COLOURS = {
     "obs": ({"type": "obs", "key": "leiden", "column": ""}, "obs.leiden"),

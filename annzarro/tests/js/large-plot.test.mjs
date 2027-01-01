@@ -330,7 +330,7 @@ test("a large 3D plot draws the opacity set, 1 above the translucency cap, and n
 
 test("colours handed to a large 3D plot are opaque: a translucent one turns depth blending on by another door", () => {
   assert.equal(opaqueColour("rgba(1, 2, 3, 0.2)"), "rgb(1, 2, 3)");
-  assert.equal(opaqueColour("rgba(150, 150, 150, 1.)"), "rgb(150, 150, 150)");
+  assert.equal(opaqueColour("rgba(150, 150, 150, 1)"), "rgb(150, 150, 150)");
   assert.equal(opaqueColour("#11223344"), "#112233");
   assert.equal(opaqueColour("#1234"), "#123");
   assert.equal(opaqueColour("#1f77b4"), "#1f77b4");

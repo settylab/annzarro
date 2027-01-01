@@ -36,7 +36,7 @@ const { applyAllAestheticSettings } = await import('../../../static/js/panels/pl
 const { POINTS, NOT_IN_TABLE, withLegendProxies } = await import('../../../static/js/panels/plot-utilities/plot-make-helper.js');
 
 const grey = { type: 'scattergl', mode: 'markers', name: POINTS, showlegend: false,
-               marker: { color: 'rgba(150, 150, 150, 1.)' }, x: [1], y: [1] };
+               marker: { color: 'rgba(150, 150, 150, 1)' }, x: [1], y: [1] };
 const AXES = { x: { type: 'obsm', key: 'X_umap', column: '0' }, y: { type: 'obsm', key: 'X_umap', column: '1' }, z: null,
                color: { type: 'none', key: '', column: '' }, legendPosition: 'right' };
 const focused = { type: 'scattergl', name: 'Focused cell', showlegend: false, marker: { color: 'red' }, x: [1], y: [1] };

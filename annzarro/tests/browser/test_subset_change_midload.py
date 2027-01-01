@@ -238,7 +238,7 @@ def test_colour_none_is_one_colour_in_both_modes(page, server):
     palette = page.evaluate("async () => (await import('/static/js/utils/plot-theme.js')).PLOT_PALETTES.light")
     assert regular == palette["noneColor"] == "#1f77b4", (regular, palette)
     assert regular != palette["notInTableColor"]
-    assert regular not in ("rgba(150, 150, 150, 1.)", "rgba(150, 150, 150, 1.0)")
+    assert regular not in ("rgba(150, 150, 150, 1)", "rgba(150, 150, 150, 1.0)")
 
     # and in 3D
     page.click("#z-axis-toggle-cell-plot-a")

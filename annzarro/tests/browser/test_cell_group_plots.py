@@ -313,7 +313,7 @@ def test_cells_in_no_group_are_drawn_as_missing_not_in_any_group(page, served):
     traces = {t[0]: t for t in _traces(page)}
     assert set(traces) == {"B cell", "T cell", "Not in any group"}
     assert traces["Not in any group"][2] == N - 800, "the cells of the levels left out"
-    assert traces["Not in any group"][1] == "rgba(200, 200, 200, 1.)", "the grey of a missing category (SHR-5)"
+    assert traces["Not in any group"][1] == "rgba(200, 200, 200, 1)", "the grey of a missing category (SHR-5)"
 
 
 def test_a_grouping_as_an_axis_is_a_category_axis_titled_by_it(page, served):

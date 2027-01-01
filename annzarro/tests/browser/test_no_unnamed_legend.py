@@ -196,7 +196,7 @@ def test_switch_to_a_dataset_without_the_colour_then_change_an_axis(server, whic
                 ("2D", lambda page: page.click(f"#z-axis-toggle-{PID}")),
                 _x_column("1"),
             ])
-            assert s["colours"] == ["rgba(150, 150, 150, 1.)"], s
+            assert s["colours"] == ["rgba(150, 150, 150, 1)"], s
             assert s["entries"] == [] and not s["showlegend"], s
         finally:
             browser.close()
