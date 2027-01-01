@@ -25,6 +25,8 @@ from urllib.parse import urlparse
 from annzarro.tests.layers import cov_v8
 
 _STATIC_JS = re.compile(r"^/static/(?:v-[A-Za-z0-9._-]+/)?(js/.+\.js)$")
+# the opening of a page whose server is measured too: 10 to 55 s on our machines, 3 to 4 s unmeasured; Playwright's own limit is 30 s
+OPENING_MS = 120_000
 
 
 class PageTracker:
@@ -113,6 +115,7 @@ class PageTracker:
             cdp = page.context.new_cdp_session(page)
             entry = {"page": page, "cdp": cdp, "pending": False, "unflushed": 0}
             if self.coverage:
+                page.set_default_navigation_timeout(OPENING_MS)
                 cdp.send("Profiler.enable")
                 cdp.send("Profiler.startPreciseCoverage", {"callCount": False, "detailed": True})
                 cdp.send("Page.enable")

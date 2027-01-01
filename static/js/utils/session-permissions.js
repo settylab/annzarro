@@ -13,6 +13,7 @@
 import { hw } from './host-words.js';
 import { appUrl } from './app-url.js';
 import { csrfFetch } from './csrf.js';
+import { readText, uiController } from './load-scope.js';
 import { VOCABULARY } from './vocabulary.js';
 
 // Moved to utils/escape-html.js; re-exported so the existing imports keep working.
@@ -102,21 +103,48 @@ export function authIndicator(me) {
     return null;
 }
 
+const SIGN_OUT_MS = 8000;
+let signingOut = null;      // one request at a time: a press meanwhile waits for the same answer
+
 /**
  * Sign out. The server takes a POST with the CSRF token only (a link must not
  * be able to do it); the badge's href is the page with the button, for a click
  * the script did not see.
+ *
+ * Only the server's redirect ends the login: it takes the cookie away. After
+ * any other answer, or none, the browser still holds it, so the page stays and
+ * says so. The sign-in page would look like a sign-out, and tell the other tabs.
  * @param {function} [fetchImpl]
  * @param {function(string): void} [navigate] - goes to a URL
- * @returns {Promise<void>}
+ * @param {number} [waitMs] - how long an answer is waited for
+ * @returns {Promise<{title: string, message: string}|null>} what to tell the user, null when signed out
  */
-export async function signOut(fetchImpl = globalThis.fetch, navigate = (u) => { globalThis.location.href = u; }) {
-    try {
-        await csrfFetch(appUrl('/logout'), { method: 'POST', redirect: 'manual' }, { fetchImpl });
-    } catch (error) {
-        console.warn('Sign-out request failed:', error);
+export function signOut(fetchImpl = globalThis.fetch, navigate = (u) => { globalThis.location.href = u; }, waitMs = SIGN_OUT_MS) {
+    signingOut ||= _signOut(fetchImpl, navigate, waitMs).finally(() => { signingOut = null; });
+    return signingOut;
+}
+
+async function _signOut(fetchImpl, navigate, waitMs) {
+    const stop = uiController();
+    let timer;
+    const silence = new Promise((done) => { timer = setTimeout(() => { done(null); stop.abort(); }, waitMs); });
+    const ask = async () => {
+        const response = await csrfFetch(appUrl('/logout'), { method: 'POST', redirect: 'manual', signal: stop.signal }, { fetchImpl });
+        // the server's own refusal is a small page whose one paragraph says what to do (server/csrf.py)
+        const refusal = response.status === 403 && /<p>(The page is out of date[^<]*)<\/p>/.exec(await readText(response));
+        return { done: response.type === 'opaqueredirect', status: response.status, refusal: refusal ? refusal[1] : '' };
+    };
+    const answer = await Promise.race([ask().catch((error) => { console.warn('Sign-out request failed:', error); return null; }), silence]);
+    clearTimeout(timer);
+    if (answer && answer.done) {
+        navigate(appUrl('/login'));
+        return null;
     }
-    navigate(appUrl('/login'));
+    const why = answer ? `${hw.serverAnswered} ${answer.status}.` : `${hw.Actor} did not answer.`;
+    return {
+        title: 'Not signed out',
+        message: `You are still signed in. ${(answer && answer.refusal) || `${why} Try again; if that does not help, tell the administrator.`}`,
+    };
 }
 
 /**

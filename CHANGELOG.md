@@ -8,7 +8,7 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
-## 0.9.13 (2027-01-01)
+## 0.9.13 (2027-01-02)
 
 This version also holds security fixes. Servers with sign-in should update.
 
@@ -177,7 +177,8 @@ This version also holds security fixes. Servers with sign-in should update.
 - **Ctrl+C while `annzarro start --detach` starts its server ends that server too.** Pressed in the moment the server was being started, it could leave one running that `annzarro stop` did not find.
 - **A search in descriptions that stops at its limit before it has found anything says "None found so far."** It said that no dataset matches.
 - **After Cancel at the question whether to load many cells, a notice says what can be done:** choose a dataset, or reload the page.
-- **After a sign-out, open AnnZarro tabs of the same browser cover what they show.** They say "Signed out"; the same user finds them as they were after signing in again. For anyone else they load anew. Where the server does not answer, the tab stays covered and offers **Reload**.
+- **After a sign-out, open AnnZarro tabs of the same browser cover what they show.** They say "Signed out"; the same user finds them as they were after signing in again. For anyone else they load anew. Where the server does not answer, the tab is covered after some seconds and offers **Reload**.
+- **Signing out says so when it did not work.** Where the server refused it or did not answer, the page stays and says that you are still signed in; it showed the sign-in page before.
 
 ## 0.9.12 (2026-12-27)
 

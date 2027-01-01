@@ -5,11 +5,13 @@ another user the tab loads anew. A covered tab writes no session. The first user
 
 Needs Playwright; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import http.client
 import json
+from urllib.parse import urlsplit
 
 import pytest
 
-from annzarro.tests.browser.test_a_page_out_of_the_browsers_memory import ASK, FONT, LOGIN, NOTE, P, SET, _colours, _open, alice, browser, served  # noqa: F401  (alice, browser, served: fixtures)
+from annzarro.tests.browser.test_a_page_out_of_the_browsers_memory import ASK, FONT, LOGIN, NOTE, P, SET, _colours, _hidden, _open, alice, browser, served  # noqa: F401  (alice, browser, served: fixtures)
 from annzarro.tests.browser.waits import expect_stays
 
 PASSWORD = "pw-for-browser-tests"
@@ -46,7 +48,7 @@ def test_a_sign_out_covers_the_other_tab_and_the_same_user_finds_it_as_it_was(tw
     second.click("#auth-indicator")
     second.wait_for_url(LOGIN)
     tab.wait_for_selector(SIGNED_OUT, timeout=10000)
-    assert _colours(tab) == 0, "AT THE QUESTION: the plot is not seen"
+    assert _hidden(tab), "AT THE QUESTION: the plot is not seen"
     assert tab.locator(".page-return-note button").inner_text() == "Sign in"
     stored = json.loads(tab.evaluate(STORED))
     assert tab.evaluate(SAVE) == "skipped"
@@ -125,7 +127,7 @@ def test_a_tab_the_browser_has_put_to_sleep_is_covered_as_it_wakes(two_tabs):
     second.wait_for_url(LOGIN)
     control.send("Page.setWebLifecycleState", {"state": "active"})
     tab.wait_for_selector(SIGNED_OUT, timeout=10000)
-    assert _colours(tab) == 0
+    assert _hidden(tab)
 
 
 def test_sign_in_in_the_covered_tab_leads_there_and_back_to_the_view(two_tabs):
@@ -146,7 +148,7 @@ def test_a_tab_told_of_a_sign_out_covers_itself_without_an_answer(two_tabs, answ
     tab.route("**/api/**", lambda route: route.continue_() if not down else route.abort() if answer == "no connection" else kept.append(route))
     second.click("#auth-indicator")
     tab.wait_for_selector(NOTE, timeout=20000)
-    assert _colours(tab) == 0, "AT THE QUESTION: the plot is not seen"
+    assert _hidden(tab), "AT THE QUESTION: the plot is not seen"
     assert tab.locator(".page-return-note button").inner_text() == "Reload"
     down.clear()
     for route in kept:
@@ -177,3 +179,49 @@ def test_a_new_tab_of_the_same_user_covers_nothing(two_tabs):
             second.goto(base + path)
     expect_stays(lambda: tab.evaluate("() => window.__covered") == 0, "a tab that is not covered has no event to wait for", page=tab)
     assert tab.evaluate("() => window.__same") is True
+
+
+def _elsewhere(route):
+    """The server's own refusal, as behind a reverse proxy it is not told about: the browser's address is not the one it sees."""
+    route.fulfill(response=route.fetch(headers={**route.request.headers, "origin": "https://datasets.example.org"}, max_redirects=0))
+
+
+def _carried_out_and_lost(route):
+    """The server signs out and its answer never arrives: asked beside the browser, which so keeps the cookie it had."""
+    url = urlsplit(route.request.url)
+    cookies = "; ".join(f"{c['name']}={c['value']}" for c in route.request.frame.page.context.cookies())
+    server = http.client.HTTPConnection(url.hostname, url.port, timeout=20)
+    server.request("POST", url.path, headers={**{k: v for k, v in route.request.headers.items() if k != "content-length"}, "cookie": cookies})
+    reply = server.getresponse()
+    assert reply.status == 302 and "session=;" in (reply.getheader("Set-Cookie") or ""), (reply.status, reply.getheaders())
+    server.close()
+    route.abort("connectionreset")
+
+
+@pytest.mark.parametrize("answer, said", [
+    (_elsewhere, "set server.proxy_count"),
+    (lambda route: route.fulfill(status=502, body="Bad gateway"), "Server answered 502."),
+    (lambda route: route.abort("connectionrefused"), "The server did not answer."),
+    (lambda route: None, "The server did not answer."),
+    (_carried_out_and_lost, "The server did not answer."),
+], ids=["refused", "an error", "no connection", "silence", "an answer that is lost"])
+def test_a_sign_out_that_did_not_happen_is_not_shown_as_one(two_tabs, answer, said):
+    tab, second, base = two_tabs
+    tab.evaluate("""() => { window.__told = []; const root = document.querySelector('meta[name="annzarro-root"]').content;
+        new BroadcastChannel('page-return ' + root).onmessage = (event) => window.__told.push(event.data); }""")
+    second.wait_for_function("() => document.getElementById('auth-indicator').dataset.signOut")
+    second.route("**/logout", answer)
+    second.click("#auth-indicator")
+    second.wait_for_function("() => document.querySelector('.notification-error') || location.pathname.endsWith('/login')", timeout=20000)
+    assert "/login" not in second.url, "AT THE QUESTION: the sign-in page is not shown to somebody still signed in"
+    words = second.locator(".notification-error").inner_text()
+    assert "Not signed out" in words and "You are still signed in." in words and said in words, words
+    assert tab.evaluate("() => window.__told") == [], "no word of a sign-out to the other tab"
+    again = second.context.new_page()
+    again.goto(base)
+    again.wait_for_selector("#auth-indicator:visible")      # the words are true
+    second.unroute("**/logout")
+    second.click("#auth-indicator")      # a second press works, with the notice still there
+    second.wait_for_url(LOGIN)
+    again.goto(base)
+    assert "/login" in again.url, "the case: this is what a sign-out looks like"

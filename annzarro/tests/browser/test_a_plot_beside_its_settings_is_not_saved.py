@@ -356,6 +356,7 @@ def test_an_older_large_drawing_let_go_after_a_newer_one_paints_nothing_and_no_f
     """Another color, and at once a second change, whose drawing is the faster one: the first one's picture stands under the second's settings."""
     plot = "cell-plot-L"
     points = _large(page, limited, monkeypatch)
+    page.wait_for_function("() => history.state.azIdx === 2", timeout=10000)      # an entry is written a moment after its change: the second color's too
     entry = page.evaluate("() => history.state.azIdx || 0")
     expect_stays(lambda: page.evaluate("() => history.state.azIdx || 0") == entry, "for 3 s a view just changed is still being written", page=page, seconds=3.5, interval=0.5)
     page.evaluate(AFTER_LEGEND)

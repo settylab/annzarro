@@ -68,6 +68,8 @@ def test_a_default_style_has_its_entry(page, server, after):  # noqa: F811
     assert views[:at + 1] == before[:at + 1], "every view before is in its own"
     assert len(views) == at + 2 and views[now][3] and views[now][:3] == before[at][:3]
     expect_stays(lambda: _entries(page) == [views, now], "the act has one entry, none comes later", page=page, seconds=2.0)
+    page.keyboard.press("Escape")      # the open menu may lie over Undo
+    page.wait_for_selector(f"details[data-panel='{A}']", state="detached")
     _press(page, "Undo")
     # a view that says nothing of a default style leaves the page's as it is (viewStyleChange), and its entry then names it: no entry more, and Redo stays
     plots = [view[:3] for view in views]

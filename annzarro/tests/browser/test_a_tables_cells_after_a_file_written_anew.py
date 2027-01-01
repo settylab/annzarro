@@ -140,12 +140,13 @@ class Truth:
 class Case:
     """One page, its plots, and the file written anew under it."""
 
-    def __init__(self, page, served, kind, opened, panels, plots, ready=True, settled=True):  # noqa: F811
+    def __init__(self, page, served, kind, opened, panels, plots, ready=True, settled=True, meanwhile=lambda: None):  # noqa: F811
         self.page, self.plots, self.sent, self.held, self.hold = page, plots, [], [], []
         self.truth = Truth(kind, served[1])
         page.on("request", self._note)
         page.goto(_url(served, opened, panels, constants={"focusedCell": _first_cell(served[1])}))
         page.wait_for_function("() => /[0-9]/.test(document.getElementById('cell-count').textContent)")
+        meanwhile()
         if TABLE in opened:
             page.wait_for_selector(f".tile[data-tile-id='{TABLE}'] .dataTables_scrollBody tbody tr", timeout=30000, state="attached")
         if ready:
@@ -282,12 +283,25 @@ def test_a_grouping_at_its_question(case, page):  # noqa: F811
     one.come(THEN)
 
 
-def test_a_grouping_out_of_sight(case, page):  # noqa: F811
+@pytest.mark.parametrize("first", ["as they come", "the plot"])
+def test_a_grouping_out_of_sight(case, page, first):  # noqa: F811
+    """A plot below the window that has a drawing keeps its next load open until it is scrolled to, so the page is not asked to rest."""
     plots, panels = _plots("a grouping")
+    held, hold = [], [True] if first == "the plot" else []
+    page.route(ROWS, lambda route: held.append(route) if hold else route.continue_())
     size = page.viewport_size
     page.set_viewport_size({"width": size["width"], "height": 140})
-    one = case("a grouping", [TABLE, *plots], panels, plots, ready=False)
-    assert not [sent for sent in one.sent if sent[2] != "no places"], "the case: nothing was computed for a plot out of sight"
+
+    def let_rows_come():
+        if first == "the plot":
+            _wait(page, lambda: held and page.evaluate(POINTS, plots[0]), "the case: the plot is drawn and the table has no rows yet")
+        hold.clear()
+        for route in held:
+            route.continue_()
+
+    one = case("a grouping", [TABLE, *plots], panels, plots, ready=False, settled=False, meanwhile=let_rows_come)
+    _wait(page, lambda: page.evaluate(POINTS, plots[0]), "the case: the plot is drawn")
+    expect_stays(lambda: not [sent for sent in one.sent if sent[2] != "no places"], "the case: nothing is computed for a plot out of sight", page=page, seconds=3)
     one.refresh("turned", ROWS)
     _wait(page, lambda: page.evaluate(LIVE), "the case: the dataset is there again, the table's rows are not")
     page.set_viewport_size(size)
@@ -649,10 +663,11 @@ def test_a_plot_colored_by_what_is_computed_says_that_the_dataset_has_changed(pa
         _wait(page, lambda: len(page.evaluate(POINTS, plots[0])) == 600, "the case: the plot has the points of the part")
     wait_until_settled(page)
     _anew(store, "turned")
-    refused = []
-    page.on("response", lambda response: refused.append(response.url.partition("?")[0].rpartition("/")[2]) if response.status == 409 else None)
+    refused, computed = [], {"cell_groups" if color == "a grouping" else "gene_score"}
+    # the page reads the next part ahead by itself, at low priority, some time after a part is shown; refused, it makes the page say nothing (utils/cells-mark.js)
+    page.on("response", lambda response: refused.append(response.url.partition("?")[0].rpartition("/")[2]) if response.status == 409 and "priority=low" not in response.url else None)
     page.evaluate(OPEN, ["cell-plot-Q"])
-    _wait(page, lambda: refused, "the case: the computed color is refused")
+    _wait(page, lambda: computed & {*refused}, "the case: the computed color is refused")
     _wait(page, lambda: page.evaluate(SAYS), "the page says that the dataset has changed")
     assert set(refused) <= {"cell_groups", "gene_score"}, "the case: nothing else was asked that could have said it"
     page.click(".notification .notification-action")

@@ -9,7 +9,9 @@ rows send the browser's two events themselves; the last one goes Back for real a
 Needs Playwright; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import io
+import pathlib
 import re
+import tempfile
 
 import pytest
 
@@ -19,6 +21,7 @@ from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.ui_helpers import wait_until_settled
 
 Image = pytest.importorskip("PIL.Image")
+ImageChops = pytest.importorskip("PIL.ImageChops")
 
 P = "cell-plot-A"
 FONT = "(id) => window.PanelManager.getPanel(id).getConfig().fontSize"
@@ -35,6 +38,26 @@ def _colours(page):
     """How many strongly coloured pixels the window shows: the points of the plot, coloured by cell type."""
     image = Image.open(io.BytesIO(page.screenshot(animations="disabled"))).convert("HSV").crop((0, 150, 1400, 1000))
     return sum(1 for h, s, v in image.getdata() if s > 120 and v > 90 and not 140 <= h <= 165)     # not the blue of a button
+
+
+def _hidden(page):
+    """Nothing of the page is seen, not faintly either: the window looks as it does with the sentence alone, the page's own things made invisible in their places."""
+    while True:
+        said = page.locator(".page-return-note").count()
+        seen = page.screenshot(animations="disabled")
+        style = page.add_style_tag(content="body, body * { visibility: hidden !important; }")
+        alone = page.screenshot(animations="disabled")
+        style.evaluate("(el) => el.remove()")
+        if page.locator(".page-return-note").count() == said:      # else the sentence came between the two pictures
+            break
+    differs = ImageChops.difference(*(Image.open(io.BytesIO(picture)).convert("RGB") for picture in (seen, alone)))
+    if differs.getbbox() is None:
+        return True
+    kept = pathlib.Path(tempfile.mkdtemp(prefix="seen-"))
+    (kept / "window.png").write_bytes(seen)
+    (kept / "sentence-alone.png").write_bytes(alone)
+    print("SEEN OF THE PAGE:", sum(1 for pixel in differs.getdata() if any(pixel)), "pixels within", differs.getbbox(), kept)
+    return False
 
 
 def _open(page, link):
@@ -83,7 +106,7 @@ def test_the_same_user_finds_the_page_as_it_was(alice):
     before = page.evaluate("() => [history.length, (history.state || {}).azIdx || 0]")
     page.evaluate(AWAY)
     page.evaluate(BACK)
-    assert _colours(page) == 0, "AT THE QUESTION: nothing is seen before the answer"
+    assert _hidden(page), "AT THE QUESTION: nothing is seen before the answer"
     page.keyboard.press("Control+z")
     assert len(asked) == 1
     release()
@@ -130,7 +153,7 @@ def test_for_anybody_else_the_page_loads_anew(alice, browser, who):  # noqa: F81
     else:
         context.clear_cookies()
     page.evaluate(BACK)
-    expect_stays(lambda: _colours(page) == 0, "AT THE QUESTION: nothing is seen before the answer", page=page)
+    expect_stays(lambda: _hidden(page), "AT THE QUESTION: nothing is seen before the answer", page=page)
     release()
     page.wait_for_function("() => window.__same !== true && document.readyState === 'complete'", timeout=30000)
     if who == "nobody":
@@ -149,9 +172,9 @@ def test_without_an_answer_the_page_says_so(alice, answer):
                else route.abort() if answer == "no connection" else asked.append(route))
     page.evaluate(AWAY)
     page.evaluate(BACK)
-    assert _colours(page) == 0, "AT THE QUESTION: nothing is seen before the answer"
+    assert _hidden(page), "AT THE QUESTION: nothing is seen before the answer"
     page.wait_for_selector(NOTE, timeout=20000)
-    expect_stays(lambda: _colours(page) == 0, "AT THE QUESTION: the sentence stands, the plot does not", page=page, seconds=1.0)
+    expect_stays(lambda: _hidden(page), "AT THE QUESTION: the sentence stands, the plot does not", page=page, seconds=1.0)
     page.click("button:text-is('Reload')")
     page.wait_for_function("() => window.__same !== true", timeout=30000)
     page.unroute(ASK)
@@ -163,9 +186,11 @@ def test_back_after_signing_out_shows_no_plot(alice):
     context, page, base = alice
     page.click("#auth-indicator")
     page.wait_for_url(LOGIN)
+    _, release = _held(page)      # a page brought back whole stays where it is while the two pictures are taken
     page.go_back()
     print("BROUGHT BACK WHOLE", page.evaluate("() => window.__same === true"), page.url.split("#")[0][-20:])
-    assert page.locator(".js-plotly-plot").count() == 0 or _colours(page) == 0
+    assert page.locator(".js-plotly-plot").count() == 0 or _hidden(page)
+    release()
     page.wait_for_url(LOGIN)
     assert page.locator(".js-plotly-plot").count() == 0
 
@@ -188,3 +213,15 @@ def test_with_sign_in_off_nothing_is_asked(browser, tmp_path_factory):  # noqa: 
     finally:
         proc.terminate()
         proc.wait(15)
+
+
+def test_a_page_that_shows_faintly_beside_the_sentence_is_not_hidden(alice):
+    """What the rows above rest on: the sentence stands, and a page that is almost covered is told from one that is."""
+    _, page, _ = alice
+    page.route(ASK, lambda route: route.abort())
+    page.evaluate(AWAY)
+    page.evaluate(BACK)
+    page.wait_for_selector(NOTE, timeout=20000)
+    assert _hidden(page), "the case: the page is covered"
+    page.evaluate("() => document.body.style.setProperty('opacity', '0.05', 'important')")
+    assert not _hidden(page) and page.locator(NOTE).count() == 1

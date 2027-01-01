@@ -5,6 +5,9 @@ import test from "node:test";
 import { CSRF_HEADER, csrfHeaders, csrfToken } from "../../../static/js/utils/csrf.js";
 import { signOut } from "../../../static/js/utils/session-permissions.js";
 
+// what fetch gives for the redirect of a sign-out (redirect: "manual")
+const SIGNED_OUT = { type: "opaqueredirect", status: 0 };
+
 const page = (token) => ({
   querySelector: (selector) => (selector === 'meta[name="annzarro-csrf"]' && token !== null
     ? { getAttribute: (name) => (name === "content" ? token : null) } : null),
@@ -34,7 +37,7 @@ test("signing out is a POST with the token, then the login page", async () => {
   globalThis.document = page("tok");
   const calls = [];
   const went = [];
-  await signOut(async (url, init) => { calls.push({ url, init }); return {}; }, (u) => went.push(u));
+  await signOut(async (url, init) => { calls.push({ url, init }); return SIGNED_OUT; }, (u) => went.push(u));
   assert.equal(calls.length, 1);
   assert.equal(calls[0].init.method, "POST");
   assert.equal(calls[0].init.headers["X-AnnZarro-CSRF"], "tok");
@@ -42,11 +45,37 @@ test("signing out is a POST with the token, then the login page", async () => {
   assert.match(went[0], /\/login$/);
 });
 
-test("a failed sign-out request still goes to the login page", async () => {
-  globalThis.document = page("tok");
-  const went = [];
-  await signOut(async () => { throw new Error("offline"); }, (u) => went.push(u));
-  assert.equal(went.length, 1);
+const PROXY = "The page is out of date. Reload it and try again. If this server runs behind a reverse proxy, set server.proxy_count.";
+const page403 = { type: "basic", status: 403, clone() { return this; }, text: async () => `<title>403</title><h1>403</h1><p>${PROXY}</p>` };
+
+for (const [name, reply, said] of [
+  ["refused", async () => page403, `You are still signed in. ${PROXY}`],
+  ["an error", async () => ({ type: "basic", status: 502 }), "You are still signed in. Server answered 502. Try again; if that does not help, tell the administrator."],
+  ["a page in place of the redirect", async () => ({ type: "basic", status: 200 }), "You are still signed in. Server answered 200. Try again; if that does not help, tell the administrator."],
+  ["a refusal of a proxy", async () => ({ type: "basic", status: 403, clone() { return this; }, text: async () => "<h1>403</h1><p>Forbidden by the proxy.</p>" }), "You are still signed in. Server answered 403. Try again; if that does not help, tell the administrator."],
+  ["a refusal whose page never ends", async () => ({ type: "basic", status: 403, clone() { return this; }, text: () => new Promise(() => {}) }), "You are still signed in. The server did not answer. Try again; if that does not help, tell the administrator."],
+  ["no connection", async () => { throw new Error("offline"); }, "You are still signed in. The server did not answer. Try again; if that does not help, tell the administrator."],
+  ["silence", () => new Promise(() => {}), "You are still signed in. The server did not answer. Try again; if that does not help, tell the administrator."],
+]) {
+  test(`a sign-out that did not happen stays on the page and says so: ${name}`, { timeout: 10_000 }, async () => {
+    globalThis.document = page("");
+    const went = [];
+    const told = await signOut(reply, (u) => went.push(u), 50);
+    assert.deepEqual(went, [], "AT THE QUESTION: the sign-in page is not shown");
+    assert.deepEqual(told, { title: "Not signed out", message: said });
+    assert.equal(await signOut(async () => SIGNED_OUT, (u) => went.push(u)), null, "a second press works");
+    assert.match(went[0], /\/login$/);
+  });
+}
+
+test("a press on Sign out while one is under way sends nothing more and gets the same answer", { timeout: 10_000 }, async () => {
+  globalThis.document = page("");
+  let asked = 0;
+  const reply = async () => { asked += 1; throw new Error("offline"); };
+  const [first, second] = await Promise.all([signOut(reply, () => {}, 50), signOut(reply, () => {}, 50)]);
+  assert.equal(asked, 1);
+  assert.equal(first.title, "Not signed out");
+  assert.deepEqual(second, first);
 });
 
 // --- csrfFetch: one retry with the current token ---------------------------------------

@@ -153,13 +153,13 @@ def test_a_slow_pattern_that_passes_the_check_stops_at_the_limit_on_a_big_index(
     """Four open-ended repeats pass the complexity check and cost a polynomial
     of the name's length per name; over a million names that is tens of seconds.
     The clock is read every 256 names, so the scan ends within the limit plus
-    256 names' work."""
+    256 names' work. Without a limit this search takes half a second on a fast machine."""
     import random
     import time
     rng = random.Random(1)
     names = ["".join(rng.choice("ACGT") for _ in range(16)) + "-1" for _ in range(300_000)]
     ix = NameIndex(names)
-    name_index.configure(timeout_s=0.5)
+    name_index.configure(timeout_s=0.1)
     started = time.monotonic()
     out = ix.search(r".*.*.*.*Z", mode="regex")
     elapsed = time.monotonic() - started

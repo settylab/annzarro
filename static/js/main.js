@@ -4355,7 +4355,7 @@ const App = (function() {
                 el.dataset.signOut = '1';
                 el.href = badge.href;
                 // logging out is a POST with the page's token; the href is the fallback
-                el.addEventListener('click', (event) => { event.preventDefault(); signOut(); });
+                el.addEventListener('click', (event) => { event.preventDefault(); signOut().then((not) => { if (not) _showNotification(not.title, not.message, 'error'); }); });
             }
             el.hidden = false;
             Config.showVersion();
